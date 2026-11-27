@@ -1,7 +1,6 @@
 package vorga.phazeclient.api.system.draw;
 
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import org.joml.Matrix4f;
 import org.joml.Vector4i;
 

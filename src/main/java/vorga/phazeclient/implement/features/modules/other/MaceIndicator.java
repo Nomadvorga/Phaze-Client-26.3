@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -13,7 +13,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
  * Combat helper that paints a colored fill over every mace in the
  * player's inventory and hotbar based on the local player's attack
  * cooldown progress - i.e. how full the white-to-yellow attack bar
- * over the crosshair is. Reads {@link PlayerEntity#getAttackCooldownProgress(float)}
+ * over the crosshair is. Reads {@link Player#getAttackStrengthScale(float)}
  * which already returns a normalised {@code [0, 1]} value, so no
  * extra scaling is required.
  *
@@ -81,15 +81,15 @@ public final class MaceIndicator extends Module {
         if (!isEnabled() || stack == null || stack.isEmpty()) {
             return 0;
         }
-        if (!stack.isOf(Items.MACE)) {
+        if (!stack.is(Items.MACE)) {
             return 0;
         }
 
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             return 0;
         }
-        PlayerEntity p = mc.player;
+        Player p = mc.player;
         if (p == null) {
             return 0;
         }
@@ -99,8 +99,8 @@ public final class MaceIndicator extends Module {
         // actually equipped, so highlighting a mace stashed in slot 5
         // while the player wields a sword in slot 1 would show a
         // bogus reading driven by the sword's cooldown - not useful.
-        ItemStack held = p.getMainHandStack();
-        if (held == null || !held.isOf(Items.MACE)) {
+        ItemStack held = p.getMainHandItem();
+        if (held == null || !held.is(Items.MACE)) {
             return 0;
         }
 
@@ -123,11 +123,11 @@ public final class MaceIndicator extends Module {
      * tick), which is what we want for an inventory overlay that
      * shouldn't lead the cooldown bar shown over the crosshair.
      */
-    public float chargeOf(PlayerEntity p) {
+    public float chargeOf(Player p) {
         if (p == null) {
             return 0.0F;
         }
-        return Math.min(1.0F, Math.max(0.0F, p.getAttackCooldownProgress(0.0F)));
+        return Math.min(1.0F, Math.max(0.0F, p.getAttackStrengthScale(0.0F)));
     }
 
     /** Packs an RGB triplet plus a 0..1 alpha into the int format {@code DrawContext.fill} expects. */

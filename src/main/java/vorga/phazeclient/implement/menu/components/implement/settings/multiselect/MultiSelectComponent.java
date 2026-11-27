@@ -1,7 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.settings.multiselect;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.setting.implement.MultiSelectSetting;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -15,12 +13,13 @@ import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
  * Inline-chip multi-select.
@@ -124,11 +123,11 @@ public class MultiSelectComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
-        MatrixStack matrices = context.getMatrices();
-        Matrix4f positionMatrix = matrices.peek().getPositionMatrix();
+        PoseStack matrices = context.pose();
+        Matrix4f positionMatrix = matrices.last().pose();
 
         // Height is "label band + chip rows" - we lay out chips
         // first to know how tall the card has to be, then fall
@@ -165,14 +164,14 @@ public class MultiSelectComponent extends AbstractSettingComponent {
         // way to mutate the selection.
     }
 
-    private void renderChips(DrawContext context, MatrixStack matrices, Matrix4f positionMatrix, ChipLayout layout, int mouseX, int mouseY) {
+    private void renderChips(GuiGraphics context, PoseStack matrices, Matrix4f positionMatrix, ChipLayout layout, int mouseX, int mouseY) {
         for (int i = 0; i < layout.entries.size(); i++) {
             ChipEntry entry = layout.entries.get(i);
             renderChip(matrices, positionMatrix, entry, mouseX, mouseY);
         }
     }
 
-    private void renderChip(MatrixStack matrices, Matrix4f positionMatrix, ChipEntry entry, int mouseX, int mouseY) {
+    private void renderChip(PoseStack matrices, Matrix4f positionMatrix, ChipEntry entry, int mouseX, int mouseY) {
         boolean selected = setting.getSelected().contains(entry.name);
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, entry.x, entry.y, entry.width, CHIP_HEIGHT);
         if (hovered) {

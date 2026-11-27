@@ -1,7 +1,7 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -9,15 +9,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 
-@Mixin(World.class)
+@Mixin(Level.class)
 public abstract class WorldMixin {
-    @Shadow @Final public boolean isClient;
-    @Shadow protected float rainGradient;
-    @Shadow protected float thunderGradient;
+    @Shadow @Final public boolean isClientSide;
+    @Shadow protected float rainLevel;
+    @Shadow protected float thunderLevel;
 
-    @Inject(method = "getRainGradient", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getRainLevel", at = @At("RETURN"), cancellable = true)
     private void getRainGradient(float delta, CallbackInfoReturnable<Float> cir) {
-        if (!isClient) {
+        if (!isClientSide) {
             return;
         }
         WeatherChanger weatherChanger = WeatherChanger.getInstance();
@@ -33,9 +33,9 @@ public abstract class WorldMixin {
         }
     }
 
-    @Inject(method = "getThunderGradient", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getThunderLevel", at = @At("RETURN"), cancellable = true)
     private void getThunderGradient(float delta, CallbackInfoReturnable<Float> cir) {
-        if (!isClient) {
+        if (!isClientSide) {
             return;
         }
         WeatherChanger weatherChanger = WeatherChanger.getInstance();
@@ -50,7 +50,7 @@ public abstract class WorldMixin {
 
     @Inject(method = "isRaining", at = @At("HEAD"), cancellable = true)
     private void isRaining(CallbackInfoReturnable<Boolean> cir) {
-        if (!isClient) {
+        if (!isClientSide) {
             return;
         }
         WeatherChanger weatherChanger = WeatherChanger.getInstance();
@@ -63,7 +63,7 @@ public abstract class WorldMixin {
 
     @Inject(method = "isThundering", at = @At("HEAD"), cancellable = true)
     private void isThundering(CallbackInfoReturnable<Boolean> cir) {
-        if (!isClient) {
+        if (!isClientSide) {
             return;
         }
         WeatherChanger weatherChanger = WeatherChanger.getInstance();

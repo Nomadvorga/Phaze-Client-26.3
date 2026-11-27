@@ -1,9 +1,7 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -15,7 +13,7 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 import vorga.phazeclient.implement.features.modules.other.StreamerMode;
 
 /**
- * Consolidated {@link TextFieldWidget} mixin merging the previously
+ * Consolidated {@link EditBox} mixin merging the previously
  * separate cursor-shape (I-beam) and password-mask features. Both
  * hook the same {@code renderWidget} lifecycle so co-locating them
  * cuts mixin processing overhead without changing observable
@@ -45,10 +43,10 @@ import vorga.phazeclient.implement.features.modules.other.StreamerMode;
  * processor merges all of them into the same transformed class
  * regardless.
  */
-@Mixin(TextFieldWidget.class)
+@Mixin(EditBox.class)
 public abstract class TextFieldWidgetMixin {
 
-    @Shadow private String text;
+    @Shadow private String value;
     /**
      * Stash for the original text between the password-mask HEAD
      * swap and TAIL restore. {@code null} when no swap happened on
@@ -59,7 +57,7 @@ public abstract class TextFieldWidgetMixin {
     private String phaze$savedText = null;
 
     @Inject(method = "renderWidget", at = @At("HEAD"))
-    private void phaze$maskPasswordHead(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$maskPasswordHead(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         // No-op. The chat-input mask now lives in
         // {@link ChatScreenInputFieldMixin} which redirects
         // TextFieldWidget#render itself - that path catches the
@@ -73,17 +71,17 @@ public abstract class TextFieldWidgetMixin {
     }
 
     @Inject(method = "renderWidget", at = @At("TAIL"))
-    private void phaze$maskPasswordTail(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$maskPasswordTail(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         // No-op. See the HEAD twin above; the chat-input mask path
         // lives in {@link ChatScreenInputFieldMixin}.
     }
 
     @Inject(method = "renderWidget", at = @At("TAIL"))
-    private void phaze$cursorRequestBeam(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$cursorRequestBeam(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;
         }
-        TextFieldWidget self = (TextFieldWidget) (Object) this;
+        EditBox self = (EditBox) (Object) this;
         if (!self.visible || !self.active) {
             return;
         }

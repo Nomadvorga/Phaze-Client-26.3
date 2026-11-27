@@ -1,15 +1,15 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.math.ColorHelper;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -19,7 +19,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 
 public class LowHealthWarning extends Module {
     private static final LowHealthWarning INSTANCE = new LowHealthWarning();
-    private static final Identifier VIGNETTE_MASK = Identifier.of("phaze", "low_health_vignette_mask");
+    private static final Identifier VIGNETTE_MASK = Identifier.fromNamespaceAndPath("phaze", "low_health_vignette_mask");
     private static final int MASK_SIZE = 256;
     private static boolean vignetteMaskReady;
 
@@ -37,7 +37,7 @@ public class LowHealthWarning extends Module {
     public final BooleanSetting heartbeatSound = new BooleanSetting("Heartbeat Sound", "Play immersive heartbeat sound while in critical state").setValue(true);
     public final ValueSetting soundVolume = new ValueSetting("Sound Volume", "Heartbeat sound volume").range(10, 100).step(5).setValue(75);
 
-    private PositionedSoundInstance currentHeartbeatInstance = null;
+    private SimpleSoundInstance currentHeartbeatInstance = null;
     private long lastHeartbeatTime = 0;
     private float activeHeartbeatVolume = -1.0f;
 
@@ -67,7 +67,7 @@ public class LowHealthWarning extends Module {
             float intensity = settings.get("Intensity").getAsFloat();
             if (!Float.isFinite(intensity)) return migrated;
             int oldColor = settings.has("Color") ? settings.get("Color").getAsInt() : 0xFFFF1111;
-            int alpha = Math.round((oldColor >>> 24) * MathHelper.clamp(intensity, 0.0F, 1.0F));
+            int alpha = Math.round((oldColor >>> 24) * Mth.clamp(intensity, 0.0F, 1.0F));
             migrated.addProperty("Color", (alpha << 24) | (oldColor & 0x00FFFFFF));
         } catch (RuntimeException ignored) {
             // A corrupt legacy value must not discard valid settings in this module.
@@ -93,7 +93,7 @@ public class LowHealthWarning extends Module {
     public void stopHeartbeat() {
         if (currentHeartbeatInstance != null) {
             try {
-                MinecraftClient.getInstance().getSoundManager().stop(currentHeartbeatInstance);
+                Minecraft.getInstance().getSoundManager().stop(currentHeartbeatInstance);
             } catch (Throwable ignored) {}
             currentHeartbeatInstance = null;
         }
@@ -101,12 +101,12 @@ public class LowHealthWarning extends Module {
         activeHeartbeatVolume = -1.0f;
     }
 
-    public boolean render(DrawContext context) {
+    public boolean render(GuiGraphics context) {
         if (!isEnabled()) {
             stopHeartbeat();
             return false;
         }
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.player.isCreative() || client.player.isSpectator()) {
             stopHeartbeat();
             return false;
@@ -119,7 +119,7 @@ public class LowHealthWarning extends Module {
         }
 
         // Calculate critical factor: closer to 0 HP = faster pulse and deeper red
-        float hpRatio = MathHelper.clamp(hp / threshold.getValue(), 0.0f, 1.0f);
+        float hpRatio = Mth.clamp(hp / threshold.getValue(), 0.0f, 1.0f);
         float speedMultiplier = 1.0f + (1.0f - hpRatio) * 0.8f;
 
         double time = System.currentTimeMillis() / 1000.0 * (pulseSpeed.getValue() * speedMultiplier);
@@ -131,7 +131,7 @@ public class LowHealthWarning extends Module {
 
         // Heartbeat sound timing - strictly prevent layering and stop when above threshold
         if (heartbeatSound.isValue()) {
-            boolean isPlaying = currentHeartbeatInstance != null && client.getSoundManager().isPlaying(currentHeartbeatInstance);
+            boolean isPlaying = currentHeartbeatInstance != null && client.getSoundManager().isActive(currentHeartbeatInstance);
             long now = System.currentTimeMillis();
             long intervalMs = (long) (1100 - (1.0f - hpRatio) * 550);
             float requestedVolume = (soundVolume.getValue() / 100.0f) * (0.6f + (1.0f - hpRatio) * 0.4f);
@@ -151,7 +151,7 @@ public class LowHealthWarning extends Module {
                 lastHeartbeatTime = now;
                 float vol = requestedVolume;
                 float pitch = 0.95f + (1.0f - hpRatio) * 0.25f;
-                currentHeartbeatInstance = PositionedSoundInstance.master(PhazeSounds.HEARTBEAT, pitch, vol);
+                currentHeartbeatInstance = SimpleSoundInstance.forUI(PhazeSounds.HEARTBEAT, pitch, vol);
                 activeHeartbeatVolume = vol;
                 client.getSoundManager().play(currentHeartbeatInstance);
             }
@@ -162,17 +162,17 @@ public class LowHealthWarning extends Module {
     }
 
     /** One complete mask stretched over the viewport, never repeated in screen-sized UVs. */
-    static void drawVignette(DrawContext context, int argb, float opacity) {
-        int alpha = Math.round(MathHelper.clamp(opacity, 0.0f, 1.0f) * (argb >>> 24));
+    static void drawVignette(GuiGraphics context, int argb, float opacity) {
+        int alpha = Math.round(Mth.clamp(opacity, 0.0f, 1.0f) * (argb >>> 24));
         if (alpha == 0) return;
-        ensureVignetteMask(MinecraftClient.getInstance());
+        ensureVignetteMask(Minecraft.getInstance());
         int tint = (alpha << 24) | (argb & 0x00FFFFFF);
-        context.drawTexture(RenderLayer::getGuiTexturedOverlay, VIGNETTE_MASK, 0, 0, 0.0f, 0.0f,
-                context.getScaledWindowWidth(), context.getScaledWindowHeight(),
+        context.blit(RenderType::guiTexturedOverlay, VIGNETTE_MASK, 0, 0, 0.0f, 0.0f,
+                context.guiWidth(), context.guiHeight(),
                 MASK_SIZE, MASK_SIZE, MASK_SIZE, MASK_SIZE, tint);
     }
 
-    private static void ensureVignetteMask(MinecraftClient client) {
+    private static void ensureVignetteMask(Minecraft client) {
         if (vignetteMaskReady) {
             return;
         }
@@ -182,15 +182,15 @@ public class LowHealthWarning extends Module {
             for (int x = 0; x < MASK_SIZE; x++) {
                 float dx = (x - center) / center;
                 float dy = (y - center) / center;
-                float distance = MathHelper.clamp((float) Math.sqrt(dx * dx + dy * dy), 0.0f, 1.0f);
-                float alpha = MathHelper.clamp((distance - 0.42f) / 0.58f, 0.0f, 1.0f);
-                image.setColorArgb(x, y, ColorHelper.fromFloats(alpha, 1.0f, 1.0f, 1.0f));
+                float distance = Mth.clamp((float) Math.sqrt(dx * dx + dy * dy), 0.0f, 1.0f);
+                float alpha = Mth.clamp((distance - 0.42f) / 0.58f, 0.0f, 1.0f);
+                image.setPixel(x, y, ARGB.colorFromFloat(alpha, 1.0f, 1.0f, 1.0f));
             }
         }
-        NativeImageBackedTexture texture = new NativeImageBackedTexture(image);
+        DynamicTexture texture = new DynamicTexture(image);
         texture.setClamp(true);
         texture.setFilter(true, false);
-        client.getTextureManager().registerTexture(VIGNETTE_MASK, texture);
+        client.getTextureManager().register(VIGNETTE_MASK, texture);
         vignetteMaskReady = true;
     }
 }

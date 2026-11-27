@@ -1,7 +1,7 @@
 package vorga.phazeclient.mixins;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.render.CloudRenderer;
+import net.minecraft.client.renderer.CloudRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

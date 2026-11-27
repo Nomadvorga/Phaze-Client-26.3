@@ -3,9 +3,9 @@ package vorga.phazeclient.implement.menu;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.world.WorldCreator;
-import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.world.Difficulty;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL15C;
@@ -29,21 +29,21 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
     private static final int WARMUP_FRAMES = 20;
     private static final int FRAMES_PER_ROUND = 50;
 
-    private record Scene(String name, Consumer<MinecraftClient> apply) {}
+    private record Scene(String name, Consumer<Minecraft> apply) {}
 
     @Override
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
         context.runOnClient(client -> {
             client.options.pauseOnLostFocus = false;
-            client.options.getViewDistance().setValue(2);
-            client.options.getGuiScale().setValue(2);
+            client.options.renderDistance().set(2);
+            client.options.guiScale().set(2);
             client.getToastManager().clear();
         });
         context.getInput().resizeWindow(1920, 1080);
         TestSingleplayerContext world = context.worldBuilder().adjustSettings(creator -> {
-            creator.setWorldName("Phaze GUI world benchmark");
-            creator.setGameMode(WorldCreator.Mode.CREATIVE);
+            creator.setName("Phaze GUI world benchmark");
+            creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
             creator.setDifficulty(Difficulty.PEACEFUL);
         }).create();
         float savedBlur = context.computeOnClient(client -> Theme.getInstance().blurRadius.getValue());
@@ -66,7 +66,7 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         };
         try {
             world.getClientWorld().waitForChunksRender();
-            context.runOnClient(client -> client.options.getViewDistance().setValue(8));
+            context.runOnClient(client -> client.options.renderDistance().set(8));
             context.waitTicks(300);
             if (Boolean.getBoolean("phaze.guiBench.profile")) {
                 context.runOnClient(client -> {
@@ -131,17 +131,17 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         }
     }
 
-    private static void openMenu(MinecraftClient client, float blur, boolean settings) {
+    private static void openMenu(Minecraft client, float blur, boolean settings) {
         BatchedRectangle.setEnabled(true);
         Theme.getInstance().blurRadius.setValue(blur);
-        if (client.currentScreen != MenuScreen.INSTANCE) MenuScreen.INSTANCE.openGui();
+        if (client.screen != MenuScreen.INSTANCE) MenuScreen.INSTANCE.openGui();
         MenuScreen.INSTANCE.animation.setDirectionAndFinish(Direction.FORWARDS);
         MenuScreen.INSTANCE.closeCosmeticsView();
         if (settings) MenuScreen.INSTANCE.openModuleDetail(Theme.getInstance());
         else MenuScreen.INSTANCE.closeModuleDetail();
     }
 
-    private static void bench(MinecraftClient client, Scene[] scenes) {
+    private static void bench(Minecraft client, Scene[] scenes) {
         int query = GL15C.glGenQueries();
         try {
             double[][] cpu = new double[scenes.length][ROUNDS], gpu = new double[scenes.length][ROUNDS];
@@ -168,7 +168,7 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
                     // CPU and GPU overlap across frames here, as in the real render loop.
                     GL11C.glFinish();
                     long start = System.nanoTime();
-                    for (int i = 0; i < FRAMES_PER_ROUND; i++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
+                    for (int i = 0; i < FRAMES_PER_ROUND; i++) client.gameRenderer.render(DeltaTracker.ZERO, true);
                     GL11C.glFinish();
                     pipelined[s][round] = (System.nanoTime() - start) / (double) FRAMES_PER_ROUND / 1_000_000.0;
                 }
@@ -179,7 +179,7 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
                 System.out.printf(Locale.ROOT,
                         "GUI world bench [%s] %dx%d: cpu %.3f ms, gpu %.3f ms, frame %.3f ms (%.0f fps), GUI cost %.3f ms;"
                                 + " pipelined %.3f ms (%.0f fps), GUI cost %.3f ms; batch draws %d (%d instances), buffer draws %d, scissor changes %d%n",
-                        scenes[s].name(), client.getWindow().getFramebufferWidth(), client.getWindow().getFramebufferHeight(),
+                        scenes[s].name(), client.getWindow().getWidth(), client.getWindow().getHeight(),
                         median(cpu[s]), median(gpu[s]), frame, 1000.0 / frame, frame - base,
                         throughput, 1000.0 / throughput, throughput - pipelinedBase,
                         draws[s][0], draws[s][3], draws[s][1], draws[s][2]);
@@ -190,11 +190,11 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
     }
 
     /** Returns {submission nanos, GPU elapsed nanos, nanos including glFinish}. */
-    private static long[] frame(MinecraftClient client, int query) {
+    private static long[] frame(Minecraft client, int query) {
         GL11C.glFinish();
         long start = System.nanoTime();
         GL15C.glBeginQuery(GL33C.GL_TIME_ELAPSED, query);
-        client.gameRenderer.render(RenderTickCounter.ZERO, true);
+        client.gameRenderer.render(DeltaTracker.ZERO, true);
         GL15C.glEndQuery(GL33C.GL_TIME_ELAPSED);
         long submitted = System.nanoTime();
         GL11C.glFinish();

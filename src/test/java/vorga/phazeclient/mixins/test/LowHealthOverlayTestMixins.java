@@ -1,15 +1,5 @@
 package vorga.phazeclient.mixins.test;
 
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.DebugHud;
-import net.minecraft.client.gui.hud.InGameHud;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.TextureManager;
-import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,8 +7,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.LowHealthOverlayProbe;
 import vorga.phazeclient.implement.features.modules.other.LowHealthWarning;
-
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.platform.NativeImage;
 import java.util.function.Function;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.DebugScreenOverlay;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
 
 /** Test-mod-only observers. No cancellation, redirects, or replacement rendering. */
 public final class LowHealthOverlayTestMixins {
@@ -33,45 +32,45 @@ public final class LowHealthOverlayTestMixins {
         private void end(CallbackInfo ci) { LowHealthOverlayProbe.endFrame(); }
     }
 
-    @Mixin(DrawContext.class)
+    @Mixin(GuiGraphics.class)
     public abstract static class Draws {
-        @Inject(method = "draw()V", at = @At("TAIL"))
+        @Inject(method = "flush()V", at = @At("TAIL"))
         private void flushed(CallbackInfo ci) {
-            LowHealthOverlayProbe.flushed((DrawContext) (Object) this);
+            LowHealthOverlayProbe.flushed((GuiGraphics) (Object) this);
         }
 
-        @Inject(method = "drawTexture(Ljava/util/function/Function;Lnet/minecraft/util/Identifier;IIFFIIIIIII)V", at = @At("HEAD"))
-        private void mask(Function<Identifier, RenderLayer> layer, Identifier texture, int x, int y,
+        @Inject(method = "blit(Ljava/util/function/Function;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V", at = @At("HEAD"))
+        private void mask(Function<Identifier, RenderType> layer, Identifier texture, int x, int y,
                           float u, float v, int width, int height, int regionWidth, int regionHeight,
                           int textureWidth, int textureHeight, int color, CallbackInfo ci) {
-            LowHealthOverlayProbe.mask((DrawContext) (Object) this, layer, texture, x, y, width, height, color);
+            LowHealthOverlayProbe.mask((GuiGraphics) (Object) this, layer, texture, x, y, width, height, color);
         }
     }
 
     @Mixin(value = LowHealthWarning.class, remap = false)
     public abstract static class Warning {
         @Inject(method = "render", at = @At("HEAD"))
-        private void begin(DrawContext context, CallbackInfoReturnable<Boolean> cir) {
+        private void begin(GuiGraphics context, CallbackInfoReturnable<Boolean> cir) {
             LowHealthOverlayProbe.beginWarning(context);
         }
 
         @Inject(method = "render", at = @At("RETURN"))
-        private void end(DrawContext context, CallbackInfoReturnable<Boolean> cir) {
+        private void end(GuiGraphics context, CallbackInfoReturnable<Boolean> cir) {
             LowHealthOverlayProbe.endWarning(cir.getReturnValue());
         }
     }
 
-    @Mixin(InGameHud.class)
+    @Mixin(Gui.class)
     public abstract static class Hud {
         @Inject(method = "render", at = @At("TAIL"))
         private void hud(CallbackInfo ci) { LowHealthOverlayProbe.hud(); }
 
         // Observe the populated-objective overload, not the empty sidebar dispatcher.
-        @Inject(method = "renderScoreboardSidebar(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/scoreboard/ScoreboardObjective;)V", at = @At("TAIL"))
+        @Inject(method = "displayScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/world/scores/Objective;)V", at = @At("TAIL"))
         private void scoreboard(CallbackInfo ci) { LowHealthOverlayProbe.scoreboard(); }
     }
 
-    @Mixin(DebugHud.class)
+    @Mixin(DebugScreenOverlay.class)
     public abstract static class Debug {
         @Inject(method = "render", at = @At("TAIL"))
         private void debug(CallbackInfo ci) { LowHealthOverlayProbe.debug(); }
@@ -85,26 +84,26 @@ public final class LowHealthOverlayTestMixins {
 
     @Mixin(NativeImage.class)
     public abstract static class Images {
-        @Inject(method = "<init>(Lnet/minecraft/client/texture/NativeImage$Format;IIZ)V", at = @At("RETURN"))
+        @Inject(method = "<init>(Lcom/mojang/blaze3d/platform/NativeImage$Format;IIZ)V", at = @At("RETURN"))
         private void allocation(CallbackInfo ci) { LowHealthOverlayProbe.allocatedImage(); }
 
-        @Inject(method = "uploadInternal", at = @At("HEAD"))
+        @Inject(method = "_upload", at = @At("HEAD"))
         private void upload(CallbackInfo ci) { LowHealthOverlayProbe.uploadedImage(); }
     }
 
-    @Mixin(Framebuffer.class)
+    @Mixin(RenderTarget.class)
     public abstract static class Framebuffers {
         @Inject(method = "<init>", at = @At("RETURN"))
         private void allocation(CallbackInfo ci) { LowHealthOverlayProbe.framebuffer(); }
 
-        @Inject(method = {"initFbo", "beginWrite"}, at = @At("HEAD"))
+        @Inject(method = {"createBuffers", "bindWrite"}, at = @At("HEAD"))
         private void use(CallbackInfo ci) { LowHealthOverlayProbe.framebuffer(); }
     }
 
     @Mixin(TextureManager.class)
     public abstract static class Textures {
-        @Inject(method = "registerTexture(Lnet/minecraft/util/Identifier;Lnet/minecraft/client/texture/AbstractTexture;)V", at = @At("HEAD"))
-        private void register(Identifier id, net.minecraft.client.texture.AbstractTexture texture, CallbackInfo ci) {
+        @Inject(method = "register(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/texture/AbstractTexture;)V", at = @At("HEAD"))
+        private void register(Identifier id, net.minecraft.client.renderer.texture.AbstractTexture texture, CallbackInfo ci) {
             LowHealthOverlayProbe.registered(id);
         }
     }

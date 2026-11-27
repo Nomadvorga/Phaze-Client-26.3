@@ -1,6 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group;
 
 import lombok.Getter;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.SettingComponentAdder;
 import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
@@ -13,15 +15,13 @@ import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.MathHelper;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
+
+import com.mojang.blaze3d.vertex.PoseStack;
 
 @Getter
 public class GroupWindow extends AbstractWindow {
@@ -40,22 +40,22 @@ public class GroupWindow extends AbstractWindow {
 
 
     @Override
-    public void drawWindow(DrawContext context, int mouseX, int mouseY, float delta) {
-        MatrixStack matrix = context.getMatrices();
+    public void drawWindow(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        PoseStack matrix = context.pose();
 
         ScissorManager scissorManager = Main.getInstance()
                 .getScissorManager();
 
         cachedComponentHeight = calculateComponentHeight();
-        height = MathHelper.clamp(cachedComponentHeight, 0, 200);
+        height = Mth.clamp(cachedComponentHeight, 0, 200);
 
         rectangle.render(ShapeProperties.create(matrix, x, y, width, height)
                 .round(4).thickness(2).softness(1).outlineColor(applyGlobalAlpha(ColorUtil.getOutline())).color(applyGlobalAlpha(ColorUtil.getGuiRectColor(1))).build());
 
-        GuiFonts.getSize(15, INTER_BOLD).drawString(context.getMatrices(), setting.getLocalizedName(), x + 9, y + 10, applyGlobalAlpha(ColorUtil.getText()));
+        GuiFonts.getSize(15, INTER_BOLD).drawString(context.pose(), setting.getLocalizedName(), x + 9, y + 10, applyGlobalAlpha(ColorUtil.getText()));
 
-        boolean isLimitedHeight = MathHelper.clamp(height, 0, 200) == 200;
-        if (isLimitedHeight) scissorManager.push(matrix.peek().getPositionMatrix(), x, y + 23, width, height - 28);
+        boolean isLimitedHeight = Mth.clamp(height, 0, 200) == 200;
+        if (isLimitedHeight) scissorManager.push(matrix.last().pose(), x, y + 23, width, height - 28);
 
         float offset = 0;
         float totalHeight = 0.0F;
@@ -81,8 +81,8 @@ public class GroupWindow extends AbstractWindow {
         if (isLimitedHeight) scissorManager.pop();
 
         float maxScroll = Math.max(0.0F, totalHeight - (height - 23));
-        scroll = MathHelper.clamp(scroll, -maxScroll, 0);
-        smoothedScroll = MathHelper.lerp(0.1F, smoothedScroll, scroll);
+        scroll = Mth.clamp(scroll, -maxScroll, 0);
+        smoothedScroll = Mth.lerp(0.1F, smoothedScroll, scroll);
     }
 
 
@@ -169,7 +169,7 @@ public class GroupWindow extends AbstractWindow {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
-        boolean scrolled = MathHelper.clamp(height, 0, 200) == 200 && MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
+        boolean scrolled = Mth.clamp(height, 0, 200) == 200 && MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
         if (scrolled) {
             scroll += amount * 20;
         }

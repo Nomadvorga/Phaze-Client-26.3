@@ -1,12 +1,12 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.util.List;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Render-only tick interpolation. No world queries, alpha fades, timers or per-vertex allocations. */
 final class HeldPredictionView {
@@ -39,13 +39,13 @@ final class HeldPredictionView {
     private double preparedAlpha = Double.NaN;
     private long physicalVersion, originVersion = -1;
     private int originMode, originPointCount;
-    private Vec3d cachedOrigin, cachedCamera;
+    private Vec3 cachedOrigin, cachedCamera;
     private final Matrix4f cachedForward = new Matrix4f();
     private final Matrix4f cachedInverse = new Matrix4f();
     private double[] physicalCoordinates = new double[3 * 320];
     private double[] coordinates = new double[3 * (320 + STEM_SEGMENTS)];
     private int physicalPointCount, pointCount;
-    private Vec3d impact;
+    private Vec3 impact;
     private final Vector4f stemPoint = new Vector4f();
     private final Vector4f stemEnd = new Vector4f();
     private final Vector4f stemNext = new Vector4f();
@@ -76,12 +76,12 @@ final class HeldPredictionView {
     private static boolean canInterpolate(Predictions.TrajectoryResult from, Predictions.TrajectoryResult to) {
         if (from == null || to == null || from.type() != to.type() || from.face() != to.face()
                 || from.entity() != to.entity() || from.path().isEmpty() || to.path().isEmpty()
-                || from.path().getFirst().squaredDistanceTo(to.path().getFirst()) > 16.0) return false;
+                || from.path().getFirst().distanceToSqr(to.path().getFirst()) > 16.0) return false;
         if (to.type() == HitResult.Type.BLOCK) {
             // Never interpolate a marker through a wall onto another parallel surface.
-            double normalDistance = (from.impact().x - to.impact().x) * to.face().getOffsetX()
-                    + (from.impact().y - to.impact().y) * to.face().getOffsetY()
-                    + (from.impact().z - to.impact().z) * to.face().getOffsetZ();
+            double normalDistance = (from.impact().x - to.impact().x) * to.face().getStepX()
+                    + (from.impact().y - to.impact().y) * to.face().getStepY()
+                    + (from.impact().z - to.impact().z) * to.face().getStepZ();
             return Math.abs(normalDistance) < 1.0E-5;
         }
         return true;
@@ -91,13 +91,13 @@ final class HeldPredictionView {
                                  Predictions.TrajectoryResult next) {
         return this.world == world && this.owner == owner && this.type == type && this.tick + 1 == tick
                 && current != null && next != null && !current.path().isEmpty() && !next.path().isEmpty()
-                && current.path().getFirst().squaredDistanceTo(next.path().getFirst()) <= 16
+                && current.path().getFirst().distanceToSqr(next.path().getFirst()) <= 16
                 && !canInterpolate(current, next);
     }
 
     void prepare(float tickDelta) {
-        List<Vec3d> path = current.path();
-        List<Vec3d> old = previous == null ? path : previous.path();
+        List<Vec3> path = current.path();
+        List<Vec3> old = previous == null ? path : previous.path();
         double alpha = previous == null ? 1.0 : Math.max(0.0, Math.min(1.0, tickDelta));
         pointCount = 0;
         // Stationary/paused frames reuse the exact prepared arc; camera work is separate below.
@@ -111,7 +111,7 @@ final class HeldPredictionView {
         if (old == path) {
             // Immediate aim and cache hits need a copy, not two resamplings and a blend per coordinate.
             for (int i = 0; i < physicalPointCount; i++) {
-                Vec3d point = path.get(i);
+                Vec3 point = path.get(i);
                 physicalCoordinates[i * 3] = point.x;
                 physicalCoordinates[i * 3 + 1] = point.y;
                 physicalCoordinates[i * 3 + 2] = point.z;
@@ -121,7 +121,7 @@ final class HeldPredictionView {
         }
         if (path.size() == old.size()) {
             for (int i = 0; i < physicalPointCount; i++) {
-                Vec3d a = old.get(i), b = path.get(i);
+                Vec3 a = old.get(i), b = path.get(i);
                 physicalCoordinates[i * 3] = a.x + (b.x - a.x) * alpha;
                 physicalCoordinates[i * 3 + 1] = a.y + (b.y - a.y) * alpha;
                 physicalCoordinates[i * 3 + 2] = a.z + (b.z - a.z) * alpha;
@@ -131,8 +131,8 @@ final class HeldPredictionView {
                 double oldIndex = (double) i * (old.size() - 1) / (physicalPointCount - 1);
                 double newIndex = (double) i * (path.size() - 1) / (physicalPointCount - 1);
                 int oi = (int) oldIndex, ni = (int) newIndex;
-                Vec3d oa = old.get(oi), ob = old.get(Math.min(oi + 1, old.size() - 1));
-                Vec3d na = path.get(ni), nb = path.get(Math.min(ni + 1, path.size() - 1));
+                Vec3 oa = old.get(oi), ob = old.get(Math.min(oi + 1, old.size() - 1));
+                Vec3 na = path.get(ni), nb = path.get(Math.min(ni + 1, path.size() - 1));
                 double ot = oldIndex - oi, nt = newIndex - ni;
                 int offset = i * 3;
                 physicalCoordinates[offset] = blend(oa.x, ob.x, ot, na.x, nb.x, nt, alpha);
@@ -141,7 +141,7 @@ final class HeldPredictionView {
             }
         }
         int end = (physicalPointCount - 1) * 3;
-        impact = new Vec3d(physicalCoordinates[end], physicalCoordinates[end + 1], physicalCoordinates[end + 2]);
+        impact = new Vec3(physicalCoordinates[end], physicalCoordinates[end + 1], physicalCoordinates[end + 2]);
     }
 
     private static double blend(double oa, double ob, double ot, double na, double nb, double nt, double alpha) {
@@ -151,7 +151,7 @@ final class HeldPredictionView {
     }
 
     /** Unproject the real screen center, including view bobbing, hurt tilt and custom FOV. */
-    static Vec3d screenCenter(Matrix4f projection, Matrix4f modelView, Matrix4f worldView, Vec3d camera,
+    static Vec3 screenCenter(Matrix4f projection, Matrix4f modelView, Matrix4f worldView, Vec3 camera,
                               Matrix4f inverse, Vector3f point) {
         inverse.set(projection).mul(modelView).mul(worldView).invert();
         inverse.transformProject(point.set(0.0F, 0.0F, -0.95F));
@@ -162,14 +162,14 @@ final class HeldPredictionView {
     double x(int point) { return coordinates[point * 3]; }
     double y(int point) { return coordinates[point * 3 + 1]; }
     double z(int point) { return coordinates[point * 3 + 2]; }
-    Vec3d impact() { return impact; }
+    Vec3 impact() { return impact; }
     Predictions.TrajectoryResult result() { return current; }
 
     void useImmediateResult() {
         previous = null;
     }
 
-    void setWorldLaunchOrigin(Vec3d launch) {
+    void setWorldLaunchOrigin(Vec3 launch) {
         if (reuseOrigin(1, launch)) return;
         pointCount = physicalPointCount;
         if (coordinates.length < pointCount * 3) coordinates = new double[pointCount * 3];
@@ -191,7 +191,7 @@ final class HeldPredictionView {
         rememberOrigin(1, launch);
     }
 
-    void setLineOrigin(Vec3d origin) {
+    void setLineOrigin(Vec3 origin) {
         if (reuseOrigin(2, origin)) return;
         int join = beginLineOrigin(origin);
         int end = join * 3;
@@ -228,7 +228,7 @@ final class HeldPredictionView {
         rememberOrigin(2, origin);
     }
 
-    void setLineOrigin(Vec3d origin, Matrix4f forward, Matrix4f inverse, Vec3d camera) {
+    void setLineOrigin(Vec3 origin, Matrix4f forward, Matrix4f inverse, Vec3 camera) {
         if (physicalPointCount <= 2) {
             setLineOrigin(origin);
             return;
@@ -288,13 +288,13 @@ final class HeldPredictionView {
         cachedInverse.set(inverse);
     }
 
-    private boolean reuseOrigin(int mode, Vec3d origin) {
+    private boolean reuseOrigin(int mode, Vec3 origin) {
         if (originMode != mode || originVersion != physicalVersion || !origin.equals(cachedOrigin)) return false;
         pointCount = originPointCount;
         return true;
     }
 
-    private void rememberOrigin(int mode, Vec3d origin) {
+    private void rememberOrigin(int mode, Vec3 origin) {
         originMode = mode;
         originVersion = physicalVersion;
         originPointCount = pointCount;
@@ -308,7 +308,7 @@ final class HeldPredictionView {
         return span > 0 ? Math.max(0, Math.min(handle, limit)) : Math.min(0, Math.max(handle, limit));
     }
 
-    private int beginLineOrigin(Vec3d origin) {
+    private int beginLineOrigin(Vec3 origin) {
         // Replace only the existing two-tick visual stem, never a longer section of the prediction.
         int join = Math.min(STEM_TICKS, physicalPointCount - 1);
         pointCount = STEM_SEGMENTS + physicalPointCount - join;

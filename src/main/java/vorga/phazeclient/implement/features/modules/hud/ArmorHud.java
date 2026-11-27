@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -251,7 +251,7 @@ public final class ArmorHud extends Module {
     }
 
     public void setHudScale(float hudScale) {
-        this.hudScale = MathHelper.clamp(hudScale, MIN_HUD_SCALE, RectHudModule.MAX_HUD_SCALE);
+        this.hudScale = Mth.clamp(hudScale, MIN_HUD_SCALE, RectHudModule.MAX_HUD_SCALE);
     }
 
     public float getMinHudScale() {
@@ -264,7 +264,7 @@ public final class ArmorHud extends Module {
 
     public String formatDurability(int remaining, int max) {
         if ("Percent".equalsIgnoreCase(durabilityMode.getSelected())) {
-            int percent = max <= 0 ? 0 : MathHelper.clamp(Math.round((remaining * 100.0f) / max), 0, 100);
+            int percent = max <= 0 ? 0 : Mth.clamp(Math.round((remaining * 100.0f) / max), 0, 100);
             return percent + "%";
         }
         return String.valueOf(remaining);
@@ -295,9 +295,9 @@ public final class ArmorHud extends Module {
         return 0xFFFF5555; // red
     }
 
-    public int getResolvedBackgroundColor(net.minecraft.client.MinecraftClient client) {
+    public int getResolvedBackgroundColor(net.minecraft.client.Minecraft client) {
         if (isVanillaPreset()) {
-            return client.options.getTextBackgroundColor(0.5F);
+            return client.options.getBackgroundColor(0.5F);
         }
         if (isCustomColorPreset()) {
             return applyColorOptions(customBackgroundColor.getColor());
@@ -307,7 +307,7 @@ public final class ArmorHud extends Module {
         }
         var palette = MenuPalettes.byName(backgroundPreset.getSelected());
         int presetColor = adjustBrightness(palette.chipActive(), colorBrightness.getValue() / 100.0f);
-        int alpha = MathHelper.clamp(Math.round((backgroundOpacity.getValue() / 100.0f) * 255.0f), 0, 255);
+        int alpha = Mth.clamp(Math.round((backgroundOpacity.getValue() / 100.0f) * 255.0f), 0, 255);
         return (alpha << 24) | (presetColor & 0x00FFFFFF);
     }
 
@@ -341,7 +341,7 @@ public final class ArmorHud extends Module {
             gradientLastUpdateNanos = nowNanos;
             return gradientAnimationOffset;
         }
-        float deltaSeconds = MathHelper.clamp((nowNanos - gradientLastUpdateNanos) / 1_000_000_000.0F, 0.0F, 0.10F);
+        float deltaSeconds = Mth.clamp((nowNanos - gradientLastUpdateNanos) / 1_000_000_000.0F, 0.0F, 0.10F);
         gradientLastUpdateNanos = nowNanos;
         float speed = Math.max(0.0F, gradientSpeed.getValue());
         gradientAnimationOffset = (gradientAnimationOffset + deltaSeconds * speed * 0.5F) % 1.0F;
@@ -354,7 +354,7 @@ public final class ArmorHud extends Module {
             return;
         }
         if (!isGradientPreset()) {
-            int color = getResolvedBackgroundColor(MinecraftClient.getInstance());
+            int color = getResolvedBackgroundColor(Minecraft.getInstance());
             colors[0] = color;
             colors[1] = color;
             colors[2] = color;
@@ -376,7 +376,7 @@ public final class ArmorHud extends Module {
     }
 
     private int applyColorOptions(int color) {
-        int alpha = MathHelper.clamp(Math.round(((color >>> 24) & 0xFF) * (backgroundOpacity.getValue() / 100.0F)), 0, 255);
+        int alpha = Mth.clamp(Math.round(((color >>> 24) & 0xFF) * (backgroundOpacity.getValue() / 100.0F)), 0, 255);
         return (alpha << 24) | (color & 0x00FFFFFF);
     }
 
@@ -388,7 +388,7 @@ public final class ArmorHud extends Module {
     }
 
     private static int blend(int first, int second, float progress) {
-        float t = MathHelper.clamp(progress, 0.0F, 1.0F);
+        float t = Mth.clamp(progress, 0.0F, 1.0F);
         int a = Math.round(((first >>> 24) & 0xFF) + (((second >>> 24) & 0xFF) - ((first >>> 24) & 0xFF)) * t);
         int r = Math.round(((first >>> 16) & 0xFF) + (((second >>> 16) & 0xFF) - ((first >>> 16) & 0xFF)) * t);
         int g = Math.round(((first >>> 8) & 0xFF) + (((second >>> 8) & 0xFF) - ((first >>> 8) & 0xFF)) * t);
@@ -397,60 +397,60 @@ public final class ArmorHud extends Module {
     }
 
     private static int adjustBrightness(int color, float multiplier) {
-        int r = MathHelper.clamp(Math.round(((color >>> 16) & 0xFF) * multiplier), 0, 255);
-        int g = MathHelper.clamp(Math.round(((color >>> 8) & 0xFF) * multiplier), 0, 255);
-        int b = MathHelper.clamp(Math.round((color & 0xFF) * multiplier), 0, 255);
+        int r = Mth.clamp(Math.round(((color >>> 16) & 0xFF) * multiplier), 0, 255);
+        int g = Mth.clamp(Math.round(((color >>> 8) & 0xFF) * multiplier), 0, 255);
+        int b = Mth.clamp(Math.round((color & 0xFF) * multiplier), 0, 255);
         return (r << 16) | (g << 8) | b;
     }
 
     public float getHudXRatio() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return 0.0f;
         }
         resolveForCurrentScreen();
-        return MathHelper.clamp(hudX / Math.max(1.0f, client.getWindow().getWidth()), 0.0f, 1.0f);
+        return Mth.clamp(hudX / Math.max(1.0f, client.getWindow().getScreenWidth()), 0.0f, 1.0f);
     }
 
     public float getHudYRatio() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return 0.0f;
         }
         resolveForCurrentScreen();
-        return MathHelper.clamp(hudY / Math.max(1.0f, client.getWindow().getHeight()), 0.0f, 1.0f);
+        return Mth.clamp(hudY / Math.max(1.0f, client.getWindow().getScreenHeight()), 0.0f, 1.0f);
     }
 
     public void setHudXRatio(float ratio) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        this.hudX = MathHelper.clamp(ratio, 0.0f, 1.0f)
-                * Math.max(1, client.getWindow().getWidth());
+        this.hudX = Mth.clamp(ratio, 0.0f, 1.0f)
+                * Math.max(1, client.getWindow().getScreenWidth());
         markResolvedForCurrentScreen();
     }
 
     public void setHudYRatio(float ratio) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        this.hudY = MathHelper.clamp(ratio, 0.0f, 1.0f)
-                * Math.max(1, client.getWindow().getHeight());
+        this.hudY = Mth.clamp(ratio, 0.0f, 1.0f)
+                * Math.max(1, client.getWindow().getScreenHeight());
         markResolvedForCurrentScreen();
     }
 
     /** Restores a position expressed as a fraction of the current GUI size. */
     public void setHudPositionRatio(float xRatio, float yRatio) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        this.hudX = MathHelper.clamp(xRatio, 0.0f, 1.0f)
-                * Math.max(1, client.getWindow().getWidth());
-        this.hudY = MathHelper.clamp(yRatio, 0.0f, 1.0f)
-                * Math.max(1, client.getWindow().getHeight());
+        this.hudX = Mth.clamp(xRatio, 0.0f, 1.0f)
+                * Math.max(1, client.getWindow().getScreenWidth());
+        this.hudY = Mth.clamp(yRatio, 0.0f, 1.0f)
+                * Math.max(1, client.getWindow().getScreenHeight());
         markResolvedForCurrentScreen();
     }
 
@@ -467,12 +467,12 @@ public final class ArmorHud extends Module {
      * measured on, so there is nothing to fall out of sync with.
      */
     private void resolveForCurrentScreen() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        int screenWidth = client.getWindow().getWidth();
-        int screenHeight = client.getWindow().getHeight();
+        int screenWidth = client.getWindow().getScreenWidth();
+        int screenHeight = client.getWindow().getScreenHeight();
         if (screenWidth <= 0 || screenHeight <= 0) {
             return;
         }
@@ -516,12 +516,12 @@ public final class ArmorHud extends Module {
 
     /** Marks the current coordinates as belonging to the current screen. */
     private void markResolvedForCurrentScreen() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        this.hudRefWidth = client.getWindow().getWidth();
-        this.hudRefHeight = client.getWindow().getHeight();
+        this.hudRefWidth = client.getWindow().getScreenWidth();
+        this.hudRefHeight = client.getWindow().getScreenHeight();
     }
 
     /** Screen size these coordinates were measured on; -1 = unknown. */

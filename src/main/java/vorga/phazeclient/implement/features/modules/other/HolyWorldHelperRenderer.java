@@ -1,18 +1,12 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.render.Render3DUtil;
 
@@ -20,6 +14,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 public final class HolyWorldHelperRenderer {
     private static final float TRAP_RADIUS = 3.5F;
@@ -31,7 +31,7 @@ public final class HolyWorldHelperRenderer {
     private static final Geometry UNDERGROUND_GEOMETRY = createUndergroundGeometry();
     private static final Geometry SMALL_CUBE_GEOMETRY = createCubeGeometry(3.0F);
     private static final Geometry STUN_CUBE_GEOMETRY = createCubeGeometry(30.0F);
-    private static final BlockPos.Mutable GROUND_SCAN_POS = new BlockPos.Mutable();
+    private static final BlockPos.MutableBlockPos GROUND_SCAN_POS = new BlockPos.MutableBlockPos();
     private static Object cachedGroundWorld;
     private static long cachedGroundTick = Long.MIN_VALUE;
     private static int cachedGroundMinX;
@@ -44,9 +44,9 @@ public final class HolyWorldHelperRenderer {
     private HolyWorldHelperRenderer() {
     }
 
-    public static void render(MatrixStack matrices, Vec3d cameraPos, RenderTickCounter tickCounter) {
+    public static void render(PoseStack matrices, Vec3 cameraPos, DeltaTracker tickCounter) {
         HolyWorldHelper module = HolyWorldHelper.getInstance();
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) {
             return;
         }
@@ -54,7 +54,7 @@ public final class HolyWorldHelperRenderer {
         HolyWorldHelper.HighlightType type = module.getHighlightType();
         if (type == HolyWorldHelper.HighlightType.NONE) return;
 
-        var playerBlock = client.player.getBlockPos();
+        var playerBlock = client.player.blockPosition();
         // Build overlay vertices around the camera, like Predictions.
         // Converting absolute world positions to float breaks block-aligned
         // geometry once the player is far from spawn.
@@ -182,16 +182,16 @@ public final class HolyWorldHelperRenderer {
         return Geometry.of(faces, edges);
     }
 
-    private static boolean isAtLeastTwoBlocksAboveGround(MinecraftClient client) {
-        if (client.world == null || client.player == null) return false;
+    private static boolean isAtLeastTwoBlocksAboveGround(Minecraft client) {
+        if (client.level == null || client.player == null) return false;
         var box = client.player.getBoundingBox();
-        int minX = MathHelper.floor(box.minX + 0.001);
-        int maxX = MathHelper.floor(box.maxX - 0.001);
-        int minZ = MathHelper.floor(box.minZ + 0.001);
-        int maxZ = MathHelper.floor(box.maxZ - 0.001);
-        int startY = MathHelper.floor(box.minY) - 1;
-        long worldTick = client.world.getTime();
-        if (cachedGroundWorld == client.world
+        int minX = Mth.floor(box.minX + 0.001);
+        int maxX = Mth.floor(box.maxX - 0.001);
+        int minZ = Mth.floor(box.minZ + 0.001);
+        int maxZ = Mth.floor(box.maxZ - 0.001);
+        int startY = Mth.floor(box.minY) - 1;
+        long worldTick = client.level.getGameTime();
+        if (cachedGroundWorld == client.level
                 && cachedGroundTick == worldTick
                 && cachedGroundMinX == minX && cachedGroundMaxX == maxX
                 && cachedGroundMinZ == minZ && cachedGroundMaxZ == maxZ
@@ -202,18 +202,18 @@ public final class HolyWorldHelperRenderer {
         double highestSurface = Double.NEGATIVE_INFINITY;
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
-                for (int y = startY; y >= client.world.getBottomY(); y--) {
+                for (int y = startY; y >= client.level.getMinY(); y--) {
                     GROUND_SCAN_POS.set(x, y, z);
-                    var shape = client.world.getBlockState(GROUND_SCAN_POS).getCollisionShape(client.world, GROUND_SCAN_POS);
+                    var shape = client.level.getBlockState(GROUND_SCAN_POS).getCollisionShape(client.level, GROUND_SCAN_POS);
                     if (!shape.isEmpty()) {
                         highestSurface = Math.max(highestSurface,
-                                y + shape.getMax(net.minecraft.util.math.Direction.Axis.Y));
+                                y + shape.max(net.minecraft.core.Direction.Axis.Y));
                         break;
                     }
                 }
             }
         }
-        cachedGroundWorld = client.world;
+        cachedGroundWorld = client.level;
         cachedGroundTick = worldTick;
         cachedGroundMinX = minX;
         cachedGroundMaxX = maxX;
@@ -224,7 +224,7 @@ public final class HolyWorldHelperRenderer {
         return cachedAboveGround;
     }
 
-    private static void drawJakesLamp(MatrixStack matrices, float centerX, float centerY, float centerZ, int color, float fillOpacity) {
+    private static void drawJakesLamp(PoseStack matrices, float centerX, float centerY, float centerZ, int color, float fillOpacity) {
         float radius = 7.5F;
         int fillColor = (Math.round(fillOpacity * 255.0F) << 24) | (color & 0x00FFFFFF);
         Render3DUtil.drawFlatGlowDisc(matrices, centerX, centerY, centerZ, radius, fillColor,
@@ -233,10 +233,10 @@ public final class HolyWorldHelperRenderer {
                 0.20F, color, 64, true);
     }
 
-    private static void drawGeometry(MatrixStack matrices, Geometry geometry, float offsetX, float offsetY, float offsetZ,
+    private static void drawGeometry(PoseStack matrices, Geometry geometry, float offsetX, float offsetY, float offsetZ,
                                      int color, float fillOpacity) {
-        MatrixStack.Entry entry = matrices.peek();
-        Matrix4f matrix = entry.getPositionMatrix();
+        PoseStack.Pose entry = matrices.last();
+        Matrix4f matrix = entry.pose();
         float alpha = ((color >>> 24) & 255) / 255.0F;
         float red = ((color >>> 16) & 255) / 255.0F;
         float green = ((color >>> 8) & 255) / 255.0F;
@@ -250,24 +250,24 @@ public final class HolyWorldHelperRenderer {
         RenderSystem.depthMask(false);
 
         if (fillAlpha > 0.0F) {
-            RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+            RenderSystem.setShader(CoreShaders.POSITION_COLOR);
             RenderSystem.polygonOffset(-1.0F, -1.0F);
             RenderSystem.enablePolygonOffset();
-            BufferBuilder fill = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+            BufferBuilder fill = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             for (FaceBox face : geometry.faces) {
                 addFace(fill, matrix, face, offsetX, offsetY, offsetZ, red, green, blue, fillAlpha);
             }
-            BufferRenderer.drawWithGlobalProgram(fill.end());
+            BufferUploader.drawWithShader(fill.buildOrThrow());
             RenderSystem.disablePolygonOffset();
         }
 
-        RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_LINES);
+        RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
         RenderSystem.lineWidth(2.0F);
-        BufferBuilder outline = Tessellator.getInstance().begin(VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+        BufferBuilder outline = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
         for (Edge edge : geometry.edges) {
             addLine(outline, entry, edge, offsetX, offsetY, offsetZ, red, green, blue, alpha);
         }
-        BufferRenderer.drawWithGlobalProgram(outline.end());
+        BufferUploader.drawWithShader(outline.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableCull();
@@ -325,20 +325,20 @@ public final class HolyWorldHelperRenderer {
     private static void addQuad(BufferBuilder buffer, Matrix4f matrix, float r, float g, float b, float a,
                                 float ax, float ay, float az, float bx, float by, float bz,
                                 float cx, float cy, float cz, float dx, float dy, float dz) {
-        buffer.vertex(matrix, ax, ay, az).color(r, g, b, a);
-        buffer.vertex(matrix, bx, by, bz).color(r, g, b, a);
-        buffer.vertex(matrix, cx, cy, cz).color(r, g, b, a);
-        buffer.vertex(matrix, dx, dy, dz).color(r, g, b, a);
+        buffer.addVertex(matrix, ax, ay, az).setColor(r, g, b, a);
+        buffer.addVertex(matrix, bx, by, bz).setColor(r, g, b, a);
+        buffer.addVertex(matrix, cx, cy, cz).setColor(r, g, b, a);
+        buffer.addVertex(matrix, dx, dy, dz).setColor(r, g, b, a);
     }
 
-    private static void addLine(BufferBuilder buffer, MatrixStack.Entry entry, Edge edge,
+    private static void addLine(BufferBuilder buffer, PoseStack.Pose entry, Edge edge,
                                 float offsetX, float offsetY, float offsetZ,
                                 float r, float g, float b, float a) {
-        Matrix4f matrix = entry.getPositionMatrix();
-        buffer.vertex(matrix, edge.startX + offsetX, edge.startY + offsetY, edge.startZ + offsetZ)
-                .color(r, g, b, a).normal(entry, edge.normalX, edge.normalY, edge.normalZ);
-        buffer.vertex(matrix, edge.endX + offsetX, edge.endY + offsetY, edge.endZ + offsetZ)
-                .color(r, g, b, a).normal(entry, edge.normalX, edge.normalY, edge.normalZ);
+        Matrix4f matrix = entry.pose();
+        buffer.addVertex(matrix, edge.startX + offsetX, edge.startY + offsetY, edge.startZ + offsetZ)
+                .setColor(r, g, b, a).setNormal(entry, edge.normalX, edge.normalY, edge.normalZ);
+        buffer.addVertex(matrix, edge.endX + offsetX, edge.endY + offsetY, edge.endZ + offsetZ)
+                .setColor(r, g, b, a).setNormal(entry, edge.normalX, edge.normalY, edge.normalZ);
     }
 
     private record Geometry(FaceBox[] faces, Edge[] edges) {

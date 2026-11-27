@@ -3,8 +3,6 @@ package vorga.phazeclient.base.util;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.minecraft.client.MinecraftClient;
-
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,6 +17,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
 
 /**
  * Best-effort cache of online Phaze usernames.
@@ -282,8 +281,8 @@ public final class PhazePlayerPresence {
         }
 
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
-            Path runDir = client != null ? client.runDirectory.toPath() : Path.of(".");
+            Minecraft client = Minecraft.getInstance();
+            Path runDir = client != null ? client.gameDirectory.toPath() : Path.of(".");
             Path file = runDir.resolve("Phaze").resolve("files").resolve("admin_token");
             if (Files.exists(file)) {
                 String token = Files.readString(file, StandardCharsets.UTF_8).trim();
@@ -298,11 +297,11 @@ public final class PhazePlayerPresence {
 
     private void addCurrentUsername(Set<String> sink) {
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
-            if (client == null || client.getSession() == null) {
+            Minecraft client = Minecraft.getInstance();
+            if (client == null || client.getUser() == null) {
                 return;
             }
-            addUsername(sink, client.getSession().getUsername());
+            addUsername(sink, client.getUser().getName());
         } catch (Throwable ignored) {
         }
     }

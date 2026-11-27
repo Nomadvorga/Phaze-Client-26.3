@@ -1,20 +1,19 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.texture.AbstractTexture;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 
 /** Passive observations only; all access is on the client/render thread. */
 public final class LowHealthOverlayProbe {
-    public static final Identifier MASK = Identifier.of("phaze", "low_health_vignette_mask");
+    public static final Identifier MASK = Identifier.fromNamespaceAndPath("phaze", "low_health_vignette_mask");
     private static final List<Frame> frames = new ArrayList<>();
     private static boolean armed;
     private static Frame frame;
@@ -72,14 +71,14 @@ public final class LowHealthOverlayProbe {
         }
     }
 
-    public static void flushed(DrawContext context) {
+    public static void flushed(GuiGraphics context) {
         if (frame == null) return;
         frame.lastFlush = ++frame.sequence;
         frame.lastFlushContext = context;
         if (frame.returned && context == frame.warningContext) frame.flushesAfterWarning++;
     }
 
-    public static void beginWarning(DrawContext context) {
+    public static void beginWarning(GuiGraphics context) {
         if (frame == null) return;
         frame.warningCalls++;
         frame.inWarning = true;
@@ -96,21 +95,21 @@ public final class LowHealthOverlayProbe {
         frame.rendered = rendered;
     }
 
-    public static void mask(DrawContext context, Function<Identifier, RenderLayer> layer,
+    public static void mask(GuiGraphics context, Function<Identifier, RenderType> layer,
                             Identifier id, int x, int y, int width, int height, int color) {
         if (frame == null || !MASK.equals(id)) return;
         frame.quads++;
         frame.mask = ++frame.sequence;
         frame.validQuad &= frame.inWarning && context == frame.warningContext
-                && x == 0 && y == 0 && width == context.getScaledWindowWidth()
-                && height == context.getScaledWindowHeight() && (color >>> 24) > 0
-                && layer.apply(id) == RenderLayer.getGuiTexturedOverlay(id);
-        AbstractTexture texture = MinecraftClient.getInstance().getTextureManager().getTexture(id);
+                && x == 0 && y == 0 && width == context.guiWidth()
+                && height == context.guiHeight() && (color >>> 24) > 0
+                && layer.apply(id) == RenderType.guiTexturedOverlay(id);
+        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(id);
         if (cachedTexture == null) cachedTexture = texture;
-        frame.validQuad &= texture == cachedTexture && texture instanceof NativeImageBackedTexture;
-        if (texture instanceof NativeImageBackedTexture backed) {
-            frame.validQuad &= backed.getImage() != null && backed.getImage().getWidth() == 256
-                    && backed.getImage().getHeight() == 256;
+        frame.validQuad &= texture == cachedTexture && texture instanceof DynamicTexture;
+        if (texture instanceof DynamicTexture backed) {
+            frame.validQuad &= backed.getPixels() != null && backed.getPixels().getWidth() == 256
+                    && backed.getPixels().getHeight() == 256;
         }
     }
 
@@ -183,7 +182,7 @@ public final class LowHealthOverlayProbe {
         int warningCalls, quads, flushesAfterWarning, allocations, uploads, framebuffers;
         boolean inWarning, returned, rendered, flushedVanilla;
         boolean validQuad = true;
-        DrawContext lastFlushContext, warningContext;
+        GuiGraphics lastFlushContext, warningContext;
         Class<? extends Screen> screenClass;
     }
 }

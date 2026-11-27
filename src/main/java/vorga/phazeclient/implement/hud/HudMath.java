@@ -1,10 +1,10 @@
 package vorga.phazeclient.implement.hud;
 
-import net.minecraft.util.math.MathHelper;
-
 import static vorga.phazeclient.implement.hud.HudInfoText.*;
 import static vorga.phazeclient.implement.hud.HudPaint.*;
 import static vorga.phazeclient.implement.hud.HudTextDraw.*;
+
+import net.minecraft.util.Mth;
 
 /** Pure geometry and easing helpers for HUD layout and animation. */
 final class HudMath {
@@ -25,7 +25,7 @@ final class HudMath {
 
     static float approachAngle(float current, float target, float step) {
         float diff = shortestAngleDeg(target, current);
-        return wrap360(current + diff * MathHelper.clamp(step, 0.0f, 1.0f));
+        return wrap360(current + diff * Mth.clamp(step, 0.0f, 1.0f));
     }
 
     static boolean isHovered(double mouseX, double mouseY, float x, float y, float width, float height) {
@@ -41,13 +41,13 @@ final class HudMath {
 
     static float directionEdgeFade(float x, float width) {
         float fadeWidth = Math.max(18.0f, width * 0.16f);
-        float left = MathHelper.clamp((x - 4.0f) / fadeWidth, 0.0f, 1.0f);
-        float right = MathHelper.clamp((width - 4.0f - x) / fadeWidth, 0.0f, 1.0f);
+        float left = Mth.clamp((x - 4.0f) / fadeWidth, 0.0f, 1.0f);
+        float right = Mth.clamp((width - 4.0f - x) / fadeWidth, 0.0f, 1.0f);
         return smoothStep(left) * smoothStep(right);
     }
 
     static float smoothStep(float value) {
-        float t = MathHelper.clamp(value, 0.0f, 1.0f);
+        float t = Mth.clamp(value, 0.0f, 1.0f);
         return t * t * (3.0f - 2.0f * t);
     }
 

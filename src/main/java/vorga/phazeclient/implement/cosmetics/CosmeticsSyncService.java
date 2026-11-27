@@ -4,8 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.base.util.PhazeEventService;
@@ -30,6 +28,8 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
 
 /**
  * Lightweight cross-server cosmetic presence.
@@ -98,16 +98,16 @@ public final class CosmeticsSyncService {
     }
 
     /** Called from the regular client tick; it never performs network I/O. */
-    public void tick(MinecraftClient client) {
-        if (client == null || client.player == null || client.world == null
-                || client.getNetworkHandler() == null) {
+    public void tick(Minecraft client) {
+        if (client == null || client.player == null || client.level == null
+                || client.getConnection() == null) {
             localPlayerUuid = null;
             pendingSinceMs = 0L;
             publishOnJoin = true;
             return;
         }
 
-        UUID currentUuid = client.player.getUuid();
+        UUID currentUuid = client.player.getUUID();
         if (!currentUuid.equals(localPlayerUuid)) {
             localPlayerUuid = currentUuid;
             publishOnJoin = true;
@@ -202,7 +202,7 @@ public final class CosmeticsSyncService {
     }
 
     private void postLocalState() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) {
             publishOnJoin = true;
             return;
@@ -211,7 +211,7 @@ public final class CosmeticsSyncService {
         if (rules.getApiBase() == null || rules.getApiBase().isBlank()) return;
 
         CosmeticsState local = CosmeticsState.getInstance();
-        UUID playerUuid = client.player.getUuid();
+        UUID playerUuid = client.player.getUUID();
         String wing = local.isWingEquipped() ? local.getSelectedWing() : CosmeticsState.NONE;
         String cape = local.isCapeEquipped() ? local.getSelectedCape() : CosmeticsState.NONE;
         String hat = local.isHatEquipped() ? local.getSelectedHat() : CosmeticsState.NONE;
@@ -357,11 +357,11 @@ public final class CosmeticsSyncService {
         }
     }
 
-    private List<UUID> loadedPlayerUuids(MinecraftClient client) {
+    private List<UUID> loadedPlayerUuids(Minecraft client) {
         List<UUID> result = new ArrayList<>();
-        for (AbstractClientPlayerEntity player : client.world.getPlayers()) {
+        for (AbstractClientPlayer player : client.level.players()) {
             if (player == client.player) continue;
-            UUID uuid = player.getUuid();
+            UUID uuid = player.getUUID();
             // Server-side NPC plugins mint version-2 UUIDs; real players are v3 (offline) or v4.
             if (uuid.version() == 2) continue;
             result.add(uuid);

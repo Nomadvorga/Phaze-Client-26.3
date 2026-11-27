@@ -2,7 +2,7 @@ package vorga.phazeclient.mixins.sodium;
 
 import net.caffeinemc.mods.sodium.client.gui.widgets.AbstractWidget;
 import net.caffeinemc.mods.sodium.client.gui.widgets.FlatButtonWidget;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -13,7 +13,7 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 /**
  * Hand-cursor request for hovered Sodium {@link FlatButtonWidget}s.
  * Sodium 0.6.x replaces vanilla's
- * {@link net.minecraft.client.gui.widget.ClickableWidget} hierarchy
+ * {@link net.minecraft.client.gui.components.AbstractWidget} hierarchy
  * with its own {@link AbstractWidget} → {@code FlatButtonWidget}
  * chain that doesn't extend any vanilla button class, so the
  * generic {@code ClickableWidgetCursorMixin} doesn't fire over
@@ -36,7 +36,7 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 public abstract class SodiumFlatButtonCursorMixin {
 
     @Inject(method = "render", at = @At("TAIL"), require = 0)
-    private void phaze$cursorRequestHand(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$cursorRequestHand(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;
         }

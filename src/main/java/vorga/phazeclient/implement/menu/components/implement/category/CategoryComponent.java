@@ -1,9 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.category;
 
 import lombok.Getter;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -27,7 +26,7 @@ import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.module.ModuleComponent;
 import vorga.phazeclient.implement.menu.components.implement.other.ModuleDescriptionComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.*;
 
 public class CategoryComponent extends AbstractComponent {
@@ -93,13 +92,13 @@ public class CategoryComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         MenuScreen menuScreen = MenuScreen.INSTANCE;
 
         this.mouseX = mouseX;
         this.mouseY = mouseY;
 
-        drawCategoryTab(context, context.getMatrices(), mouseX, mouseY);
+        drawCategoryTab(context, context.pose(), mouseX, mouseY);
 
         ModuleCategory currentCategory = menuScreen.getCategory();
         if (!shouldRenderContentForCurrentCategory(currentCategory)) {
@@ -133,7 +132,7 @@ public class CategoryComponent extends AbstractComponent {
         float gridHeight = menuScreen.height - GRID_TOP - GRID_BOTTOM_PADDING;
         float columnWidth = (gridWidth - COLUMN_GAP * (COLUMN_COUNT - 1)) / COLUMN_COUNT;
 
-        Matrix4f positionMatrix = context.getMatrices().peek().getPositionMatrix();
+        Matrix4f positionMatrix = context.pose().last().pose();
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
         scissorManager.push(positionMatrix, gridX, gridY, gridWidth, gridHeight);
 
@@ -170,7 +169,7 @@ public class CategoryComponent extends AbstractComponent {
         renderTooltips(context);
 
         int maxScrollHeight = calculateMaxScrollHeight();
-        scroll = MathHelper.clamp(scroll, -maxScrollHeight, 0);
+        scroll = Mth.clamp(scroll, -maxScrollHeight, 0);
         smoothedScroll = MathUtil.interpolateSmooth(2, smoothedScroll, scroll);
     }
 
@@ -259,7 +258,7 @@ public class CategoryComponent extends AbstractComponent {
         return super.charTyped(chr, modifiers);
     }
 
-    private void drawCategoryTab(DrawContext context, MatrixStack matrix, int mouseX, int mouseY) {
+    private void drawCategoryTab(GuiGraphics context, PoseStack matrix, int mouseX, int mouseY) {
         boolean isSelected = MenuScreen.INSTANCE.getCategory() == category;
         selectionAnimation.setDirection(isSelected ? Direction.FORWARDS : Direction.BACKWARDS);
 
@@ -295,7 +294,7 @@ public class CategoryComponent extends AbstractComponent {
                 label,
                 CHIP_TEXT_SIZE,
                 applyGlobalAlpha(textColor),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), label, CHIP_TEXT_SIZE, x, width),
                 MenuStyle.centerMsdfTextY(CHIP_TEXT_SIZE, y, height),
                 0.0F
@@ -432,7 +431,7 @@ public class CategoryComponent extends AbstractComponent {
         return false;
     }
 
-    private void renderTooltips(DrawContext context) {
+    private void renderTooltips(GuiGraphics context) {
         ModuleDescriptionComponent descriptionComponent = MenuScreen.INSTANCE.getModuleDescriptionComponent();
         if (descriptionComponent != null) {
             descriptionComponent.hide();

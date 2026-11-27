@@ -1,12 +1,12 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.math.ChunkPos;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -72,27 +72,27 @@ public class ChunkBorders extends Module {
         return "block_overlay.png";
     }
 
-    public void renderCustomChunkBorders(MatrixStack matrices, VertexConsumerProvider vertexConsumers, double cameraX, double cameraY, double cameraZ) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.world == null || client.player == null) return;
+    public void renderCustomChunkBorders(PoseStack matrices, MultiBufferSource vertexConsumers, double cameraX, double cameraY, double cameraZ) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null || client.player == null) return;
 
         try {
             Entity cameraEntity = client.getCameraEntity();
             if (cameraEntity == null) cameraEntity = client.player;
 
-            float minY = (float) (client.world.getBottomY() - cameraY);
-            float maxY = (float) ((client.world.getTopYInclusive() + 1) - cameraY);
+            float minY = (float) (client.level.getMinY() - cameraY);
+            float maxY = (float) ((client.level.getMaxY() + 1) - cameraY);
 
-            ChunkPos chunkPos = cameraEntity.getChunkPos();
-            float minBlockX = (float) (chunkPos.getStartX() - cameraX);
-            float minBlockZ = (float) (chunkPos.getStartZ() - cameraZ);
+            ChunkPos chunkPos = cameraEntity.chunkPosition();
+            float minBlockX = (float) (chunkPos.getMinBlockX() - cameraX);
+            float minBlockZ = (float) (chunkPos.getMinBlockZ() - cameraZ);
 
-            Matrix4f posMatrix = matrices.peek().getPositionMatrix();
+            Matrix4f posMatrix = matrices.last().pose();
 
             // 1. Outer Corners (red vertical lines at 3x3 chunk boundaries around the player)
             if (outerEnabled.isValue()) {
                 double thick = (double) outerThickness.getValue();
-                VertexConsumer buf = vertexConsumers.getBuffer(RenderLayer.getDebugLineStrip(thick));
+                VertexConsumer buf = vertexConsumers.getBuffer(RenderType.debugLineStrip(thick));
 
                 int col = outerColor.getColor();
                 float r = ((col >> 16) & 0xFF) / 255.0f;
@@ -107,10 +107,10 @@ public class ChunkBorders extends Module {
                         if (innerEnabled.isValue() && (x == 0 || x == 16) && (z == 0 || z == 16)) {
                             continue;
                         }
-                        buf.vertex(posMatrix, minBlockX + x, minY, minBlockZ + z).color(r, g, b, 0.0f);
-                        buf.vertex(posMatrix, minBlockX + x, minY, minBlockZ + z).color(r, g, b, halfA);
-                        buf.vertex(posMatrix, minBlockX + x, maxY, minBlockZ + z).color(r, g, b, halfA);
-                        buf.vertex(posMatrix, minBlockX + x, maxY, minBlockZ + z).color(r, g, b, 0.0f);
+                        buf.addVertex(posMatrix, minBlockX + x, minY, minBlockZ + z).setColor(r, g, b, 0.0f);
+                        buf.addVertex(posMatrix, minBlockX + x, minY, minBlockZ + z).setColor(r, g, b, halfA);
+                        buf.addVertex(posMatrix, minBlockX + x, maxY, minBlockZ + z).setColor(r, g, b, halfA);
+                        buf.addVertex(posMatrix, minBlockX + x, maxY, minBlockZ + z).setColor(r, g, b, 0.0f);
                     }
                 }
             }
@@ -118,7 +118,7 @@ public class ChunkBorders extends Module {
             // 2. Grid (yellow vertical lines along X and Z boundaries + horizontal rings at each block level)
             if (gridEnabled.isValue()) {
                 double thick = (double) gridThickness.getValue();
-                VertexConsumer buf = vertexConsumers.getBuffer(RenderLayer.getDebugLineStrip(thick));
+                VertexConsumer buf = vertexConsumers.getBuffer(RenderType.debugLineStrip(thick));
 
                 int col = gridColor.getColor();
                 float r = ((col >> 16) & 0xFF) / 255.0f;
@@ -131,49 +131,49 @@ public class ChunkBorders extends Module {
 
                 // Vertical lines along X (at Z = 0 and Z = 16)
                 for (int x = step; x < 16; x += step) {
-                    buf.vertex(posMatrix, minBlockX + x, minY, minBlockZ).color(r, g, b, 0.0f);
-                    buf.vertex(posMatrix, minBlockX + x, minY, minBlockZ).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + x, maxY, minBlockZ).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + x, maxY, minBlockZ).color(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX + x, minY, minBlockZ).setColor(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX + x, minY, minBlockZ).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + x, maxY, minBlockZ).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + x, maxY, minBlockZ).setColor(r, g, b, 0.0f);
 
-                    buf.vertex(posMatrix, minBlockX + x, minY, minBlockZ + 16.0f).color(r, g, b, 0.0f);
-                    buf.vertex(posMatrix, minBlockX + x, minY, minBlockZ + 16.0f).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + x, maxY, minBlockZ + 16.0f).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + x, maxY, minBlockZ + 16.0f).color(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX + x, minY, minBlockZ + 16.0f).setColor(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX + x, minY, minBlockZ + 16.0f).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + x, maxY, minBlockZ + 16.0f).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + x, maxY, minBlockZ + 16.0f).setColor(r, g, b, 0.0f);
                 }
 
                 // Vertical lines along Z (at X = 0 and X = 16)
                 for (int z = step; z < 16; z += step) {
-                    buf.vertex(posMatrix, minBlockX, minY, minBlockZ + z).color(r, g, b, 0.0f);
-                    buf.vertex(posMatrix, minBlockX, minY, minBlockZ + z).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX, maxY, minBlockZ + z).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX, maxY, minBlockZ + z).color(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX, minY, minBlockZ + z).setColor(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX, minY, minBlockZ + z).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX, maxY, minBlockZ + z).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX, maxY, minBlockZ + z).setColor(r, g, b, 0.0f);
 
-                    buf.vertex(posMatrix, minBlockX + 16.0f, minY, minBlockZ + z).color(r, g, b, 0.0f);
-                    buf.vertex(posMatrix, minBlockX + 16.0f, minY, minBlockZ + z).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + 16.0f, maxY, minBlockZ + z).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + 16.0f, maxY, minBlockZ + z).color(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX + 16.0f, minY, minBlockZ + z).setColor(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX + 16.0f, minY, minBlockZ + z).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + 16.0f, maxY, minBlockZ + z).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + 16.0f, maxY, minBlockZ + z).setColor(r, g, b, 0.0f);
                 }
 
                 // Horizontal perimeter rings
-                int bottomY = client.world.getBottomY();
-                int topY = client.world.getTopYInclusive() + 1;
+                int bottomY = client.level.getMinY();
+                int topY = client.level.getMaxY() + 1;
                 for (int y = bottomY; y <= topY; y += step) {
                     float relY = (float) (y - cameraY);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ).color(r, g, b, 0.0f);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ + 16.0f).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + 16.0f, relY, minBlockZ + 16.0f).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + 16.0f, relY, minBlockZ).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ).color(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ).setColor(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ + 16.0f).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + 16.0f, relY, minBlockZ + 16.0f).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + 16.0f, relY, minBlockZ).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ).setColor(r, g, b, 0.0f);
                 }
             }
 
             // 3. Inner Corners (blue corners of current chunk + 16x16 sub-chunk horizontal frames)
             if (innerEnabled.isValue()) {
                 double thick = (double) innerThickness.getValue();
-                VertexConsumer buf = vertexConsumers.getBuffer(RenderLayer.getDebugLineStrip(thick));
+                VertexConsumer buf = vertexConsumers.getBuffer(RenderType.debugLineStrip(thick));
 
                 int col = innerColor.getColor();
                 float r = ((col >> 16) & 0xFF) / 255.0f;
@@ -185,25 +185,25 @@ public class ChunkBorders extends Module {
                 // 4 corners of current chunk
                 for (int x = 0; x <= 16; x += 16) {
                     for (int z = 0; z <= 16; z += 16) {
-                        buf.vertex(posMatrix, minBlockX + x, minY, minBlockZ + z).color(r, g, b, 0.0f);
-                        buf.vertex(posMatrix, minBlockX + x, minY, minBlockZ + z).color(r, g, b, a);
-                        buf.vertex(posMatrix, minBlockX + x, maxY, minBlockZ + z).color(r, g, b, a);
-                        buf.vertex(posMatrix, minBlockX + x, maxY, minBlockZ + z).color(r, g, b, 0.0f);
+                        buf.addVertex(posMatrix, minBlockX + x, minY, minBlockZ + z).setColor(r, g, b, 0.0f);
+                        buf.addVertex(posMatrix, minBlockX + x, minY, minBlockZ + z).setColor(r, g, b, a);
+                        buf.addVertex(posMatrix, minBlockX + x, maxY, minBlockZ + z).setColor(r, g, b, a);
+                        buf.addVertex(posMatrix, minBlockX + x, maxY, minBlockZ + z).setColor(r, g, b, 0.0f);
                     }
                 }
 
                 // 16-block sub-chunk horizontal frames
-                int bottomY = client.world.getBottomY();
-                int topY = client.world.getTopYInclusive() + 1;
+                int bottomY = client.level.getMinY();
+                int topY = client.level.getMaxY() + 1;
                 for (int y = bottomY; y <= topY; y += 16) {
                     float relY = (float) (y - cameraY);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ).color(r, g, b, 0.0f);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ + 16.0f).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + 16.0f, relY, minBlockZ + 16.0f).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX + 16.0f, relY, minBlockZ).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ).color(r, g, b, a);
-                    buf.vertex(posMatrix, minBlockX, relY, minBlockZ).color(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ).setColor(r, g, b, 0.0f);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ + 16.0f).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + 16.0f, relY, minBlockZ + 16.0f).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX + 16.0f, relY, minBlockZ).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ).setColor(r, g, b, a);
+                    buf.addVertex(posMatrix, minBlockX, relY, minBlockZ).setColor(r, g, b, 0.0f);
                 }
             }
         } catch (Throwable ignored) {

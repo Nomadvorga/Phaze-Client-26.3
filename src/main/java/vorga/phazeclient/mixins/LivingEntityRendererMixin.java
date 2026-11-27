@@ -7,18 +7,18 @@ package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.LivingEntityRenderer;
-import net.minecraft.client.render.entity.feature.FeatureRenderer;
-import net.minecraft.client.render.entity.model.EntityModel;
-import net.minecraft.client.render.entity.model.PlayerEntityModel;
-import net.minecraft.client.render.entity.state.EntityRenderState;
-import net.minecraft.client.render.entity.state.LivingEntityRenderState;
-import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.LivingEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -55,7 +55,7 @@ public abstract class LivingEntityRendererMixin<
     protected M model;
 
     @Shadow
-    protected abstract float getAnimationCounter(S state);
+    protected abstract float getWhiteOverlayProgress(S state);
 
     // ---------------------------------------------------------------
     // HitColor: capture the overlay int into FeatureRenderer instances
@@ -63,17 +63,17 @@ public abstract class LivingEntityRendererMixin<
     // ---------------------------------------------------------------
 
     @WrapOperation(
-            method = {"render(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V"},
+            method = {"render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"},
             at = {@At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/render/entity/feature/FeatureRenderer;render(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/client/render/entity/state/EntityRenderState;FF)V"
+                    target = "Lnet/minecraft/client/renderer/entity/layers/RenderLayer;render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/renderer/entity/state/EntityRenderState;FF)V"
             )},
             require = 1
     )
     private void phaze$renderFeatureWithHitColorOverlay(
-            FeatureRenderer<?, ?> featureRenderer,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            RenderLayer<?, ?> featureRenderer,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             int light,
             EntityRenderState entityRenderState,
             float limbAngle,
@@ -83,7 +83,7 @@ public abstract class LivingEntityRendererMixin<
         if (HitColor.getInstance().isEnabled() && featureRenderer instanceof OverlayRendered rendered) {
             @SuppressWarnings("unchecked")
             S livingEntityRenderState = (S) entityRenderState;
-            int overlay = LivingEntityRenderer.getOverlay(livingEntityRenderState, this.getAnimationCounter(livingEntityRenderState));
+            int overlay = LivingEntityRenderer.getOverlayCoords(livingEntityRenderState, this.getWhiteOverlayProgress(livingEntityRenderState));
             rendered.setOverlay(overlay);
             OverlayReloadListener.event();
         }
@@ -97,7 +97,7 @@ public abstract class LivingEntityRendererMixin<
     // ---------------------------------------------------------------
 
     @Inject(
-            method = "hasLabel(Lnet/minecraft/entity/LivingEntity;D)Z",
+            method = "shouldShowName(Lnet/minecraft/world/entity/LivingEntity;D)Z",
             at = @At("HEAD"),
             cancellable = true
     )
@@ -107,7 +107,7 @@ public abstract class LivingEntityRendererMixin<
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null || client.options == null) {
             return;
         }
@@ -117,12 +117,12 @@ public abstract class LivingEntityRendererMixin<
             return;
         }
 
-        if (module.hideInF1.isValue() && client.options.hudHidden) {
+        if (module.hideInF1.isValue() && client.options.hideGui) {
             cir.setReturnValue(false);
             return;
         }
 
-        if (!module.thirdPersonNametag.isValue() && !client.options.getPerspective().isFirstPerson()) {
+        if (!module.thirdPersonNametag.isValue() && !client.options.getCameraType().isFirstPerson()) {
             cir.setReturnValue(false);
             return;
         }
@@ -135,13 +135,13 @@ public abstract class LivingEntityRendererMixin<
     // ---------------------------------------------------------------
 
     @Inject(
-            method = "render(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            method = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
             at = @At("TAIL")
     )
     private void phaze$drawHitRange(
             S state,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             int light,
             CallbackInfo ci
     ) {
@@ -150,11 +150,11 @@ public abstract class LivingEntityRendererMixin<
             return;
         }
 
-        if (!(state instanceof PlayerEntityRenderState playerState)) {
+        if (!(state instanceof AvatarRenderState playerState)) {
             return;
         }
 
-        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return;
         }
@@ -177,13 +177,13 @@ public abstract class LivingEntityRendererMixin<
             }
         }
 
-        if (playerState.deathTime > 0.0f || playerState.invisibleToPlayer || playerState.sleepingDirection != null) {
+        if (playerState.deathTime > 0.0f || playerState.isInvisibleToPlayer || playerState.bedOrientation != null) {
             return;
         }
 
         @SuppressWarnings("unchecked")
         LivingEntityRenderer<T, S, M> renderer = (LivingEntityRenderer<T, S, M>) (Object) this;
-        HitRangeCircleRenderer.drawCircle(matrices, playerState, (float) renderer.getPositionOffset(state).y);
+        HitRangeCircleRenderer.drawCircle(matrices, playerState, (float) renderer.getRenderOffset(state).y);
     }
 
     /**
@@ -192,78 +192,78 @@ public abstract class LivingEntityRendererMixin<
      * independent from the third-person camera rotation.
      */
     @Inject(
-            method = "render(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            method = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/util/math/MatrixStack;pop()V",
+                    target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V",
                     shift = At.Shift.BEFORE
             )
     )
     private void phaze$renderCosmeticInBodySpace(
             S state,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             int light,
             CallbackInfo ci
     ) {
-        if (state instanceof PlayerEntityRenderState playerState) {
+        if (state instanceof AvatarRenderState playerState) {
             // ModelPart.rotate applies the exact live torso pivot/pitch used by
             // vanilla. In particular, sneaking moves and bends the attachment
             // point as one unit, so cosmetics cannot separate from the back.
-            if (this.model instanceof PlayerEntityModel playerModel) {
-                MatrixStack.Entry stableLightingEntry = matrices.peek();
-                matrices.push();
-                playerModel.body.rotate(matrices);
+            if (this.model instanceof PlayerModel playerModel) {
+                PoseStack.Pose stableLightingEntry = matrices.last();
+                matrices.pushPose();
+                playerModel.body.translateAndRotate(matrices);
                 CosmeticsRenderer.renderLocalPlayer(
                         matrices, vertexConsumers, playerState, light,
                         stableLightingEntry
                 );
-                matrices.pop();
+                matrices.popPose();
 
-                matrices.push();
-                playerModel.head.rotate(matrices);
+                matrices.pushPose();
+                playerModel.head.translateAndRotate(matrices);
                 CosmeticsRenderer.renderHeadCosmetic(
                         matrices, vertexConsumers, playerState, light,
                         stableLightingEntry
                 );
-                matrices.pop();
+                matrices.popPose();
             } else {
                 CosmeticsRenderer.renderLocalPlayer(
                         matrices, vertexConsumers, playerState, light,
-                        matrices.peek()
+                        matrices.last()
                 );
             }
         }
     }
 
-    @Inject(method = "render(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/entity/model/EntityModel;setAngles(Lnet/minecraft/client/render/entity/state/EntityRenderState;)V", shift = At.Shift.AFTER), require = 1)
+    @Inject(method = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;)V", shift = At.Shift.AFTER), require = 1)
     private void phaze$applyThreeDSkins(
             S state,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             int light,
             CallbackInfo ci
     ) {
-        if (state instanceof PlayerEntityRenderState playerState && this.model instanceof PlayerEntityModel playerModel) {
+        if (state instanceof AvatarRenderState playerState && this.model instanceof PlayerModel playerModel) {
             vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper.preRender(playerModel, playerState);
         }
     }
 
-    @Inject(method = "render(Lnet/minecraft/client/render/entity/state/LivingEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/math/MatrixStack;pop()V", shift = At.Shift.BEFORE), require = 1)
+    @Inject(method = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V", shift = At.Shift.BEFORE), require = 1)
     private void phaze$restoreThreeDSkins(
             S state,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             int light,
             CallbackInfo ci
     ) {
-        if (this.model instanceof PlayerEntityModel playerModel) {
-            if (state instanceof PlayerEntityRenderState playerState) {
+        if (this.model instanceof PlayerModel playerModel) {
+            if (state instanceof AvatarRenderState playerState) {
                 vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper.postRender(
                         playerModel, playerState, matrices, vertexConsumers, light,
-                        LivingEntityRenderer.getOverlay(playerState, this.getAnimationCounter((S) playerState)));
+                        LivingEntityRenderer.getOverlayCoords(playerState, this.getWhiteOverlayProgress((S) playerState)));
             }
         }
     }

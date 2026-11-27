@@ -1,20 +1,20 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.BufferAllocator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 import java.util.SequencedMap;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import java.util.Map;
 
-@Mixin(VertexConsumerProvider.Immediate.class)
+@Mixin(MultiBufferSource.BufferSource.class)
 public interface VertexConsumerProviderImmediateAccessor {
-    @Accessor("layerBuffers")
-    SequencedMap<RenderLayer, BufferAllocator> phaze$getLayerBuffers();
+    @Accessor("fixedBuffers")
+    SequencedMap<RenderType, ByteBufferBuilder> phaze$getLayerBuffers();
 
-    @Accessor("pending")
-    Map<RenderLayer, BufferBuilder> phaze$getPendingLayers();
+    @Accessor("startedBuilders")
+    Map<RenderType, BufferBuilder> phaze$getPendingLayers();
 }

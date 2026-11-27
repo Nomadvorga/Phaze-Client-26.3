@@ -1,11 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -16,6 +10,12 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 /**
  * Per-player totem-pop tracker.
@@ -127,7 +127,7 @@ public final class TotemTracker extends Module {
      * the {@code EntityRenderer.renderLabelIfPresent} method we have
      * to hook for the nametag suffix only receives an
      * {@code EntityRenderState} (with no UUID surface) and a
-     * decorated {@link Text}. The text's plain string at least
+     * decorated {@link Component}. The text's plain string at least
      * <em>contains</em> the player's name even when the server has
      * prepended a rank prefix, so a substring lookup against this
      * keyed map works without us having to reach back through the
@@ -164,7 +164,7 @@ public final class TotemTracker extends Module {
      * vanilla dispatches the {@code USE_TOTEM_OF_UNDYING} status to
      * a {@link LivingEntity}.
      *
-     * <p>Filters down to {@link PlayerEntity} (so non-player totem
+     * <p>Filters down to {@link Player} (so non-player totem
      * usage on Vindicators / Evokers / Iron Golems doesn't pollute
      * the counter) and to entities within the configured
      * {@link #radius} of the local player. Both filters are
@@ -177,10 +177,10 @@ public final class TotemTracker extends Module {
         if (!isEnabled() || entity == null) {
             return;
         }
-        if (!(entity instanceof PlayerEntity player)) {
+        if (!(entity instanceof Player player)) {
             return;
         }
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) {
             return;
         }
@@ -190,7 +190,7 @@ public final class TotemTracker extends Module {
             return;
         }
         double maxDist = radius.getValue();
-        double distSq = player.squaredDistanceTo(client.player);
+        double distSq = player.distanceToSqr(client.player);
         if (distSq > maxDist * maxDist) {
             return;
         }
@@ -206,13 +206,13 @@ public final class TotemTracker extends Module {
             // Compose a coloured chat row: gold {prefix}, white name,
             // gray descriptor, red {-N}. Goes through the local
             // chat-message path so it doesn't leak to the server.
-            MutableText line = Text.literal("[Phaze] ").formatted(Formatting.GOLD)
-                    .append(Text.literal(name).formatted(Formatting.WHITE))
-                    .append(Text.literal(" lost a totem ").formatted(Formatting.GRAY))
-                    .append(Text.literal("(-" + newCount + ")").formatted(Formatting.RED));
+            MutableComponent line = Component.literal("[Phaze] ").withStyle(ChatFormatting.GOLD)
+                    .append(Component.literal(name).withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal(" lost a totem ").withStyle(ChatFormatting.GRAY))
+                    .append(Component.literal("(-" + newCount + ")").withStyle(ChatFormatting.RED));
             client.execute(() -> {
-                if (client.inGameHud != null) {
-                    client.inGameHud.getChatHud().addMessage(line);
+                if (client.gui != null) {
+                    client.gui.getChat().addMessage(line);
                 }
             });
         }
@@ -268,7 +268,7 @@ public final class TotemTracker extends Module {
      * be decorated for this player" check. Used by the nametag
      * mixin to short-circuit the suffix append when the toggle is
      * off or no count exists - avoids building the {@link
-     * MutableText} copy on the hot render path.
+     * MutableComponent} copy on the hot render path.
      */
     public boolean shouldDecorateNametag(String name) {
         return isEnabled() && nametagSuffix.isValue() && getLossCount(name) > 0;

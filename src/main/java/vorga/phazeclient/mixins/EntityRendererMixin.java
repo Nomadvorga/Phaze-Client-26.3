@@ -1,19 +1,5 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.render.OutlineVertexConsumerProvider;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.EntityRenderer;
-import net.minecraft.client.render.entity.PlayerEntityRenderer;
-import net.minecraft.client.render.entity.state.EntityRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.MathHelper;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,9 +14,22 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.features.modules.hud.NametagHud;
 import vorga.phazeclient.implement.features.modules.other.TotemTracker;
 import vorga.phazeclient.implement.hud.PaperDollRenderer;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.OutlineBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 
 /**
  * Consolidated {@link EntityRenderer} mixin merging the {@link NametagHud}
@@ -38,7 +37,7 @@ import java.util.Map;
  * tag) and the {@link TotemTracker} per-player loss suffix.
  *
  * <h3>Independence</h3>
- * Both features touch {@code renderLabelIfPresent}'s {@link Text} arg
+ * Both features touch {@code renderLabelIfPresent}'s {@link Component} arg
  * via {@code @ModifyVariable(argsOnly=true, ordinal=0)} and Mixin
  * stacks them in declaration order across the file. Order between
  * "append totem suffix" and "recolor own name" is irrelevant - the
@@ -77,15 +76,15 @@ public abstract class EntityRendererMixin {
     private static int lastBackgroundInputColor = Integer.MIN_VALUE;
     private static int lastBackgroundResolvedColor = 0;
 
-    @Inject(method = "hasLabel(Lnet/minecraft/entity/Entity;D)Z", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "shouldShowName(Lnet/minecraft/world/entity/Entity;D)Z", at = @At("HEAD"), cancellable = true)
     private void phaze$allowOwnNametagInFirstPerson(Entity entity, double squaredDistanceToCamera, CallbackInfoReturnable<Boolean> cir) {
         NametagHud module = NametagHud.getInstance();
         if (!module.isEnabled()) return;
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.options == null || client.player == null) return;
 
-        if (module.hideInF1.isValue() && client.options.hudHidden) {
+        if (module.hideInF1.isValue() && client.options.hideGui) {
             cir.setReturnValue(false);
             return;
         }
@@ -98,23 +97,23 @@ public abstract class EntityRendererMixin {
         // projected into a giant rounded-looking shape over most of the
         // screen. The option controls the useful case only: the local label
         // while the player model is visible in third person.
-        boolean firstPerson = client.options.getPerspective().isFirstPerson();
+        boolean firstPerson = client.options.getCameraType().isFirstPerson();
         cir.setReturnValue(!firstPerson && module.thirdPersonNametag.isValue());
     }
 
     @Inject(
-            method = "renderLabelIfPresent(Lnet/minecraft/client/render/entity/state/EntityRenderState;Lnet/minecraft/text/Text;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            method = "renderNameTag(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/network/chat/Component;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
             at = @At("HEAD"),
             cancellable = true
     )
-    private void phaze$controlNametagVisibility(EntityRenderState state, Text text, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci) {
+    private void phaze$controlNametagVisibility(EntityRenderState state, Component text, PoseStack matrices, MultiBufferSource vertexConsumers, int light, CallbackInfo ci) {
         // InventoryScreen applies the cosmetics preview yaw to everything the
         // entity renderer draws, including its label. Undo only that yaw so
         // the nametag remains billboarded toward the GUI camera when the
         // player is viewed from behind.
         Float previewBodyYaw = CosmeticsRenderer.previewBodyYaw();
         if (previewBodyYaw != null) {
-            matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(-previewBodyYaw));
+            matrices.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-previewBodyYaw));
         }
 
         // renderLabelIfPresent is shared by every entity renderer. Reset all
@@ -130,26 +129,26 @@ public abstract class EntityRendererMixin {
         NametagHud module = NametagHud.getInstance();
         if (!module.isEnabled()) return;
 
-        phaze$currentLabelDistance = (float) Math.sqrt(Math.max(0.0, state.squaredDistanceToCamera));
-        MinecraftClient client = MinecraftClient.getInstance();
+        phaze$currentLabelDistance = (float) Math.sqrt(Math.max(0.0, state.distanceToCameraSq));
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.options == null) return;
 
-        if (module.hideInF1.isValue() && client.options.hudHidden) {
+        if (module.hideInF1.isValue() && client.options.hideGui) {
             ci.cancel();
             return;
         }
 
-        if (state.squaredDistanceToCamera > 4096.0) {
+        if (state.distanceToCameraSq > 4096.0) {
             ci.cancel();
             return;
         }
     }
 
     @Redirect(
-            method = "renderLabelIfPresent(Lnet/minecraft/client/render/entity/state/EntityRenderState;Lnet/minecraft/text/Text;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/font/TextRenderer;draw(Lnet/minecraft/text/Text;FFIZLorg/joml/Matrix4f;Lnet/minecraft/client/render/VertexConsumerProvider;Lnet/minecraft/client/font/TextRenderer$TextLayerType;II)I")
+            method = "renderNameTag(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/network/chat/Component;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Font;drawInBatch(Lnet/minecraft/network/chat/Component;FFIZLorg/joml/Matrix4f;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/gui/Font$DisplayMode;II)I")
     )
-    private int phaze$drawNametagWithSettings(TextRenderer textRenderer, Text text, float x, float y, int color, boolean shadow, Matrix4f matrix, VertexConsumerProvider vertexConsumers, TextRenderer.TextLayerType layerType, int backgroundColor, int light) {
+    private int phaze$drawNametagWithSettings(Font textRenderer, Component text, float x, float y, int color, boolean shadow, Matrix4f matrix, MultiBufferSource vertexConsumers, Font.DisplayMode layerType, int backgroundColor, int light) {
         NametagHud module = NametagHud.getInstance();
         int resolvedBackground = phaze$drawBlurBackgroundIfNeeded(
                 phaze$getCachedTextWidth(textRenderer, text),
@@ -160,7 +159,7 @@ public abstract class EntityRendererMixin {
                 layerType,
                 backgroundColor
         );
-        int result = textRenderer.draw(
+        int result = textRenderer.drawInBatch(
                 text,
                 x,
                 y,
@@ -185,10 +184,10 @@ public abstract class EntityRendererMixin {
     }
 
     @Redirect(
-            method = "renderLabelIfPresent(Lnet/minecraft/client/render/entity/state/EntityRenderState;Lnet/minecraft/text/Text;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/font/TextRenderer;draw(Lnet/minecraft/text/OrderedText;FFIZLorg/joml/Matrix4f;Lnet/minecraft/client/render/VertexConsumerProvider;Lnet/minecraft/client/font/TextRenderer$TextLayerType;II)I")
+            method = "renderNameTag(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/network/chat/Component;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Font;drawInBatch(Lnet/minecraft/util/FormattedCharSequence;FFIZLorg/joml/Matrix4f;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/gui/Font$DisplayMode;II)I")
     )
-    private int phaze$drawOrderedNametagWithSettings(TextRenderer textRenderer, OrderedText text, float x, float y, int color, boolean shadow, Matrix4f matrix, VertexConsumerProvider vertexConsumers, TextRenderer.TextLayerType layerType, int backgroundColor, int light) {
+    private int phaze$drawOrderedNametagWithSettings(Font textRenderer, FormattedCharSequence text, float x, float y, int color, boolean shadow, Matrix4f matrix, MultiBufferSource vertexConsumers, Font.DisplayMode layerType, int backgroundColor, int light) {
         NametagHud module = NametagHud.getInstance();
         int resolvedBackground = phaze$drawBlurBackgroundIfNeeded(
                 phaze$getCachedTextWidth(textRenderer, text),
@@ -199,7 +198,7 @@ public abstract class EntityRendererMixin {
                 layerType,
                 backgroundColor
         );
-        int result = textRenderer.draw(
+        int result = textRenderer.drawInBatch(
                 text,
                 x,
                 y,
@@ -224,16 +223,16 @@ public abstract class EntityRendererMixin {
     }
 
     @ModifyVariable(
-            method = "renderLabelIfPresent(Lnet/minecraft/client/render/entity/state/EntityRenderState;Lnet/minecraft/text/Text;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            method = "renderNameTag(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/network/chat/Component;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
             at = @At("HEAD"),
             argsOnly = true,
             ordinal = 0
     )
-    private Text phaze$modifyNametagText(Text original) {
+    private Component phaze$modifyNametagText(Component original) {
         NametagHud module = NametagHud.getInstance();
         if (!module.isEnabled() || original == null) return original;
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) return original;
 
         String selfName = client.player.getName().getString();
@@ -242,24 +241,24 @@ public abstract class EntityRendererMixin {
             textColor = 0x55FFFF;
         }
 
-        MutableText styled = original.copy();
+        MutableComponent styled = original.copy();
         styled.setStyle(styled.getStyle().withColor(textColor));
         return styled;
     }
 
     /** Group mates on this server get the teammate colour; ranks and suffixes with their own colour keep it. */
     @ModifyVariable(
-            method = "renderLabelIfPresent(Lnet/minecraft/client/render/entity/state/EntityRenderState;Lnet/minecraft/text/Text;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            method = "renderNameTag(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/network/chat/Component;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
             at = @At("HEAD"),
             argsOnly = true,
             ordinal = 0
     )
-    private Text phaze$colorTeammate(Text original) {
-        if (original == null || !((Object) this instanceof PlayerEntityRenderer)) return original;
+    private Component phaze$colorTeammate(Component original) {
+        if (original == null || !((Object) this instanceof AvatarRenderer)) return original;
         if (vorga.phazeclient.base.util.MessengerService.getInstance().getTeammates().isEmpty()) return original;
         String identity = PhazeBadgeUtil.extractNametagIdentity(original.getString());
         if (!vorga.phazeclient.implement.messenger.ChatWorld.isTeammate(identity)) return original;
-        MutableText styled = original.copy();
+        MutableComponent styled = original.copy();
         styled.setStyle(styled.getStyle().withColor(vorga.phazeclient.implement.messenger.ChatWorld.TEAMMATE_COLOR));
         return styled;
     }
@@ -273,12 +272,12 @@ public abstract class EntityRendererMixin {
      * the other rewrites style on the original substring.
      */
     @ModifyVariable(
-            method = "renderLabelIfPresent(Lnet/minecraft/client/render/entity/state/EntityRenderState;Lnet/minecraft/text/Text;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            method = "renderNameTag(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/network/chat/Component;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
             at = @At("HEAD"),
             argsOnly = true,
             ordinal = 0
     )
-    private Text phaze$appendTotemSuffix(Text original) {
+    private Component phaze$appendTotemSuffix(Component original) {
         TotemTracker tracker = TotemTracker.getInstance();
         if (tracker == null || !tracker.isEnabled() || !tracker.nametagSuffix.isValue()) {
             return original;
@@ -291,23 +290,23 @@ public abstract class EntityRendererMixin {
         if (count <= 0) {
             return original;
         }
-        MutableText decorated = original.copy();
-        decorated.append(Text.literal(" | ").formatted(Formatting.GRAY));
-        decorated.append(Text.literal("-" + count).formatted(Formatting.RED));
+        MutableComponent decorated = original.copy();
+        decorated.append(Component.literal(" | ").withStyle(ChatFormatting.GRAY));
+        decorated.append(Component.literal("-" + count).withStyle(ChatFormatting.RED));
         return decorated;
     }
 
     @ModifyVariable(
-            method = "renderLabelIfPresent(Lnet/minecraft/client/render/entity/state/EntityRenderState;Lnet/minecraft/text/Text;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+            method = "renderNameTag(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/network/chat/Component;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
             at = @At("HEAD"),
             argsOnly = true,
             ordinal = 0
     )
-    private Text phaze$prependBadgePadding(Text original) {
+    private Component phaze$prependBadgePadding(Component original) {
         // Server holograms and armor-stand labels often contain a player's
         // name, but they are not that player's nametag. Badge only the label
         // emitted by the real player renderer.
-        if (original == null || !((Object) this instanceof PlayerEntityRenderer)) {
+        if (original == null || !((Object) this instanceof AvatarRenderer)) {
             return original;
         }
         String identity = PhazeBadgeUtil.extractNametagIdentity(original.getString());
@@ -343,7 +342,7 @@ public abstract class EntityRendererMixin {
             return lastBackgroundResolvedColor;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         int out = client != null ? module.getResolvedBackgroundColor(client) : vanillaBackgroundColor;
 
         lastBackgroundSettingsSignature = settingsSignature;
@@ -354,10 +353,10 @@ public abstract class EntityRendererMixin {
 
     private static void phaze$drawNametagBadgeIfNeeded(
             Matrix4f matrix,
-            VertexConsumerProvider vertexConsumers,
+            MultiBufferSource vertexConsumers,
             float x,
             float y,
-            TextRenderer.TextLayerType layerType,
+            Font.DisplayMode layerType,
             int light,
             int color
     ) {
@@ -381,8 +380,8 @@ public abstract class EntityRendererMixin {
             Matrix4f matrix,
             float x,
             float y,
-            VertexConsumerProvider vertexConsumers,
-            TextRenderer.TextLayerType layerType,
+            MultiBufferSource vertexConsumers,
+            Font.DisplayMode layerType,
             int vanillaBackgroundColor
     ) {
         NametagHud module = NametagHud.getInstance();
@@ -394,7 +393,7 @@ public abstract class EntityRendererMixin {
 
         // Draw the blur itself only on the primary text pass. The auxiliary
         // pass contributes just the cheap selected-color fallback.
-        if (layerType != TextRenderer.TextLayerType.NORMAL) {
+        if (layerType != Font.DisplayMode.NORMAL) {
             // Vanilla already submits the through-wall background in this
             // SEE_THROUGH text pass. Reuse that rectangle as our selected-color
             // fallback instead of issuing a separate solid draw for every
@@ -437,8 +436,8 @@ public abstract class EntityRendererMixin {
             return 0;
         }
 
-        float quality = MathHelper.clamp(0.35f + blurRadius * 0.10f, 0.35f, 4.2f);
-        MinecraftClient client = MinecraftClient.getInstance();
+        float quality = Mth.clamp(0.35f + blurRadius * 0.10f, 0.35f, 4.2f);
+        Minecraft client = Minecraft.getInstance();
         float distance = phaze$currentLabelDistance;
         float distanceFactor = phaze$blurDistanceFactor(distance);
         float playerSpeed = Blur.INSTANCE.getPlayerSpeed(client);
@@ -453,7 +452,7 @@ public abstract class EntityRendererMixin {
         quality *= distanceFactor;
 
         if (playerSpeed > 20.0f) {
-            float speedFactor = MathHelper.clamp(20.0f / playerSpeed, 0.3f, 1.0f);
+            float speedFactor = Mth.clamp(20.0f / playerSpeed, 0.3f, 1.0f);
             quality *= speedFactor;
         }
 
@@ -496,12 +495,12 @@ public abstract class EntityRendererMixin {
         if (distance >= 30.0f) {
             return 0.0f;
         }
-        float t = MathHelper.clamp((distance - 24.0f) / 6.0f, 0.0f, 1.0f);
+        float t = Mth.clamp((distance - 24.0f) / 6.0f, 0.0f, 1.0f);
         float smoothstep = t * t * (3.0f - 2.0f * t);
         return 1.0f - smoothstep;
     }
 
-    private static void phaze$prepareDepthAwareBlur(VertexConsumerProvider vertexConsumers) {
+    private static void phaze$prepareDepthAwareBlur(MultiBufferSource vertexConsumers) {
         if (phaze$depthPreparedThisLabel) {
             return;
         }
@@ -511,11 +510,11 @@ public abstract class EntityRendererMixin {
         phaze$depthPreparedThisLabel = true;
     }
 
-    private static void phaze$flushCurrentNametagLayer(VertexConsumerProvider vertexConsumers) {
-        VertexConsumerProvider.Immediate immediate = null;
-        if (vertexConsumers instanceof VertexConsumerProvider.Immediate direct) {
+    private static void phaze$flushCurrentNametagLayer(MultiBufferSource vertexConsumers) {
+        MultiBufferSource.BufferSource immediate = null;
+        if (vertexConsumers instanceof MultiBufferSource.BufferSource direct) {
             immediate = direct;
-        } else if (vertexConsumers instanceof OutlineVertexConsumerProvider outline) {
+        } else if (vertexConsumers instanceof OutlineBufferSource outline) {
             immediate = ((OutlineVertexConsumerProviderAccessor) outline).phaze$getParent();
         }
         if (immediate != null) {
@@ -523,28 +522,28 @@ public abstract class EntityRendererMixin {
             // afterward when TextRenderer requests its own layer anyway.
             // Move only that flush forward instead of draining every fixed
             // entity buffer for every nametag.
-            immediate.drawCurrentLayer();
+            immediate.endLastBatch();
         }
     }
 
-    private static int phaze$getCachedTextWidth(TextRenderer textRenderer, Text text) {
+    private static int phaze$getCachedTextWidth(Font textRenderer, Component text) {
         String key = text.getString();
         Integer cached = TEXT_WIDTH_CACHE.get(key);
         if (cached != null) {
             return cached;
         }
-        int width = textRenderer.getWidth(text);
+        int width = textRenderer.width(text);
         TEXT_WIDTH_CACHE.put(key, width);
         return width;
     }
 
-    private static int phaze$getCachedTextWidth(TextRenderer textRenderer, OrderedText text) {
+    private static int phaze$getCachedTextWidth(Font textRenderer, FormattedCharSequence text) {
         String key = text.toString();
         Integer cached = TEXT_WIDTH_CACHE.get(key);
         if (cached != null) {
             return cached;
         }
-        int width = textRenderer.getWidth(text);
+        int width = textRenderer.width(text);
         TEXT_WIDTH_CACHE.put(key, width);
         return width;
     }
@@ -570,14 +569,14 @@ public abstract class EntityRendererMixin {
         com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
         com.mojang.blaze3d.systems.RenderSystem.disableDepthTest();
         com.mojang.blaze3d.systems.RenderSystem.depthMask(false);
-        com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.gl.ShaderProgramKeys.POSITION_COLOR);
-        net.minecraft.client.render.BufferBuilder buffer = net.minecraft.client.render.Tessellator.getInstance()
-                .begin(net.minecraft.client.render.VertexFormat.DrawMode.QUADS, net.minecraft.client.render.VertexFormats.POSITION_COLOR);
-        buffer.vertex(matrix, x, y, 0.0f).color(r, g, b, a);
-        buffer.vertex(matrix, x, y + height, 0.0f).color(r, g, b, a);
-        buffer.vertex(matrix, x + width, y + height, 0.0f).color(r, g, b, a);
-        buffer.vertex(matrix, x + width, y, 0.0f).color(r, g, b, a);
-        net.minecraft.client.render.BufferRenderer.drawWithGlobalProgram(buffer.end());
+        com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.renderer.CoreShaders.POSITION_COLOR);
+        com.mojang.blaze3d.vertex.BufferBuilder buffer = com.mojang.blaze3d.vertex.Tesselator.getInstance()
+                .begin(com.mojang.renderpearl.api.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR);
+        buffer.addVertex(matrix, x, y, 0.0f).setColor(r, g, b, a);
+        buffer.addVertex(matrix, x, y + height, 0.0f).setColor(r, g, b, a);
+        buffer.addVertex(matrix, x + width, y + height, 0.0f).setColor(r, g, b, a);
+        buffer.addVertex(matrix, x + width, y, 0.0f).setColor(r, g, b, a);
+        com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(buffer.buildOrThrow());
         com.mojang.blaze3d.systems.RenderSystem.depthMask(true);
         com.mojang.blaze3d.systems.RenderSystem.enableDepthTest();
         com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();

@@ -1,19 +1,19 @@
 package vorga.phazeclient.implement.messenger;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.scoreboard.Scoreboard;
-import net.minecraft.scoreboard.ScoreboardDisplaySlot;
-import net.minecraft.scoreboard.ScoreboardEntry;
-import net.minecraft.scoreboard.ScoreboardObjective;
-import net.minecraft.scoreboard.Team;
-import net.minecraft.util.Formatting;
 import vorga.phazeclient.base.util.ServerUtil;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerScoreEntry;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 
 /**
  * Which anarchy of a multi-anarchy network the player is on, read from the
@@ -40,7 +40,7 @@ public final class AnarchyDetector {
     private enum Network { FUNTIME, HOLYWORLD }
 
     private static volatile String current;
-    private static ClientWorld world;
+    private static ClientLevel world;
     private static int ticks;
 
     private AnarchyDetector() {
@@ -51,9 +51,9 @@ public final class AnarchyDetector {
         return current;
     }
 
-    public static void tick(MinecraftClient client) {
-        if (client.world != world) {
-            world = client.world;
+    public static void tick(Minecraft client) {
+        if (client.level != world) {
+            world = client.level;
             current = null;
             ticks = 0;
         }
@@ -85,24 +85,24 @@ public final class AnarchyDetector {
     }
 
     private static String scan(Scoreboard scoreboard, Network network) {
-        ScoreboardObjective objective = scoreboard.getObjectiveForSlot(ScoreboardDisplaySlot.SIDEBAR);
+        Objective objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
         if (objective == null) return null;
-        List<ScoreboardEntry> entries = new ArrayList<>();
-        for (ScoreboardEntry entry : scoreboard.getScoreboardEntries(objective)) {
-            if (!entry.hidden()) entries.add(entry);
+        List<PlayerScoreEntry> entries = new ArrayList<>();
+        for (PlayerScoreEntry entry : scoreboard.listPlayerScores(objective)) {
+            if (!entry.isHidden()) entries.add(entry);
         }
         // Bottom line first: the lowest score is drawn last.
         entries.sort((a, b) -> {
             int byValue = Integer.compare(a.value(), b.value());
             return byValue != 0 ? byValue : String.CASE_INSENSITIVE_ORDER.compare(b.owner(), a.owner());
         });
-        for (ScoreboardEntry entry : entries) {
-            Team team = scoreboard.getScoreHolderTeam(entry.owner());
-            String line = Formatting.strip(Team.decorateName(team, entry.name()).getString());
+        for (PlayerScoreEntry entry : entries) {
+            PlayerTeam team = scoreboard.getPlayersTeam(entry.owner());
+            String line = ChatFormatting.stripFormatting(PlayerTeam.formatNameForTeam(team, entry.ownerName()).getString());
             String label = parse(line, network);
             if (label != null) return label;
         }
-        return network == Network.FUNTIME ? parse(Formatting.strip(objective.getDisplayName().getString()), network) : null;
+        return network == Network.FUNTIME ? parse(ChatFormatting.stripFormatting(objective.getDisplayName().getString()), network) : null;
     }
 
     private static String parse(String line, Network network) {

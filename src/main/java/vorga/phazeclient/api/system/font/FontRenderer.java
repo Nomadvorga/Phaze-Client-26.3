@@ -1,6 +1,9 @@
 package vorga.phazeclient.api.system.font;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.chars.Char2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -9,6 +12,11 @@ import it.unimi.dsi.fastutil.objects.ObjectList;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
 import vorga.phazeclient.api.system.font.entry.DrawEntry;
 import vorga.phazeclient.api.system.font.glyph.Glyph;
 import vorga.phazeclient.api.system.font.glyph.GlyphMap;
@@ -16,22 +24,14 @@ import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.color.ColorUtil;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.base.util.other.StringUtil;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Matrix4f;
 
 import java.awt.*;
 
-import static net.minecraft.client.render.VertexFormat.DrawMode.QUADS;
-import static net.minecraft.client.render.VertexFormats.POSITION_TEXTURE_COLOR;
+import static com.mojang.renderpearl.api.vertex.VertexFormat.Mode.QUADS;
+import static com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR;
 
 @Setter
 @Accessors(chain = true)
@@ -117,7 +117,7 @@ public class FontRenderer implements QuickImports {
         }
     }
 
-    public void drawText(MatrixStack matrix, Text text, double x, double y) {
+    public void drawText(PoseStack matrix, Component text, double x, double y) {
         StringBuilder sb = acquireStringBuilder();
         try {
             findStyle(sb, text);
@@ -127,15 +127,15 @@ public class FontRenderer implements QuickImports {
         }
     }
 
-    public void findStyle(StringBuilder sb, Text component) {
+    public void findStyle(StringBuilder sb, Component component) {
         Style style = component.getStyle();
         if (component.getSiblings().isEmpty()) {
-            if (style.getColor() != null) sb.append(ColorUtil.formatting(style.getColor().getRgb()));
-            sb.append(component.getString()).append(Formatting.RESET);
-        } else component.getWithStyle(style).forEach(text -> findStyle(sb, text));
+            if (style.getColor() != null) sb.append(ColorUtil.formatting(style.getColor().getValue()));
+            sb.append(component.getString()).append(ChatFormatting.RESET);
+        } else component.toFlatList(style).forEach(text -> findStyle(sb, text));
     }
 
-    public void drawStringWithScroll(MatrixStack matrix, String text, double x, double y, float width, int color) {
+    public void drawStringWithScroll(PoseStack matrix, String text, double x, double y, float width, int color) {
         String separation = "  |  ";
         float textWidth = getStringWidth(text + separation);
 
@@ -147,7 +147,7 @@ public class FontRenderer implements QuickImports {
         drawString(matrix, text + separation + text, x - MathUtil.textScrolling(textWidth), y, color);
     }
 
-    public void drawString(MatrixStack matrix, String text, double x, double y, int color) {
+    public void drawString(PoseStack matrix, String text, double x, double y, int color) {
         int length = text.length();
         float xOffset = 0;
         float yOffset = 0;
@@ -222,7 +222,7 @@ public class FontRenderer implements QuickImports {
         clearGlyphCache();
     }
 
-    public void drawGradientString(MatrixStack matrix, String text, double x, double y, int colorStart, int colorEnd) {
+    public void drawGradientString(PoseStack matrix, String text, double x, double y, int colorStart, int colorEnd) {
         float xOffset = 0;
         float yOffset = 0;
         int lineStart = 0;
@@ -253,7 +253,7 @@ public class FontRenderer implements QuickImports {
         clearGlyphCache();
     }
 
-    public void drawAnimatedGradientString(MatrixStack matrix, String text, double x, double y,
+    public void drawAnimatedGradientString(PoseStack matrix, String text, double x, double y,
                                           int colorStart, int colorEnd, double waveLength, double speed) {
         ANIMATION_TIME = System.currentTimeMillis() / 1000.0;
 
@@ -291,7 +291,7 @@ public class FontRenderer implements QuickImports {
         clearGlyphCache();
     }
 
-    public void drawAnimatedGradientString(MatrixStack matrix, String text, double x, double y,
+    public void drawAnimatedGradientString(PoseStack matrix, String text, double x, double y,
                                           int colorStart, int colorEnd) {
         drawAnimatedGradientString(matrix, text, x, y, colorStart, colorEnd, Math.PI, 5.0);
     }
@@ -303,7 +303,7 @@ public class FontRenderer implements QuickImports {
         GLYPH_PAGE_CACHE.clear();
     }
 
-    private void drawGlyphs(MatrixStack matrix, double x, double y) {
+    private void drawGlyphs(PoseStack matrix, double x, double y) {
         // All FontRenderer.drawXxx variants funnel through here for the
         // actual GPU submission; flushing the BatchedRectangle queue
         // before the glyph BufferBuilder begins keeps draw order
@@ -311,17 +311,17 @@ public class FontRenderer implements QuickImports {
         // tessellator state.
         vorga.phazeclient.api.system.shape.batched.BatchedRectangle.flushIfBatching();
 
-        matrix.push();
+        matrix.pushPose();
         matrix.translate(x, y - 3F, 0);
         matrix.scale(0.5F, 0.5F, 1);
-        Matrix4f matrix4f = matrix.peek().getPositionMatrix();
+        Matrix4f matrix4f = matrix.last().pose();
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
         for (Identifier identifier : GLYPH_PAGE_CACHE.keySet()) {
             RenderSystem.setShaderTexture(0, identifier);
-        BufferBuilder buffer = tessellator().begin(QUADS, POSITION_TEXTURE_COLOR);
+        BufferBuilder buffer = tessellator().begin(QUADS, POSITION_TEX_COLOR);
             for (DrawEntry drawEntry : GLYPH_PAGE_CACHE.get(identifier)) {
                 float x1 = drawEntry.atX();
                 float y1 = drawEntry.atY();
@@ -339,22 +339,22 @@ public class FontRenderer implements QuickImports {
 
                 int color = drawEntry.color();
 
-                buffer.vertex(matrix4f, x1 + 0, y1 + height, 0).texture(u1, v2).color(color);
-                buffer.vertex(matrix4f, x1 + width, y1 + height, 0).texture(u2, v2).color(color);
-                buffer.vertex(matrix4f, x1 + width, y1 + 0, 0).texture(u2, v1).color(color);
-                buffer.vertex(matrix4f, x1 + 0, y1 + 0, 0).texture(u1, v1).color(color);
+                buffer.addVertex(matrix4f, x1 + 0, y1 + height, 0).setUv(u1, v2).setColor(color);
+                buffer.addVertex(matrix4f, x1 + width, y1 + height, 0).setUv(u2, v2).setColor(color);
+                buffer.addVertex(matrix4f, x1 + width, y1 + 0, 0).setUv(u2, v1).setColor(color);
+                buffer.addVertex(matrix4f, x1 + 0, y1 + 0, 0).setUv(u1, v1).setColor(color);
             }
-            BufferRenderer.drawWithGlobalProgram(buffer.end());
+            BufferUploader.drawWithShader(buffer.buildOrThrow());
         }
         RenderSystem.disableBlend();
-        matrix.pop();
+        matrix.popPose();
     }
 
-    public void drawCenteredString(MatrixStack stack, String s, double x, double y, int color) {
+    public void drawCenteredString(PoseStack stack, String s, double x, double y, int color) {
         drawString(stack, s, (int) (x - getStringWidth(s) / 2f), (float) y, color);
     }
 
-    public float getStringWidth(Text text) {
+    public float getStringWidth(Component text) {
         return text != null ? getStringWidth(text.getString()) : 0;
     }
 
@@ -384,7 +384,7 @@ public class FontRenderer implements QuickImports {
         return Math.max(currentLine, maxPreviousLines) / 2;
     }
 
-    public float getStringHeight(Text text) {
+    public float getStringHeight(Component text) {
         return getStringHeight(text.getString());
     }
 
@@ -444,6 +444,6 @@ public class FontRenderer implements QuickImports {
 
     @Contract(value = "-> new", pure = true)
     public static @NotNull Identifier randomIdentifier() {
-        return Identifier.of("phaze", "temp/" + StringUtil.randomString(32));
+        return Identifier.fromNamespaceAndPath("phaze", "temp/" + StringUtil.randomString(32));
     }
 }

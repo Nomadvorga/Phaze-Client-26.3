@@ -1,24 +1,5 @@
 package vorga.phazeclient.implement.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.item.Item;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Block;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.tag.BlockTags;
 import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
 import vorga.phazeclient.implement.features.modules.hud.DayCounterHud;
 import vorga.phazeclient.implement.features.modules.hud.RectHudModule;
@@ -28,6 +9,25 @@ import vorga.phazeclient.implement.features.modules.hud.TimeHud;
 import vorga.phazeclient.implement.features.modules.other.AutoSprint;
 import vorga.phazeclient.implement.features.modules.other.StreamerMode;
 import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
@@ -36,27 +36,27 @@ final class HudInfoText {
     private HudInfoText() {}
 
     static String formatDurabilityText(ArmorHud module, ItemStack stack) {
-        if (!stack.isDamageable()) {
+        if (!stack.isDamageableItem()) {
             return "-";
         }
-        int remaining = Math.max(0, stack.getMaxDamage() - stack.getDamage());
+        int remaining = Math.max(0, stack.getMaxDamage() - stack.getDamageValue());
         return module.formatDurability(remaining, stack.getMaxDamage());
     }
 
-    static String getSprintHudText(MinecraftClient client) {
+    static String getSprintHudText(Minecraft client) {
         // Sprint HUD now displays state without surrounding [] - the
         // qualifier sources (Key Held / AutoSprint / Vanilla) live in
         // round parens so the line reads naturally as one phrase.
         if (client.player == null || client.options == null) {
             return "Not Sprinting";
         }
-        if (client.player.getAbilities().flying && client.options.sneakKey.isPressed()) {
+        if (client.player.getAbilities().flying && client.options.keyShift.isDown()) {
             return "Flying Descending";
         }
         if (client.player.getAbilities().flying) {
             return "Flying";
         }
-        if (client.options.sneakKey.isPressed() || client.player.isSneaking()) {
+        if (client.options.keyShift.isDown() || client.player.isShiftKeyDown()) {
             return "Sneaking (Key Held)";
         }
         // AutoSprint label override: when the module is on AND its
@@ -68,7 +68,7 @@ final class HudInfoText {
         // (AutoSprint)" would be a lie.
         AutoSprint autoSprint = AutoSprint.getInstance();
         boolean autoSprintActive = autoSprint.isEnabled() && autoSprint.showInSprintHud.isValue();
-        if (client.options.sprintKey.isPressed()) {
+        if (client.options.keySprint.isDown()) {
             return autoSprintActive ? "Sprinting (AutoSprint)" : "Sprinting (Key Held)";
         }
         if (client.player.isSprinting()) {
@@ -77,16 +77,16 @@ final class HudInfoText {
         return "Not Sprinting";
     }
 
-    static String getDayCounterText(MinecraftClient client) {
+    static String getDayCounterText(Minecraft client) {
         DayCounterHud module = DayCounterHud.getInstance();
-        if (client.world == null) {
+        if (client.level == null) {
             // Idle / pre-world state: keep the legacy "0 Days" text in
             // the default order, but still respect the user's
             // {@code reverseOrder} preference so the HUD doesn't flip
             // formats the moment the world finishes loading.
             return module.reverseOrder.isValue() ? "Day: 0" : "0 Days";
         }
-        long days = Math.max(0L, client.world.getTime() / 24000L) + 1;
+        long days = Math.max(0L, client.level.getGameTime() / 24000L) + 1;
         if (module.reverseOrder.isValue()) {
             // Label-prefixed, plain-number form. We deliberately drop
             // the singular/plural distinction here because "Day: 1"
@@ -96,7 +96,7 @@ final class HudInfoText {
         return days + (days == 1L ? " Day" : " Days");
     }
 
-    static String getTimeHudText(TimeHud module, MinecraftClient client) {
+    static String getTimeHudText(TimeHud module, Minecraft client) {
         LocalTime now = LocalTime.now();
         boolean is24 = module.hour24.isValue();
         boolean wantSeconds = module.showSeconds.isValue();
@@ -109,8 +109,8 @@ final class HudInfoText {
             pattern = wantSeconds ? "h:mm:ss" : "h:mm";
         }
         String time = now.format(DateTimeFormatter.ofPattern(pattern, Locale.US));
-        if (module.showPhase.isValue() && client != null && client.world != null) {
-            TimeHud.Phase phase = module.phaseForTime(client.world.getTimeOfDay());
+        if (module.showPhase.isValue() && client != null && client.level != null) {
+            TimeHud.Phase phase = module.phaseForTime(client.level.getDayTime());
             String label = module.colorPhase.isValue() ? phase.colorCode + phase.label + "§r" : phase.label;
             return time + " " + label;
         }
@@ -156,21 +156,21 @@ final class HudInfoText {
         };
     }
 
-    static String getBiomeName(MinecraftClient client, BlockPos pos) {
-        if (client.world == null) {
+    static String getBiomeName(Minecraft client, BlockPos pos) {
+        if (client.level == null) {
             return "Unknown";
         }
-        return client.world.getBiome(pos).getKey()
-                .map(key -> toTitleCase(key.getValue().getPath()))
+        return client.level.getBiome(pos).unwrapKey()
+                .map(key -> toTitleCase(key.location().getPath()))
                 .orElse("Unknown");
     }
 
-    static int getBiomeColor(MinecraftClient client, BlockPos pos) {
-        if (client.world == null) {
+    static int getBiomeColor(Minecraft client, BlockPos pos) {
+        if (client.level == null) {
             return 0xFFFF55;
         }
-        String biomeId = client.world.getBiome(pos).getKey()
-                .map(key -> key.getValue().getPath())
+        String biomeId = client.level.getBiome(pos).unwrapKey()
+                .map(key -> key.location().getPath())
                 .orElse("");
         return switch (biomeId) {
             case "river", "frozen_river" -> 0x55AAFF;
@@ -266,15 +266,15 @@ final class HudInfoText {
         };
     }
 
-    static int getServerPing(MinecraftClient client) {
-        if (client.getNetworkHandler() == null || client.player == null) {
+    static int getServerPing(Minecraft client) {
+        if (client.getConnection() == null || client.player == null) {
             return 0;
         }
-        PlayerListEntry entry = client.getNetworkHandler().getPlayerListEntry(client.player.getUuid());
+        PlayerInfo entry = client.getConnection().getPlayerInfo(client.player.getUUID());
         return entry == null ? 0 : Math.max(0, entry.getLatency());
     }
 
-    static String getKeyLabel(Text keyText) {
+    static String getKeyLabel(Component keyText) {
         String value = keyText == null ? "" : keyText.getString();
         if (value == null || value.isBlank()) {
             return "?";
@@ -285,8 +285,8 @@ final class HudInfoText {
         return value.toUpperCase(Locale.ROOT);
     }
 
-    static String getEffectName(StatusEffectInstance effect) {
-        String name = effect.getEffectType().value().getName().getString();
+    static String getEffectName(MobEffectInstance effect) {
+        String name = effect.getEffect().value().getDisplayName().getString();
         int amplifier = effect.getAmplifier();
         if (amplifier >= 1) {
             name = name + " " + toRoman(amplifier + 1);
@@ -309,8 +309,8 @@ final class HudInfoText {
         };
     }
 
-    static String formatEffectDuration(StatusEffectInstance effect) {
-        if (effect.isInfinite()) {
+    static String formatEffectDuration(MobEffectInstance effect) {
+        if (effect.isInfiniteDuration()) {
             // Infinity glyph (U+221E) - reads instantly as "permanent"
             // and lines up nicely under the effect name.
             return "\u221E";
@@ -321,13 +321,13 @@ final class HudInfoText {
         return String.format(Locale.US, "%02d:%02d", minutes, seconds);
     }
 
-    static String getWailaText(MinecraftClient client) {
+    static String getWailaText(Minecraft client) {
         WailaHud waila = WailaHud.getInstance();
-        if (client.player == null || client.world == null) {
+        if (client.player == null || client.level == null) {
             return waila.alwaysShow.isValue() ? "No target" : "";
         }
 
-        HitResult hit = client.player.raycast(4.5, 0.0f, false);
+        HitResult hit = client.player.pick(4.5, 0.0f, false);
         
         if (hit.getType() == HitResult.Type.MISS) {
             return waila.alwaysShow.isValue() ? "No target" : "";
@@ -337,7 +337,7 @@ final class HudInfoText {
 
         if (hit.getType() == HitResult.Type.BLOCK) {
             BlockPos pos = ((BlockHitResult)hit).getBlockPos();
-            BlockState state = client.world.getBlockState(pos);
+            BlockState state = client.level.getBlockState(pos);
             Block block = state.getBlock();
 
             // Block name (uses Minecraft language)
@@ -379,15 +379,15 @@ final class HudInfoText {
                 if (client.player.isCreative()) {
                     sb.append("\nBreak Time: Instant");
                 } else {
-                    float hardness = state.getHardness(client.world, pos);
+                    float hardness = state.getDestroySpeed(client.level, pos);
                     if (hardness <= 0) {
                         sb.append("\nBreak Time: Instant");
                     } else {
-                        float breakSpeed = client.player.getBlockBreakingSpeed(state);
+                        float breakSpeed = client.player.getDestroySpeed(state);
                         if (breakSpeed <= 0) {
                             sb.append("\nBreak Time: Never");
                         } else {
-                            boolean canHarvest = client.player.canHarvest(state);
+                            boolean canHarvest = client.player.hasCorrectToolForDrops(state);
                             int divider = canHarvest ? 30 : 100;
                             float breakTime = hardness / breakSpeed * divider / 20.0f;
                             if (breakTime < 0.05f) {
@@ -407,7 +407,7 @@ final class HudInfoText {
             
             // Add entity type info
             EntityType<?> entityType = entity.getType();
-            sb.append("\nType: ").append(entityType.getName().getString());
+            sb.append("\nType: ").append(entityType.getDescription().getString());
         }
 
         return sb.toString();
@@ -438,32 +438,32 @@ final class HudInfoText {
      */
     static String resolveCorrectTool(BlockState state) {
         String tier = "";
-        if (state.isIn(BlockTags.NEEDS_DIAMOND_TOOL)) {
+        if (state.is(BlockTags.NEEDS_DIAMOND_TOOL)) {
             tier = "Diamond ";
-        } else if (state.isIn(BlockTags.NEEDS_IRON_TOOL)) {
+        } else if (state.is(BlockTags.NEEDS_IRON_TOOL)) {
             tier = "Iron ";
-        } else if (state.isIn(BlockTags.NEEDS_STONE_TOOL)) {
+        } else if (state.is(BlockTags.NEEDS_STONE_TOOL)) {
             tier = "Stone ";
         }
-        if (state.isIn(BlockTags.PICKAXE_MINEABLE)) return tier + "Pickaxe";
-        if (state.isIn(BlockTags.AXE_MINEABLE))     return tier + "Axe";
-        if (state.isIn(BlockTags.SHOVEL_MINEABLE))  return tier + "Shovel";
-        if (state.isIn(BlockTags.HOE_MINEABLE))     return tier + "Hoe";
-        if (state.isIn(BlockTags.SWORD_EFFICIENT))  return "Sword";
+        if (state.is(BlockTags.MINEABLE_WITH_PICKAXE)) return tier + "Pickaxe";
+        if (state.is(BlockTags.MINEABLE_WITH_AXE))     return tier + "Axe";
+        if (state.is(BlockTags.MINEABLE_WITH_SHOVEL))  return tier + "Shovel";
+        if (state.is(BlockTags.MINEABLE_WITH_HOE))     return tier + "Hoe";
+        if (state.is(BlockTags.SWORD_EFFICIENT))  return "Sword";
         return "Hand";
     }
 
-    static ItemStack getWailaIcon(MinecraftClient client) {
+    static ItemStack getWailaIcon(Minecraft client) {
         WailaHud waila = WailaHud.getInstance();
         if (!waila.showIcon.isValue()) {
             return null;
         }
         
-        if (client.player == null || client.world == null) {
+        if (client.player == null || client.level == null) {
             return null;
         }
 
-        HitResult hit = client.player.raycast(4.5, 0.0f, false);
+        HitResult hit = client.player.pick(4.5, 0.0f, false);
         
         if (hit.getType() == HitResult.Type.MISS) {
             // Return barrier block icon for "No target"
@@ -472,7 +472,7 @@ final class HudInfoText {
 
         if (hit.getType() == HitResult.Type.BLOCK) {
             BlockPos pos = ((BlockHitResult)hit).getBlockPos();
-            BlockState state = client.world.getBlockState(pos);
+            BlockState state = client.level.getBlockState(pos);
             Block block = state.getBlock();
             
             // Get block as item stack for icon
@@ -485,8 +485,8 @@ final class HudInfoText {
             
             // For item frames, show the held item
             if (entity.getType() == EntityType.ITEM_FRAME || entity.getType() == EntityType.GLOW_ITEM_FRAME) {
-                net.minecraft.entity.decoration.ItemFrameEntity itemFrame = (net.minecraft.entity.decoration.ItemFrameEntity)entity;
-                ItemStack heldItem = itemFrame.getHeldItemStack();
+                net.minecraft.world.entity.decoration.ItemFrame itemFrame = (net.minecraft.world.entity.decoration.ItemFrame)entity;
+                ItemStack heldItem = itemFrame.getItem();
                 if (!heldItem.isEmpty()) {
                     return heldItem;
                 }
@@ -494,9 +494,9 @@ final class HudInfoText {
             
             // Try to get spawn egg for entity type
             try {
-                String entityName = entity.getType().getName().getString().toLowerCase().replace(" ", "_");
-                Identifier spawnEggId = Identifier.of("minecraft", entityName + "_spawn_egg");
-                Item spawnEgg = Registries.ITEM.get(spawnEggId);
+                String entityName = entity.getType().getDescription().getString().toLowerCase().replace(" ", "_");
+                Identifier spawnEggId = Identifier.fromNamespaceAndPath("minecraft", entityName + "_spawn_egg");
+                Item spawnEgg = BuiltInRegistries.ITEM.getValue(spawnEggId);
                 if (spawnEgg != null && spawnEgg != Items.AIR) {
                     return new ItemStack(spawnEgg);
                 }

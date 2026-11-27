@@ -1,16 +1,14 @@
 package vorga.phazeclient.implement.menu;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.implement.Rectangle;
 import vorga.phazeclient.base.util.PhazeAnnouncements;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
  * Draws operator announcements as a stack of cards near the top of the
@@ -72,19 +70,19 @@ public final class AnnouncementOverlay {
     private AnnouncementOverlay() {
     }
 
-    public static void render(DrawContext context) {
+    public static void render(GuiGraphics context) {
         List<PhazeAnnouncements.Banner> banners = PhazeAnnouncements.activeBanners();
         if (banners.isEmpty()) {
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
 
-        float screenWidth = client.getWindow().getScaledWidth();
-        float screenHeight = client.getWindow().getScaledHeight();
+        float screenWidth = client.getWindow().getGuiScaledWidth();
+        float screenHeight = client.getWindow().getGuiScaledHeight();
         float maxCardWidth = Math.min(MAX_WIDTH, screenWidth - 24.0F);
         float maxTextWidth = maxCardWidth - PAD_X * 2.0F;
 
@@ -93,7 +91,7 @@ public final class AnnouncementOverlay {
         // at an exact pixel.
         float y = Math.max(MIN_TOP_MARGIN, screenHeight * TOP_FRACTION);
 
-        MatrixStack matrices = context.getMatrices();
+        PoseStack matrices = context.pose();
         long now = System.currentTimeMillis();
 
         for (PhazeAnnouncements.Banner banner : banners) {
@@ -131,7 +129,7 @@ public final class AnnouncementOverlay {
                 MsdfRenderer.renderText(
                         MsdfFonts.bold(), line, TEXT_SIZE,
                         MenuStyle.withAlpha(banner.color(), alpha),
-                        matrices.peek().getPositionMatrix(),
+                        matrices.last().pose(),
                         lineX, textY, 0.0F);
                 textY += lineHeight;
             }

@@ -1,26 +1,25 @@
 package vorga.phazeclient.api.system.colorcorrection;
 
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
 import net.fabricmc.loader.api.FabricLoader;
-
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-public final class TintingVertexConsumerProvider implements VertexConsumerProvider {
+public final class TintingVertexConsumerProvider implements MultiBufferSource {
     private static final boolean SODIUM_LOADED = FabricLoader.getInstance().isModLoaded("sodium");
-    private final VertexConsumerProvider parent;
+    private final MultiBufferSource parent;
     private final WorldColorCorrectionController.Target target;
-    private final Map<RenderLayer, CachedConsumer> cache = new IdentityHashMap<>();
+    private final Map<RenderType, CachedConsumer> cache = new IdentityHashMap<>();
 
-    public TintingVertexConsumerProvider(VertexConsumerProvider parent, WorldColorCorrectionController.Target target) {
+    public TintingVertexConsumerProvider(MultiBufferSource parent, WorldColorCorrectionController.Target target) {
         this.parent = parent;
         this.target = target;
     }
 
     @Override
-    public VertexConsumer getBuffer(RenderLayer layer) {
+    public VertexConsumer getBuffer(RenderType layer) {
         if (layer == null) {
             return parent.getBuffer(null);
         }

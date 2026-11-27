@@ -1,13 +1,12 @@
 package vorga.phazeclient.base.util;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ServerInfo;
-
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
 
 /**
  * Utility class for server detection
@@ -161,29 +160,29 @@ public class ServerUtil {
      * </ol>
      */
     public static String getCurrentServerHost() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) return "";
 
         // Singleplayer never has a remote host. Cheaper than
         // resolving network handler on each tick from the client thread.
-        if (mc.isInSingleplayer()) return "";
+        if (mc.isLocalServer()) return "";
 
-        ServerInfo entry = mc.getCurrentServerEntry();
-        if (entry != null && entry.address != null) {
-            return stripPort(entry.address);
+        ServerData entry = mc.getCurrentServer();
+        if (entry != null && entry.ip != null) {
+            return stripPort(entry.ip);
         }
 
-        var handler = mc.getNetworkHandler();
+        var handler = mc.getConnection();
         if (handler == null) return "";
 
-        ServerInfo handlerInfo = handler.getServerInfo();
-        if (handlerInfo != null && handlerInfo.address != null) {
-            return stripPort(handlerInfo.address);
+        ServerData handlerInfo = handler.getServerData();
+        if (handlerInfo != null && handlerInfo.ip != null) {
+            return stripPort(handlerInfo.ip);
         }
 
         // Live connection peer fallback - only useful when the
         // server-info object disappeared mid-session (transfer/relogin).
-        SocketAddress peer = handler.getConnection().getAddress();
+        SocketAddress peer = handler.getConnection().getRemoteAddress();
         if (peer instanceof InetSocketAddress isa && isa.getHostString() != null) {
             return stripPort(isa.getHostString());
         }
@@ -250,11 +249,11 @@ public class ServerUtil {
     }
 
     private static boolean isSingleplayerOrHasAnyServerSegment(Set<String> expectedSegments) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             return false;
         }
-        if (mc.isInSingleplayer()) {
+        if (mc.isLocalServer()) {
             return true;
         }
         return hasAnyServerSegment(expectedSegments);

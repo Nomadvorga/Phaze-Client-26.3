@@ -1,16 +1,16 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.model.ModelPart;
+import net.minecraft.client.model.geom.ModelPart;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-@Mixin(ModelPart.Cuboid.class)
+@Mixin(ModelPart.Cube.class)
 public interface ModelPartCuboidAccessor {
-    @Accessor("sides")
-    ModelPart.Quad[] phaze$getSides();
+    @Accessor("polygons")
+    ModelPart.Polygon[] phaze$getSides();
 
     @Mutable
-    @Accessor("sides")
-    void phaze$setSides(ModelPart.Quad[] sides);
+    @Accessor("polygons")
+    void phaze$setSides(ModelPart.Polygon[] sides);
 }

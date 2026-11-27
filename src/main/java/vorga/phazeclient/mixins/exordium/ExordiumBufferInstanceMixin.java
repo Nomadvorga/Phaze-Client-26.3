@@ -1,6 +1,6 @@
 package vorga.phazeclient.mixins.exordium;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,7 +18,7 @@ public abstract class ExordiumBufferInstanceMixin {
     @Inject(method = "renderBuffer", at = @At("HEAD"), remap = false)
     private void phaze$beforeRenderBuffer(
             Object state,
-            DrawContext context,
+            GuiGraphics context,
             CallbackInfoReturnable<Boolean> cir
     ) {
         ExordiumAnimationBridge.beforeBufferRender(this, context);
@@ -27,7 +27,7 @@ public abstract class ExordiumBufferInstanceMixin {
     @Inject(method = "renderBuffer", at = @At("RETURN"), remap = false)
     private void phaze$afterRenderBuffer(
             Object state,
-            DrawContext context,
+            GuiGraphics context,
             CallbackInfoReturnable<Boolean> cir
     ) {
         ExordiumAnimationBridge.afterBufferRender(this);
@@ -36,7 +36,7 @@ public abstract class ExordiumBufferInstanceMixin {
     @Inject(method = "postRender", at = @At("RETURN"), remap = false)
     private void phaze$afterPostRender(
             Object state,
-            DrawContext context,
+            GuiGraphics context,
             CallbackInfo ci
     ) {
         ExordiumAnimationBridge.afterBufferPostRender(this);

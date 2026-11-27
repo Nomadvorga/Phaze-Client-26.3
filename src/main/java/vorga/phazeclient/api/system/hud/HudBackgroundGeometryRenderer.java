@@ -1,25 +1,25 @@
 package vorga.phazeclient.api.system.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import org.joml.Matrix4f;
 
 /** Smooth contour geometry in the existing vanilla GUI batch, with no additional render passes. */
 public final class HudBackgroundGeometryRenderer {
     private HudBackgroundGeometryRenderer() {}
 
-    public static void solidRounded(DrawContext context, float x, float y, float width, float height, int color, float radius) {
+    public static void solidRounded(GuiGraphics context, float x, float y, float width, float height, int color, float radius) {
         roundedGradient(context, x, y, x + width, y + height, color, color, "Left to Right", 0, false, radius);
     }
 
-    public static void roundedGradient(DrawContext context, float left, float top, float right, float bottom,
+    public static void roundedGradient(GuiGraphics context, float left, float top, float right, float bottom,
                                        int first, int second, String selectedDirection, float offset, boolean animated, float radius) {
         if (right <= left || bottom <= top) return;
         if (radius <= 0.01F) { staticGradient(context, left, top, right, bottom, first, second, selectedDirection); return; }
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
-        VertexConsumer vertices = context.vertexConsumers.getBuffer(RenderLayer.getGui());
+        Matrix4f matrix = context.pose().last().pose();
+        VertexConsumer vertices = context.bufferSource.getBuffer(RenderType.gui());
         float scale = windowScale();
         HudRoundedContour mesh = HudRoundedContour.get(right - left, bottom - top, radius,
                 Math.abs(matrix.m00()) * scale, Math.abs(matrix.m11()) * scale);
@@ -85,7 +85,7 @@ public final class HudBackgroundGeometryRenderer {
         vertex(v, m, x + px, y + py, b & 0x00FFFFFF); vertex(v, m, x + ox, y + oy, a & 0x00FFFFFF);
     }
 
-    public static void staticGradient(DrawContext context, float left, float top, float right, float bottom,
+    public static void staticGradient(GuiGraphics context, float left, float top, float right, float bottom,
                                       int first, int second, String selectedDirection) {
         int direction = HudBackgroundGeometryGradients.direction(selectedDirection);
         quad(context, left, top, right, bottom,
@@ -95,10 +95,10 @@ public final class HudBackgroundGeometryRenderer {
                 HudBackgroundGeometryGradients.sample(first, second, direction, 1, 0, 0, false));
     }
 
-    public static void movingDiagonal(DrawContext context, float left, float top, float right, float bottom,
+    public static void movingDiagonal(GuiGraphics context, float left, float top, float right, float bottom,
                                       int first, int second, String selectedDirection, float offset) {
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
-        VertexConsumer vertices = context.vertexConsumers.getBuffer(RenderLayer.getGui());
+        Matrix4f matrix = context.pose().last().pose();
+        VertexConsumer vertices = context.bufferSource.getBuffer(RenderType.gui());
         int direction = HudBackgroundGeometryGradients.direction(selectedDirection);
         for (int i = 0; i < 96; i++) {
             float progress = (i + 0.5F) / 96;
@@ -110,9 +110,9 @@ public final class HudBackgroundGeometryRenderer {
         }
     }
 
-    public static void quad(DrawContext context, float left, float top, float right, float bottom, int tl, int bl, int br, int tr) {
+    public static void quad(GuiGraphics context, float left, float top, float right, float bottom, int tl, int bl, int br, int tr) {
         if (right <= left || bottom <= top) return;
-        quad(context.vertexConsumers.getBuffer(RenderLayer.getGui()), context.getMatrices().peek().getPositionMatrix(),
+        quad(context.bufferSource.getBuffer(RenderType.gui()), context.pose().last().pose(),
                 left, top, right, bottom, tl, bl, br, tr);
     }
 
@@ -123,11 +123,11 @@ public final class HudBackgroundGeometryRenderer {
     }
 
     private static void vertex(VertexConsumer v, Matrix4f m, float x, float y, int color) {
-        v.vertex(m, x, y, 0.0F).color(color);
+        v.addVertex(m, x, y, 0.0F).setColor(color);
     }
 
     private static float windowScale() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        return client == null || client.getWindow() == null ? 1.0F : Math.max(1.0F, (float) client.getWindow().getScaleFactor());
+        Minecraft client = Minecraft.getInstance();
+        return client == null || client.getWindow() == null ? 1.0F : Math.max(1.0F, (float) client.getWindow().getGuiScale());
     }
 }

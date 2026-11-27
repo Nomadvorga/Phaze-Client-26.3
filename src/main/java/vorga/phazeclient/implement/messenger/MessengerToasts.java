@@ -1,8 +1,5 @@
 package vorga.phazeclient.implement.messenger;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.sound.PositionedSoundInstance;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -20,6 +17,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 
 /**
  * In-game messenger toasts in the top-right corner: a new message, a friend
@@ -55,7 +55,7 @@ public final class MessengerToasts implements QuickImports {
         MessengerService.getInstance().setNoticeListener(INSTANCE::offer);
     }
 
-    public static void render(DrawContext context) {
+    public static void render(GuiGraphics context) {
         INSTANCE.draw(context);
     }
 
@@ -104,24 +104,24 @@ public final class MessengerToasts implements QuickImports {
     }
 
     /** One sound per burst: a flood of mentions or points must not turn into a flood of sounds. */
-    private void playSound(net.minecraft.sound.SoundEvent sound, float volume) {
+    private void playSound(net.minecraft.sounds.SoundEvent sound, float volume) {
         long now = System.currentTimeMillis();
         if (now - lastPingAt < PING_SOUND_GAP_MS) return;
         lastPingAt = now;
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         client.execute(() -> client.getSoundManager().play(
-                PositionedSoundInstance.master(sound, 1.0F, volume)));
+                SimpleSoundInstance.forUI(sound, 1.0F, volume)));
     }
 
     /** The conversation on screen in the open messenger, or null. */
     private static String openConversation() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!(client.currentScreen instanceof MenuScreen menu) || !menu.isMessengerViewOpen()) return null;
+        Minecraft client = Minecraft.getInstance();
+        if (!(client.screen instanceof MenuScreen menu) || !menu.isMessengerViewOpen()) return null;
         return MessengerService.getInstance().getSelectedConversation();
     }
 
-    private void draw(DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    private void draw(GuiGraphics context) {
+        Minecraft client = Minecraft.getInstance();
         long now = System.currentTimeMillis();
         visible.removeIf(toast -> now - toast.shownAt() > LIFETIME_MS);
         synchronized (queue) {
@@ -130,11 +130,11 @@ public final class MessengerToasts implements QuickImports {
                 visible.add(new Toast(next.username(), next.title(), next.body(), now));
             }
         }
-        if (visible.isEmpty() || client.options.hudHidden || client.currentScreen instanceof MenuScreen) return;
+        if (visible.isEmpty() || client.options.hideGui || client.screen instanceof MenuScreen) return;
 
-        float screenW = client.getWindow().getScaledWidth();
+        float screenW = client.getWindow().getGuiScaledWidth();
         float y = MARGIN;
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
+        Matrix4f matrix = context.pose().last().pose();
         for (Toast toast : visible) {
             long age = now - toast.shownAt();
             float in = Math.min(1.0F, age / (float) FADE_MS);
@@ -143,7 +143,7 @@ public final class MessengerToasts implements QuickImports {
             float ease = 1.0F - (1.0F - in) * (1.0F - in);
             float x = screenW - MARGIN - WIDTH + (1.0F - ease) * 18.0F;
 
-            rectangle.render(ShapeProperties.create(context.getMatrices(), x, y, WIDTH, HEIGHT)
+            rectangle.render(ShapeProperties.create(context.pose(), x, y, WIDTH, HEIGHT)
                     .round(5.0F).softness(1.0F).thickness(1.2F)
                     .outlineColor(MenuStyle.withAlpha(MenuStyle.BORDER, alpha))
                     .color(MenuStyle.withAlpha(MenuStyle.PANEL_BG, alpha * 0.94F)).build());

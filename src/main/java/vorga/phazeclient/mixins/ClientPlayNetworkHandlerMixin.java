@@ -1,19 +1,6 @@
 package vorga.phazeclient.mixins;
 
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayNetworkHandler;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.entity.projectile.thrown.SnowballEntity;
-import net.minecraft.network.packet.s2c.play.EntitySpawnS2CPacket;
-import net.minecraft.network.packet.s2c.play.EntityStatusS2CPacket;
-import net.minecraft.network.packet.s2c.play.GameJoinS2CPacket;
-import net.minecraft.network.packet.s2c.play.ItemPickupAnimationS2CPacket;
-import net.minecraft.network.packet.s2c.play.PlayerRespawnS2CPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -30,22 +17,35 @@ import vorga.phazeclient.implement.features.modules.other.Predictions;
 import vorga.phazeclient.implement.features.modules.other.TotemTracker;
 
 import java.util.Iterator;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
+import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
 
 /**
- * Consolidated mixin for {@link ClientPlayNetworkHandler}, merging the
+ * Consolidated mixin for {@link ClientPacketListener}, merging the
  * previous seven sibling mixins (ChunkAnimatorReset, AntiCaps, TotemTracker,
  * SnowballTracker, ProjectileTrail, MentionSelfSkip, ItemPickup). Each
  * original injector is preserved with a unique {@code phaze$} method name.
  * Shadow fields and unique state are merged at the top of the class.
  */
-@Mixin(ClientPlayNetworkHandler.class)
+@Mixin(ClientPacketListener.class)
 public abstract class ClientPlayNetworkHandlerMixin {
 
     // ---------------------------------------------------------------
     // Shared shadow / unique state
     // ---------------------------------------------------------------
 
-    @Shadow private ClientWorld world;
+    @Shadow private ClientLevel level;
 
     @Unique private static final long PHAZE_DUP_WINDOW_MS = 2000L;
     @Unique private final Int2LongOpenHashMap phaze$recentEntityIds = new Int2LongOpenHashMap();
@@ -54,13 +54,13 @@ public abstract class ClientPlayNetworkHandlerMixin {
     // ChunkAnimatorReset
     // ---------------------------------------------------------------
 
-    @Inject(method = "onGameJoin", at = @At("HEAD"))
-    private void phaze$chunkAnimatorOnGameJoin(GameJoinS2CPacket packet, CallbackInfo ci) {
+    @Inject(method = "handleLogin", at = @At("HEAD"))
+    private void phaze$chunkAnimatorOnGameJoin(ClientboundLoginPacket packet, CallbackInfo ci) {
         ChunkAnimator.getInstance().resetTracker();
     }
 
-    @Inject(method = "onPlayerRespawn", at = @At("HEAD"))
-    private void phaze$chunkAnimatorOnPlayerRespawn(PlayerRespawnS2CPacket packet, CallbackInfo ci) {
+    @Inject(method = "handleRespawn", at = @At("HEAD"))
+    private void phaze$chunkAnimatorOnPlayerRespawn(ClientboundRespawnPacket packet, CallbackInfo ci) {
         ChunkAnimator.getInstance().resetTracker();
     }
 
@@ -69,7 +69,7 @@ public abstract class ClientPlayNetworkHandlerMixin {
     // ---------------------------------------------------------------
 
     @ModifyVariable(
-            method = "sendChatMessage(Ljava/lang/String;)V",
+            method = "sendChat(Ljava/lang/String;)V",
             at = @At("HEAD"),
             argsOnly = true,
             ordinal = 0
@@ -87,7 +87,7 @@ public abstract class ClientPlayNetworkHandlerMixin {
     // ---------------------------------------------------------------
 
     @Inject(
-            method = "sendChatMessage(Ljava/lang/String;)V",
+            method = "sendChat(Ljava/lang/String;)V",
             at = @At("HEAD")
     )
     private void phaze$markOutgoingChat(String content, CallbackInfo ci) {
@@ -95,7 +95,7 @@ public abstract class ClientPlayNetworkHandlerMixin {
     }
 
     @Inject(
-            method = "sendChatCommand(Ljava/lang/String;)V",
+            method = "sendCommand(Ljava/lang/String;)V",
             at = @At("HEAD"),
             require = 0
     )
@@ -107,25 +107,25 @@ public abstract class ClientPlayNetworkHandlerMixin {
     // TotemTracker
     // ---------------------------------------------------------------
 
-    @Inject(method = "onEntityStatus", at = @At("HEAD"))
-    private void phaze$captureTotemPop(EntityStatusS2CPacket packet, CallbackInfo ci) {
-        if (packet.getStatus() != TotemTracker.STATUS_USE_TOTEM) {
+    @Inject(method = "handleEntityEvent", at = @At("HEAD"))
+    private void phaze$captureTotemPop(ClientboundEntityEventPacket packet, CallbackInfo ci) {
+        if (packet.getEventId() != TotemTracker.STATUS_USE_TOTEM) {
             return;
         }
         TotemTracker tracker = TotemTracker.getInstance();
         if (tracker == null) {
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             return;
         }
         // Filter to the client thread to avoid the double-fire that
         // NetworkThreadUtils.forceMainThread induces at HEAD.
-        if (!mc.isOnThread()) {
+        if (!mc.isSameThread()) {
             return;
         }
-        ClientWorld w = this.world;
+        ClientLevel w = this.level;
         if (w == null) {
             return;
         }
@@ -139,34 +139,34 @@ public abstract class ClientPlayNetworkHandlerMixin {
     // SnowballTracker / ProjectileTrail (share onEntitySpawn TAIL)
     // ---------------------------------------------------------------
 
-    @Inject(method = "onEntitySpawn", at = @At("TAIL"))
-    private void phaze$captureSnowballSpawn(EntitySpawnS2CPacket packet, CallbackInfo ci) {
+    @Inject(method = "handleAddEntity", at = @At("TAIL"))
+    private void phaze$captureSnowballSpawn(ClientboundAddEntityPacket packet, CallbackInfo ci) {
         FTHelper module = FTHelper.getInstance();
         if (module == null || !module.isEnabled()) {
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.world == null || !mc.isOnThread()) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || !mc.isSameThread()) {
             return;
         }
-        Entity entity = mc.world.getEntityById(packet.getEntityId());
-        if (entity instanceof SnowballEntity snowball) {
+        Entity entity = mc.level.getEntity(packet.getId());
+        if (entity instanceof Snowball snowball) {
             module.trackSnowball(snowball);
         }
     }
 
-    @Inject(method = "onEntitySpawn", at = @At("TAIL"))
-    private void phaze$captureProjectileSpawn(EntitySpawnS2CPacket packet, CallbackInfo ci) {
+    @Inject(method = "handleAddEntity", at = @At("TAIL"))
+    private void phaze$captureProjectileSpawn(ClientboundAddEntityPacket packet, CallbackInfo ci) {
         Predictions module = Predictions.getInstance();
         if (module == null || !module.isEnabled()) {
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.world == null || !mc.isOnThread()) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || !mc.isSameThread()) {
             return;
         }
-        Entity entity = mc.world.getEntityById(packet.getEntityId());
-        if (entity instanceof ProjectileEntity projectile) {
+        Entity entity = mc.level.getEntity(packet.getId());
+        if (entity instanceof Projectile projectile) {
             module.trackProjectile(projectile);
         }
     }
@@ -175,23 +175,23 @@ public abstract class ClientPlayNetworkHandlerMixin {
     // ItemPickupLogger
     // ---------------------------------------------------------------
 
-    @Inject(method = "onItemPickupAnimation", at = @At("HEAD"))
-    private void phaze$logPickup(ItemPickupAnimationS2CPacket packet, CallbackInfo ci) {
+    @Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
+    private void phaze$logPickup(ClientboundTakeItemEntityPacket packet, CallbackInfo ci) {
         ItemPickupLogger logger = ItemPickupLogger.getInstance();
         if (logger == null || !logger.isEnabled()) {
             return;
         }
 
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null || mc.world == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.level == null) {
             return;
         }
 
-        if (packet.getCollectorEntityId() != mc.player.getId()) {
+        if (packet.getPlayerId() != mc.player.getId()) {
             return;
         }
 
-        int entityId = packet.getEntityId();
+        int entityId = packet.getItemId();
         long now = System.currentTimeMillis();
         long lastSeen = phaze$recentEntityIds.getOrDefault(entityId, 0L);
         if (lastSeen != 0L && now - lastSeen < PHAZE_DUP_WINDOW_MS) {
@@ -208,9 +208,9 @@ public abstract class ClientPlayNetworkHandlerMixin {
             }
         }
 
-        Entity entity = mc.world.getEntityById(entityId);
+        Entity entity = mc.level.getEntity(entityId);
         if (entity instanceof ItemEntity itemEntity) {
-            logger.onPickup(itemEntity.getStack(), packet.getStackAmount());
+            logger.onPickup(itemEntity.getItem(), packet.getAmount());
         }
     }
 }

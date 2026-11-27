@@ -1,24 +1,24 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.hud.ChatHud;
-import net.minecraft.client.gui.hud.ChatHudLine;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 import java.util.List;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.client.gui.components.ChatComponent;
 
 /**
- * Accessor mixin exposing the two private message-list fields of {@link ChatHud}
+ * Accessor mixin exposing the two private message-list fields of {@link ChatComponent}
  * to the {@code ChatHelper} module so it can collapse consecutive duplicates.
  */
-@Mixin(ChatHud.class)
+@Mixin(ChatComponent.class)
 public interface ChatHudAccessor {
 
-    @Accessor("messages")
-    List<ChatHudLine> phaze$getMessages();
+    @Accessor("allMessages")
+    List<GuiMessage> phaze$getMessages();
 
-    @Accessor("visibleMessages")
-    List<ChatHudLine.Visible> phaze$getVisibleMessages();
+    @Accessor("trimmedMessages")
+    List<GuiMessage.Line> phaze$getVisibleMessages();
 
     /**
      * Sent-message history (the strings recalled by Up/Down in the
@@ -29,6 +29,6 @@ public interface ChatHudAccessor {
      * deep history would still see all 1000 entries until they sent
      * the next message.
      */
-    @Accessor("messageHistory")
-    net.minecraft.util.collection.ArrayListDeque<String> phaze$getMessageHistory();
+    @Accessor("recentChat")
+    net.minecraft.util.ArrayListDeque<String> phaze$getMessageHistory();
 }

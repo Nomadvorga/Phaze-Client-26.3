@@ -1,9 +1,9 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -52,7 +52,7 @@ public abstract class ChatScreenInputFieldMixin {
         if (module == null || !module.isSmoothInputFieldEnabled()) {
             return 0.0F;
         }
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return 0.0F;
         }
@@ -65,7 +65,7 @@ public abstract class ChatScreenInputFieldMixin {
             phaze$lastOpenNanos = System.nanoTime();
         }
 
-        float screenFactor = client.getWindow().getHeight() / 1080.0F;
+        float screenFactor = client.getWindow().getScreenHeight() / 1080.0F;
         float elapsedMs = (System.nanoTime() - phaze$lastOpenNanos) / 1_000_000.0F;
         if (elapsedMs > FADE_TIME) elapsedMs = FADE_TIME;
         float alpha = 1.0F - (elapsedMs / FADE_TIME);
@@ -82,36 +82,36 @@ public abstract class ChatScreenInputFieldMixin {
             method = "render",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V",
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;fill(IIIII)V",
                     shift = At.Shift.BEFORE
             )
     )
-    private void phaze$pushInputSlide(DrawContext context, int mouseX, int mouseY, float delta,
+    private void phaze$pushInputSlide(GuiGraphics context, int mouseX, int mouseY, float delta,
                                       CallbackInfo ci) {
         phaze$displacement = phaze$calculateDisplacement();
         if (phaze$displacement == 0.0F) {
             return;
         }
-        context.draw();
-        context.getMatrices().push();
-        context.getMatrices().translate(0.0F, phaze$displacement, 0.0F);
+        context.flush();
+        context.pose().pushPose();
+        context.pose().translate(0.0F, phaze$displacement, 0.0F);
     }
 
     @Inject(
             method = "render",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/widget/TextFieldWidget;render(Lnet/minecraft/client/gui/DrawContext;IIF)V",
+                    target = "Lnet/minecraft/client/gui/components/EditBox;render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V",
                     shift = At.Shift.AFTER
             )
     )
-    private void phaze$popInputSlide(DrawContext context, int mouseX, int mouseY, float delta,
+    private void phaze$popInputSlide(GuiGraphics context, int mouseX, int mouseY, float delta,
                                      CallbackInfo ci) {
         if (phaze$displacement == 0.0F) {
             return;
         }
-        context.draw();
-        context.getMatrices().pop();
+        context.flush();
+        context.pose().popPose();
     }
 
     @Inject(method = "removed", at = @At("HEAD"))
@@ -121,7 +121,7 @@ public abstract class ChatScreenInputFieldMixin {
     }
 
     @Inject(method = "render", at = @At("TAIL"))
-    private void phaze$applyHudEditorCursor(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$applyHudEditorCursor(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (Animations.getInstance().isDynamicCursorEnabled()) {
             HudCursorRelay.apply();
         }
@@ -136,7 +136,7 @@ public abstract class ChatScreenInputFieldMixin {
     private String phaze$savedChatText = null;
 
     /**
-     * Wraps {@link TextFieldWidget#render} on the chat-input field
+     * Wraps {@link EditBox#render} on the chat-input field
      * with a temporary text swap so the StreamerMode password mask
      * actually shows on screen. We bypass {@code setText} (which
      * would fire {@code setChangedListener} and trigger a Brigadier
@@ -156,13 +156,13 @@ public abstract class ChatScreenInputFieldMixin {
             method = "render",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/widget/TextFieldWidget;render(Lnet/minecraft/client/gui/DrawContext;IIF)V"
+                    target = "Lnet/minecraft/client/gui/components/EditBox;render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V"
             )
     )
-    private void phaze$maskedChatRender(TextFieldWidget chatField,
-                                        DrawContext context, int mouseX, int mouseY, float delta) {
+    private void phaze$maskedChatRender(EditBox chatField,
+                                        GuiGraphics context, int mouseX, int mouseY, float delta) {
         StreamerMode streamer = StreamerMode.getInstance();
-        String original = chatField.getText();
+        String original = chatField.getValue();
         boolean swap = streamer != null
                 && streamer.isHidePasswordsEnabled()
                 && original != null
@@ -187,7 +187,7 @@ public abstract class ChatScreenInputFieldMixin {
                 // Last-ditch: setText restores even if we can't
                 // touch the field directly, at the cost of one
                 // spurious onChanged callback.
-                chatField.setText(original);
+                chatField.setValue(original);
             }
         }
     }
@@ -207,7 +207,7 @@ public abstract class ChatScreenInputFieldMixin {
     private static java.lang.reflect.Field phaze$resolveTextField() throws NoSuchFieldException {
         java.lang.reflect.Field f = phaze$cachedTextField;
         if (f != null) return f;
-        Class<?> c = TextFieldWidget.class;
+        Class<?> c = EditBox.class;
         NoSuchFieldException last = null;
         for (String name : new String[]{"text", "field_2092"}) {
             try {

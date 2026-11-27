@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.world.GameRules;
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.gamerules.GameRules;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
@@ -60,13 +60,13 @@ public final class TimeChanger extends Module {
     public void activate() {
         cooldownTicks = 0;
         // In singleplayer, save original time and disable daylight cycle to freeze time
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.getServer() != null && client.world != null) {
-            ServerWorld world = client.getServer().getWorld(client.world.getRegistryKey());
+        Minecraft client = Minecraft.getInstance();
+        if (client.getSingleplayerServer() != null && client.level != null) {
+            ServerLevel world = client.getSingleplayerServer().getLevel(client.level.dimension());
             if (world != null) {
-                originalTime = world.getTimeOfDay();
-                originalDaylightCycle = world.getGameRules().get(GameRules.DO_DAYLIGHT_CYCLE).get();
-                world.getGameRules().get(GameRules.DO_DAYLIGHT_CYCLE).set(false, client.getServer());
+                originalTime = world.getDayTime();
+                originalDaylightCycle = world.getGameRules().getRule(GameRules.RULE_DAYLIGHT).get();
+                world.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, client.getSingleplayerServer());
             }
         }
     }
@@ -75,15 +75,15 @@ public final class TimeChanger extends Module {
     public void deactivate() {
         cooldownTicks = 5; // Cooldown to let server time sync
         // In singleplayer, restore original time and daylight cycle to unfreeze time
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.getServer() != null && client.world != null) {
-            ServerWorld world = client.getServer().getWorld(client.world.getRegistryKey());
+        Minecraft client = Minecraft.getInstance();
+        if (client.getSingleplayerServer() != null && client.level != null) {
+            ServerLevel world = client.getSingleplayerServer().getLevel(client.level.dimension());
             if (world != null) {
                 if (originalTime != -1) {
-                    world.setTimeOfDay(originalTime);
+                    world.setDayTime(originalTime);
                     originalTime = -1;
                 }
-                world.getGameRules().get(GameRules.DO_DAYLIGHT_CYCLE).set(originalDaylightCycle, client.getServer());
+                world.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(originalDaylightCycle, client.getSingleplayerServer());
             }
         }
     }

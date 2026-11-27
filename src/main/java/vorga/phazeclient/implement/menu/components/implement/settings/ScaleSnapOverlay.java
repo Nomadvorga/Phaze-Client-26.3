@@ -1,9 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.implement.menu.MenuStyle;
@@ -65,7 +64,7 @@ public final class ScaleSnapOverlay {
         valueText = null;
     }
 
-    public static void render(DrawContext context) {
+    public static void render(GuiGraphics context) {
         String value = valueText;
         if (value == null) {
             return;
@@ -75,23 +74,23 @@ public final class ScaleSnapOverlay {
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
 
-        double guiScale = client.getWindow().getScaleFactor();
+        double guiScale = client.getWindow().getGuiScale();
         if (guiScale <= 0.0D) {
             guiScale = 1.0D;
         }
         // Work in scaled coordinates for positioning, then undo the
         // GUI scale for the glyph size only, so the text lands in the
         // middle of the screen at a fixed physical size.
-        float centerX = client.getWindow().getScaledWidth() / 2.0F;
-        float centerY = client.getWindow().getScaledHeight() / 2.0F;
+        float centerX = client.getWindow().getGuiScaledWidth() / 2.0F;
+        float centerY = client.getWindow().getGuiScaledHeight() / 2.0F;
 
-        MatrixStack matrices = context.getMatrices();
-        matrices.push();
+        PoseStack matrices = context.pose();
+        matrices.pushPose();
         matrices.translate(centerX, centerY, 0.0F);
         float inverse = (float) (1.0D / guiScale);
         matrices.scale(inverse, inverse, 1.0F);
@@ -102,7 +101,7 @@ public final class ScaleSnapOverlay {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), value, VALUE_SIZE,
                 valueColor,
-                matrices.peek().getPositionMatrix(),
+                matrices.last().pose(),
                 valueX, -VALUE_SIZE / 2.0F, 0.0F);
 
         String hint = hintText;
@@ -111,10 +110,10 @@ public final class ScaleSnapOverlay {
             MsdfRenderer.renderText(
                     MsdfFonts.medium(), hint, HINT_SIZE,
                     MenuStyle.TEXT_MUTED,
-                    matrices.peek().getPositionMatrix(),
+                    matrices.last().pose(),
                     hintX, VALUE_SIZE / 2.0F + GAP, 0.0F);
         }
 
-        matrices.pop();
+        matrices.popPose();
     }
 }

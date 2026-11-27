@@ -1,12 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.PotionContentsComponent;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -18,6 +11,13 @@ import vorga.phazeclient.base.util.ServerUtil;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
 
 /**
  * Pulse-style hotbar selector: every configured key jumps to the first
@@ -114,8 +114,8 @@ public final class FastSwap extends Module {
         );
 
         hotkeys = List.of(
-                new ItemHotkey(chorusKey, stack -> stack.isOf(Items.CHORUS_FRUIT)),
-                new ItemHotkey(enderpearlKey, stack -> stack.isOf(Items.ENDER_PEARL)),
+                new ItemHotkey(chorusKey, stack -> stack.is(Items.CHORUS_FRUIT)),
+                new ItemHotkey(enderpearlKey, stack -> stack.is(Items.ENDER_PEARL)),
                 new ItemHotkey(healingPotionKey, FastSwap::isHealingPotion),
 
                 new ItemHotkey(trapkaKey, namedItem(Items.NETHERITE_SCRAP, TRAPKA_NAME)),
@@ -132,7 +132,7 @@ public final class FastSwap extends Module {
                 new ItemHotkey(explosiveTrapkaKey, namedItem(Items.PRISMARINE_SHARD, EXPLOSIVE_TRAPKA_NAME)),
                 new ItemHotkey(explosiveThingKey, namedItem(Items.FIRE_CHARGE, EXPLOSIVE_THING_NAME)),
                 new ItemHotkey(starStunKey, namedItem(Items.NETHER_STAR, STAR_STUN_NAME)),
-                new ItemHotkey(snowLumpKey, stack -> stack.isOf(Items.SNOWBALL))
+                new ItemHotkey(snowLumpKey, stack -> stack.is(Items.SNOWBALL))
         );
     }
 
@@ -160,8 +160,8 @@ public final class FastSwap extends Module {
             return;
         }
 
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null || mc.world == null || mc.currentScreen != null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.level == null || mc.screen != null) {
             return;
         }
 
@@ -172,7 +172,7 @@ public final class FastSwap extends Module {
 
             int slot = findMatchingHotbarSlot(mc, hotkey.matcher);
             if (slot != -1) {
-                mc.player.getInventory().selectedSlot = slot;
+                mc.player.getInventory().selected = slot;
             }
             return;
         }
@@ -193,9 +193,9 @@ public final class FastSwap extends Module {
         return setting;
     }
 
-    private static int findMatchingHotbarSlot(MinecraftClient mc, Predicate<ItemStack> matcher) {
+    private static int findMatchingHotbarSlot(Minecraft mc, Predicate<ItemStack> matcher) {
         for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = mc.player.getInventory().getStack(slot);
+            ItemStack stack = mc.player.getInventory().getItem(slot);
             if (!stack.isEmpty() && matcher.test(stack)) {
                 return slot;
             }
@@ -203,30 +203,30 @@ public final class FastSwap extends Module {
         return -1;
     }
 
-    private static Predicate<ItemStack> namedItem(net.minecraft.item.Item item, String needle) {
-        return stack -> stack.isOf(item) && matchesDisplayName(stack, needle);
+    private static Predicate<ItemStack> namedItem(net.minecraft.world.item.Item item, String needle) {
+        return stack -> stack.is(item) && matchesDisplayName(stack, needle);
     }
 
     private static boolean matchesDisplayName(ItemStack stack, String needle) {
         if (needle == null || needle.isBlank()) {
             return true;
         }
-        String displayName = stack.getName().getString().toLowerCase(Locale.ROOT);
+        String displayName = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
         return displayName.contains(needle.toLowerCase(Locale.ROOT));
     }
 
     private static boolean isHealingPotion(ItemStack stack) {
-        if (!stack.isOf(Items.POTION) && !stack.isOf(Items.SPLASH_POTION) && !stack.isOf(Items.LINGERING_POTION)) {
+        if (!stack.is(Items.POTION) && !stack.is(Items.SPLASH_POTION) && !stack.is(Items.LINGERING_POTION)) {
             return false;
         }
 
-        PotionContentsComponent contents = stack.get(DataComponentTypes.POTION_CONTENTS);
+        PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
         if (contents == null) {
             return false;
         }
 
-        for (StatusEffectInstance effect : contents.getEffects()) {
-            if (effect.getEffectType().equals(StatusEffects.INSTANT_HEALTH)) {
+        for (MobEffectInstance effect : contents.getAllEffects()) {
+            if (effect.getEffect().equals(MobEffects.HEAL)) {
                 return true;
             }
         }

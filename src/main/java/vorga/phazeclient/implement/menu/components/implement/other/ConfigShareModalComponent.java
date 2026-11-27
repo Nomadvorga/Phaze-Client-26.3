@@ -1,8 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -16,9 +13,11 @@ import vorga.phazeclient.implement.config.ConfigManager;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.io.File;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
  * Compact share-key / rename modal. Two modes share the same panel:
@@ -162,7 +161,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
     /* ============================================================ */
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         if (!open && openAnimation.getOutputFloat() <= 0.001F) {
             return;
         }
@@ -185,7 +184,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         // radius so the dim layer doesn't bleed past the menu's
         // silhouette.
         rectangle.render(ShapeProperties.create(
-                context.getMatrices(), x, y, canvasW, canvasH)
+                context.pose(), x, y, canvasW, canvasH)
                 .round(MENU_CORNER_RADIUS)
                 .color(MenuStyle.withAlpha(0xFF000000, fadeAlpha * 0.55F))
                 .build());
@@ -205,7 +204,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         // First layer: full-opacity PANEL_BG so even a fully
         // translucent theme blocks the menu chrome behind us.
         rectangle.render(ShapeProperties.create(
-                context.getMatrices(), modalX, modalY, MODAL_W, MODAL_H)
+                context.pose(), modalX, modalY, MODAL_W, MODAL_H)
                 .round(MODAL_RADIUS)
                 .color(MenuStyle.withAlpha(panelOpaqueBase, fadeAlpha))
                 .build());
@@ -213,13 +212,13 @@ public class ConfigShareModalComponent extends AbstractComponent {
         // visible body colour - the previous single-layer build let
         // the dim backdrop bleed through palette alphas of <0xC0.
         rectangle.render(ShapeProperties.create(
-                context.getMatrices(), modalX, modalY, MODAL_W, MODAL_H)
+                context.pose(), modalX, modalY, MODAL_W, MODAL_H)
                 .round(MODAL_RADIUS)
                 .color(MenuStyle.withAlpha(panelOpaqueMid, fadeAlpha))
                 .build());
         // Third layer: themed top tint + outline.
         rectangle.render(ShapeProperties.create(
-                context.getMatrices(), modalX, modalY, MODAL_W, MODAL_H)
+                context.pose(), modalX, modalY, MODAL_W, MODAL_H)
                 .round(MODAL_RADIUS)
                 .softness(1.0F)
                 .thickness(1.5F)
@@ -270,21 +269,21 @@ public class ConfigShareModalComponent extends AbstractComponent {
         return "";
     }
 
-    private void renderHeader(DrawContext context, float modalX, float modalY, float fadeAlpha) {
-        MatrixStack matrix = context.getMatrices();
+    private void renderHeader(GuiGraphics context, float modalX, float modalY, float fadeAlpha) {
+        PoseStack matrix = context.pose();
         String title = titleText();
         String sub = subText();
 
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), title, TITLE_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, fadeAlpha),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), title, TITLE_SIZE, modalX, MODAL_W),
                 modalY + PAD_Y, 0.0F);
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), sub, SUB_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, fadeAlpha * 0.85F),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), sub, SUB_SIZE, modalX, MODAL_W),
                 modalY + PAD_Y + TITLE_SIZE + 3.0F, 0.0F);
     }
@@ -301,9 +300,9 @@ public class ConfigShareModalComponent extends AbstractComponent {
         return buttonsY(modalY) - STATUS_TEXT_SIZE - 5.0F;
     }
 
-    private void renderInput(DrawContext context, int mouseX, int mouseY,
+    private void renderInput(GuiGraphics context, int mouseX, int mouseY,
                              float modalX, float modalY, float fadeAlpha) {
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
         float ix = modalX + PAD_X;
         float iy = inputY(modalY);
         float iw = MODAL_W - PAD_X * 2.0F;
@@ -326,7 +325,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), visible, INPUT_TEXT_SIZE,
                 MenuStyle.withAlpha(textColor, fadeAlpha),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 ix + 9.0F,
                 MenuStyle.centerMsdfTextY(INPUT_TEXT_SIZE, iy, INPUT_HEIGHT),
                 0.0F);
@@ -364,9 +363,9 @@ public class ConfigShareModalComponent extends AbstractComponent {
         }
     }
 
-    private void renderButtons(DrawContext context, int mouseX, int mouseY,
+    private void renderButtons(GuiGraphics context, int mouseX, int mouseY,
                                float modalX, float modalY, float fadeAlpha) {
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
         float by = buttonsY(modalY);
         float primaryW = mode == Mode.RENAME ? PRIMARY_W : SECONDARY_W;
 
@@ -397,7 +396,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), primaryLabel, BUTTON_TEXT_SIZE,
                 MenuStyle.withAlpha(primaryTextColor, fadeAlpha),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), primaryLabel, BUTTON_TEXT_SIZE, primaryX, primaryW),
                 MenuStyle.centerMsdfTextY(BUTTON_TEXT_SIZE, by, BUTTON_HEIGHT),
                 0.0F);
@@ -418,17 +417,17 @@ public class ConfigShareModalComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), cancelLabel, BUTTON_TEXT_SIZE,
                 MenuStyle.withAlpha(cancelText, fadeAlpha),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 labelX, labelY, 0.0F);
     }
 
-    private void renderStatus(DrawContext context, float modalX, float modalY, float fadeAlpha) {
+    private void renderStatus(GuiGraphics context, float modalX, float modalY, float fadeAlpha) {
         if (statusMessage == null || statusMessage.isEmpty()) return;
         int color = statusError ? 0xFFE05050 : MenuStyle.ACCENT_GREEN;
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), statusMessage, STATUS_TEXT_SIZE,
                 MenuStyle.withAlpha(color, fadeAlpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), statusMessage, STATUS_TEXT_SIZE, modalX, MODAL_W),
                 statusY(modalY), 0.0F);
     }
@@ -693,7 +692,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
                     // copy the (still-old) in-memory state OVER the
                     // freshly imported file - the user reported this
                     // as "configs swap places after import".
-                    MinecraftClient mc = MinecraftClient.getInstance();
+                    Minecraft mc = Minecraft.getInstance();
                     Runnable importTask = () -> {
                         String name = ConfigManager.getInstance().importFromString(result.payload, result.name);
                         if (name == null) {
@@ -786,9 +785,9 @@ public class ConfigShareModalComponent extends AbstractComponent {
      */
     private static String readClipboard() {
         try {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            if (mc != null && mc.keyboard != null) {
-                String s = mc.keyboard.getClipboard();
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.keyboardHandler != null) {
+                String s = mc.keyboardHandler.getClipboard();
                 return s == null ? "" : s;
             }
         } catch (Throwable ignored) {}
@@ -797,9 +796,9 @@ public class ConfigShareModalComponent extends AbstractComponent {
 
     private static String resolveAuthorLabel() {
         try {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            if (mc != null && mc.getSession() != null && mc.getSession().getUsername() != null) {
-                return mc.getSession().getUsername();
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.getUser() != null && mc.getUser().getName() != null) {
+                return mc.getUser().getName();
             }
         } catch (Throwable ignored) {}
         return "PHAZE";
@@ -807,8 +806,8 @@ public class ConfigShareModalComponent extends AbstractComponent {
 
     private static void writeClipboard(String value) {
         try {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            if (mc != null && mc.keyboard != null) mc.keyboard.setClipboard(value);
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.keyboardHandler != null) mc.keyboardHandler.setClipboard(value);
         } catch (Throwable ignored) {}
     }
 }

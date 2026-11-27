@@ -1,16 +1,16 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.client.sound.SoundManager;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -149,7 +149,7 @@ public final class ArmorNotifier extends Module {
         pendingSlots.clear();
     }
 
-    private void tick(MinecraftClient mc) {
+    private void tick(Minecraft mc) {
         if (!isEnabled() || mc == null || mc.player == null) {
             return;
         }
@@ -180,14 +180,14 @@ public final class ArmorNotifier extends Module {
             if (slot.getType() != EquipmentSlot.Type.HUMANOID_ARMOR) {
                 continue;
             }
-            ItemStack stack = mc.player.getEquippedStack(slot);
+            ItemStack stack = mc.player.getItemBySlot(slot);
             int prevRem = lastRemaining.getOrDefault(slot, -1);
             boolean wasBelowFlag = wasBelow.getOrDefault(slot, false);
             boolean present = stack != null && !stack.isEmpty() && stack.getMaxDamage() > 0;
 
             if (present) {
                 int max = stack.getMaxDamage();
-                int rem = max - stack.getDamage();
+                int rem = max - stack.getDamageValue();
                 float fraction = (float) rem / (float) max;
                 boolean below = fraction <= pct;
                 if (below && !wasBelowFlag) {
@@ -202,7 +202,7 @@ public final class ArmorNotifier extends Module {
                 // renames applied mid-game propagate to the next break
                 // alert. {@code getString} strips formatting codes; we
                 // re-apply our own colour around the body when sending.
-                lastName.put(slot, stack.getName().getString());
+                lastName.put(slot, stack.getHoverName().getString());
             } else {
                 // Stack disappeared. If we had a damageable stack last
                 // tick AND it was already inside the user's "almost
@@ -249,7 +249,7 @@ public final class ArmorNotifier extends Module {
         // armor that is no longer worn.
         if (pendingRepeats > 0) {
             pendingSlots.removeIf(s -> {
-                ItemStack st = mc.player.getEquippedStack(s);
+                ItemStack st = mc.player.getItemBySlot(s);
                 return st == null || st.isEmpty() || st.getMaxDamage() <= 0;
             });
             if (pendingSlots.isEmpty()) {
@@ -266,9 +266,9 @@ public final class ArmorNotifier extends Module {
             playPing(mc);
             if (chatNotify.isValue()) {
                 for (EquipmentSlot slot : pendingSlots) {
-                    ItemStack st = mc.player.getEquippedStack(slot);
+                    ItemStack st = mc.player.getItemBySlot(slot);
                     String name = (st != null && !st.isEmpty())
-                            ? st.getName().getString()
+                            ? st.getHoverName().getString()
                             : lastName.getOrDefault(slot, fallbackName(slot));
                     sendAlmostBrokeMessage(mc, name);
                 }
@@ -287,9 +287,9 @@ public final class ArmorNotifier extends Module {
                 playPing(mc);
                 if (chatNotify.isValue()) {
                     for (EquipmentSlot slot : newSlots) {
-                        ItemStack st = mc.player.getEquippedStack(slot);
+                        ItemStack st = mc.player.getItemBySlot(slot);
                         String name = (st != null && !st.isEmpty())
-                                ? st.getName().getString()
+                                ? st.getHoverName().getString()
                                 : fallbackName(slot);
                         sendAlmostBrokeMessage(mc, name);
                     }
@@ -320,7 +320,7 @@ public final class ArmorNotifier extends Module {
      * Hard-coded English fallback used only when we cannot recover the
      * stack's actual display name (slot was empty before we ever
      * observed it). The hot paths funnel renamed / localized stack
-     * names through {@link ItemStack#getName()} so the chat line
+     * names through {@link ItemStack#getHoverName()} so the chat line
      * respects custom anvil names and the player's current locale -
      * the user explicitly asked for that; this fallback is a last
      * resort label.
@@ -338,19 +338,19 @@ public final class ArmorNotifier extends Module {
     /**
      * Pushes a client-side chat line of the form
      * {@code [Phaze] <name> almost broke!}. {@code name} is the stack's
-     * actual {@link ItemStack#getName() display name}, which already
+     * actual {@link ItemStack#getHoverName() display name}, which already
      * respects anvil renames and the active game locale. The verb is
      * kept English ("almost broke!") to match the existing client log
      * style. Routed through {@code ChatHud.addMessage} so it shares
      * the fade-in / collapse pipeline with every other chat message.
      */
-    private static void sendAlmostBrokeMessage(MinecraftClient mc, String pieceName) {
-        if (mc.inGameHud == null) {
+    private static void sendAlmostBrokeMessage(Minecraft mc, String pieceName) {
+        if (mc.gui == null) {
             return;
         }
-        MutableText prefix = Text.literal("[Phaze] ").formatted(Formatting.AQUA, Formatting.BOLD);
-        MutableText body = Text.literal(pieceName + " almost broke!").formatted(Formatting.WHITE);
-        mc.inGameHud.getChatHud().addMessage(prefix.append(body));
+        MutableComponent prefix = Component.literal("[Phaze] ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD);
+        MutableComponent body = Component.literal(pieceName + " almost broke!").withStyle(ChatFormatting.WHITE);
+        mc.gui.getChat().addMessage(prefix.append(body));
     }
 
     /**
@@ -361,13 +361,13 @@ public final class ArmorNotifier extends Module {
      * renamed name + English verb), red to emphasise the piece is
      * actually gone now.
      */
-    private static void sendBrokeMessage(MinecraftClient mc, String pieceName) {
-        if (mc.inGameHud == null) {
+    private static void sendBrokeMessage(Minecraft mc, String pieceName) {
+        if (mc.gui == null) {
             return;
         }
-        MutableText prefix = Text.literal("[Phaze] ").formatted(Formatting.AQUA, Formatting.BOLD);
-        MutableText body = Text.literal(pieceName + " broke!").formatted(Formatting.RED);
-        mc.inGameHud.getChatHud().addMessage(prefix.append(body));
+        MutableComponent prefix = Component.literal("[Phaze] ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD);
+        MutableComponent body = Component.literal(pieceName + " broke!").withStyle(ChatFormatting.RED);
+        mc.gui.getChat().addMessage(prefix.append(body));
     }
 
     /**
@@ -383,29 +383,29 @@ public final class ArmorNotifier extends Module {
         if (max <= 0) {
             return false;
         }
-        int remaining = max - stack.getDamage();
+        int remaining = max - stack.getDamageValue();
         float fraction = (float) remaining / (float) max;
         return fraction <= thresholdFraction;
     }
 
-    private void playPing(MinecraftClient mc) {
+    private void playPing(Minecraft mc) {
         SoundManager soundManager = mc.getSoundManager();
         if (soundManager == null) {
             return;
         }
-        SoundEvent sound = SoundEvents.BLOCK_NOTE_BLOCK_PLING.value();
-        soundManager.play(PositionedSoundInstance.master(sound, 1.6F, 0.9F));
+        SoundEvent sound = SoundEvents.NOTE_BLOCK_PLING.value();
+        soundManager.play(SimpleSoundInstance.forUI(sound, 1.6F, 0.9F));
     }
 
     /**
      * Distinct cue for an actual break - vanilla's
-     * {@link SoundEvents#ENTITY_ITEM_BREAK item break} sound at
+     * {@link SoundEvents#ITEM_BREAK item break} sound at
      * pitch 1.0 + volume 1.0 so the audio language matches the
      * in-game event the player is being notified about and cuts
      * through the usual sound bed. Intentionally a different sound
      * profile from the threshold "pling" per explicit user request.
      */
-    private void playBreakSound(MinecraftClient mc) {
+    private void playBreakSound(Minecraft mc) {
         SoundManager soundManager = mc.getSoundManager();
         if (soundManager == null) {
             return;
@@ -414,7 +414,7 @@ public final class ArmorNotifier extends Module {
         // exposed as a bare {@code SoundEvent} (no RegistryEntry wrap),
         // unlike {@code BLOCK_NOTE_BLOCK_PLING} above which needs
         // {@code .value()}. The asymmetry is upstream - yarn mirrors it.
-        SoundEvent sound = SoundEvents.ENTITY_ITEM_BREAK;
-        soundManager.play(PositionedSoundInstance.master(sound, 1.0F, 1.0F));
+        SoundEvent sound = SoundEvents.ITEM_BREAK;
+        soundManager.play(SimpleSoundInstance.forUI(sound, 1.0F, 1.0F));
     }
 }

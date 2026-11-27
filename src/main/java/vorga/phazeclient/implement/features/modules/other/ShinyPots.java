@@ -1,11 +1,11 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.item.PotionItem;
-import net.minecraft.item.ThrowablePotionItem;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.PotionItem;
+import net.minecraft.world.item.ThrowablePotionItem;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -45,7 +45,7 @@ public class ShinyPots extends Module {
         if (instance.allPotions.isValue()) {
             if (item instanceof PotionItem || item instanceof ThrowablePotionItem) return true;
             if (item == Items.POTION || item == Items.SPLASH_POTION || item == Items.LINGERING_POTION) return true;
-            if (stack.contains(DataComponentTypes.POTION_CONTENTS)) return true;
+            if (stack.has(DataComponents.POTION_CONTENTS)) return true;
         }
 
         if (instance.xpBottles.isValue() && item == Items.EXPERIENCE_BOTTLE) {
@@ -53,7 +53,7 @@ public class ShinyPots extends Module {
         }
 
         if (instance.ominousBottles.isValue()) {
-            if (item == Items.OMINOUS_BOTTLE || stack.contains(DataComponentTypes.OMINOUS_BOTTLE_AMPLIFIER)) {
+            if (item == Items.OMINOUS_BOTTLE || stack.has(DataComponents.OMINOUS_BOTTLE_AMPLIFIER)) {
                 return true;
             }
         }

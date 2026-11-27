@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Arm;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.HumanoidArm;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -23,25 +23,25 @@ public final class HandAnimationTransformChecks {
     private static void classicSwing() {
         for (float equip : new float[]{0, 0.35F, 1}) {
             for (float progress : PROGRESS) {
-                MatrixStack right = new MatrixStack();
-                OldAnimations.renderOldSwing(right, Arm.RIGHT, 1, progress, equip);
-                matrixEquals(right.peek().getPositionMatrix(), referenceSwing(1, progress, equip),
+                PoseStack right = new PoseStack();
+                OldAnimations.renderOldSwing(right, HumanoidArm.RIGHT, 1, progress, equip);
+                matrixEquals(right.last().pose(), referenceSwing(1, progress, equip),
                         "right-hand swing matches the 1.8 curve at " + progress);
 
-                MatrixStack left = new MatrixStack();
-                OldAnimations.renderOldSwing(left, Arm.LEFT, -1, progress, equip);
-                matrixEquals(left.peek().getPositionMatrix(), referenceSwing(-1, progress, equip),
+                PoseStack left = new PoseStack();
+                OldAnimations.renderOldSwing(left, HumanoidArm.LEFT, -1, progress, equip);
+                matrixEquals(left.last().pose(), referenceSwing(-1, progress, equip),
                         "left-hand swing matches the 1.8 curve at " + progress);
                 Matrix4f mirrored = new Matrix4f().scaling(-1, 1, 1)
-                        .mul(right.peek().getPositionMatrix()).scale(-1, 1, 1);
-                matrixEquals(left.peek().getPositionMatrix(), mirrored, "left-hand swing is mirrored");
+                        .mul(right.last().pose()).scale(-1, 1, 1);
+                matrixEquals(left.last().pose(), mirrored, "left-hand swing is mirrored");
             }
             for (float progress : new float[]{0, 1}) {
-                for (Arm arm : Arm.values()) {
-                    int sign = arm == Arm.RIGHT ? 1 : -1;
-                    MatrixStack matrices = new MatrixStack();
+                for (HumanoidArm arm : HumanoidArm.values()) {
+                    int sign = arm == HumanoidArm.RIGHT ? 1 : -1;
+                    PoseStack matrices = new PoseStack();
                     OldAnimations.renderOldSwing(matrices, arm, sign, progress, equip);
-                    matrixEquals(matrices.peek().getPositionMatrix(),
+                    matrixEquals(matrices.last().pose(),
                             new Matrix4f().translation(sign * 0.56F, -0.52F - equip * 0.6F, -0.72F),
                             "swing endpoints match vanilla idle/equip pose without a 45-degree jump");
                 }
@@ -51,14 +51,14 @@ public final class HandAnimationTransformChecks {
 
     /** 1.8 ItemRenderer rotations, with the fixed -45-degree modern model-basis conversion. */
     private static Matrix4f referenceSwing(int sign, float progress, float equip) {
-        float root = MathHelper.sqrt(progress);
-        float sinRoot = MathHelper.sin(root * (float) Math.PI);
+        float root = Mth.sqrt(progress);
+        float sinRoot = Mth.sin(root * (float) Math.PI);
         return new Matrix4f()
                 .translation(sign * (-0.4F * sinRoot + 0.56F),
-                        0.2F * MathHelper.sin(root * (float) (Math.PI * 2)) - 0.52F - equip * 0.6F,
-                        -0.2F * MathHelper.sin(progress * (float) Math.PI) - 0.72F)
+                        0.2F * Mth.sin(root * (float) (Math.PI * 2)) - 0.52F - equip * 0.6F,
+                        -0.2F * Mth.sin(progress * (float) Math.PI) - 0.72F)
                 .rotateY(radians(sign * 45))
-                .rotateY(radians(sign * -20 * MathHelper.sin(progress * progress * (float) Math.PI)))
+                .rotateY(radians(sign * -20 * Mth.sin(progress * progress * (float) Math.PI)))
                 .rotateZ(radians(sign * -20 * sinRoot))
                 .rotateX(radians(-80 * sinRoot))
                 .rotateY(radians(sign * -45));
@@ -70,10 +70,10 @@ public final class HandAnimationTransformChecks {
                 hand.mainHandScale.getValue(), hand.offHandX.getValue(), hand.offHandY.getValue(),
                 hand.offHandZ.getValue(), hand.offHandScale.getValue()};
         try {
-            for (Arm mainArm : Arm.values()) {
+            for (HumanoidArm mainArm : HumanoidArm.values()) {
                 for (boolean mainHand : new boolean[]{true, false}) {
-                    Arm renderedArm = mainHand ? mainArm : mainArm.getOpposite();
-                    int armSign = renderedArm == Arm.RIGHT ? 1 : -1;
+                    HumanoidArm renderedArm = mainHand ? mainArm : mainArm.getOpposite();
+                    int armSign = renderedArm == HumanoidArm.RIGHT ? 1 : -1;
                     for (float z : new float[]{-2.5F, -0.75F, 0, 0.35F, 0.75F, 2.5F}) {
                         // Give the other hand different values to catch accidentally shared settings.
                         hand.mainHandX.setValue(0.23F);
@@ -101,11 +101,11 @@ public final class HandAnimationTransformChecks {
                     hand.offHandY.setValue(0);
                     hand.offHandZ.setValue(0);
                     hand.offHandScale.setValue(1);
-                    MatrixStack defaults = cameraMatrices();
-                    Matrix4f before = new Matrix4f(defaults.peek().getPositionMatrix());
+                    PoseStack defaults = cameraMatrices();
+                    Matrix4f before = new Matrix4f(defaults.last().pose());
                     hand.applyHandOffset(defaults, mainHand, mainArm);
                     hand.applyHandScale(defaults, mainHand);
-                    matrixEquals(defaults.peek().getPositionMatrix(), before, "default settings are no-ops");
+                    matrixEquals(defaults.last().pose(), before, "default settings are no-ops");
                 }
             }
         } finally {
@@ -120,42 +120,42 @@ public final class HandAnimationTransformChecks {
         }
     }
 
-    private static void checkPoseOffset(ChangeHand hand, Arm mainArm, boolean mainHand,
-                                        Arm renderedArm, int armSign, float progress,
+    private static void checkPoseOffset(ChangeHand hand, HumanoidArm mainArm, boolean mainHand,
+                                        HumanoidArm renderedArm, int armSign, float progress,
                                         boolean blocking, float z, float scale) {
-        MatrixStack baseline = cameraMatrices();
+        PoseStack baseline = cameraMatrices();
         renderPose(baseline, renderedArm, armSign, progress, blocking);
-        MatrixStack actual = cameraMatrices();
-        Matrix4f camera = new Matrix4f(actual.peek().getPositionMatrix());
-        actual.push();
+        PoseStack actual = cameraMatrices();
+        Matrix4f camera = new Matrix4f(actual.last().pose());
+        actual.pushPose();
         hand.applyHandOffset(actual, mainHand, mainArm);
         renderPose(actual, renderedArm, armSign, progress, blocking);
         hand.applyHandScale(actual, mainHand);
 
-        float xSign = mainArm == Arm.RIGHT ? 1 : -1;
+        float xSign = mainArm == HumanoidArm.RIGHT ? 1 : -1;
         Vector3f offset = camera.transformDirection(new Vector3f(
                 xSign * (mainHand ? 0.23F : -0.31F), mainHand ? -0.17F : 0.11F, z));
-        Matrix4f expected = new Matrix4f(baseline.peek().getPositionMatrix());
+        Matrix4f expected = new Matrix4f(baseline.last().pose());
         expected.m30(expected.m30() + offset.x);
         expected.m31(expected.m31() + offset.y);
         expected.m32(expected.m32() + offset.z);
         expected.scale(scale);
-        matrixEquals(actual.peek().getPositionMatrix(), expected,
+        matrixEquals(actual.last().pose(), expected,
                 "XYZ offsets stay in view space, independent of swing/block rotations and scale");
-        check(actual.peek().getNormalMatrix().equals(baseline.peek().getNormalMatrix(), EPSILON),
+        check(actual.last().normal().equals(baseline.last().normal(), EPSILON),
                 "offset and uniform item scale preserve lighting orientation");
-        actual.pop();
-        matrixEquals(actual.peek().getPositionMatrix(), camera, "one hand's offsets do not leak into the other");
+        actual.popPose();
+        matrixEquals(actual.last().pose(), camera, "one hand's offsets do not leak into the other");
     }
 
-    private static MatrixStack cameraMatrices() {
-        MatrixStack matrices = new MatrixStack();
-        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(13));
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-9));
+    private static PoseStack cameraMatrices() {
+        PoseStack matrices = new PoseStack();
+        matrices.mulPose(Axis.XP.rotationDegrees(13));
+        matrices.mulPose(Axis.YP.rotationDegrees(-9));
         return matrices;
     }
 
-    private static void renderPose(MatrixStack matrices, Arm arm, int sign, float progress, boolean blocking) {
+    private static void renderPose(PoseStack matrices, HumanoidArm arm, int sign, float progress, boolean blocking) {
         if (blocking) {
             OldAnimations.renderSwordBlock(matrices, arm, sign, 0.35F, progress);
         } else {

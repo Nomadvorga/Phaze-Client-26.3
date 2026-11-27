@@ -1,8 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
 import lombok.Getter;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.GuiGraphics;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
@@ -25,7 +24,7 @@ import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -143,7 +142,7 @@ public class ModuleDetailComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         if (!isOpen()) {
             return;
         }
@@ -154,8 +153,8 @@ public class ModuleDetailComponent extends AbstractComponent {
         renderSettingsPanel(context, mouseX, mouseY, delta, anim);
     }
 
-    private void renderHeader(DrawContext context, int mouseX, int mouseY, float anim) {
-        MatrixStack matrices = context.getMatrices();
+    private void renderHeader(GuiGraphics context, int mouseX, int mouseY, float anim) {
+        PoseStack matrices = context.pose();
 
         if (hasBackButton()) {
             boolean backHovered = MathUtil.isHovered(mouseX, mouseY, backButtonX(), backButtonY(), BACK_BUTTON_SIZE, BACK_BUTTON_SIZE);
@@ -181,11 +180,11 @@ public class ModuleDetailComponent extends AbstractComponent {
         float titleX = headerTextX();
         float titleY;
         titleY = MenuStyle.centerMsdfTextY(8.2F, backButtonY(), BACK_BUTTON_SIZE);
-        MsdfRenderer.renderText(MsdfFonts.bold(), title, 8.2F, MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, anim), matrices.peek().getPositionMatrix(), titleX, titleY, 0.0F);
+        MsdfRenderer.renderText(MsdfFonts.bold(), title, 8.2F, MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, anim), matrices.last().pose(), titleX, titleY, 0.0F);
     }
 
-    private void renderDescription(DrawContext context, float anim) {
-        MatrixStack matrices = context.getMatrices();
+    private void renderDescription(GuiGraphics context, float anim) {
+        PoseStack matrices = context.pose();
         String description = module.getDisplayDescription();
         if (description == null || description.isEmpty()) {
             description = "Custom themes for GUI";
@@ -211,7 +210,7 @@ public class ModuleDetailComponent extends AbstractComponent {
                     line,
                     DESCRIPTION_TEXT_SIZE,
                     MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, anim),
-                    matrices.peek().getPositionMatrix(),
+                    matrices.last().pose(),
                     descX,
                     descY,
                     0.0F
@@ -220,8 +219,8 @@ public class ModuleDetailComponent extends AbstractComponent {
         }
     }
 
-    private void renderSettingsPanel(DrawContext context, int mouseX, int mouseY, float delta, float anim) {
-        MatrixStack matrices = context.getMatrices();
+    private void renderSettingsPanel(GuiGraphics context, int mouseX, int mouseY, float delta, float anim) {
+        PoseStack matrices = context.pose();
         float panelX = settingsPanelX();
         float panelY = settingsPanelY();
         float panelWidth = settingsPanelWidth();
@@ -244,7 +243,7 @@ public class ModuleDetailComponent extends AbstractComponent {
         float scissorWidth = innerWidth;
         float scissorHeight = innerHeight + scissorTopLift;
 
-        Matrix4f positionMatrix = matrices.peek().getPositionMatrix();
+        Matrix4f positionMatrix = matrices.last().pose();
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
         scissorManager.push(positionMatrix, scissorX, scissorY, scissorWidth, scissorHeight);
 

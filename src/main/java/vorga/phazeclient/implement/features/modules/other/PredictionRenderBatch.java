@@ -2,51 +2,51 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.BufferAllocator;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.List;
+import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 
 /** Three independent late-world draws for ALL held/live paths, halos and marker bodies. */
 final class PredictionRenderBatch implements AutoCloseable {
-    private static final Identifier GLOW_TEXTURE = Identifier.of("phaze", "textures/particles/bloom/bloom_soft.png");
+    private static final Identifier GLOW_TEXTURE = Identifier.fromNamespaceAndPath("phaze", "textures/particles/bloom/bloom_soft.png");
     private static final int[] SPHERE_STACKS = {6, 8, 10, 12};
     private static final int[] SPHERE_SEGMENTS = {10, 12, 16, 18};
     private static final float[][] SPHERES = new float[SPHERE_STACKS.length][];
     private static final float[][] CIRCLES = new float[65][];
-    private final BufferAllocator lineAllocator = new BufferAllocator(65_536);
-    private final BufferAllocator markerAllocator = new BufferAllocator(65_536);
-    private final BufferAllocator glowAllocator = new BufferAllocator(4096);
+    private final ByteBufferBuilder lineAllocator = new ByteBufferBuilder(65_536);
+    private final ByteBufferBuilder markerAllocator = new ByteBufferBuilder(65_536);
+    private final ByteBufferBuilder glowAllocator = new ByteBufferBuilder(4096);
     private final Vector3f position = new Vector3f(), normal = new Vector3f();
     private final Vector3f right = new Vector3f(), up = new Vector3f();
     private final Matrix4f forward = new Matrix4f();
     private final FrustumIntersection frustum = new FrustumIntersection();
-    private MatrixStack.Entry entry;
+    private PoseStack.Pose entry;
     private Matrix4f matrix;
     private BufferBuilder lines, markers, glows;
     private float width, focalPixels, depthScale, inverseXScale, inverseYScale;
     private boolean sphere;
 
-    void begin(MatrixStack matrices, Quaternionf cameraRotation, Matrix4f forward,
+    void begin(PoseStack matrices, Quaternionf cameraRotation, Matrix4f forward,
                float focalPixels, float width, boolean sphere) {
         discard();
         lineAllocator.clear();
         markerAllocator.clear();
         glowAllocator.clear();
-        entry = matrices.peek();
-        matrix = entry.getPositionMatrix();
+        entry = matrices.last();
+        matrix = entry.pose();
         cameraRotation.transform(1, 0, 0, right);
         cameraRotation.transform(0, 1, 0, up);
         this.forward.set(forward);
@@ -77,18 +77,18 @@ final class PredictionRenderBatch implements AutoCloseable {
         return focalPixels * radius * (1 + offAxis) / Math.max(0.0001F, depth - radius * depthScale);
     }
 
-    void path(HeldPredictionView path, Vec3d camera, int color) {
+    void path(HeldPredictionView path, Vec3 camera, int color) {
         for (int i = 0, end = path.size() - 1; i < end; i++) {
             line(path.x(i) - camera.x, path.y(i) - camera.y, path.z(i) - camera.z,
                     path.x(i + 1) - camera.x, path.y(i + 1) - camera.y, path.z(i + 1) - camera.z, color, color);
         }
     }
 
-    void trail(List<Vec3d> points, Vec3d camera, int color, float fadeDistance) {
+    void trail(List<Vec3> points, Vec3 camera, int color, float fadeDistance) {
         double accumulated = 0;
         float maxAlpha = (color >>> 24) / 255.0F;
         for (int i = 0, end = points.size() - 1; i < end; i++) {
-            Vec3d start = points.get(i), finish = points.get(i + 1);
+            Vec3 start = points.get(i), finish = points.get(i + 1);
             if (start == null || finish == null) continue;
             double sx = start.x - camera.x, sy = start.y - camera.y, sz = start.z - camera.z;
             double ex = finish.x - camera.x, ey = finish.y - camera.y, ez = finish.z - camera.z;
@@ -134,9 +134,9 @@ final class PredictionRenderBatch implements AutoCloseable {
     }
 
     private void segment(double sx, double sy, double sz, double ex, double ey, double ez, int a, int b) {
-        if (lines == null) lines = new BufferBuilder(lineAllocator, VertexFormat.DrawMode.LINES, VertexFormats.LINES);
-        vertex(lines, (float) sx, (float) sy, (float) sz).color(a).normal(normal.x, normal.y, normal.z);
-        vertex(lines, (float) ex, (float) ey, (float) ez).color(b).normal(normal.x, normal.y, normal.z);
+        if (lines == null) lines = new BufferBuilder(lineAllocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
+        vertex(lines, (float) sx, (float) sy, (float) sz).setColor(a).setNormal(normal.x, normal.y, normal.z);
+        vertex(lines, (float) ex, (float) ey, (float) ez).setColor(b).setNormal(normal.x, normal.y, normal.z);
     }
 
     void sphere(float x, float y, float z, float radius, int color) {
@@ -146,7 +146,7 @@ final class PredictionRenderBatch implements AutoCloseable {
         if (mesh == null) SPHERES[lod] = mesh = sphereMesh(SPHERE_STACKS[lod], SPHERE_SEGMENTS[lod]);
         BufferBuilder buffer = markerBuffer();
         for (int i = 0; i < mesh.length; i += 3) {
-            vertex(buffer, x + mesh[i] * radius, y + mesh[i + 1] * radius, z + mesh[i + 2] * radius).color(color);
+            vertex(buffer, x + mesh[i] * radius, y + mesh[i + 1] * radius, z + mesh[i + 2] * radius).setColor(color);
         }
     }
 
@@ -174,33 +174,33 @@ final class PredictionRenderBatch implements AutoCloseable {
             float c2 = circle[(i + 1) * 2], s2 = circle[(i + 1) * 2 + 1];
             float dx1 = ux * c1 + vx * s1, dy1 = uy * c1 + vy * s1, dz1 = uz * c1 + vz * s1;
             float dx2 = ux * c2 + vx * s2, dy2 = uy * c2 + vy * s2, dz2 = uz * c2 + vz * s2;
-            vertex(buffer, x + dx1 * inner, y + dy1 * inner, z + dz1 * inner).color(color);
-            vertex(buffer, x + dx2 * inner, y + dy2 * inner, z + dz2 * inner).color(color);
-            vertex(buffer, x + dx2 * outer, y + dy2 * outer, z + dz2 * outer).color(color);
-            vertex(buffer, x + dx1 * outer, y + dy1 * outer, z + dz1 * outer).color(color);
+            vertex(buffer, x + dx1 * inner, y + dy1 * inner, z + dz1 * inner).setColor(color);
+            vertex(buffer, x + dx2 * inner, y + dy2 * inner, z + dz2 * inner).setColor(color);
+            vertex(buffer, x + dx2 * outer, y + dy2 * outer, z + dz2 * outer).setColor(color);
+            vertex(buffer, x + dx1 * outer, y + dy1 * outer, z + dz1 * outer).setColor(color);
         }
     }
 
     void glow(float x, float y, float z, float radius, int color) {
         if ((color >>> 24) == 0) return;
-        if (glows == null) glows = new BufferBuilder(glowAllocator, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+        if (glows == null) glows = new BufferBuilder(glowAllocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         float rx = right.x * radius, ry = right.y * radius, rz = right.z * radius;
         float ux = up.x * radius, uy = up.y * radius, uz = up.z * radius;
-        vertex(glows, x - rx - ux, y - ry - uy, z - rz - uz).texture(0, 1).color(color);
-        vertex(glows, x + rx - ux, y + ry - uy, z + rz - uz).texture(1, 1).color(color);
-        vertex(glows, x + rx + ux, y + ry + uy, z + rz + uz).texture(1, 0).color(color);
-        vertex(glows, x - rx + ux, y - ry + uy, z - rz + uz).texture(0, 0).color(color);
+        vertex(glows, x - rx - ux, y - ry - uy, z - rz - uz).setUv(0, 1).setColor(color);
+        vertex(glows, x + rx - ux, y + ry - uy, z + rz - uz).setUv(1, 1).setColor(color);
+        vertex(glows, x + rx + ux, y + ry + uy, z + rz + uz).setUv(1, 0).setColor(color);
+        vertex(glows, x - rx + ux, y - ry + uy, z - rz + uz).setUv(0, 0).setColor(color);
     }
 
     private BufferBuilder markerBuffer() {
-        if (markers == null) markers = new BufferBuilder(markerAllocator, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        if (markers == null) markers = new BufferBuilder(markerAllocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         return markers;
     }
 
     private BufferBuilder vertex(BufferBuilder buffer, float x, float y, float z) {
         // VertexConsumer's matrix overload allocates a temporary Vector3f at EVERY vertex.
         matrix.transformPosition(x, y, z, position);
-        buffer.vertex(position.x, position.y, position.z);
+        buffer.addVertex(position.x, position.y, position.z);
         return buffer;
     }
 
@@ -214,26 +214,26 @@ final class PredictionRenderBatch implements AutoCloseable {
             RenderSystem.disableCull();
             if (lines != null) {
                 RenderSystem.lineWidth(width);
-                RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_LINES);
-                try (BuiltBuffer built = endLines()) {
-                    if (built != null) BufferRenderer.drawWithGlobalProgram(built);
+                RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
+                try (MeshData built = endLines()) {
+                    if (built != null) BufferUploader.drawWithShader(built);
                 }
             }
             if (glows != null) {
-                RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
+                RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
                 RenderSystem.setShaderTexture(0, GLOW_TEXTURE);
-                RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
-                try (BuiltBuffer built = endGlows()) {
-                    if (built != null) BufferRenderer.drawWithGlobalProgram(built);
+                RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
+                try (MeshData built = endGlows()) {
+                    if (built != null) BufferUploader.drawWithShader(built);
                 }
             }
             if (markers != null) {
                 RenderSystem.defaultBlendFunc();
                 // Same outward sphere winding and back-face culling as the original renderer.
                 if (sphere) RenderSystem.enableCull();
-                RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
-                try (BuiltBuffer built = endMarkers()) {
-                    if (built != null) BufferRenderer.drawWithGlobalProgram(built);
+                RenderSystem.setShader(CoreShaders.POSITION_COLOR);
+                try (MeshData built = endMarkers()) {
+                    if (built != null) BufferUploader.drawWithShader(built);
                 }
             }
         } finally {
@@ -246,26 +246,26 @@ final class PredictionRenderBatch implements AutoCloseable {
         }
     }
 
-    BuiltBuffer endLines() {
+    MeshData endLines() {
         BufferBuilder buffer = lines;
         lines = null;
-        return buffer == null ? null : buffer.endNullable();
+        return buffer == null ? null : buffer.build();
     }
 
-    BuiltBuffer endMarkers() {
+    MeshData endMarkers() {
         BufferBuilder buffer = markers;
         markers = null;
-        return buffer == null ? null : buffer.endNullable();
+        return buffer == null ? null : buffer.build();
     }
 
-    BuiltBuffer endGlows() {
+    MeshData endGlows() {
         BufferBuilder buffer = glows;
         glows = null;
-        return buffer == null ? null : buffer.endNullable();
+        return buffer == null ? null : buffer.build();
     }
 
     void discard() {
-        try (BuiltBuffer ignored = endLines(); BuiltBuffer ignoredMarkers = endMarkers(); BuiltBuffer ignoredGlows = endGlows()) {
+        try (MeshData ignored = endLines(); MeshData ignoredMarkers = endMarkers(); MeshData ignoredGlows = endGlows()) {
             // Close unfinished/exceptional frames without issuing a GPU draw.
         }
     }

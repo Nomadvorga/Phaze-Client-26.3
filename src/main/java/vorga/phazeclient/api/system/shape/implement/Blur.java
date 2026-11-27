@@ -1,22 +1,15 @@
 package vorga.phazeclient.api.system.shape.implement;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Defines;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gl.ShaderProgramKey;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.gl.SimpleFramebuffer;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -36,6 +29,13 @@ import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.features.modules.client.Settings;
 
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.CompiledShaderProgram;
+import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.client.renderer.ShaderDefines;
+import net.minecraft.client.renderer.ShaderProgram;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import java.util.ArrayList;
 
 public class Blur implements Shape {
@@ -47,35 +47,35 @@ public class Blur implements Shape {
     private static final long NAMETAG_BLUR_REFRESH_INTERVAL_NS = 8_333_333L;
     private static final int MENU_BLUR_CACHE_SLOTS = 4;
     private static final int MAX_HUD_BLUR_STATES = 32;
-    private static final ShaderProgramKey MASK_SHADER_KEY = new ShaderProgramKey(
-            Identifier.of("phaze", "core/blur"),
-            VertexFormats.POSITION_COLOR,
-            Defines.EMPTY
+    private static final ShaderProgram MASK_SHADER_KEY = new ShaderProgram(
+            Identifier.fromNamespaceAndPath("phaze", "core/blur"),
+            DefaultVertexFormat.POSITION_COLOR,
+            ShaderDefines.EMPTY
     );
-    private static final ShaderProgramKey GAUSSIAN_SHADER_KEY = new ShaderProgramKey(
-            Identifier.of("phaze", "core/blur_gaussian"),
-            VertexFormats.POSITION,
-            Defines.EMPTY
+    private static final ShaderProgram GAUSSIAN_SHADER_KEY = new ShaderProgram(
+            Identifier.fromNamespaceAndPath("phaze", "core/blur_gaussian"),
+            DefaultVertexFormat.POSITION,
+            ShaderDefines.EMPTY
     );
-    private static final ShaderProgramKey DUAL_KAWASE_SHADER_KEY = new ShaderProgramKey(
-            Identifier.of("phaze", "core/blur_dual_kawase"),
-            VertexFormats.POSITION,
-            Defines.EMPTY
+    private static final ShaderProgram DUAL_KAWASE_SHADER_KEY = new ShaderProgram(
+            Identifier.fromNamespaceAndPath("phaze", "core/blur_dual_kawase"),
+            DefaultVertexFormat.POSITION,
+            ShaderDefines.EMPTY
     );
     private static final int MAX_PREPARED_HUD_GAUSSIAN_REGIONS = 32;
 
     private final DrawEngineImpl drawEngine = new DrawEngineImpl();
-    private Framebuffer input;
-    private Framebuffer immediateInput;
-    private Framebuffer menuInput;
-    private Framebuffer hudHalfInput;
-    private Framebuffer nametagInput;
-    private Framebuffer ping;
-    private Framebuffer pong;
-    private Framebuffer halfA;
-    private Framebuffer halfB;
-    private Framebuffer quarterA;
-    private Framebuffer quarterB;
+    private RenderTarget input;
+    private RenderTarget immediateInput;
+    private RenderTarget menuInput;
+    private RenderTarget hudHalfInput;
+    private RenderTarget nametagInput;
+    private RenderTarget ping;
+    private RenderTarget pong;
+    private RenderTarget halfA;
+    private RenderTarget halfB;
+    private RenderTarget quarterA;
+    private RenderTarget quarterB;
     private final MenuBlurSlot[] menuBlurSlots = new MenuBlurSlot[MENU_BLUR_CACHE_SLOTS];
     private final MenuBlurSlot[] hudBlurSlots = new MenuBlurSlot[MENU_BLUR_CACHE_SLOTS];
     private final HudBlurCache hudBlurCache = new HudBlurCache();
@@ -86,7 +86,7 @@ public class Blur implements Shape {
     private boolean cachedFramePrepared = false;
     private boolean hudBatchMode = false;
     private boolean hudBatchStateApplied = false;
-    private ShaderProgram hudBatchMaskShader = null;
+    private CompiledShaderProgram hudBatchMaskShader = null;
     private boolean forceHudRefresh = true;
     private double lastPlayerX = Double.NaN;
     private double lastPlayerY = Double.NaN;
@@ -128,7 +128,7 @@ public class Blur implements Shape {
      * before the popups themselves are painted, so there is still no
      * self-feedback.
      */
-    private Framebuffer menuOverlayInput;
+    private RenderTarget menuOverlayInput;
     private long menuOverlayRevision = 0L;
     private boolean menuOverlayValid = false;
     private boolean hudInputValid = false;
@@ -144,7 +144,7 @@ public class Blur implements Shape {
     private static final Vector4f ZERO_ROUND = new Vector4f();
 
     public void setHudBackgroundFps(int fps) {
-        int clamped = MathHelper.clamp(fps, 10, 360);
+        int clamped = Mth.clamp(fps, 10, 360);
         if (hudBackgroundFps == clamped) {
             return;
         }
@@ -159,7 +159,7 @@ public class Blur implements Shape {
 
     /** Render-thread lifecycle hook. Resets every cache revision and releases lazily allocated targets. */
     public void cleanup() {
-        Framebuffer[] targets = {input, immediateInput, menuInput, hudHalfInput, nametagInput, ping, pong,
+        RenderTarget[] targets = {input, immediateInput, menuInput, hudHalfInput, nametagInput, ping, pong,
                 halfA, halfB, quarterA, quarterB, menuOverlayInput};
         input = immediateInput = menuInput = hudHalfInput = nametagInput = ping = pong = null;
         halfA = halfB = quarterA = quarterB = menuOverlayInput = null;
@@ -188,9 +188,9 @@ public class Blur implements Shape {
         java.util.Arrays.fill(hudStateInitialized, false);
         java.util.Arrays.fill(hudStateKeys, 0L);
         RuntimeException failure = null;
-        for (Framebuffer target : targets) {
+        for (RenderTarget target : targets) {
             if (target == null) continue;
-            try { target.delete(); } catch (RuntimeException e) {
+            try { target.destroyBuffers(); } catch (RuntimeException e) {
                 if (failure == null) failure = e; else failure.addSuppressed(e);
             }
         }
@@ -199,7 +199,7 @@ public class Blur implements Shape {
                 MenuBlurSlot slot = slots[i];
                 slots[i] = null;
                 if (slot == null) continue;
-                try { slot.framebuffer.delete(); } catch (RuntimeException e) {
+                try { slot.framebuffer.destroyBuffers(); } catch (RuntimeException e) {
                     if (failure == null) failure = e; else failure.addSuppressed(e);
                 }
             }
@@ -208,8 +208,8 @@ public class Blur implements Shape {
     }
 
     public void beginCachedFrame() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        Object currentScreen = client == null ? null : client.currentScreen;
+        Minecraft client = Minecraft.getInstance();
+        Object currentScreen = client == null ? null : client.screen;
         if (currentScreen != lastObservedScreen) {
             lastObservedScreen = currentScreen;
             hudInputValid = false;
@@ -254,8 +254,8 @@ public class Blur implements Shape {
      * snapshot.
      */
     public void captureBaseFrameForBlur() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) {
             return;
         }
         // InGameHud calls this after vanilla HUD rendering has finished but
@@ -318,8 +318,8 @@ public class Blur implements Shape {
     }
 
     private void renderGaussian(ShapeProperties shape, boolean overlaySource) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) return;
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) return;
         try (Render2DState state = Render2DState.join()) {
             try {
                 renderGaussianInternal(shape, overlaySource);
@@ -330,8 +330,8 @@ public class Blur implements Shape {
     }
 
     private void renderGaussianInternal(ShapeProperties shape, boolean overlaySource) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) {
             return;
         }
         vorga.phazeclient.api.system.shape.batched.BatchedRectangle.flushIfBatching();
@@ -361,12 +361,12 @@ public class Blur implements Shape {
             // non-overlay caller is the menu backdrop, which draws first.
             // That pins the capture to a point where the framebuffer still
             // holds the pre-menu image.
-            captureMenuInput(client, menuInput.textureWidth, menuInput.textureHeight);
+            captureMenuInput(client, menuInput.width, menuInput.height);
             menuInputLastCaptureNs = now;
             menuInputRevision++;
         }
 
-        Framebuffer source = useOverlay ? menuOverlayInput : menuInput;
+        RenderTarget source = useOverlay ? menuOverlayInput : menuInput;
         long sourceRevision = useOverlay ? menuOverlayRevision : menuInputRevision;
 
         long regionKey = blurRegion == null
@@ -399,9 +399,9 @@ public class Blur implements Shape {
             restoreRenderState(true);
             return;
         }
-        float scale = (float) client.getWindow().getScaleFactor();
+        float scale = (float) client.getWindow().getGuiScale();
         float alpha = RenderSystem.getShaderColor()[3];
-        Matrix4f matrix4f = shape.getMatrix().peek().getPositionMatrix();
+        Matrix4f matrix4f = shape.getMatrix().last().pose();
         Vector3f size = matrix4f.getScale(scratchScale).mul(scale);
         Vector4f round = scratchRound.set(shape.getRound()).mul(size.y);
         float softness = Math.max(0.001F, shape.getSoftness());
@@ -412,19 +412,19 @@ public class Blur implements Shape {
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
         RenderSystem.disableDepthTest();
-        RenderSystem.setShaderTexture(0, slot.framebuffer.getColorAttachment());
-        RenderSystem.setShaderTexture(1, slot.framebuffer.getColorAttachment());
-        ShaderProgram shader = RenderSystem.setShader(MASK_SHADER_KEY);
+        RenderSystem.setShaderTexture(0, slot.framebuffer.getColorTextureId());
+        RenderSystem.setShaderTexture(1, slot.framebuffer.getColorTextureId());
+        CompiledShaderProgram shader = RenderSystem.setShader(MASK_SHADER_KEY);
         if (shader != null) {
-            shader.getUniformOrDefault("Size").set(width, height);
-            shader.getUniformOrDefault("Radius").set(round);
-            shader.getUniformOrDefault("RectMask").set(maxCornerRadius(round) <= 0.001F ? 1 : 0);
-            shader.getUniformOrDefault("Smoothness").set(softness);
-            shader.getUniformOrDefault("BlurRadius").set(0.0F);
-            shader.getUniformOrDefault("BlurMode").set(0);
-            shader.getUniformOrDefault("TintColor").set(0.0F, 0.0F, 0.0F, 0.0F);
-            shader.getUniformOrDefault("FrameMix").set(1.0F);
-            shader.getUniformOrDefault("BlurScreenSize").set((float) input.textureWidth, (float) input.textureHeight);
+            shader.safeGetUniform("Size").set(width, height);
+            shader.safeGetUniform("Radius").set(round);
+            shader.safeGetUniform("RectMask").set(maxCornerRadius(round) <= 0.001F ? 1 : 0);
+            shader.safeGetUniform("Smoothness").set(softness);
+            shader.safeGetUniform("BlurRadius").set(0.0F);
+            shader.safeGetUniform("BlurMode").set(0);
+            shader.safeGetUniform("TintColor").setMat2x2(0.0F, 0.0F, 0.0F, 0.0F);
+            shader.safeGetUniform("FrameMix").set(1.0F);
+            shader.safeGetUniform("BlurScreenSize").set((float) input.width, (float) input.height);
             drawShape(shape, matrix4f, softness, color);
         }
         RenderSystem.enableDepthTest();
@@ -442,8 +442,8 @@ public class Blur implements Shape {
      * being sampled into its own blur.
      */
     public void prepareWorldRectInput() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) {
             return;
         }
         if (!prepareFramebuffers(client, false, false)) {
@@ -463,9 +463,9 @@ public class Blur implements Shape {
             boolean drawFallback,
             float opacity
     ) {
-        float clampedOpacity = MathHelper.clamp(opacity, 0.0F, 1.0F);
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
+        float clampedOpacity = Mth.clamp(opacity, 0.0F, 1.0F);
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) {
             if (drawFallback) {
                 drawWorldFallbackRect(matrix, x, y, width, height, tintColor);
             }
@@ -502,36 +502,36 @@ public class Blur implements Shape {
         // participates instead of the blur being stamped over it.
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL11C.GL_LEQUAL);
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-        int blurColor = (MathHelper.clamp(Math.round(clampedOpacity * 255.0F), 0, 255) << 24) | 0x00FFFFFF;
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        int blurColor = (Mth.clamp(Math.round(clampedOpacity * 255.0F), 0, 255) << 24) | 0x00FFFFFF;
         drawEngine.quad(matrix, buffer, x, y, width, height, blurColor);
 
-        RenderSystem.setShaderTexture(0, nametagInput.getColorAttachment());
-        RenderSystem.setShaderTexture(1, nametagInput.getColorAttachment());
-        ShaderProgram shader = RenderSystem.setShader(MASK_SHADER_KEY);
+        RenderSystem.setShaderTexture(0, nametagInput.getColorTextureId());
+        RenderSystem.setShaderTexture(1, nametagInput.getColorTextureId());
+        CompiledShaderProgram shader = RenderSystem.setShader(MASK_SHADER_KEY);
         if (shader != null) {
             Settings theme = Theme.getInstance();
             int blurMode = theme.getHudBlurMode();
-            shader.getUniformOrDefault("Size").set(Math.max(1.0f, width), Math.max(1.0f, height));
-            shader.getUniformOrDefault("Radius").set(ZERO_ROUND);
-            shader.getUniformOrDefault("RectMask").set(1);
-            shader.getUniformOrDefault("Smoothness").set(0.001f);
-            shader.getUniformOrDefault("BlurRadius").set(Math.max(0.0f, quality) * theme.getHudBlurRadiusMultiplier());
-            shader.getUniformOrDefault("BlurMode").set(blurMode);
-            shader.getUniformOrDefault("FrameMix").set(1.0F);
-            shader.getUniformOrDefault("BlurScreenSize").set((float) nametagInput.textureWidth, (float) nametagInput.textureHeight);
+            shader.safeGetUniform("Size").set(Math.max(1.0f, width), Math.max(1.0f, height));
+            shader.safeGetUniform("Radius").set(ZERO_ROUND);
+            shader.safeGetUniform("RectMask").set(1);
+            shader.safeGetUniform("Smoothness").set(0.001f);
+            shader.safeGetUniform("BlurRadius").set(Math.max(0.0f, quality) * theme.getHudBlurRadiusMultiplier());
+            shader.safeGetUniform("BlurMode").set(blurMode);
+            shader.safeGetUniform("FrameMix").set(1.0F);
+            shader.safeGetUniform("BlurScreenSize").set((float) nametagInput.width, (float) nametagInput.height);
             setTintUniform(shader, tintColor);
-            BufferRenderer.drawWithGlobalProgram(buffer.end());
+            BufferUploader.drawWithShader(buffer.buildOrThrow());
         } else {
-            buffer.end();
+            buffer.buildOrThrow();
         }
 
         restoreRenderState(true);
     }
 
-    private void prepareNametagInput(MinecraftClient client) {
-        int framebufferWidth = Math.max(1, client.getWindow().getFramebufferWidth());
-        int framebufferHeight = Math.max(1, client.getWindow().getFramebufferHeight());
+    private void prepareNametagInput(Minecraft client) {
+        int framebufferWidth = Math.max(1, client.getWindow().getWidth());
+        int framebufferHeight = Math.max(1, client.getWindow().getHeight());
         // Capture lazily on the first visible nametag. This avoids paying for
         // a full-screen copy in frames where the world has entities but none
         // of them actually renders a label.
@@ -568,10 +568,10 @@ public class Blur implements Shape {
         if (((tintColor >>> 24) & 0xFF) == 0 || width <= 0.0F || height <= 0.0F) {
             return;
         }
-        BufferBuilder fallback = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        BufferBuilder fallback = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         drawEngine.quad(matrix, fallback, x, y, width, height, tintColor);
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
-        BufferRenderer.drawWithGlobalProgram(fallback.end());
+        RenderSystem.setShader(CoreShaders.POSITION_COLOR);
+        BufferUploader.drawWithShader(fallback.buildOrThrow());
     }
 
     /**
@@ -589,8 +589,8 @@ public class Blur implements Shape {
 
     public void renderCachedBatch(List<ShapeProperties> shapes) {
         if (shapes == null || shapes.isEmpty()) return;
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) return;
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) return;
         try (Render2DState state = Render2DState.join()) {
             boolean complete = false;
             try {
@@ -610,8 +610,8 @@ public class Blur implements Shape {
         if (shapes == null || shapes.isEmpty()) {
             return;
         }
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) {
             return;
         }
         vorga.phazeclient.api.system.shape.batched.BatchedRectangle.flushIfBatching();
@@ -636,7 +636,7 @@ public class Blur implements Shape {
         }
 
         PreparedBlurState batchState = resolvePreparedBatchBlurState(client, shapes);
-        ShaderProgram shader = null;
+        CompiledShaderProgram shader = null;
         PreparedBlurState activeState = null;
         for (ShapeProperties shape : shapes) {
             if (shape == null) {
@@ -653,7 +653,7 @@ public class Blur implements Shape {
             }
             if (!preparedState.matches(activeState)) {
                 RenderSystem.setShaderTexture(0, preparedState.sourceTexture());
-                RenderSystem.setShaderTexture(1, preparedState.blurMode() == 5 ? input.getColorAttachment() : preparedState.sourceTexture());
+                RenderSystem.setShaderTexture(1, preparedState.blurMode() == 5 ? input.getColorTextureId() : preparedState.sourceTexture());
                 shader = RenderSystem.setShader(MASK_SHADER_KEY);
                 hudBatchMaskShader = shader;
                 if (shader == null) {
@@ -669,22 +669,22 @@ public class Blur implements Shape {
         }
 
         if (useHudBatch) {
-            int target = HudBuffer.activeCaptureTarget >= 0 ? HudBuffer.activeCaptureTarget : client.getFramebuffer().fbo;
+            int target = HudBuffer.activeCaptureTarget >= 0 ? HudBuffer.activeCaptureTarget : client.getMainRenderTarget().frameBufferId;
             GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target);
         } else {
             restoreRenderState(true);
         }
     }
 
-    private void renderPreparedShapeWithBoundShader(ShapeProperties shape, ShaderProgram shader, PreparedBlurState preparedState) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    private void renderPreparedShapeWithBoundShader(ShapeProperties shape, CompiledShaderProgram shader, PreparedBlurState preparedState) {
+        Minecraft client = Minecraft.getInstance();
         if (client == null || input == null || shader == null || preparedState == null) {
             return;
         }
 
-        float scale = (float) client.getWindow().getScaleFactor();
+        float scale = (float) client.getWindow().getGuiScale();
         float alpha = RenderSystem.getShaderColor()[3];
-        Matrix4f matrix4f = shape.getMatrix().peek().getPositionMatrix();
+        Matrix4f matrix4f = shape.getMatrix().last().pose();
         Vector3f size = matrix4f.getScale(scratchScale).mul(scale);
         Vector4f round = scratchRound.set(shape.getRound()).mul(size.y);
         float softness = Math.max(0.001F, shape.getSoftness());
@@ -692,16 +692,16 @@ public class Blur implements Shape {
         float height = shape.getHeight() * size.y;
         int color = ColorUtil.multAlpha(shape.getColor().x, alpha);
 
-        shader.getUniformOrDefault("Size").set(width, height);
-        shader.getUniformOrDefault("Radius").set(round);
-        shader.getUniformOrDefault("RectMask").set(maxCornerRadius(round) <= 0.001F ? 1 : 0);
-        shader.getUniformOrDefault("Smoothness").set(softness);
+        shader.safeGetUniform("Size").set(width, height);
+        shader.safeGetUniform("Radius").set(round);
+        shader.safeGetUniform("RectMask").set(maxCornerRadius(round) <= 0.001F ? 1 : 0);
+        shader.safeGetUniform("Smoothness").set(softness);
         drawShape(shape, matrix4f, softness, color);
     }
 
     private void render(ShapeProperties shape, boolean cacheFrame) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) return;
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) return;
         try (Render2DState state = Render2DState.join()) {
             boolean complete = false;
             try {
@@ -718,8 +718,8 @@ public class Blur implements Shape {
     }
 
     private void render2DInternal(ShapeProperties shape, boolean cacheFrame) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) {
             return;
         }
 
@@ -761,7 +761,7 @@ public class Blur implements Shape {
         }
 
         if (useHudBatch) {
-            int target = HudBuffer.activeCaptureTarget >= 0 ? HudBuffer.activeCaptureTarget : client.getFramebuffer().fbo;
+            int target = HudBuffer.activeCaptureTarget >= 0 ? HudBuffer.activeCaptureTarget : client.getMainRenderTarget().frameBufferId;
             GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target);
         }
 
@@ -771,7 +771,7 @@ public class Blur implements Shape {
     }
 
     private boolean renderPreparedShape(ShapeProperties shape, boolean useHudCache) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || input == null) {
             return false;
         }
@@ -781,9 +781,9 @@ public class Blur implements Shape {
             return false;
         }
 
-        float scale = (float) client.getWindow().getScaleFactor();
+        float scale = (float) client.getWindow().getGuiScale();
         float alpha = RenderSystem.getShaderColor()[3];
-        Matrix4f matrix4f = shape.getMatrix().peek().getPositionMatrix();
+        Matrix4f matrix4f = shape.getMatrix().last().pose();
         Vector3f size = matrix4f.getScale(scratchScale).mul(scale);
         Vector4f round = scratchRound.set(shape.getRound()).mul(size.y);
         float softness = Math.max(0.001F, shape.getSoftness());
@@ -792,38 +792,38 @@ public class Blur implements Shape {
         int color = ColorUtil.multAlpha(shape.getColor().x, alpha);
 
         RenderSystem.setShaderTexture(0, preparedState.sourceTexture());
-        RenderSystem.setShaderTexture(1, preparedState.blurMode() == 5 ? input.getColorAttachment() : preparedState.sourceTexture());
-        ShaderProgram shader = RenderSystem.setShader(MASK_SHADER_KEY);
+        RenderSystem.setShaderTexture(1, preparedState.blurMode() == 5 ? input.getColorTextureId() : preparedState.sourceTexture());
+        CompiledShaderProgram shader = RenderSystem.setShader(MASK_SHADER_KEY);
         hudBatchMaskShader = shader;
         if (shader == null) {
             return false;
         }
-        shader.getUniformOrDefault("Size").set(width, height);
-        shader.getUniformOrDefault("Radius").set(round);
-        shader.getUniformOrDefault("RectMask").set(maxCornerRadius(round) <= 0.001F ? 1 : 0);
-        shader.getUniformOrDefault("Smoothness").set(softness);
+        shader.safeGetUniform("Size").set(width, height);
+        shader.safeGetUniform("Radius").set(round);
+        shader.safeGetUniform("RectMask").set(maxCornerRadius(round) <= 0.001F ? 1 : 0);
+        shader.safeGetUniform("Smoothness").set(softness);
         setPreparedMaskUniforms(shader, preparedState);
         drawShape(shape, matrix4f, softness, color);
         return true;
     }
 
     // Only shared inside an uninterrupted explicit batch, never cached across HUD/menu/world draws.
-    private void setPreparedMaskUniforms(ShaderProgram shader, PreparedBlurState state) {
-        shader.getUniformOrDefault("BlurRadius").set(state.blurRadius());
-        shader.getUniformOrDefault("BlurMode").set(state.blurMode());
-        shader.getUniformOrDefault("TintColor").set(0.0F, 0.0F, 0.0F, 0.0F);
-        shader.getUniformOrDefault("FrameMix").set(1.0F);
-        shader.getUniformOrDefault("BlurScreenSize").set((float) input.textureWidth, (float) input.textureHeight);
+    private void setPreparedMaskUniforms(CompiledShaderProgram shader, PreparedBlurState state) {
+        shader.safeGetUniform("BlurRadius").set(state.blurRadius());
+        shader.safeGetUniform("BlurMode").set(state.blurMode());
+        shader.safeGetUniform("TintColor").setMat2x2(0.0F, 0.0F, 0.0F, 0.0F);
+        shader.safeGetUniform("FrameMix").set(1.0F);
+        shader.safeGetUniform("BlurScreenSize").set((float) input.width, (float) input.height);
     }
 
     /** Reserve tessellator memory only once the shader/uniforms are ready. */
     private void drawShape(ShapeProperties shape, Matrix4f matrix, float softness, int color) {
         // One physical pixel of coverage, even when the caller requested near-zero softness.
-        float windowScale = (float) MinecraftClient.getInstance().getWindow().getScaleFactor();
+        float windowScale = (float) Minecraft.getInstance().getWindow().getGuiScale();
         Vector3f physicalScale = matrix.getScale(scratchScale).mul(windowScale);
         float padX = Math.max(0.5F, softness * physicalScale.x * 0.5F);
         float padY = Math.max(0.5F, softness * physicalScale.y * 0.5F);
-        RenderSystem.getShader().getUniformOrDefault("MaskPadding").set(padX, padY);
+        RenderSystem.getShader().safeGetUniform("MaskPadding").set(padX, padY);
         float localPadX = padX / Math.max(0.001F, physicalScale.x);
         float localPadY = padY / Math.max(0.001F, physicalScale.y);
         // Offscreen filters and preceding rectangles may have changed these since the batch began.
@@ -831,12 +831,12 @@ public class Blur implements Shape {
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
         RenderSystem.disableDepthTest();
-        BufferBuilder builder = Render2DBuffers.begin(VertexFormats.POSITION_COLOR);
+        BufferBuilder builder = Render2DBuffers.begin(DefaultVertexFormat.POSITION_COLOR);
         try {
             drawEngine.quad(matrix, builder, shape.getX() - localPadX, shape.getY() - localPadY,
                     shape.getWidth() + 2 * localPadX, shape.getHeight() + 2 * localPadY, color);
-            try (BuiltBuffer built = builder.end()) {
-                BufferRenderer.drawWithGlobalProgram(built);
+            try (MeshData built = builder.buildOrThrow()) {
+                BufferUploader.drawWithShader(built);
             }
         } catch (RuntimeException | Error failure) {
             Render2DBuffers.discardImmediate();
@@ -844,9 +844,9 @@ public class Blur implements Shape {
         }
     }
 
-    private boolean prepare2DFramebuffers(MinecraftClient client, boolean cache, boolean refresh) {
-        if (input == null || input.textureWidth != Math.max(1, client.getWindow().getFramebufferWidth())
-                || input.textureHeight != Math.max(1, client.getWindow().getFramebufferHeight())) {
+    private boolean prepare2DFramebuffers(Minecraft client, boolean cache, boolean refresh) {
+        if (input == null || input.width != Math.max(1, client.getWindow().getWidth())
+                || input.height != Math.max(1, client.getWindow().getHeight())) {
             try (Render2DState state = Render2DState.capture()) {
                 return prepareFramebuffers(client, cache, refresh);
             } catch (RuntimeException | Error failure) {
@@ -857,7 +857,7 @@ public class Blur implements Shape {
         return prepareFramebuffers(client, cache, refresh);
     }
 
-    private PreparedBlurState resolvePreparedBlurState(MinecraftClient client, ShapeProperties shape, boolean useHudCache) {
+    private PreparedBlurState resolvePreparedBlurState(Minecraft client, ShapeProperties shape, boolean useHudCache) {
         if (client == null || shape == null || input == null || hudHalfInput == null) {
             return null;
         }
@@ -868,9 +868,9 @@ public class Blur implements Shape {
         float hudGaussianRadius = blurRadius * HUD_GAUSSIAN_STRENGTH_MULTIPLIER;
         int effectiveBlurMode = blurMode;
         float effectiveBlurRadius = blurRadius;
-        Framebuffer sourceInput = useHudCache ? input : immediateInput;
+        RenderTarget sourceInput = useHudCache ? input : immediateInput;
         if (sourceInput == null) return null;
-        int sourceTexture = sourceInput.getColorAttachment();
+        int sourceTexture = sourceInput.getColorTextureId();
 
         BlurRegion visibleRegion = computeHudGaussianRegion(client, shape, 0.0f);
         if (visibleRegion == null) {
@@ -879,16 +879,16 @@ public class Blur implements Shape {
 
         if (useHudCache && blurMode == 2 && blurRadius > 0.0f && cacheFrameReadyForHud()) {
             BlurRegion blurRegion = visibleRegion.expand(hudGaussianRadius,
-                    input.textureWidth, input.textureHeight);
+                    input.width, input.height);
             hudBlurPlanner.remember(Math.min(hudGaussianRadius, 24.0F), plannerRect(blurRegion));
             // Keep fine taps within one pixel: wide isolated taps look like shifted copies.
             if (hudGaussianRadius <= HUD_FINE_KAWASE_THRESHOLD) {
                 return new PreparedBlurState(sourceTexture, 4, hudGaussianRadius / HUD_FINE_KAWASE_THRESHOLD);
             }
             prepareHudBlurGroups();
-            Framebuffer prepared = applyOptimizedHudKawaseBlur(client, hudGaussianRadius, blurRegion);
+            RenderTarget prepared = applyOptimizedHudKawaseBlur(client, hudGaussianRadius, blurRegion);
             if (prepared != null) {
-                sourceTexture = prepared.getColorAttachment();
+                sourceTexture = prepared.getColorTextureId();
                 effectiveBlurMode = hudGaussianRadius < 12.0F ? 5 : 0;
                 effectiveBlurRadius = effectiveBlurMode == 5 ? hudGaussianRadius : 0.0F;
             } else {
@@ -900,7 +900,7 @@ public class Blur implements Shape {
         return new PreparedBlurState(sourceTexture, effectiveBlurMode, effectiveBlurRadius);
     }
 
-    private PreparedBlurState resolvePreparedBatchBlurState(MinecraftClient client, List<ShapeProperties> shapes) {
+    private PreparedBlurState resolvePreparedBatchBlurState(Minecraft client, List<ShapeProperties> shapes) {
         if (client == null || shapes == null || shapes.isEmpty() || !cacheFrameReadyForHud()) {
             return null;
         }
@@ -937,14 +937,14 @@ public class Blur implements Shape {
         float hudRadius = sharedRadius * HUD_GAUSSIAN_STRENGTH_MULTIPLIER;
         hudBlurPlanner.remember(Math.min(hudRadius, 24.0F), plannerRect(union));
         if (hudRadius <= HUD_FINE_KAWASE_THRESHOLD) {
-            return new PreparedBlurState(input.getColorAttachment(), 4, hudRadius / HUD_FINE_KAWASE_THRESHOLD);
+            return new PreparedBlurState(input.getColorTextureId(), 4, hudRadius / HUD_FINE_KAWASE_THRESHOLD);
         }
         prepareHudBlurGroups();
-        Framebuffer prepared = applyOptimizedHudKawaseBlur(client, hudRadius, union);
+        RenderTarget prepared = applyOptimizedHudKawaseBlur(client, hudRadius, union);
         if (prepared == null) {
             return null;
         }
-        return new PreparedBlurState(prepared.getColorAttachment(), hudRadius < 12.0F ? 5 : 0,
+        return new PreparedBlurState(prepared.getColorTextureId(), hudRadius < 12.0F ? 5 : 0,
                 hudRadius < 12.0F ? hudRadius : 0.0F);
     }
 
@@ -952,33 +952,33 @@ public class Blur implements Shape {
         return hudInputValid && hudHalfInput != null && pong != null;
     }
 
-    private boolean prepareFramebuffers(MinecraftClient client, boolean cacheFrame, boolean refreshNonCachedInput) {
-        Framebuffer framebuffer = client.getFramebuffer();
-        int framebufferWidth = Math.max(1, client.getWindow().getFramebufferWidth());
-        int framebufferHeight = Math.max(1, client.getWindow().getFramebufferHeight());
+    private boolean prepareFramebuffers(Minecraft client, boolean cacheFrame, boolean refreshNonCachedInput) {
+        RenderTarget framebuffer = client.getMainRenderTarget();
+        int framebufferWidth = Math.max(1, client.getWindow().getWidth());
+        int framebufferHeight = Math.max(1, client.getWindow().getHeight());
         boolean resized = false;
 
         if (input == null) {
-            input = new SimpleFramebuffer(framebufferWidth, framebufferHeight, false);
-            input.setTexFilter(GL11C.GL_LINEAR);
-            menuInput = new SimpleFramebuffer(framebufferWidth, framebufferHeight, false);
-            menuInput.setTexFilter(GL11C.GL_LINEAR);
-            hudHalfInput = new SimpleFramebuffer(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2), false);
-            hudHalfInput.setTexFilter(GL11C.GL_LINEAR);
-            nametagInput = new SimpleFramebuffer(framebufferWidth, framebufferHeight, false);
-            nametagInput.setTexFilter(GL11C.GL_LINEAR);
-            ping = new SimpleFramebuffer(framebufferWidth, framebufferHeight, false);
-            ping.setTexFilter(GL11C.GL_LINEAR);
-            pong = new SimpleFramebuffer(framebufferWidth, framebufferHeight, false);
-            pong.setTexFilter(GL11C.GL_LINEAR);
-            halfA = new SimpleFramebuffer(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2), false);
-            halfA.setTexFilter(GL11C.GL_LINEAR);
-            halfB = new SimpleFramebuffer(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2), false);
-            halfB.setTexFilter(GL11C.GL_LINEAR);
-            quarterA = new SimpleFramebuffer(Math.max(1, framebufferWidth / 4), Math.max(1, framebufferHeight / 4), false);
-            quarterA.setTexFilter(GL11C.GL_LINEAR);
-            quarterB = new SimpleFramebuffer(Math.max(1, framebufferWidth / 4), Math.max(1, framebufferHeight / 4), false);
-            quarterB.setTexFilter(GL11C.GL_LINEAR);
+            input = new TextureTarget(framebufferWidth, framebufferHeight, false);
+            input.setFilterMode(GL11C.GL_LINEAR);
+            menuInput = new TextureTarget(framebufferWidth, framebufferHeight, false);
+            menuInput.setFilterMode(GL11C.GL_LINEAR);
+            hudHalfInput = new TextureTarget(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2), false);
+            hudHalfInput.setFilterMode(GL11C.GL_LINEAR);
+            nametagInput = new TextureTarget(framebufferWidth, framebufferHeight, false);
+            nametagInput.setFilterMode(GL11C.GL_LINEAR);
+            ping = new TextureTarget(framebufferWidth, framebufferHeight, false);
+            ping.setFilterMode(GL11C.GL_LINEAR);
+            pong = new TextureTarget(framebufferWidth, framebufferHeight, false);
+            pong.setFilterMode(GL11C.GL_LINEAR);
+            halfA = new TextureTarget(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2), false);
+            halfA.setFilterMode(GL11C.GL_LINEAR);
+            halfB = new TextureTarget(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2), false);
+            halfB.setFilterMode(GL11C.GL_LINEAR);
+            quarterA = new TextureTarget(Math.max(1, framebufferWidth / 4), Math.max(1, framebufferHeight / 4), false);
+            quarterA.setFilterMode(GL11C.GL_LINEAR);
+            quarterB = new TextureTarget(Math.max(1, framebufferWidth / 4), Math.max(1, framebufferHeight / 4), false);
+            quarterB.setFilterMode(GL11C.GL_LINEAR);
             // The menu / HUD cache slots are NOT allocated here - see
             // ensureBlurSlots() / acquireHudBlurSlot(). Menu slots remain full resolution;
             // HUD results are now half resolution. Previously both groups reserved 8 full-size targets
@@ -986,38 +986,38 @@ public class Blur implements Shape {
             // both up front charged that to every session, including ones
             // that only ever use HUD blur or only ever open the menu.
             resized = true;
-        } else if (input.textureWidth != framebufferWidth || input.textureHeight != framebufferHeight) {
+        } else if (input.width != framebufferWidth || input.height != framebufferHeight) {
             input.resize(framebufferWidth, framebufferHeight);
-            input.setTexFilter(GL11C.GL_LINEAR);
+            input.setFilterMode(GL11C.GL_LINEAR);
             if (immediateInput != null) {
                 immediateInput.resize(framebufferWidth, framebufferHeight);
-                immediateInput.setTexFilter(GL11C.GL_LINEAR);
+                immediateInput.setFilterMode(GL11C.GL_LINEAR);
             }
             menuInput.resize(framebufferWidth, framebufferHeight);
-            menuInput.setTexFilter(GL11C.GL_LINEAR);
+            menuInput.setFilterMode(GL11C.GL_LINEAR);
             hudHalfInput.resize(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2));
-            hudHalfInput.setTexFilter(GL11C.GL_LINEAR);
+            hudHalfInput.setFilterMode(GL11C.GL_LINEAR);
             nametagInput.resize(framebufferWidth, framebufferHeight);
-            nametagInput.setTexFilter(GL11C.GL_LINEAR);
+            nametagInput.setFilterMode(GL11C.GL_LINEAR);
             ping.resize(framebufferWidth, framebufferHeight);
-            ping.setTexFilter(GL11C.GL_LINEAR);
+            ping.setFilterMode(GL11C.GL_LINEAR);
             pong.resize(framebufferWidth, framebufferHeight);
-            pong.setTexFilter(GL11C.GL_LINEAR);
+            pong.setFilterMode(GL11C.GL_LINEAR);
             halfA.resize(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2));
-            halfA.setTexFilter(GL11C.GL_LINEAR);
+            halfA.setFilterMode(GL11C.GL_LINEAR);
             halfB.resize(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2));
-            halfB.setTexFilter(GL11C.GL_LINEAR);
+            halfB.setFilterMode(GL11C.GL_LINEAR);
             quarterA.resize(Math.max(1, framebufferWidth / 4), Math.max(1, framebufferHeight / 4));
-            quarterA.setTexFilter(GL11C.GL_LINEAR);
+            quarterA.setFilterMode(GL11C.GL_LINEAR);
             quarterB.resize(Math.max(1, framebufferWidth / 4), Math.max(1, framebufferHeight / 4));
-            quarterB.setTexFilter(GL11C.GL_LINEAR);
+            quarterB.setFilterMode(GL11C.GL_LINEAR);
             // Unused slots are allocated at the new size on demand.
             for (MenuBlurSlot slot : menuBlurSlots) {
                 if (slot == null) {
                     continue;
                 }
                 slot.framebuffer.resize(framebufferWidth, framebufferHeight);
-                slot.framebuffer.setTexFilter(GL11C.GL_LINEAR);
+                slot.framebuffer.setFilterMode(GL11C.GL_LINEAR);
                 slot.valid = false;
             }
             for (MenuBlurSlot slot : hudBlurSlots) {
@@ -1025,7 +1025,7 @@ public class Blur implements Shape {
                     continue;
                 }
                 slot.framebuffer.resize(Math.max(1, framebufferWidth / 2), Math.max(1, framebufferHeight / 2));
-                slot.framebuffer.setTexFilter(GL11C.GL_LINEAR);
+                slot.framebuffer.setFilterMode(GL11C.GL_LINEAR);
                 slot.valid = false;
             }
             menuBlurCurrentValid = false;
@@ -1065,7 +1065,7 @@ public class Blur implements Shape {
             // cleared/intermediate state. Re-capturing it makes every HUD
             // blur mask flash black for one frame. Keep the last valid world
             // snapshot while a GUI is open; it is both stable and cheaper.
-            boolean guiOpen = client.currentScreen != null;
+            boolean guiOpen = client.screen != null;
             // Camera/world ticks cannot identify unchanged pixels: entities, particles and animated
             // textures keep moving with a stationary camera. Refresh on a phase-preserving clock.
             boolean needsCapture = hudRefreshClock.shouldCapture(hudInputValid, resized,
@@ -1088,13 +1088,13 @@ public class Blur implements Shape {
         return true;
     }
 
-    private void captureWorldInput(MinecraftClient client, int framebufferWidth, int framebufferHeight) {
+    private void captureWorldInput(Minecraft client, int framebufferWidth, int framebufferHeight) {
         // Immediate icon/panel blur samples previously submitted GUI pixels. It must never replace
         // the clean cached HUD source: fine-kernel misses and non-Kawase modes still sample that source.
         if (immediateInput == null) {
             try (Render2DState state = Render2DState.capture()) {
-                immediateInput = new SimpleFramebuffer(framebufferWidth, framebufferHeight, false);
-                immediateInput.setTexFilter(GL11C.GL_LINEAR);
+                immediateInput = new TextureTarget(framebufferWidth, framebufferHeight, false);
+                immediateInput.setFilterMode(GL11C.GL_LINEAR);
                 captureFramebufferInput(client, immediateInput, framebufferWidth, framebufferHeight, GL11C.GL_NEAREST, null);
             }
         } else {
@@ -1104,7 +1104,7 @@ public class Blur implements Shape {
         preparedHudGaussianRegionCount = 0;
     }
 
-    private void captureMenuInput(MinecraftClient client, int framebufferWidth, int framebufferHeight) {
+    private void captureMenuInput(Minecraft client, int framebufferWidth, int framebufferHeight) {
         captureFramebufferInput(client, menuInput, framebufferWidth, framebufferHeight, GL11C.GL_NEAREST, null);
     }
 
@@ -1128,8 +1128,8 @@ public class Blur implements Shape {
     }
 
     private void captureMenuOverlayFrameInternal() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getWindow() == null || client.getFramebuffer() == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null || client.getMainRenderTarget() == null) {
             return;
         }
         // Menu geometry is queued in the shared BatchedRectangle buffer; it
@@ -1139,17 +1139,17 @@ public class Blur implements Shape {
             return;
         }
 
-        int width = Math.max(1, client.getWindow().getFramebufferWidth());
-        int height = Math.max(1, client.getWindow().getFramebufferHeight());
+        int width = Math.max(1, client.getWindow().getWidth());
+        int height = Math.max(1, client.getWindow().getHeight());
 
         // Allocated on demand: only sessions that actually open a popup pay
         // for this full-resolution target.
         if (menuOverlayInput == null) {
-            menuOverlayInput = new SimpleFramebuffer(width, height, false);
-            menuOverlayInput.setTexFilter(GL11C.GL_LINEAR);
-        } else if (menuOverlayInput.textureWidth != width || menuOverlayInput.textureHeight != height) {
+            menuOverlayInput = new TextureTarget(width, height, false);
+            menuOverlayInput.setFilterMode(GL11C.GL_LINEAR);
+        } else if (menuOverlayInput.width != width || menuOverlayInput.height != height) {
             menuOverlayInput.resize(width, height);
-            menuOverlayInput.setTexFilter(GL11C.GL_LINEAR);
+            menuOverlayInput.setFilterMode(GL11C.GL_LINEAR);
         }
 
         captureFramebufferInput(client, menuOverlayInput, width, height, GL11C.GL_NEAREST, null);
@@ -1157,7 +1157,7 @@ public class Blur implements Shape {
         menuOverlayValid = true;
     }
 
-    private void captureHudInput(MinecraftClient client, int framebufferWidth, int framebufferHeight) {
+    private void captureHudInput(Minecraft client, int framebufferWidth, int framebufferHeight) {
         // A failed/partial snapshot must not expose old revision metadata over new pixels.
         hudInputValid = false;
         cachedFramePrepared = false;
@@ -1171,26 +1171,26 @@ public class Blur implements Shape {
         hudInputRevision++;
     }
 
-    private void captureNametagInput(MinecraftClient client, int framebufferWidth, int framebufferHeight) {
+    private void captureNametagInput(Minecraft client, int framebufferWidth, int framebufferHeight) {
         captureFramebufferInput(client, nametagInput, framebufferWidth, framebufferHeight, GL11C.GL_NEAREST, null);
     }
 
     private void captureFramebufferInput(
-            MinecraftClient client,
-            Framebuffer target,
+            Minecraft client,
+            RenderTarget target,
             int framebufferWidth,
             int framebufferHeight,
             int filter,
-            Framebuffer halfTarget
+            RenderTarget halfTarget
     ) {
         // When a HUD batch capture is active, mc.getFramebuffer() is redirected
         // to the HUD FBO by MinecraftClientFramebufferMixin. We need the REAL
         // main framebuffer here to read the world content for the blur backdrop.
-        Framebuffer framebuffer = HudBuffer.activeCaptureTarget >= 0
+        RenderTarget framebuffer = HudBuffer.activeCaptureTarget >= 0
                 ? HudBuffer.getRealMainFramebuffer()
-                : client.getFramebuffer();
+                : client.getMainRenderTarget();
         if (framebuffer == null) {
-            framebuffer = client.getFramebuffer();
+            framebuffer = client.getMainRenderTarget();
         }
         int read = GL11C.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING);
         int draw = GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -1198,8 +1198,8 @@ public class Blur implements Shape {
         // glBlitFramebuffer is scissor-gated; the world snapshot must be complete.
         try {
         RenderSystem.disableScissor();
-        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, framebuffer.fbo);
-        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.fbo);
+        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, framebuffer.frameBufferId);
+        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.frameBufferId);
         GL30C.glBlitFramebuffer(
                 0,
                 0,
@@ -1207,15 +1207,15 @@ public class Blur implements Shape {
                 framebufferHeight,
                 0,
                 0,
-                target.textureWidth,
-                target.textureHeight,
+                target.width,
+                target.height,
                 GL30C.GL_COLOR_BUFFER_BIT,
                 filter
         );
         if (halfTarget != null) {
-            GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, halfTarget.fbo);
+            GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, halfTarget.frameBufferId);
             GL30C.glBlitFramebuffer(0, 0, framebufferWidth, framebufferHeight,
-                    0, 0, halfTarget.textureWidth, halfTarget.textureHeight,
+                    0, 0, halfTarget.width, halfTarget.height,
                     GL30C.GL_COLOR_BUFFER_BIT, GL11C.GL_LINEAR);
         }
         } finally {
@@ -1226,28 +1226,28 @@ public class Blur implements Shape {
     }
 
     private boolean applyDualKawaseBlur(
-            MinecraftClient client,
-            Framebuffer sourceInput,
+            Minecraft client,
+            RenderTarget sourceInput,
             float blurRadius,
             BlurRegion region,
-            Framebuffer output
+            RenderTarget output
     ) {
         if (sourceInput == null || output == null || halfA == null || halfB == null || quarterA == null || quarterB == null) {
             return false;
         }
         try (Render2DState state = Render2DState.capture()) {
-        int w = sourceInput.textureWidth;
-        int h = sourceInput.textureHeight;
+        int w = sourceInput.width;
+        int h = sourceInput.height;
         // Keep radius continuous to avoid abrupt jumps on the HUD slider.
-        float quantizedRadius = MathHelper.clamp(blurRadius, 0.0f, 24.0f);
-        ShaderProgram shader = RenderSystem.setShader(DUAL_KAWASE_SHADER_KEY);
+        float quantizedRadius = Mth.clamp(blurRadius, 0.0f, 24.0f);
+        CompiledShaderProgram shader = RenderSystem.setShader(DUAL_KAWASE_SHADER_KEY);
         if (shader == null) {
             return false;
         }
 
         // Keep the HUD slider visually progressive: very low radii should
         // start almost clean instead of jumping straight into a strong blur.
-        float normalized = MathHelper.clamp(quantizedRadius / 8.0f, 0.0f, 1.0f);
+        float normalized = Mth.clamp(quantizedRadius / 8.0f, 0.0f, 1.0f);
         float downOffset1 = quantizedRadius * 0.08f;
         float downOffset2 = quantizedRadius * 0.10f;
         runDualKawasePass(shader, sourceInput, halfA, downOffset1, true, region);
@@ -1256,12 +1256,12 @@ public class Blur implements Shape {
         // Blur on x4 surface using a fixed pass count for smooth slider response
         // (no step-jumps when radius crosses thresholds).
         int passes = 2;
-        Framebuffer src = quarterA;
-        Framebuffer dst = quarterB;
+        RenderTarget src = quarterA;
+        RenderTarget dst = quarterB;
         for (int i = 0; i < passes; i++) {
             float offset = quantizedRadius * (0.18f + i * (0.02f + normalized * 0.015f));
             runDualKawasePass(shader, src, dst, offset, true, region);
-            Framebuffer tmp = src;
+            RenderTarget tmp = src;
             src = dst;
             dst = tmp;
         }
@@ -1282,11 +1282,11 @@ public class Blur implements Shape {
         }
     }
 
-    private void blitColorRegion(Framebuffer source, Framebuffer target, BlurRegion region, int filter) {
-        BlurRegion sourceRegion = scaleBlurRegion(region, source.textureWidth, source.textureHeight);
-        BlurRegion targetRegion = scaleBlurRegion(region, target.textureWidth, target.textureHeight);
-        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, source.fbo);
-        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.fbo);
+    private void blitColorRegion(RenderTarget source, RenderTarget target, BlurRegion region, int filter) {
+        BlurRegion sourceRegion = scaleBlurRegion(region, source.width, source.height);
+        BlurRegion targetRegion = scaleBlurRegion(region, target.width, target.height);
+        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, source.frameBufferId);
+        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.frameBufferId);
         GL30C.glBlitFramebuffer(
                 sourceRegion.x,
                 sourceRegion.y,
@@ -1306,21 +1306,21 @@ public class Blur implements Shape {
             return new BlurRegion(0, 0, targetWidth, targetHeight);
         }
 
-        float scaleX = targetWidth / (float) input.textureWidth;
-        float scaleY = targetHeight / (float) input.textureHeight;
-        int left = MathHelper.clamp(MathHelper.floor(region.x * scaleX) - 2, 0, targetWidth);
-        int bottom = MathHelper.clamp(MathHelper.floor(region.y * scaleY) - 2, 0, targetHeight);
-        int right = MathHelper.clamp(MathHelper.ceil((region.x + region.width) * scaleX) + 2, 0, targetWidth);
-        int top = MathHelper.clamp(MathHelper.ceil((region.y + region.height) * scaleY) + 2, 0, targetHeight);
+        float scaleX = targetWidth / (float) input.width;
+        float scaleY = targetHeight / (float) input.height;
+        int left = Mth.clamp(Mth.floor(region.x * scaleX) - 2, 0, targetWidth);
+        int bottom = Mth.clamp(Mth.floor(region.y * scaleY) - 2, 0, targetHeight);
+        int right = Mth.clamp(Mth.ceil((region.x + region.width) * scaleX) + 2, 0, targetWidth);
+        int top = Mth.clamp(Mth.ceil((region.y + region.height) * scaleY) + 2, 0, targetHeight);
         return new BlurRegion(left, bottom, Math.max(1, right - left), Math.max(1, top - bottom));
     }
 
-    private Framebuffer applyOptimizedHudKawaseBlur(MinecraftClient client, float blurRadius, BlurRegion region) {
+    private RenderTarget applyOptimizedHudKawaseBlur(Minecraft client, float blurRadius, BlurRegion region) {
         if (hudHalfInput == null || quarterA == null || quarterB == null || region == null) {
             return null;
         }
 
-        float radius = MathHelper.clamp(blurRadius, 0.0f, 24.0f);
+        float radius = Mth.clamp(blurRadius, 0.0f, 24.0f);
         BlurRegion writeRegion = hudWriteRegion(region);
         int slotIndex = hudBlurCache.select(2, radius, region, writeRegion, hudInputRevision);
         MenuBlurSlot slot = acquireHudBlurSlot(slotIndex);
@@ -1328,7 +1328,7 @@ public class Blur implements Shape {
             return slot.framebuffer;
         }
         try (Render2DState state = Render2DState.capture()) {
-        ShaderProgram shader = RenderSystem.setShader(DUAL_KAWASE_SHADER_KEY);
+        CompiledShaderProgram shader = RenderSystem.setShader(DUAL_KAWASE_SHADER_KEY);
         if (shader == null) {
             return null;
         }
@@ -1349,7 +1349,7 @@ public class Blur implements Shape {
         List<HudBlurPlanner.Group> groups = hudBlurPlanner.groups();
         if (groups.stream().noneMatch(group -> group.regions().size() > 1)) return;
         try (Render2DState state = Render2DState.capture()) {
-            ShaderProgram shader = RenderSystem.setShader(DUAL_KAWASE_SHADER_KEY);
+            CompiledShaderProgram shader = RenderSystem.setShader(DUAL_KAWASE_SHADER_KEY);
             if (shader == null) return;
             for (HudBlurPlanner.Group group : groups) {
                 if (group.regions().size() <= 1) continue;
@@ -1387,11 +1387,11 @@ public class Blur implements Shape {
     }
 
     private BlurRegion hudWriteRegion(BlurRegion region) {
-        HudBlurPlanner.Rect half = HudBlurPlanner.scale(plannerRect(region), input.textureWidth,
-                input.textureHeight, hudHalfInput.textureWidth, hudHalfInput.textureHeight);
+        HudBlurPlanner.Rect half = HudBlurPlanner.scale(plannerRect(region), input.width,
+                input.height, hudHalfInput.width, hudHalfInput.height);
         // Track the actual write guard, not only the widget's visible pixels.
-        return blurRegion(HudBlurPlanner.scale(half, hudHalfInput.textureWidth, hudHalfInput.textureHeight,
-                input.textureWidth, input.textureHeight));
+        return blurRegion(HudBlurPlanner.scale(half, hudHalfInput.width, hudHalfInput.height,
+                input.width, input.height));
     }
 
     private static HudBlurPlanner.Rect plannerRect(BlurRegion region) {
@@ -1402,9 +1402,9 @@ public class Blur implements Shape {
         return new BlurRegion(rect.x(), rect.y(), rect.width(), rect.height());
     }
 
-    private void runHudKawasePasses(ShaderProgram shader, Framebuffer output, float radius, List<BlurRegion> regions) {
+    private void runHudKawasePasses(CompiledShaderProgram shader, RenderTarget output, float radius, List<BlurRegion> regions) {
         int passes = radius > 16.0F ? 2 : 1;
-        float normalized = MathHelper.clamp(radius / 24.0F, 0.0F, 1.0F);
+        float normalized = Mth.clamp(radius / 24.0F, 0.0F, 1.0F);
         float[] offsets = new float[passes];
         for (int i = 0; i < passes; i++) {
             // An extra same-size pass starts as an identity, instead of abruptly
@@ -1414,8 +1414,8 @@ public class Blur implements Shape {
         }
         List<HudBlurPlanner.Rect> outputRegions = new ArrayList<>(regions.size());
         for (BlurRegion region : regions) {
-            outputRegions.add(HudBlurPlanner.scale(plannerRect(region), input.textureWidth, input.textureHeight,
-                    output.textureWidth, output.textureHeight));
+            outputRegions.add(HudBlurPlanner.scale(plannerRect(region), input.width, input.height,
+                    output.width, output.height));
         }
         List<List<HudBlurPlanner.Rect>> quarterRegions = new ArrayList<>(passes + 1);
         for (int i = 0; i <= passes; i++) quarterRegions.add(null);
@@ -1430,11 +1430,11 @@ public class Blur implements Shape {
         RenderSystem.disableScissor();
         GlStateManager._colorMask(true, true, true, true);
         runHudKawasePass(shader, hudHalfInput, quarterA, radius * 0.14F, true, quarterRegions.get(0));
-        Framebuffer src = quarterA;
-        Framebuffer dst = quarterB;
+        RenderTarget src = quarterA;
+        RenderTarget dst = quarterB;
         for (int i = 0; i < passes; i++) {
             runHudKawasePass(shader, src, dst, offsets[i], true, quarterRegions.get(i + 1));
-            Framebuffer swap = src;
+            RenderTarget swap = src;
             src = dst;
             dst = swap;
         }
@@ -1443,43 +1443,43 @@ public class Blur implements Shape {
     }
 
     private static float smoothHudRamp(float radius, float start, float end) {
-        float t = MathHelper.clamp((radius - start) / (end - start), 0.0F, 1.0F);
+        float t = Mth.clamp((radius - start) / (end - start), 0.0F, 1.0F);
         return t * t * (3.0F - 2.0F * t);
     }
 
     private static List<HudBlurPlanner.Rect> requiredHudSource(List<HudBlurPlanner.Rect> regions,
-            Framebuffer target, Framebuffer source, float offset, boolean downsample) {
+            RenderTarget target, RenderTarget source, float offset, boolean downsample) {
         List<HudBlurPlanner.Rect> required = new ArrayList<>(regions.size());
         for (HudBlurPlanner.Rect region : regions) {
-            required.add(HudBlurPlanner.requiredSource(region, target.textureWidth, target.textureHeight,
-                    source.textureWidth, source.textureHeight, offset, downsample));
+            required.add(HudBlurPlanner.requiredSource(region, target.width, target.height,
+                    source.width, source.height, offset, downsample));
         }
         return required;
     }
 
-    private void runHudKawasePass(ShaderProgram shader, Framebuffer source, Framebuffer target,
+    private void runHudKawasePass(CompiledShaderProgram shader, RenderTarget source, RenderTarget target,
             float offset, boolean downsample, List<HudBlurPlanner.Rect> regions) {
         // No endWrite()/bind-to-zero between stages: the enclosing state scope restores the caller once.
-        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.fbo);
-        RenderSystem.viewport(0, 0, target.textureWidth, target.textureHeight);
-        RenderSystem.setShaderTexture(0, source.getColorAttachment());
-        shader.getUniformOrDefault("TexelSize").set(1.0F / source.textureWidth, 1.0F / source.textureHeight);
-        shader.getUniformOrDefault("Offset").set(offset);
-        shader.getUniformOrDefault("Downsample").set(downsample ? 1 : 0);
-        BufferBuilder builder = Render2DBuffers.begin(VertexFormats.POSITION);
+        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.frameBufferId);
+        RenderSystem.viewport(0, 0, target.width, target.height);
+        RenderSystem.setShaderTexture(0, source.getColorTextureId());
+        shader.safeGetUniform("TexelSize").set(1.0F / source.width, 1.0F / source.height);
+        shader.safeGetUniform("Offset").set(offset);
+        shader.safeGetUniform("Downsample").set(downsample ? 1 : 0);
+        BufferBuilder builder = Render2DBuffers.begin(DefaultVertexFormat.POSITION);
         try {
             for (HudBlurPlanner.Rect region : regions) {
-                float left = region.x() * 2.0F / target.textureWidth - 1.0F;
-                float bottom = region.y() * 2.0F / target.textureHeight - 1.0F;
-                float right = (region.x() + region.width()) * 2.0F / target.textureWidth - 1.0F;
-                float top = (region.y() + region.height()) * 2.0F / target.textureHeight - 1.0F;
-                builder.vertex(left, bottom, 0);
-                builder.vertex(right, bottom, 0);
-                builder.vertex(right, top, 0);
-                builder.vertex(left, top, 0);
+                float left = region.x() * 2.0F / target.width - 1.0F;
+                float bottom = region.y() * 2.0F / target.height - 1.0F;
+                float right = (region.x() + region.width()) * 2.0F / target.width - 1.0F;
+                float top = (region.y() + region.height()) * 2.0F / target.height - 1.0F;
+                builder.addVertex(left, bottom, 0);
+                builder.addVertex(right, bottom, 0);
+                builder.addVertex(right, top, 0);
+                builder.addVertex(left, top, 0);
             }
-            try (BuiltBuffer built = builder.end()) {
-                BufferRenderer.drawWithGlobalProgram(built);
+            try (MeshData built = builder.buildOrThrow()) {
+                BufferUploader.drawWithShader(built);
             }
         } catch (RuntimeException | Error failure) {
             Render2DBuffers.discardImmediate();
@@ -1519,20 +1519,20 @@ public class Blur implements Shape {
         int width;
         int height;
         if (input != null) {
-            width = Math.max(1, input.textureWidth);
-            height = Math.max(1, input.textureHeight);
+            width = Math.max(1, input.width);
+            height = Math.max(1, input.height);
         } else {
-            MinecraftClient client = MinecraftClient.getInstance();
-            width = Math.max(1, client.getWindow().getFramebufferWidth());
-            height = Math.max(1, client.getWindow().getFramebufferHeight());
+            Minecraft client = Minecraft.getInstance();
+            width = Math.max(1, client.getWindow().getWidth());
+            height = Math.max(1, client.getWindow().getHeight());
         }
 
         try (Render2DState state = Render2DState.capture()) {
         for (int i = 0; i < slots.length; i++) {
             if (slots[i] != null) continue;
-            SimpleFramebuffer framebufferCache = new SimpleFramebuffer(width, height, false);
+            TextureTarget framebufferCache = new TextureTarget(width, height, false);
             slots[i] = new MenuBlurSlot(framebufferCache);
-            framebufferCache.setTexFilter(GL11C.GL_LINEAR);
+            framebufferCache.setFilterMode(GL11C.GL_LINEAR);
         }
         }
     }
@@ -1543,10 +1543,10 @@ public class Blur implements Shape {
         MenuBlurSlot slot = hudBlurSlots[index];
         if (slot != null) return slot;
         try (Render2DState state = Render2DState.capture()) {
-            SimpleFramebuffer framebufferCache = new SimpleFramebuffer(hudHalfInput.textureWidth, hudHalfInput.textureHeight, false);
+            TextureTarget framebufferCache = new TextureTarget(hudHalfInput.width, hudHalfInput.height, false);
             slot = new MenuBlurSlot(framebufferCache);
             hudBlurSlots[index] = slot;
-            framebufferCache.setTexFilter(GL11C.GL_LINEAR);
+            framebufferCache.setFilterMode(GL11C.GL_LINEAR);
         }
         return slot;
     }
@@ -1560,40 +1560,40 @@ public class Blur implements Shape {
     }
 
     private void runDualKawasePass(
-            ShaderProgram shader,
-            Framebuffer source,
-            Framebuffer target,
+            CompiledShaderProgram shader,
+            RenderTarget source,
+            RenderTarget target,
             float offset,
             boolean downsample,
             BlurRegion region
     ) {
-        target.beginWrite(false);
+        target.bindWrite(false);
         try {
-        RenderSystem.viewport(0, 0, target.textureWidth, target.textureHeight);
+        RenderSystem.viewport(0, 0, target.width, target.height);
         RenderSystem.disableBlend();
         RenderSystem.disableDepthTest();
-        RenderSystem.setShaderTexture(0, source.getColorAttachment());
-        shader.getUniformOrDefault("TexelSize").set(1.0F / source.textureWidth, 1.0F / source.textureHeight);
-        shader.getUniformOrDefault("Offset").set(offset);
-        shader.getUniformOrDefault("Downsample").set(downsample ? 1 : 0);
-        BlurRegion targetRegion = scaleBlurRegion(region, target.textureWidth, target.textureHeight);
+        RenderSystem.setShaderTexture(0, source.getColorTextureId());
+        shader.safeGetUniform("TexelSize").set(1.0F / source.width, 1.0F / source.height);
+        shader.safeGetUniform("Offset").set(offset);
+        shader.safeGetUniform("Downsample").set(downsample ? 1 : 0);
+        BlurRegion targetRegion = scaleBlurRegion(region, target.width, target.height);
         RenderSystem.enableScissor(targetRegion.x, targetRegion.y, targetRegion.width, targetRegion.height);
         drawBlurFullscreenQuad();
         } finally {
             RenderSystem.disableScissor();
-            target.endWrite();
+            target.unbindWrite();
         }
     }
 
     private void drawBlurFullscreenQuad() {
-        BufferBuilder builder = Render2DBuffers.begin(VertexFormats.POSITION);
+        BufferBuilder builder = Render2DBuffers.begin(DefaultVertexFormat.POSITION);
         try {
-            builder.vertex(-1, -1, 0);
-            builder.vertex(1, -1, 0);
-            builder.vertex(1, 1, 0);
-            builder.vertex(-1, 1, 0);
-            try (BuiltBuffer built = builder.end()) {
-                BufferRenderer.drawWithGlobalProgram(built);
+            builder.addVertex(-1, -1, 0);
+            builder.addVertex(1, -1, 0);
+            builder.addVertex(1, 1, 0);
+            builder.addVertex(-1, 1, 0);
+            try (MeshData built = builder.buildOrThrow()) {
+                BufferUploader.drawWithShader(built);
             }
         } catch (RuntimeException | Error failure) {
             Render2DBuffers.discardImmediate();
@@ -1601,7 +1601,7 @@ public class Blur implements Shape {
         }
     }
 
-    public float getPlayerSpeed(MinecraftClient client) {
+    public float getPlayerSpeed(Minecraft client) {
         if (client == null || client.player == null) {
             return 0.0f;
         }
@@ -1610,7 +1610,7 @@ public class Blur implements Shape {
         }
         worldSpaceSpeedPrepared = true;
 
-        var playerPos = client.player.getPos();
+        var playerPos = client.player.position();
         long currentTime = System.currentTimeMillis();
 
         if (Double.isNaN(lastPlayerX)) {
@@ -1640,19 +1640,19 @@ public class Blur implements Shape {
         return cachedPlayerSpeed;
     }
 
-    private boolean applyGaussianBlur(MinecraftClient client, float blurRadius) {
+    private boolean applyGaussianBlur(Minecraft client, float blurRadius) {
         if (blurRadius <= 0.0F) {
-            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, input.fbo);
-            GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, pong.fbo);
+            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, input.frameBufferId);
+            GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, pong.frameBufferId);
             GL30C.glBlitFramebuffer(
                     0,
                     0,
-                    input.textureWidth,
-                    input.textureHeight,
+                    input.width,
+                    input.height,
                     0,
                     0,
-                    pong.textureWidth,
-                    pong.textureHeight,
+                    pong.width,
+                    pong.height,
                     GL30C.GL_COLOR_BUFFER_BIT,
                     GL11C.GL_LINEAR
             );
@@ -1660,7 +1660,7 @@ public class Blur implements Shape {
             return true;
         }
 
-        ShaderProgram shader = RenderSystem.setShader(GAUSSIAN_SHADER_KEY);
+        CompiledShaderProgram shader = RenderSystem.setShader(GAUSSIAN_SHADER_KEY);
         if (shader == null) {
             return false;
         }
@@ -1671,21 +1671,21 @@ public class Blur implements Shape {
         return true;
     }
 
-    private void runGaussianPass(ShaderProgram shader, Framebuffer source, Framebuffer target, float directionX, float directionY, float blurRadius, BlurRegion region) {
-        target.beginWrite(false);
-        RenderSystem.viewport(0, 0, target.textureWidth, target.textureHeight);
+    private void runGaussianPass(CompiledShaderProgram shader, RenderTarget source, RenderTarget target, float directionX, float directionY, float blurRadius, BlurRegion region) {
+        target.bindWrite(false);
+        RenderSystem.viewport(0, 0, target.width, target.height);
         RenderSystem.disableBlend();
         RenderSystem.disableDepthTest();
-        RenderSystem.setShaderTexture(0, source.getColorAttachment());
+        RenderSystem.setShaderTexture(0, source.getColorTextureId());
 
-        int support = MathHelper.clamp(Math.round(blurRadius), 1, 64);
+        int support = Mth.clamp(Math.round(blurRadius), 1, 64);
         float sigma = Math.max(1.0F, blurRadius * 0.55F);
 
-        shader.getUniformOrDefault("Direction").set(directionX, directionY);
-        shader.getUniformOrDefault("TexelSize").set(1.0F / source.textureWidth, 1.0F / source.textureHeight);
-        shader.getUniformOrDefault("Support").set(support);
-        shader.getUniformOrDefault("Sigma").set(sigma);
-        shader.getUniformOrDefault("Brightness").set(1.0F);
+        shader.safeGetUniform("Direction").set(directionX, directionY);
+        shader.safeGetUniform("TexelSize").set(1.0F / source.width, 1.0F / source.height);
+        shader.safeGetUniform("Support").set(support);
+        shader.safeGetUniform("Sigma").set(sigma);
+        shader.safeGetUniform("Brightness").set(1.0F);
 
         if (region != null) {
             RenderSystem.enableScissor(region.x, region.y, region.width, region.height);
@@ -1695,16 +1695,16 @@ public class Blur implements Shape {
             RenderSystem.disableScissor();
         }
         // Ensure we finish writing to the target FBO for this pass
-        target.endWrite();
+        target.unbindWrite();
     }
 
-    private BlurRegion computeHudGaussianRegion(MinecraftClient client, ShapeProperties shape, float blurRadius) {
+    private BlurRegion computeHudGaussianRegion(Minecraft client, ShapeProperties shape, float blurRadius) {
         if (client == null || client.getWindow() == null || shape == null || shape.getMatrix() == null) {
             return null;
         }
 
-        float scale = (float) client.getWindow().getScaleFactor();
-        Matrix4f matrix4f = shape.getMatrix().peek().getPositionMatrix();
+        float scale = (float) client.getWindow().getGuiScale();
+        Matrix4f matrix4f = shape.getMatrix().last().pose();
         float softness = Math.max(0.001F, shape.getSoftness());
         Vector3f pos = matrix4f.transformPosition(
                 shape.getX() - softness / 2.0F,
@@ -1715,14 +1715,14 @@ public class Blur implements Shape {
         Vector3f size = matrix4f.getScale(scratchScale).mul(scale);
         float width = (shape.getWidth() + softness) * size.x;
         float height = (shape.getHeight() + softness) * size.y;
-        int margin = Math.max(2, MathHelper.ceil(blurRadius) + 2);
+        int margin = Math.max(2, Mth.ceil(blurRadius) + 2);
 
-        int framebufferWidth = Math.max(1, client.getWindow().getFramebufferWidth());
-        int framebufferHeight = Math.max(1, client.getWindow().getFramebufferHeight());
-        int left = MathHelper.clamp(MathHelper.floor(pos.x) - margin, 0, framebufferWidth);
-        int top = MathHelper.clamp(MathHelper.floor(pos.y) - margin, 0, framebufferHeight);
-        int right = MathHelper.clamp(MathHelper.ceil(pos.x + width) + margin, 0, framebufferWidth);
-        int bottom = MathHelper.clamp(MathHelper.ceil(pos.y + height) + margin, 0, framebufferHeight);
+        int framebufferWidth = Math.max(1, client.getWindow().getWidth());
+        int framebufferHeight = Math.max(1, client.getWindow().getHeight());
+        int left = Mth.clamp(Mth.floor(pos.x) - margin, 0, framebufferWidth);
+        int top = Mth.clamp(Mth.floor(pos.y) - margin, 0, framebufferHeight);
+        int right = Mth.clamp(Mth.ceil(pos.x + width) + margin, 0, framebufferWidth);
+        int bottom = Mth.clamp(Mth.ceil(pos.y + height) + margin, 0, framebufferHeight);
 
         if (right <= left || bottom <= top) {
             return null;
@@ -1938,7 +1938,7 @@ public class Blur implements Shape {
     }
 
     private static final class MenuBlurSlot {
-        private final Framebuffer framebuffer;
+        private final RenderTarget framebuffer;
         private long regionKey = Long.MIN_VALUE;
         /** Revision of the snapshot this slot's blur was produced from. */
         private long sourceRevision = Long.MIN_VALUE;
@@ -1947,7 +1947,7 @@ public class Blur implements Shape {
         private float blurRadius = -1.0f;
         private boolean valid = false;
 
-        private MenuBlurSlot(Framebuffer framebuffer) {
+        private MenuBlurSlot(RenderTarget framebuffer) {
             this.framebuffer = framebuffer;
         }
     }
@@ -1961,23 +1961,23 @@ public class Blur implements Shape {
         }
     }
 
-    private void bindMainDrawTarget(MinecraftClient client) {
-        if (client == null || client.getFramebuffer() == null) {
+    private void bindMainDrawTarget(Minecraft client) {
+        if (client == null || client.getMainRenderTarget() == null) {
             return;
         }
         if (HudBuffer.activeCaptureTarget >= 0) {
             GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, HudBuffer.activeCaptureTarget);
         } else {
-            client.getFramebuffer().beginWrite(false);
+            client.getMainRenderTarget().bindWrite(false);
         }
     }
 
-    private static void setTintUniform(ShaderProgram shader, int argb) {
+    private static void setTintUniform(CompiledShaderProgram shader, int argb) {
         float alpha = ((argb >>> 24) & 0xFF) / 255.0f;
         float red = ((argb >>> 16) & 0xFF) / 255.0f;
         float green = ((argb >>> 8) & 0xFF) / 255.0f;
         float blue = (argb & 0xFF) / 255.0f;
-        shader.getUniformOrDefault("TintColor").set(red, green, blue, alpha);
+        shader.safeGetUniform("TintColor").setMat2x2(red, green, blue, alpha);
     }
 
     private static float maxCornerRadius(Vector4f radius) {

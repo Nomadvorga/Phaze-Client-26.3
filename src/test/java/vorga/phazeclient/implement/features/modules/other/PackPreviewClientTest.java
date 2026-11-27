@@ -2,18 +2,17 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.screen.pack.PackListWidget;
-import net.minecraft.client.gui.screen.pack.PackScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
+import net.minecraft.client.gui.screens.packs.TransferableSelectionList;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import com.mojang.blaze3d.platform.NativeImage;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,7 +42,7 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
 
     private void runChecked(ClientGameTestContext context) throws Exception {
         context.runOnClient(client -> {
-            Path packs = client.getResourcePackDir();
+            Path packs = client.getResourcePackDirectory();
             Path inspected = packs.resolve("preview-fixture");
             Files.createDirectories(inspected);
             Files.writeString(inspected.resolve("pack.mcmeta"), "{\"pack\":{\"pack_format\":46,\"description\":\"Totem sound fixture\"}}");
@@ -76,15 +75,15 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
             Files.createDirectories(contaminant);
             Files.writeString(contaminant.resolve("pack.mcmeta"), "{\"pack\":{\"pack_format\":46,\"description\":\"Overrides vanilla bucket\"}}");
             image(contaminant, "item/bucket", 16, 16, 0xFF00FF00);
-            client.getResourcePackManager().scanPacks();
-            client.getResourcePackManager().enable("file/enabled-overrides");
-            reload = client.reloadResources();
+            client.getResourcePackRepository().reload();
+            client.getResourcePackRepository().addPack("file/enabled-overrides");
+            reload = client.reloadResourcePacks();
         });
         context.waitFor(client -> reload.isDone());
         reload.join();
 
         context.runOnClient(client -> {
-            check(!client.getResourcePackManager().getEnabledIds().contains("file/preview-fixture"), "inspected pack stays disabled");
+            check(!client.getResourcePackRepository().getSelectedIds().contains("file/preview-fixture"), "inspected pack stays disabled");
             try (var zipped = PackPreviewAssets.load(client, "file/zip-fixture.zip")) {
                 check(zipped.sounds() && zipped.animations() && zipped.changedBlockCount() == 5, "ZIP scanning matches folder scanning");
                 expectedPixels = snapshots(client, zipped);
@@ -94,21 +93,21 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
                 check(few.blockBatches().size() == 1 && few.blocksAt(0).stream().noneMatch(PackPreviewAssets.Sprite::custom),
                         "fewer than four changes yields fixed vanilla blocks");
             }
-            try (var overridden = client.getResourceManager().getResource(Identifier.ofVanilla("textures/item/bucket.png")).orElseThrow().getInputStream();
+            try (var overridden = client.getResourceManager().getResource(Identifier.withDefaultNamespace("textures/item/bucket.png")).orElseThrow().open();
                  var active = NativeImage.read(overridden);
-                 var base = client.getDefaultResourcePack().open(ResourceType.CLIENT_RESOURCES,
-                         Identifier.ofVanilla("textures/item/bucket.png")).get();
+                 var base = client.getVanillaPackResources().getResource(PackType.CLIENT_RESOURCES,
+                         Identifier.withDefaultNamespace("textures/item/bucket.png")).get();
                  var vanilla = NativeImage.read(base);
                  var data = PackPreviewAssets.load(client, "file/preview-fixture")) {
-                check(active.getColorArgb(0, 0) == 0xFF00FF00, "contaminating pack really is active");
+                check(active.getPixel(0, 0) == 0xFF00FF00, "contaminating pack really is active");
                 check(data.sounds() && data.animations() && !data.lightmap(), "real pack discovery flags");
                 check(data.changedBlockCount() == 5, "actual changed block PNGs compared with vanilla");
                 check(!data.blocksAt(0).equals(data.blocksAt(1500)), "blocks rotate");
                 check(data.hearts().size() == 3, "one full, one half, one empty heart");
                 var bucket = data.items().get("bucket");
                 check(!bucket.custom(), "missing item uses vanilla fallback");
-                var decoded = ((NativeImageBackedTexture) client.getTextureManager().getTexture(bucket.id())).getImage();
-                check(decoded.getColorArgb(0, 0) == vanilla.getColorArgb(0, 0), "fallback ignores enabled override");
+                var decoded = ((DynamicTexture) client.getTextureManager().getTexture(bucket.id())).getPixels();
+                check(decoded.getPixel(0, 0) == vanilla.getPixel(0, 0), "fallback ignores enabled override");
                 check(data.items().get("golden_apple").originalHeight() == 32, "animated PNG uses one frame");
                 check(data.diagnostics().isEmpty(), "fixture has no fallback/read errors: " + data.diagnostics());
             }
@@ -116,28 +115,28 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
             decoding = CompletableFuture.supplyAsync(() -> request.decode(() -> false));
             PackOrganizer.getInstance().setStateSilent(true);
             PackOrganizer.getInstance().packPreviews.setValue(true);
-            client.setScreen(new PackScreen(client.getResourcePackManager(), manager -> {}, client.getResourcePackDir(), Text.literal("Pack Preview Test")));
-            PackScreen screen = (PackScreen) client.currentScreen;
+            client.setScreen(new PackSelectionScreen(client.getResourcePackRepository(), manager -> {}, client.getResourcePackDirectory(), Component.literal("Pack Preview Test")));
+            PackSelectionScreen screen = (PackSelectionScreen) client.screen;
             var field = search(screen);
             int original = entries(screen);
             check(original >= 3, "screen has fixture packs and vanilla");
-            field.setText("no-such-pack-13579");
+            field.setValue("no-such-pack-13579");
             check(entries(screen) == 0, "search filters both lists");
-            check(screen.children().stream().filter(ButtonWidget.class::isInstance).map(ButtonWidget.class::cast)
+            check(screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                     .filter(button -> button.getMessage().getString().equals("Done")).allMatch(button -> button.active), "Done stays enabled with no matches");
-            field.setText("");
+            field.setValue("");
             check(entries(screen) == original, "clearing search restores list");
-            field.setText("PREVIEW-FIXTURE");
+            field.setValue("PREVIEW-FIXTURE");
             check(entries(screen) == 1, "case-insensitive file matching");
         });
         checkIncrementalUploads(context);
         context.waitFor(client -> client.getOverlay() == null);
         context.waitTicks(3);
         double[] cursor = context.computeOnClient(client -> {
-            PackScreen screen = (PackScreen) client.currentScreen;
-            PackListWidget list = screen.children().stream().filter(PackListWidget.class::isInstance)
-                    .map(PackListWidget.class::cast).filter(widget -> !widget.children().isEmpty()).findFirst().orElseThrow();
-            double factor = client.getWindow().getScaleFactor();
+            PackSelectionScreen screen = (PackSelectionScreen) client.screen;
+            TransferableSelectionList list = screen.children().stream().filter(TransferableSelectionList.class::isInstance)
+                    .map(TransferableSelectionList.class::cast).filter(widget -> !widget.children().isEmpty()).findFirst().orElseThrow();
+            double factor = client.getWindow().getGuiScale();
             return new double[]{(list.getRowLeft() + 60) * factor, (list.getRowTop(0) + 15) * factor};
         });
         context.getInput().setCursorPos(cursor[0], cursor[1]);
@@ -198,7 +197,7 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
             abandoned.close();
             for (NativeImage image : images) {
                 try {
-                    image.getColorArgb(0, 0);
+                    image.getPixel(0, 0);
                     throw new AssertionError("Abandoned preview retained an allocated image");
                 } catch (IllegalStateException expected) {
                     // Both the texture-owned image and pending CPU images were released.
@@ -251,7 +250,7 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
         }
     }
 
-    private static Map<String, Snapshot> snapshots(MinecraftClient client, PackPreviewAssets.Data data) {
+    private static Map<String, Snapshot> snapshots(Minecraft client, PackPreviewAssets.Data data) {
         Map<String, PackPreviewAssets.Sprite> sprites = new LinkedHashMap<>();
         for (int batch = 0; batch < data.blockBatches().size(); batch++) {
             List<PackPreviewAssets.Sprite> blocks = data.blockBatches().get(batch);
@@ -262,9 +261,9 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
         data.particles().forEach((name, sprite) -> sprites.put("particle-" + name, sprite));
         Map<String, Snapshot> snapshots = new LinkedHashMap<>();
         sprites.forEach((name, sprite) -> {
-            NativeImage image = ((NativeImageBackedTexture) client.getTextureManager().getTexture(sprite.id())).getImage();
+            NativeImage image = ((DynamicTexture) client.getTextureManager().getTexture(sprite.id())).getPixels();
             snapshots.put(name, new Snapshot(sprite.width(), sprite.height(), sprite.originalWidth(), sprite.originalHeight(),
-                    sprite.custom(), image.copyPixelsArgb()));
+                    sprite.custom(), image.getPixels()));
         });
         return snapshots;
     }
@@ -272,12 +271,12 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
     private record Snapshot(int width, int height, int originalWidth, int originalHeight, boolean custom, int[] pixels) {
     }
 
-    private static TextFieldWidget search(PackScreen screen) {
-        return screen.children().stream().filter(TextFieldWidget.class::isInstance).map(TextFieldWidget.class::cast).findFirst().orElseThrow();
+    private static EditBox search(PackSelectionScreen screen) {
+        return screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElseThrow();
     }
 
-    private static int entries(PackScreen screen) {
-        return screen.children().stream().filter(PackListWidget.class::isInstance).map(PackListWidget.class::cast)
+    private static int entries(PackSelectionScreen screen) {
+        return screen.children().stream().filter(TransferableSelectionList.class::isInstance).map(TransferableSelectionList.class::cast)
                 .mapToInt(list -> list.children().size()).sum();
     }
 
@@ -286,7 +285,7 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
         Files.createDirectories(file.getParent());
         try (NativeImage image = new NativeImage(width, height, true)) {
             image.fillRect(0, 0, width, height, color);
-            image.writeTo(file);
+            image.writeToFile(file);
         }
     }
 

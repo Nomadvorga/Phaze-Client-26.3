@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.*;
@@ -46,21 +46,21 @@ public final class AutoNear extends Module {
 
     @Override
     public boolean isServerAllowed() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         // Singleplayer is treated as a permitted environment so the user
         // can test / use the module on their own integrated server, even
         // though /near won't have any effect there without a backing mod
         // or datapack. Multiplayer keeps the FunTime allowlist.
-        if (mc != null && mc.isInSingleplayer()) {
+        if (mc != null && mc.isLocalServer()) {
             return true;
         }
         return ServerUtil.isFunTimeServer();
     }
 
     public void tick() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
 
-        if (!isEnabled() || mc.player == null || mc.getNetworkHandler() == null || !isServerAllowed()) {
+        if (!isEnabled() || mc.player == null || mc.getConnection() == null || !isServerAllowed()) {
             return;
         }
 
@@ -71,7 +71,7 @@ public final class AutoNear extends Module {
             return;
         }
 
-        mc.getNetworkHandler().sendChatCommand("near max");
+        mc.getConnection().sendCommand("near max");
         lastCommandMs = now;
     }
 

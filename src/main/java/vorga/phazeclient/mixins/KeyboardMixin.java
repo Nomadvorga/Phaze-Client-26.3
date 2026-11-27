@@ -1,7 +1,6 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.Keyboard;
-import net.minecraft.client.render.WorldRenderer;
+import net.minecraft.client.KeyboardHandler;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,7 +18,7 @@ import vorga.phazeclient.implement.features.modules.other.FreeLook;
 import vorga.phazeclient.implement.features.modules.other.Zoom;
 
 /**
- * Consolidated {@link Keyboard} mixin. Replaces the per-feature
+ * Consolidated {@link KeyboardHandler} mixin. Replaces the per-feature
  * {@code Keyboard*Mixin} files (AucHelper / AutoSwap / Binds /
  * ChunkAnimatorReset / ElytraUtility / Zoom). Each feature lives in
  * its own injector method below; the file consolidation is a pure
@@ -56,13 +55,13 @@ import vorga.phazeclient.implement.features.modules.other.Zoom;
  * doesn't run the rest of {@code onKey} but the other HEAD
  * injectors have already fired.
  */
-@Mixin(Keyboard.class)
+@Mixin(KeyboardHandler.class)
 public abstract class KeyboardMixin {
 
     /** AucHelper: PRESS forwards to the module's {@code /ah search}
      *  trigger. Not cancellable - the action is a chat-side-effect,
      *  not a keymap replacement. */
-    @Inject(method = "onKey", at = @At("HEAD"))
+    @Inject(method = "keyPress", at = @At("HEAD"))
     private void phaze$onKeyAucHelper(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
         AucHelper.getInstance().onBindPressed(key, action);
     }
@@ -70,7 +69,7 @@ public abstract class KeyboardMixin {
     /** AutoSwap: PRESS on the configured bind triggers a direct
      *  swap and CANCELS the vanilla key dispatch so the bind key
      *  doesn't double-fire its normal binding. */
-    @Inject(method = "onKey", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void phaze$onKeyAutoSwap(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
         if (!AutoSwap.getInstance().isEnabled() || !AutoSwap.getInstance().canActivateInGame()) {
             return;
@@ -86,21 +85,21 @@ public abstract class KeyboardMixin {
      *  dispatcher in {@link Binds#onKey}. Not cancellable - sending
      *  a chat message is a side effect, the user's other binds on
      *  the same key (rare, but allowed) should still fire. */
-    @Inject(method = "onKey", at = @At("HEAD"))
+    @Inject(method = "keyPress", at = @At("HEAD"))
     private void phaze$onKeyBinds(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
         Binds.getInstance().onKey(key, action);
     }
 
     /** FastSwap: item-specific hotkeys that jump to the first
      *  matching stack already present in the hotbar. */
-    @Inject(method = "onKey", at = @At("HEAD"))
+    @Inject(method = "keyPress", at = @At("HEAD"))
     private void phaze$onKeyFastSwap(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
         FastSwap.getInstance().onKey(key, action);
     }
 
     /** ElytraUtility: forwards every key edge to the module's bind
      *  state machine. */
-    @Inject(method = "onKey", at = @At("HEAD"))
+    @Inject(method = "keyPress", at = @At("HEAD"))
     private void phaze$onKeyElytraUtility(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
         ElytraUtility module = ElytraUtility.getInstance();
         if (module == null) {
@@ -115,7 +114,7 @@ public abstract class KeyboardMixin {
      * (otherwise the bound key would also trigger whatever vanilla
      * keybind shares it).
      */
-    @Inject(method = "onKey", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void phaze$onKeyZoom(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
         FreeLook freeLook = FreeLook.getInstance();
         if (freeLook != null && freeLook.isEnabled()) {
@@ -139,8 +138,8 @@ public abstract class KeyboardMixin {
             // zoom off either (matches the screen-as-release
             // semantics already implemented in {@link
             // vorga.phazeclient.mixins.ScreenOpenMixin}).
-            net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
-            boolean inGui = mc != null && mc.currentScreen != null;
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            boolean inGui = mc != null && mc.screen != null;
             if (action == GLFW.GLFW_PRESS) {
                 if (Zoom.getInstance().isEnabled() && !inGui) {
                     if (Zoom.getInstance().isHold()) {
@@ -168,10 +167,10 @@ public abstract class KeyboardMixin {
      * Keyboard class regardless.
      */
     @Inject(
-            method = "processF3(I)Z",
+            method = "handleDebugKeys(I)Z",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/render/WorldRenderer;reload()V"
+                    target = "Lnet/minecraft/client/renderer/LevelRenderer;allChanged()V"
             )
     )
     private void phaze$chunkAnimatorOnF3A(int key, CallbackInfoReturnable<Boolean> cir) {

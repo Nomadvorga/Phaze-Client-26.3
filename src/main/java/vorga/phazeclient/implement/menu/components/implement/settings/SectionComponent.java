@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.implement.menu.MenuStyle;
@@ -14,7 +14,7 @@ public class SectionComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         height = 12;
 
@@ -23,7 +23,7 @@ public class SectionComponent extends AbstractSettingComponent {
         float textWidth = MsdfFonts.bold().getWidth(text, fontSize);
         float centerX = x + Math.max(0.0F, (width - textWidth) / 2.0f);
         int color = MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, currentAlpha * 0.7f);
-        label.renderMsdf(context.getMatrices(), text, fontSize, centerX, y + 3.25F,
+        label.renderMsdf(context.pose(), text, fontSize, centerX, y + 3.25F,
                 x + width, y, height, color);
         updateLabelHover(mouseX, mouseY);
     }

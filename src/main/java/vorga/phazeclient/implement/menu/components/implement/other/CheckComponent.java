@@ -1,7 +1,9 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.Setter;
 import lombok.experimental.Accessors;
+import net.minecraft.client.gui.GuiGraphics;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -9,8 +11,6 @@ import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 
 @Setter
 @Accessors(chain = true)
@@ -35,12 +35,12 @@ public class CheckComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         if (!initialized) {
             initialized = true;
             toggleAnimation.setDirectionAndFinish(state ? Direction.FORWARDS : Direction.BACKWARDS);
         }
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
         toggleAnimation.setDirection(state ? Direction.FORWARDS : Direction.BACKWARDS);
 
         float progress = toggleAnimation.getOutputFloat();

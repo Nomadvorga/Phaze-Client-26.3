@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.Items;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.Items;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.MultiSelectSetting;
@@ -88,17 +88,17 @@ public final class HolyWorldHelper extends Module {
     }
 
     public HighlightType getHighlightType() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (!isEnabled() || client == null || client.player == null) {
             return HighlightType.NONE;
         }
-        net.minecraft.item.ItemStack mainHand = client.player.getMainHandStack();
+        net.minecraft.world.item.ItemStack mainHand = client.player.getMainHandItem();
         if (mainHand == null || mainHand.isEmpty()) {
             return HighlightType.NONE;
         }
-        String itemName = mainHand.getName().getString().toLowerCase(java.util.Locale.ROOT);
+        String itemName = mainHand.getHoverName().getString().toLowerCase(java.util.Locale.ROOT);
         if (enabledAbilities.getSelected().contains("Trap")
-                && mainHand.isOf(Items.POPPED_CHORUS_FRUIT)
+                && mainHand.is(Items.POPPED_CHORUS_FRUIT)
                 && matches(itemName, trapName.getText())) {
             return HighlightType.TRAP;
         }

@@ -1,7 +1,7 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -30,24 +30,24 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenDragSelectMixin {
 
-    @Shadow protected TextFieldWidget chatField;
+    @Shadow protected EditBox input;
 
     @Inject(method = "mouseClicked", at = @At("RETURN"))
     private void phaze$armChatDrag(double mouseX, double mouseY, int button,
                                    CallbackInfoReturnable<Boolean> cir) {
         if (button != 0) return;
         if (!Animations.getInstance().isComfortableTextSelectionEnabled()) return;
-        if (chatField == null) return;
+        if (input == null) return;
 
         // Only arm drag when the user actually clicked INSIDE the
         // input strip. Without the bbox check, clicking on a chat
         // message line would also flip dragging on, then the next
         // mouse-down-and-drag anywhere would extend selection -
         // which the user explicitly didn't want.
-        int x = chatField.getX();
-        int y = chatField.getY();
-        int w = chatField.getWidth();
-        int h = chatField.getHeight();
+        int x = input.getX();
+        int y = input.getY();
+        int w = input.getWidth();
+        int h = input.getHeight();
         if (mouseX < x || mouseX >= x + w || mouseY < y || mouseY >= y + h) {
             return;
         }
@@ -58,9 +58,9 @@ public abstract class ChatScreenDragSelectMixin {
         // checks {@code isDragging() + getFocused()}, not the
         // mouse position. So selection survives going off the
         // input strip.
-        net.minecraft.client.gui.AbstractParentElement self =
-                (net.minecraft.client.gui.AbstractParentElement) (Object) this;
-        self.setFocused(chatField);
+        net.minecraft.client.gui.components.events.AbstractContainerEventHandler self =
+                (net.minecraft.client.gui.components.events.AbstractContainerEventHandler) (Object) this;
+        self.setFocused(input);
         self.setDragging(true);
     }
 }

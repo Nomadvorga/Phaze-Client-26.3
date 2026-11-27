@@ -1,10 +1,10 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -97,9 +97,9 @@ public final class DeathCoords extends Module {
         return "skull-outline.png";
     }
 
-    private void tick(MinecraftClient client) {
+    private void tick(Minecraft client) {
         if (!isEnabled() || client == null || client.player == null) return;
-        ClientPlayerEntity player = client.player;
+        LocalPlayer player = client.player;
         if (player.getHealth() <= 0.0F && !deathPending) {
             deathPending = true;
             recordDeath(client, player);
@@ -111,10 +111,10 @@ public final class DeathCoords extends Module {
     }
 
     /** Build + dispatch the death message to the configured output. */
-    private void recordDeath(MinecraftClient client, ClientPlayerEntity player) {
-        BlockPos pos = player.getBlockPos();
-        String dim = client.world != null
-                ? client.world.getRegistryKey().getValue().getPath()
+    private void recordDeath(Minecraft client, LocalPlayer player) {
+        BlockPos pos = player.blockPosition();
+        String dim = client.level != null
+                ? client.level.dimension().location().getPath()
                 : "unknown";
         boolean shortFmt = "Short".equalsIgnoreCase(format.getSelected());
         String line = shortFmt
@@ -130,7 +130,7 @@ public final class DeathCoords extends Module {
             // ClientPlayerEntity.sendMessage(text, false) prints a
             // client-only message - the server doesn't receive it.
             String colored = colorMessage.isValue() ? "§c" + chatLine : chatLine;
-            client.inGameHud.getChatHud().addMessage(Text.literal(colored));
+            client.gui.getChat().addMessage(Component.literal(colored));
         }
         if (!"Chat".equalsIgnoreCase(mode)) {
             // Clipboard variant gets just the raw coords (no prefix /
@@ -138,11 +138,11 @@ public final class DeathCoords extends Module {
             // expecting a coordinate triplet.
             String clip = shortFmt ? line
                     : pos.getX() + " " + pos.getY() + " " + pos.getZ();
-            client.keyboard.setClipboard(clip);
+            client.keyboardHandler.setClipboard(clip);
         }
         if (playSound.isValue()) {
             client.player.playSound(
-                    net.minecraft.sound.SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP,
+                    net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP,
                     1.0F, 1.0F);
         }
     }

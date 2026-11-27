@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.config.ConfigManager;
 import vorga.phazeclient.implement.features.modules.client.Settings;
@@ -136,9 +136,9 @@ public final class MenuUiSettings {
 
     private void setPanoramaSpeedInternal(double panoramaSpeed, boolean markDirty) {
         this.panoramaSpeed = clamp(panoramaSpeed, 0.0D, 100.0D);
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client != null && client.options != null) {
-            client.options.getPanoramaSpeed().setValue(this.panoramaSpeed / 200.0D);
+            client.options.panoramaSpeed().set(this.panoramaSpeed / 200.0D);
         }
         if (markDirty) {
             ConfigManager.getInstance().markDirty();
@@ -219,7 +219,7 @@ public final class MenuUiSettings {
         VANILLA(
                 "vanilla",
                 "Vanilla",
-                Identifier.ofVanilla("textures/gui/title/background/panorama")
+                Identifier.withDefaultNamespace("textures/gui/title/background/panorama")
         );
 
         private final String id;

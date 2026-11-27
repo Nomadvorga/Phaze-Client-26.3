@@ -1,21 +1,20 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.PlayerSkinTextureDownloader;
-import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.ThreeDSkinsVoxelizer;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.renderer.texture.SkinTextureDownloader;
+import net.minecraft.resources.Identifier;
 
-@Mixin(PlayerSkinTextureDownloader.class)
+@Mixin(SkinTextureDownloader.class)
 public abstract class PlayerSkinTextureDownloaderMixin {
 
     @Inject(
-            method = "registerTexture(Lnet/minecraft/util/Identifier;Lnet/minecraft/client/texture/NativeImage;)Ljava/util/concurrent/CompletableFuture;",
+            method = "registerTextureInManager(Lnet/minecraft/resources/Identifier;Lcom/mojang/blaze3d/platform/NativeImage;)Ljava/util/concurrent/CompletableFuture;",
             at = @At("HEAD")
     )
     private static void phaze$onRegisterSkinTexture(Identifier id, NativeImage image, CallbackInfoReturnable<CompletableFuture<Identifier>> cir) {

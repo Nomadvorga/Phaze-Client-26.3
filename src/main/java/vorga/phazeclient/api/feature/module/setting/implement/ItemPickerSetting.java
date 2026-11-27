@@ -1,11 +1,11 @@
 package vorga.phazeclient.api.feature.module.setting.implement;
 
 import lombok.Getter;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 
 import java.util.Arrays;
@@ -80,7 +80,7 @@ public class ItemPickerSetting extends Setting {
     }
 
     public ItemPickerSetting fixedSelection(Item item, String matchName) {
-        String resolvedItemId = Registries.ITEM.getId(item).toString();
+        String resolvedItemId = BuiltInRegistries.ITEM.getKey(item).toString();
         String safeMatch = matchName == null ? "" : matchName;
 
         active = true;
@@ -176,9 +176,9 @@ public class ItemPickerSetting extends Setting {
             return;
         }
 
-        String selectedItemId = Registries.ITEM.getId(stack.getItem()).toString();
-        String selectedDisplayName = stack.getName().getString();
-        String vanillaName = new ItemStack(stack.getItem()).getName().getString();
+        String selectedItemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        String selectedDisplayName = stack.getHoverName().getString();
+        String vanillaName = new ItemStack(stack.getItem()).getHoverName().getString();
         String selectedMatchName = selectedDisplayName.equalsIgnoreCase(vanillaName) ? "" : selectedDisplayName;
 
         applySelection(true, selectedItemId, selectedDisplayName, selectedMatchName, false, true);
@@ -211,7 +211,7 @@ public class ItemPickerSetting extends Setting {
             return false;
         }
 
-        String stackItemId = Registries.ITEM.getId(stack.getItem()).toString();
+        String stackItemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         if (!stackItemId.equals(itemId)) {
             return false;
         }
@@ -220,7 +220,7 @@ public class ItemPickerSetting extends Setting {
             return true;
         }
 
-        String display = normalize(stack.getName().getString());
+        String display = normalize(stack.getHoverName().getString());
         if (partialMatch) {
             for (String token : matchName.split("\\|")) {
                 String normalizedToken = normalize(token);
@@ -240,7 +240,7 @@ public class ItemPickerSetting extends Setting {
         }
 
         try {
-            Item item = Registries.ITEM.get(Identifier.of(itemId));
+            Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(itemId));
             if (item == null || item == Items.AIR) {
                 return ItemStack.EMPTY;
             }

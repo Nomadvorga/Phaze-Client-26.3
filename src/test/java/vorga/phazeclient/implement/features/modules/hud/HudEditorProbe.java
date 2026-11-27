@@ -1,13 +1,13 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.gl.Framebuffer;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import vorga.phazeclient.api.system.hud.HudBuffer;
 
 /** Test-only observations. No counters or instrumentation are shipped in the client jar. */
 public final class HudEditorProbe {
     public static boolean recording;
     public static int batchCaptures, childCaptures, cachedItems, cachedModels, uncachedModels, blurMasks, chatRenders, capturedChat;
-    public static Framebuffer batchFramebuffer, childFramebuffer;
+    public static RenderTarget batchFramebuffer, childFramebuffer;
 
     private HudEditorProbe() {}
 

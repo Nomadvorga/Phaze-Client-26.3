@@ -1,7 +1,7 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Inventory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -23,7 +23,7 @@ import vorga.phazeclient.implement.features.modules.other.PotionAuto;
 import vorga.phazeclient.implement.features.modules.other.ShiftTap;
 import vorga.phazeclient.implement.features.modules.other.TotemTracker;
 
-@Mixin(ClientPlayerEntity.class)
+@Mixin(LocalPlayer.class)
 public class ClientPlayerEntityMixin {
 
     /**
@@ -37,7 +37,7 @@ public class ClientPlayerEntityMixin {
      */
     private static String phaze$lastObservedHost = null;
 
-    @Inject(method = "requestRespawn", at = @At("HEAD"))
+    @Inject(method = "respawn", at = @At("HEAD"))
     private void onRequestRespawn(CallbackInfo ci) {
         ComboCounterHud.getInstance().onWorldJoin();
     }
@@ -72,11 +72,11 @@ public class ClientPlayerEntityMixin {
         // Sample the server tick time so the TPS HUD has a fresh
         // rolling window. Client tick is 20Hz lockstep with render,
         // but world time advances on the server schedule.
-        net.minecraft.client.MinecraftClient mc =
-                net.minecraft.client.MinecraftClient.getInstance();
-        if (mc != null && mc.world != null) {
+        net.minecraft.client.Minecraft mc =
+                net.minecraft.client.Minecraft.getInstance();
+        if (mc != null && mc.level != null) {
             vorga.phazeclient.implement.features.modules.hud.TpsHud.getInstance()
-                    .recordSample(mc.world.getTime());
+                    .recordSample(mc.level.getGameTime());
         }
     }
 
@@ -110,15 +110,15 @@ public class ClientPlayerEntityMixin {
         }
     }
 
-    @Inject(method = "dropSelectedItem", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "drop(Z)Z", at = @At("HEAD"), cancellable = true)
     private void phaze$onDropSelectedItem(boolean entireStack, CallbackInfoReturnable<Boolean> cir) {
         LockSlot lockSlot = LockSlot.getInstance();
         if (lockSlot == null || !lockSlot.isEnabled()) {
             return;
         }
-        ClientPlayerEntity self = (ClientPlayerEntity) (Object) this;
-        PlayerInventory inventory = self.getInventory();
-        if (lockSlot.isHotbarSlotLocked(inventory.selectedSlot)) {
+        LocalPlayer self = (LocalPlayer) (Object) this;
+        Inventory inventory = self.getInventory();
+        if (lockSlot.isHotbarSlotLocked(inventory.selected)) {
             cir.setReturnValue(false);
             cir.cancel();
         }

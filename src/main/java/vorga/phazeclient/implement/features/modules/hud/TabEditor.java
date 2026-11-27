@@ -1,12 +1,5 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -19,6 +12,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 
 /** Edits the vanilla player list in place: visibility, colours, names and ping. */
 public final class TabEditor extends Module {
@@ -110,15 +110,15 @@ public final class TabEditor extends Module {
      * Once per frame, before anything asks whether the list is open. Toggle mode counts
      * key presses rather than sampling the key, so a tap shorter than a frame still counts.
      */
-    public void pollToggle(MinecraftClient client) {
+    public void pollToggle(Minecraft client) {
         if (!isEnabled() || !toggleTab.isValue() || client == null || client.options == null || client.player == null) {
             toggledOpen = false;
             toggleArmed = false;
             return;
         }
-        KeyBinding key = client.options.playerListKey;
+        KeyMapping key = client.options.keyPlayerList;
         int presses = 0;
-        while (key.wasPressed()) {
+        while (key.consumeClick()) {
             presses++;
         }
         // Presses counted before toggle mode was on are stale: the vanilla list never reads them.
@@ -132,12 +132,12 @@ public final class TabEditor extends Module {
     }
 
     /** Whether the player wants the list shown: the held key, or the toggled state. */
-    public static boolean isListKeyDown(MinecraftClient client) {
+    public static boolean isListKeyDown(Minecraft client) {
         TabEditor editor = INSTANCE;
         if (editor.isEnabled() && editor.toggleTab.isValue()) {
             return editor.toggledOpen;
         }
-        return client != null && client.options != null && client.options.playerListKey.isPressed();
+        return client != null && client.options != null && client.options.keyPlayerList.isDown();
     }
 
     public boolean showsPlayerHeads() {
@@ -164,7 +164,7 @@ public final class TabEditor extends Module {
         return isEnabled() ? backgroundColor.getColor() : vanilla;
     }
 
-    public int rowColor(int vanilla, PlayerListEntry entry) {
+    public int rowColor(int vanilla, PlayerInfo entry) {
         if (!isEnabled()) {
             return vanilla;
         }
@@ -178,14 +178,14 @@ public final class TabEditor extends Module {
     }
 
     /** Space the vanilla layout reserves for the ping, sized for a three-digit number. */
-    public int pingSlotWidth(int vanilla, TextRenderer renderer) {
+    public int pingSlotWidth(int vanilla, Font renderer) {
         if (!isEnabled()) {
             return vanilla;
         }
         if (hidePing.isValue()) {
             return 2;
         }
-        return Math.max(vanilla, renderer.getWidth("000") + 3);
+        return Math.max(vanilla, renderer.width("000") + 3);
     }
 
     public boolean hidesPing(int latency) {
@@ -208,8 +208,8 @@ public final class TabEditor extends Module {
     }
 
     /** Recolours just the player's own nickname, leaving server prefixes and suffixes as sent. */
-    public Text styleOwnName(PlayerListEntry entry, Text name) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public Component styleOwnName(PlayerInfo entry, Component name) {
+        Minecraft client = Minecraft.getInstance();
         if (!isEnabled() || !highlightOwnName.isValue() || name == null || client == null || client.player == null) {
             return name;
         }
@@ -220,16 +220,16 @@ public final class TabEditor extends Module {
         return recolor(name, nickname, tabNameColor.getColor() & 0x00FFFFFF);
     }
 
-    static Text recolor(Text text, String nickname, int rgb) {
+    static Component recolor(Component text, String nickname, int rgb) {
         String flat = text.getString();
         int start = nickname == null || nickname.isEmpty() ? -1
                 : flat.toLowerCase(Locale.ROOT).indexOf(nickname.toLowerCase(Locale.ROOT));
         if (start < 0) {
-            MutableText whole = text.copy();
+            MutableComponent whole = text.copy();
             return whole.setStyle(whole.getStyle().withColor(rgb));
         }
         int end = start + nickname.length();
-        MutableText out = Text.empty();
+        MutableComponent out = Component.empty();
         int[] offset = {0};
         text.visit((style, part) -> {
             int from = offset[0];
@@ -238,12 +238,12 @@ public final class TabEditor extends Module {
             int cutStart = Math.max(start, from) - from;
             int cutEnd = Math.min(end, to) - from;
             if (cutStart >= cutEnd) {
-                if (!part.isEmpty()) out.append(Text.literal(part).setStyle(style));
+                if (!part.isEmpty()) out.append(Component.literal(part).setStyle(style));
                 return Optional.empty();
             }
-            if (cutStart > 0) out.append(Text.literal(part.substring(0, cutStart)).setStyle(style));
-            out.append(Text.literal(part.substring(cutStart, cutEnd)).setStyle(style.withColor(rgb)));
-            if (cutEnd < part.length()) out.append(Text.literal(part.substring(cutEnd)).setStyle(style));
+            if (cutStart > 0) out.append(Component.literal(part.substring(0, cutStart)).setStyle(style));
+            out.append(Component.literal(part.substring(cutStart, cutEnd)).setStyle(style.withColor(rgb)));
+            if (cutEnd < part.length()) out.append(Component.literal(part.substring(cutEnd)).setStyle(style));
             return Optional.empty();
         }, Style.EMPTY);
         return out;
@@ -254,24 +254,24 @@ public final class TabEditor extends Module {
      * servers the player is often not among them, and layout plugins replace the real
      * entry with fake ones that only carry the name: both are looked for here.
      */
-    public List<PlayerListEntry> moveSelfFirst(List<PlayerListEntry> shown, Collection<PlayerListEntry> listed) {
+    public List<PlayerInfo> moveSelfFirst(List<PlayerInfo> shown, Collection<PlayerInfo> listed) {
         if (!isEnabled() || !moveSelfToTop.isValue() || shown == null) {
             return shown;
         }
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) {
             return shown;
         }
-        int index = indexOfSelf(shown, client.player.getUuid(), client.player.getGameProfile().getName());
+        int index = indexOfSelf(shown, client.player.getUUID(), client.player.getGameProfile().getName());
         if (index == 0) {
             return shown;
         }
-        List<PlayerListEntry> reordered = new ArrayList<>(shown);
+        List<PlayerInfo> reordered = new ArrayList<>(shown);
         if (index > 0) {
             reordered.add(0, reordered.remove(index));
             return reordered;
         }
-        PlayerListEntry self = listed == null ? null : findByUuid(listed, client.player.getUuid());
+        PlayerInfo self = listed == null ? null : findByUuid(listed, client.player.getUUID());
         if (self == null) {
             return shown;
         }
@@ -282,7 +282,7 @@ public final class TabEditor extends Module {
         return reordered;
     }
 
-    private static int indexOfSelf(List<PlayerListEntry> entries, UUID uuid, String nickname) {
+    private static int indexOfSelf(List<PlayerInfo> entries, UUID uuid, String nickname) {
         for (int i = 0; i < entries.size(); i++) {
             if (uuid.equals(entries.get(i).getProfile().getId())) return i;
         }
@@ -290,25 +290,25 @@ public final class TabEditor extends Module {
             if (nickname.equalsIgnoreCase(entries.get(i).getProfile().getName())) return i;
         }
         for (int i = 0; i < entries.size(); i++) {
-            Text display = entries.get(i).getDisplayName();
+            Component display = entries.get(i).getTabListDisplayName();
             if (display != null && containsWord(display.getString(), nickname)) return i;
         }
         return -1;
     }
 
-    private static PlayerListEntry findByUuid(Collection<PlayerListEntry> entries, UUID uuid) {
-        for (PlayerListEntry entry : entries) {
+    private static PlayerInfo findByUuid(Collection<PlayerInfo> entries, UUID uuid) {
+        for (PlayerInfo entry : entries) {
             if (uuid.equals(entry.getProfile().getId())) return entry;
         }
         return null;
     }
 
-    private boolean isSelf(PlayerListEntry entry) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    private boolean isSelf(PlayerInfo entry) {
+        Minecraft client = Minecraft.getInstance();
         if (entry == null || client == null || client.player == null) {
             return false;
         }
-        return client.player.getUuid().equals(entry.getProfile().getId())
+        return client.player.getUUID().equals(entry.getProfile().getId())
                 || client.player.getGameProfile().getName().equalsIgnoreCase(entry.getProfile().getName());
     }
 

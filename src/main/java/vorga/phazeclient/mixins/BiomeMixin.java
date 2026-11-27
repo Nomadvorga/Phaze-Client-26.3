@@ -1,7 +1,7 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.biome.Biome;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.biome.Biome;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -10,7 +10,7 @@ import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 
 @Mixin(Biome.class)
 public class BiomeMixin {
-    @Inject(method = "getPrecipitation", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getPrecipitationAt", at = @At("HEAD"), cancellable = true)
     private void getPrecipitation(BlockPos pos, int seaLevel, CallbackInfoReturnable<Biome.Precipitation> cir) {
         WeatherChanger weatherChanger = WeatherChanger.getInstance();
         if (!weatherChanger.isWeatherOverrideActive()) {

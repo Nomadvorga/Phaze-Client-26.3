@@ -1,7 +1,9 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.Getter;
 import lombok.Setter;
+import net.minecraft.client.gui.GuiGraphics;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
@@ -9,8 +11,6 @@ import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 
 @Getter
 @Setter
@@ -22,14 +22,14 @@ public class ModuleDescriptionComponent extends AbstractComponent {
     private boolean visible = false;
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
 
         if (description.isEmpty() || !visible) {
             return;
         }
 
-        int screenWidth = context.getScaledWindowWidth();
-        int screenHeight = context.getScaledWindowHeight();
+        int screenWidth = context.guiWidth();
+        int screenHeight = context.guiHeight();
 
         float maxWidth = 300f;
         float lineHeight = 4;
@@ -65,7 +65,7 @@ public class ModuleDescriptionComponent extends AbstractComponent {
         boxX = Math.max(10f, Math.min(boxX, (float) screenWidth - boxWidth - 10f));
         boxY = Math.max(10f, Math.min(boxY, (float) screenHeight - boxHeight - 10f));
 
-        MatrixStack matrices = context.getMatrices();
+        PoseStack matrices = context.pose();
         rectangle.render(ShapeProperties.create(matrices, boxX, boxY, boxWidth, boxHeight)
                 .round(4).softness(1).thickness(1.4F)
                 .outlineColor(MenuStyle.BORDER_LIGHT)

@@ -1,18 +1,18 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.StringVisitable;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import org.joml.Vector3f;
 import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.resources.Identifier;
 
 /** Test-mod observations and deliberately failing foreign hooks. Never shipped in the client jar. */
 public final class BossBarProbe {
-    public static final Identifier FOREIGN_TEXTURE = Identifier.ofVanilla("hud/hotbar");
+    public static final Identifier FOREIGN_TEXTURE = Identifier.withDefaultNamespace("hud/hotbar");
     public static boolean recording, timing;
     public static boolean cancelRender, failRender, cancelProgress, failProgress, replaceProgress;
     public static int foreignRenders, foreignProgress;
@@ -21,7 +21,7 @@ public final class BossBarProbe {
     public static long renderNanos;
     public static Identifier sprite;
     public static final List<Quad> quads = new ArrayList<>();
-    public static final List<Text> names = new ArrayList<>();
+    public static final List<Component> names = new ArrayList<>();
     private static int renderDepth;
     private static Thread renderThread;
     private static boolean samplingLayoutWidths;
@@ -80,20 +80,20 @@ public final class BossBarProbe {
         if (progress && failProgress) throw new ForeignRenderException();
     }
 
-    public static void text(Text name) {
+    public static void text(Component name) {
         if (recording && renderDepth > 0) {
             textDraws++;
             names.add(name);
         }
     }
 
-    public static void width(StringVisitable name) {
+    public static void width(FormattedText name) {
         if (recording && (renderDepth > 0 || samplingLayoutWidths)) widthReads++;
     }
 
-    public static void quad(DrawContext context, int x1, int x2, int y1, int y2, int color) {
+    public static void quad(GuiGraphics context, int x1, int x2, int y1, int y2, int color) {
         if (!recording || sprite == null) return;
-        var matrix = context.getMatrices().peek().getPositionMatrix();
+        var matrix = context.pose().last().pose();
         Vector3f first = matrix.transformPosition(new Vector3f(x1, y1, 0));
         Vector3f second = matrix.transformPosition(new Vector3f(x2, y2, 0));
         quads.add(new Quad(sprite, Math.min(first.x, second.x), Math.min(first.y, second.y),

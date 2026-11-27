@@ -7,17 +7,17 @@
  */
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.util.ScreenshotRecorder;
-import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.platform.NativeImage;
 import vorga.phazeclient.implement.features.modules.other.ChatHelper;
 
 import java.io.File;
 import java.util.function.Consumer;
+import net.minecraft.client.Screenshot;
+import net.minecraft.network.chat.Component;
 
 /**
  * Screencopy path inside {@link
@@ -45,14 +45,14 @@ import java.util.function.Consumer;
  * The original call proceeds unchanged - vanilla's disk save path
  * is not affected.
  */
-@Mixin(ScreenshotRecorder.class)
+@Mixin(Screenshot.class)
 public abstract class ScreenshotRecorderScreencopyMixin {
 
     @WrapOperation(
-            method = "saveScreenshotInner",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/ScreenshotRecorder;takeScreenshot(Lnet/minecraft/client/gl/Framebuffer;)Lnet/minecraft/client/texture/NativeImage;")
+            method = "_grab",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Screenshot;takeScreenshot(Lcom/mojang/blaze3d/pipeline/RenderTarget;)Lcom/mojang/blaze3d/platform/NativeImage;")
     )
-    private static NativeImage phaze$screencopyWrapToImage(net.minecraft.client.gl.Framebuffer framebuffer, Operation<NativeImage> original, File file, String fileName, net.minecraft.client.gl.Framebuffer fb2, Consumer<Text> messageReceiver) {
+    private static NativeImage phaze$screencopyWrapToImage(com.mojang.blaze3d.pipeline.RenderTarget framebuffer, Operation<NativeImage> original, File file, String fileName, com.mojang.blaze3d.pipeline.RenderTarget fb2, Consumer<Component> messageReceiver) {
         NativeImage image = original.call(framebuffer);
         ChatHelper helper = ChatHelper.getInstance();
         if (image != null && helper != null && helper.shouldCopyScreenshot()) {
@@ -60,7 +60,7 @@ public abstract class ScreenshotRecorderScreencopyMixin {
                 helper.copyImageToClipboardAsync(image, messageReceiver);
             } catch (Throwable t) {
                 if (messageReceiver != null) {
-                    messageReceiver.accept(Text.literal("Screencopy failed: " + t.getClass().getSimpleName()));
+                    messageReceiver.accept(Component.literal("Screencopy failed: " + t.getClass().getSimpleName()));
                 }
             }
         }

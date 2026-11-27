@@ -3,7 +3,7 @@ package vorga.phazeclient.base.util.color;
 import it.unimi.dsi.fastutil.chars.Char2IntArrayMap;
 import lombok.Getter;
 import lombok.experimental.UtilityClass;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.Mth;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Vector4i;
@@ -164,12 +164,12 @@ public class ColorUtil {
     }
 
     public int overCol(int color1, int color2, float percent01) {
-        final float percent = MathHelper.clamp(percent01, 0F, 1F);
+        final float percent = Mth.clamp(percent01, 0F, 1F);
         return getColor(
-                MathHelper.lerp(percent, red(color1), red(color2)),
-                MathHelper.lerp(percent, green(color1), green(color2)),
-                MathHelper.lerp(percent, blue(color1), blue(color2)),
-                MathHelper.lerp(percent, alpha(color1), alpha(color2))
+                Mth.lerpInt(percent, red(color1), red(color2)),
+                Mth.lerpInt(percent, green(color1), green(color2)),
+                Mth.lerpInt(percent, blue(color1), blue(color2)),
+                Mth.lerpInt(percent, alpha(color1), alpha(color2))
         );
     }
 
@@ -190,7 +190,7 @@ public class ColorUtil {
     }
 
     public int gradientToRed(int originalColor, float damageIntensity) {
-        damageIntensity = MathHelper.clamp(damageIntensity, 0.0f, 1.0f);
+        damageIntensity = Mth.clamp(damageIntensity, 0.0f, 1.0f);
 
         int originalRed = red(originalColor);
         int originalGreen = green(originalColor);
@@ -201,9 +201,9 @@ public class ColorUtil {
         int targetGreen = 0;
         int targetBlue = 0;
 
-        int newRed = Math.round(MathHelper.lerp(damageIntensity, originalRed, targetRed));
-        int newGreen = Math.round(MathHelper.lerp(damageIntensity, originalGreen, targetGreen));
-        int newBlue = Math.round(MathHelper.lerp(damageIntensity, originalBlue, targetBlue));
+        int newRed = Math.round(Mth.lerpInt(damageIntensity, originalRed, targetRed));
+        int newGreen = Math.round(Mth.lerpInt(damageIntensity, originalGreen, targetGreen));
+        int newBlue = Math.round(Mth.lerpInt(damageIntensity, originalBlue, targetBlue));
 
         return getColor(newRed, newGreen, newBlue, originalAlpha);
     }
@@ -299,10 +299,10 @@ public class ColorUtil {
     }
 
     private int computeColor(int red, int green, int blue, int alpha) {
-        return ((MathHelper.clamp(alpha, 0, 255) << 24) |
-                (MathHelper.clamp(red, 0, 255) << 16) |
-                (MathHelper.clamp(green, 0, 255) << 8) |
-                MathHelper.clamp(blue, 0, 255));
+        return ((Mth.clamp(alpha, 0, 255) << 24) |
+                (Mth.clamp(red, 0, 255) << 16) |
+                (Mth.clamp(green, 0, 255) << 8) |
+                Mth.clamp(blue, 0, 255));
     }
 
     public String formatting(int color) {

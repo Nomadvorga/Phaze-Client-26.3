@@ -1,8 +1,8 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -38,7 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *       previous {@code <= 2.0F} gate failed at.</li>
  * </ul>
  *
- * <p>{@code recentlyAttacked} is keyed by the {@link PlayerEntity}
+ * <p>{@code recentlyAttacked} is keyed by the {@link Player}
  * reference - identity equality is fine because the entity object
  * survives across the 5-second window even when the world tracker
  * unhooks it. The map is cleaned at the top of every tick so an
@@ -68,14 +68,14 @@ public final class AutoGG extends Module {
      * survives the brief window between hit and death. Cleared every
      * tick of records older than {@link #ATTACK_TIMEOUT_MS}.
      */
-    private final Map<PlayerEntity, Long> recentlyAttacked = new ConcurrentHashMap<>();
+    private final Map<Player, Long> recentlyAttacked = new ConcurrentHashMap<>();
 
     /**
      * Per-player health history. Drives all three detection paths above.
      * Keyed by the same PlayerEntity reference for parity with
      * {@link #recentlyAttacked}.
      */
-    private final Map<PlayerEntity, EntityHealthData> trackedEntities = new ConcurrentHashMap<>();
+    private final Map<Player, EntityHealthData> trackedEntities = new ConcurrentHashMap<>();
 
     private long pendingSendAt = 0L;
     private boolean hasPending = false;
@@ -126,16 +126,16 @@ public final class AutoGG extends Module {
      * Called from
      * {@link vorga.phazeclient.mixins.ClientPlayerInteractionManagerMixin#phaze$recordReach}
      * for every successful entity-attack the client initiates against
-     * a non-self {@link PlayerEntity}.
+     * a non-self {@link Player}.
      */
-    public void recordAttack(PlayerEntity target) {
+    public void recordAttack(Player target) {
         if (!isEnabled() || target == null) {
             return;
         }
         recentlyAttacked.put(target, System.currentTimeMillis());
     }
 
-    private void tick(MinecraftClient mc) {
+    private void tick(Minecraft mc) {
         long now = System.currentTimeMillis();
 
         // Drain any pending send first so the same tick that schedules a
@@ -145,19 +145,19 @@ public final class AutoGG extends Module {
             if (!isEnabled()) {
                 hasPending = false;
                 pendingSendAt = 0L;
-            } else if (mc != null && mc.player != null && mc.getNetworkHandler() != null
+            } else if (mc != null && mc.player != null && mc.getConnection() != null
                     && now >= pendingSendAt) {
                 String phrase = message.getSelected();
                 if (phrase == null || phrase.isEmpty()) {
                     phrase = "GG";
                 }
-                mc.getNetworkHandler().sendChatMessage(phrase);
+                mc.getConnection().sendChat(phrase);
                 hasPending = false;
                 pendingSendAt = 0L;
             }
         }
 
-        if (!isEnabled() || mc == null || mc.player == null || mc.world == null) {
+        if (!isEnabled() || mc == null || mc.player == null || mc.level == null) {
             return;
         }
 
@@ -167,7 +167,7 @@ public final class AutoGG extends Module {
 
         // Live transition path: snapshot health for every visible
         // player and look for an alive->dead flip we caused.
-        for (PlayerEntity player : mc.world.getPlayers()) {
+        for (Player player : mc.level.players()) {
             if (player == null || mc.player.equals(player)) {
                 continue;
             }
@@ -200,10 +200,10 @@ public final class AutoGG extends Module {
         // dropped those kills. The attack window is short enough that
         // out-of-render-distance despawn is essentially impossible in
         // active PvP.
-        Iterator<Map.Entry<PlayerEntity, EntityHealthData>> iter = trackedEntities.entrySet().iterator();
+        Iterator<Map.Entry<Player, EntityHealthData>> iter = trackedEntities.entrySet().iterator();
         while (iter.hasNext()) {
-            Map.Entry<PlayerEntity, EntityHealthData> entry = iter.next();
-            PlayerEntity ent = entry.getKey();
+            Map.Entry<Player, EntityHealthData> entry = iter.next();
+            Player ent = entry.getKey();
             if (ent.isRemoved() || !ent.isAlive()) {
                 if (recentlyAttacked.containsKey(ent)) {
                     onKillDetected(ent);
@@ -213,7 +213,7 @@ public final class AutoGG extends Module {
         }
     }
 
-    private void onKillDetected(PlayerEntity victim) {
+    private void onKillDetected(Player victim) {
         recentlyAttacked.remove(victim);
         trackedEntities.remove(victim);
         if (!hasPending) {

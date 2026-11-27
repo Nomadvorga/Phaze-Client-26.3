@@ -1,7 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.font.FontRenderer;
@@ -19,8 +17,11 @@ import vorga.phazeclient.implement.menu.components.implement.window.implement.se
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import net.minecraft.client.gui.GuiGraphics;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
+
+import com.mojang.blaze3d.vertex.PoseStack;
 
 public class ColorComponent extends AbstractSettingComponent {
     private static final float LEFT_PADDING = 10.0F;
@@ -66,7 +67,7 @@ public class ColorComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         if (!setting.isVisible()) {
@@ -77,7 +78,7 @@ public class ColorComponent extends AbstractSettingComponent {
             return;
         }
 
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
 
         // Pump the preset component just to keep its internal state
         // consistent (it still gets mouseClicked etc.); we no longer
@@ -116,7 +117,7 @@ public class ColorComponent extends AbstractSettingComponent {
         updateLabelHover(mouseX, mouseY);
     }
 
-    private void renderPopupRow(DrawContext context, int mouseX, int mouseY) {
+    private void renderPopupRow(GuiGraphics context, int mouseX, int mouseY) {
         FontRenderer titleFont = GuiFonts.getSize(13, INTER_BOLD);
         boolean isModified = setting.isModified();
         float textOffset = animatedTextOffset(isModified);
@@ -128,19 +129,19 @@ public class ColorComponent extends AbstractSettingComponent {
 
         height = ROW_HEIGHT;
         renderSettingCard(context, 0.0F, hoverProgress);
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.getMatrices());
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.pose());
 
         float colorX = x + width - COLOR_RIGHT - COLOR_SIZE;
         float colorY = y + ROW_HEIGHT / 2.0F - COLOR_SIZE / 2.0F;
         float textX = x + LEFT_PADDING + textOffset;
         String title = label.singleLine(setting.getLocalizedName());
-        label.render(context.getMatrices(), titleFont, title, textX, centeredTextY(titleFont, title, y, ROW_HEIGHT),
+        label.render(context.pose(), titleFont, title, textX, centeredTextY(titleFont, title, y, ROW_HEIGHT),
                 colorX - 8.0F, y, ROW_HEIGHT, primaryText());
         updateLabelHover(mouseX, mouseY);
 
         int colorFill = MenuStyle.withAlpha(0xFF000000 | (setting.getColor() & 0x00FFFFFF), currentAlpha);
         int colorOutline = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.settingOutline(false), 0xFFFFFFFF, hovered ? 0.12F : 0.0F), currentAlpha);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), colorX, colorY, COLOR_SIZE, COLOR_SIZE)
+        rectangle.render(ShapeProperties.create(context.pose(), colorX, colorY, COLOR_SIZE, COLOR_SIZE)
                 .round(3.2F)
                 .thickness(1.05F)
                 .outlineColor(colorOutline)
@@ -164,7 +165,7 @@ public class ColorComponent extends AbstractSettingComponent {
      * back to just the setting's own name so the picker is still
      * labelled, just without the module prefix.
      */
-    private void renderHeader(MatrixStack matrix) {
+    private void renderHeader(PoseStack matrix) {
         String settingName = setting.getLocalizedName();
         if (settingName == null) settingName = "";
 

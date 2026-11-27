@@ -1,14 +1,14 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.block.BlockState;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.ParticleManager;
-import net.minecraft.particle.ParticleEffect;
-import net.minecraft.particle.ParticleType;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.NoRender;
 
 /**
- * Drops particle creation requests at the {@link ParticleManager}
+ * Drops particle creation requests at the {@link ParticleEngine}
  * funnel. In 1.21.4 the public surface is a single 7-arg
  * {@code addParticle(ParticleEffect, double x, y, z, double vx, vy,
  * vz)} (verified by {@code javap -p}); the older 8/9-arg overloads
@@ -49,14 +49,14 @@ import vorga.phazeclient.implement.features.modules.other.NoRender;
  * irrelevant - the broader switch already wins. Mirrors the
  * visibility gating in {@link NoRender}.
  */
-@Mixin(ParticleManager.class)
+@Mixin(ParticleEngine.class)
 public abstract class ParticleManagerNoRenderMixin {
 
-    @Inject(method = "addParticle(Lnet/minecraft/particle/ParticleEffect;DDDDDD)Lnet/minecraft/client/particle/Particle;",
+    @Inject(method = "createParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;",
             at = @At("HEAD"),
             cancellable = true,
             require = 0)
-    private void phaze$cancelAdd7(ParticleEffect parameters,
+    private void phaze$cancelAdd7(ParticleOptions parameters,
                                   double x, double y, double z,
                                   double velocityX, double velocityY, double velocityZ,
                                   CallbackInfoReturnable<Particle> cir) {
@@ -65,7 +65,7 @@ public abstract class ParticleManagerNoRenderMixin {
         }
     }
 
-    private static boolean phaze$shouldCancel(ParticleEffect parameters) {
+    private static boolean phaze$shouldCancel(ParticleOptions parameters) {
         NoRender mod = NoRender.getInstance();
         if (mod == null || !mod.isEnabled() || parameters == null) {
             return false;
@@ -128,7 +128,7 @@ public abstract class ParticleManagerNoRenderMixin {
         if (mod.maceParticles.isValue()) {
             // Keep this resilient across mapping/minor-version renames:
             // match by registry path instead of hard-coding enum constants.
-            var id = Registries.PARTICLE_TYPE.getId(type);
+            var id = BuiltInRegistries.PARTICLE_TYPE.getKey(type);
             if (id != null) {
                 String path = id.getPath();
                 if (path.contains("gust") || path.contains("wind")) {
@@ -146,7 +146,7 @@ public abstract class ParticleManagerNoRenderMixin {
      * (event id 2001) so a HEAD cancel covers every break source -
      * own digging, neighbour break, BUD-style updates, world events.
      */
-    @Inject(method = "addBlockBreakParticles(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;)V",
+    @Inject(method = "destroy(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
             at = @At("HEAD"),
             cancellable = true,
             require = 0)
@@ -172,7 +172,7 @@ public abstract class ParticleManagerNoRenderMixin {
      * "breaking a block" experience - one toggle controls both so
      * users don't have to track the engine's internal split.
      */
-    @Inject(method = "addBlockBreakingParticles(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/util/math/Direction;)V",
+    @Inject(method = "crack(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)V",
             at = @At("HEAD"),
             cancellable = true,
             require = 0)

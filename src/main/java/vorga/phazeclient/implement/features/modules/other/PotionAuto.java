@@ -1,16 +1,16 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.entity.effect.StatusEffect;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.util.Hand;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -43,12 +43,12 @@ public final class PotionAuto extends Module {
     }
 
     private enum PotionType {
-        INVISIBILITY(StatusEffects.INVISIBILITY),
-        SPEED(StatusEffects.SPEED);
+        INVISIBILITY(MobEffects.INVISIBILITY),
+        SPEED(MobEffects.MOVEMENT_SPEED);
 
-        private final RegistryEntry<StatusEffect> effect;
+        private final Holder<MobEffect> effect;
 
-        PotionType(RegistryEntry<StatusEffect> effect) {
+        PotionType(Holder<MobEffect> effect) {
             this.effect = effect;
         }
     }
@@ -87,15 +87,15 @@ public final class PotionAuto extends Module {
     }
 
     public void tick() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         
         if (drinkState != DrinkState.IDLE) {
-            if (!isEnabled() || !ServerUtil.isAutoPotionSupported() || mc.player == null || mc.world == null || mc.interactionManager == null) {
+            if (!isEnabled() || !ServerUtil.isAutoPotionSupported() || mc.player == null || mc.level == null || mc.gameMode == null) {
                 cancelCurrentDrink();
                 return;
             }
             
-            if (mc.currentScreen != null) {
+            if (mc.screen != null) {
                 cancelCurrentDrink();
                 return;
             }
@@ -112,11 +112,11 @@ public final class PotionAuto extends Module {
             return;
         }
         
-        if (mc.player == null || mc.world == null || mc.interactionManager == null) {
+        if (mc.player == null || mc.level == null || mc.gameMode == null) {
             return;
         }
 
-        if (mc.currentScreen != null) {
+        if (mc.screen != null) {
             return;
         }
 
@@ -147,8 +147,8 @@ public final class PotionAuto extends Module {
     }
 
     private void tickActiveDrink() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player == null || mc.interactionManager == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.gameMode == null) {
             cancelCurrentDrink();
             return;
         }
@@ -162,20 +162,20 @@ public final class PotionAuto extends Module {
         }
 
         if (drinkState == DrinkState.PREPARING) {
-            ItemStack heldStack = mc.player.getMainHandStack();
+            ItemStack heldStack = mc.player.getMainHandItem();
             if (!matchesPotion(heldStack, activePotionType)) {
                 cancelCurrentDrink();
                 return;
             }
 
-            mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
-            mc.options.useKey.setPressed(true);
+            mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
+            mc.options.keyUse.setDown(true);
             drinkState = DrinkState.DRINKING;
             nextUseAttemptMs = now + USE_RETRY_DELAY_MS;
             return;
         }
 
-        mc.options.useKey.setPressed(true);
+        mc.options.keyUse.setDown(true);
         if (mc.player.isUsingItem()) {
             startedUsingItem = true;
             return;
@@ -187,14 +187,14 @@ public final class PotionAuto extends Module {
         }
 
         if (now >= nextUseAttemptMs) {
-            mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
+            mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
             nextUseAttemptMs = now + USE_RETRY_DELAY_MS;
         }
     }
 
     private void startDrinking(PotionType potionType, PotionSlot potionSlot, long now) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        originalSelectedSlot = mc.player.getInventory().selectedSlot;
+        Minecraft mc = Minecraft.getInstance();
+        originalSelectedSlot = mc.player.getInventory().selected;
         activeHotbarSlot = potionSlot.hotbarSlot() ? potionSlot.hotbarIndex() : originalSelectedSlot;
         sourceScreenSlot = potionSlot.hotbarSlot() ? -1 : potionSlot.screenSlotId();
         activePotionType = potionType;
@@ -203,11 +203,11 @@ public final class PotionAuto extends Module {
         nextUseAttemptMs = 0L;
 
         if (!potionSlot.hotbarSlot()) {
-            mc.interactionManager.clickSlot(
-                    mc.player.playerScreenHandler.syncId,
+            mc.gameMode.handleInventoryMouseClick(
+                    mc.player.inventoryMenu.containerId,
                     potionSlot.screenSlotId(),
                     activeHotbarSlot,
-                    SlotActionType.SWAP,
+                    ContainerInput.SWAP,
                     mc.player
             );
         }
@@ -225,18 +225,18 @@ public final class PotionAuto extends Module {
     }
 
     private void cleanupDrinkState(boolean completed) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc.options != null) {
-            mc.options.useKey.setPressed(false);
+            mc.options.keyUse.setDown(false);
         }
 
-        if (mc.player != null && mc.interactionManager != null) {
-            if (sourceScreenSlot >= 0 && activeHotbarSlot >= 0 && sourceScreenSlot < mc.player.playerScreenHandler.slots.size()) {
-                mc.interactionManager.clickSlot(
-                        mc.player.playerScreenHandler.syncId,
+        if (mc.player != null && mc.gameMode != null) {
+            if (sourceScreenSlot >= 0 && activeHotbarSlot >= 0 && sourceScreenSlot < mc.player.inventoryMenu.slots.size()) {
+                mc.gameMode.handleInventoryMouseClick(
+                        mc.player.inventoryMenu.containerId,
                         sourceScreenSlot,
                         activeHotbarSlot,
-                        SlotActionType.SWAP,
+                        ContainerInput.SWAP,
                         mc.player
                 );
             }
@@ -258,25 +258,25 @@ public final class PotionAuto extends Module {
     }
 
     private void lockActiveSlot() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (activeHotbarSlot < 0 || mc.player == null) {
             return;
         }
 
-        if (mc.player.getInventory().selectedSlot != activeHotbarSlot) {
+        if (mc.player.getInventory().selected != activeHotbarSlot) {
             selectHotbarSlot(activeHotbarSlot);
         }
     }
 
     private void selectHotbarSlot(int slot) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || slot < 0 || slot > 8) {
             return;
         }
 
-        mc.player.getInventory().selectedSlot = slot;
-        if (mc.getNetworkHandler() != null) {
-            mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
+        mc.player.getInventory().selected = slot;
+        if (mc.getConnection() != null) {
+            mc.getConnection().send(new ServerboundSetCarriedItemPacket(slot));
         }
     }
 
@@ -291,33 +291,33 @@ public final class PotionAuto extends Module {
     }
 
     private boolean needsRefresh(PotionType potionType) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) {
             return false;
         }
 
-        StatusEffectInstance effectInstance = mc.player.getStatusEffect(potionType.effect);
+        MobEffectInstance effectInstance = mc.player.getEffect(potionType.effect);
         if (effectInstance == null) {
             return true;
         }
 
-        return !effectInstance.isInfinite() && effectInstance.getDuration() <= REFRESH_THRESHOLD_TICKS;
+        return !effectInstance.isInfiniteDuration() && effectInstance.getDuration() <= REFRESH_THRESHOLD_TICKS;
     }
 
     private PotionSlot findPotionSlot(PotionType potionType) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) {
             return null;
         }
 
         for (int slotId = 36; slotId <= 44; slotId++) {
-            if (matchesPotion(mc.player.playerScreenHandler.getSlot(slotId).getStack(), potionType)) {
+            if (matchesPotion(mc.player.inventoryMenu.getSlot(slotId).getItem(), potionType)) {
                 return new PotionSlot(slotId, slotId - 36, true);
             }
         }
 
         for (int slotId = 9; slotId <= 35; slotId++) {
-            if (matchesPotion(mc.player.playerScreenHandler.getSlot(slotId).getStack(), potionType)) {
+            if (matchesPotion(mc.player.inventoryMenu.getSlot(slotId).getItem(), potionType)) {
                 return new PotionSlot(slotId, -1, false);
             }
         }
@@ -326,17 +326,17 @@ public final class PotionAuto extends Module {
     }
 
     private boolean matchesPotion(ItemStack stack, PotionType potionType) {
-        if (stack.isEmpty() || !stack.isOf(Items.POTION)) {
+        if (stack.isEmpty() || !stack.is(Items.POTION)) {
             return false;
         }
 
-        var potionContents = stack.get(DataComponentTypes.POTION_CONTENTS);
+        var potionContents = stack.get(DataComponents.POTION_CONTENTS);
         if (potionContents == null) {
             return false;
         }
 
-        for (StatusEffectInstance effectInstance : potionContents.getEffects()) {
-            if (effectInstance.getEffectType().equals(potionType.effect)) {
+        for (MobEffectInstance effectInstance : potionContents.getAllEffects()) {
+            if (effectInstance.getEffect().equals(potionType.effect)) {
                 return true;
             }
         }

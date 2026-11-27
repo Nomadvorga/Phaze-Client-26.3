@@ -3,9 +3,9 @@ package vorga.phazeclient.implement.menu.components.implement.module;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import lombok.Getter;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -49,7 +49,7 @@ public class ModuleComponent extends AbstractComponent {
     private static final float BASE_HEIGHT_ENABLED = 86.0F;
     private static final float BASE_HEIGHT_SIMPLE = 62.0F;
     private static final float BASE_HEIGHT_OPTIONS_ONLY = BASE_HEIGHT_ENABLED - ENABLED_ROW_HEIGHT;
-    private static final Identifier OPTIONS_ICON = Identifier.of("phaze", "textures/menu/options_settings.png");
+    private static final Identifier OPTIONS_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/options_settings.png");
     private static final float OPTIONS_ICON_INK_SIZE = 7.6F;
     /** Every card icon's visible shape is centred here and has the same area, so no icon reads larger than another. */
     private static final float ICON_CENTER_Y = 22.5F;
@@ -93,7 +93,7 @@ public class ModuleComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         // Always run lifecycle bookkeeping first so the rest of the
         // menu (mouseClicked, isHover) sees consistent component
         // bounds whether or not the cache short-circuits the draw.
@@ -245,8 +245,8 @@ public class ModuleComponent extends AbstractComponent {
      * orthographic projection that {@link CardSnapshotCache#beginCapture}
      * sets up.
      */
-    private void renderViaCache(DrawContext context, int mouseX, int mouseY, float delta, boolean inSearchMode) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+    private void renderViaCache(GuiGraphics context, int mouseX, int mouseY, float delta, boolean inSearchMode) {
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
             renderImmediate(context, mouseX, mouseY, delta, inSearchMode);
             return;
@@ -257,7 +257,7 @@ public class ModuleComponent extends AbstractComponent {
         // same card on the main FB. Without scaling, the cached card
         // would look pixelated relative to the rest of the menu on
         // GUI-scale > 1 setups.
-        int scale = Math.max(1, (int) Math.ceil(mc.getWindow().getScaleFactor()));
+        int scale = Math.max(1, (int) Math.ceil(mc.getWindow().getGuiScale()));
         int fbW = Math.max(1, Math.round(width * scale));
         int fbH = Math.max(1, Math.round(height * scale));
 
@@ -267,10 +267,10 @@ public class ModuleComponent extends AbstractComponent {
         if (!snapshot.populated || snapshot.hash != hash) {
             CardSnapshotCache.beginCapture(snapshot, width, height);
             try {
-                context.getMatrices().push();
-                context.getMatrices().translate(-x, -y, 0.0F);
+                context.pose().pushPose();
+                context.pose().translate(-x, -y, 0.0F);
                 renderImmediate(context, mouseX, mouseY, delta, inSearchMode);
-                context.getMatrices().pop();
+                context.pose().popPose();
                 snapshot.hash = hash;
             } finally {
                 CardSnapshotCache.endCapture();
@@ -339,7 +339,7 @@ public class ModuleComponent extends AbstractComponent {
      * - left in place because they're idempotent and the helpers
      * stay independent of caller order.
      */
-    private void renderImmediate(DrawContext context, int mouseX, int mouseY, float delta, boolean inSearchMode) {
+    private void renderImmediate(GuiGraphics context, int mouseX, int mouseY, float delta, boolean inSearchMode) {
         float offsetX = visualX - x;
         float offsetY = visualY - y;
 
@@ -349,13 +349,13 @@ public class ModuleComponent extends AbstractComponent {
         boolean showStateRow = module.isShowEnable();
         float optionsY = getOptionsRowY();
 
-        context.getMatrices().push();
-        context.getMatrices().translate(offsetX, offsetY, 0);
+        context.pose().pushPose();
+        context.pose().translate(offsetX, offsetY, 0);
 
         int outlineColor = MenuStyle.mix(MenuStyle.BORDER, MenuStyle.CHIP_ACTIVE, outlineColorAnimation.getOutputFloat() * 0.75f);
         outlineColor = MenuStyle.withAlpha(outlineColor, applyGlobalAlpha(0.96F));
         int hoverFillColor = MenuStyle.withAlpha(0xFFFFFFFF, applyGlobalAlpha(hoverProgress * 0.06F));
-        rectangle.render(ShapeProperties.create(context.getMatrices(), x, y, width, height)
+        rectangle.render(ShapeProperties.create(context.pose(), x, y, width, height)
                 .round(8).softness(1).thickness(0.0F).outlineColor(0x00000000).color(hoverFillColor).build());
 
         float iconCenterX = x + width / 2.0F;
@@ -365,13 +365,13 @@ public class ModuleComponent extends AbstractComponent {
             // Building and validating the identifier every frame showed up in profiles.
             iconSource = icon;
             iconTexture = icon != null ? "phaze:textures/modules/" + icon : "phaze:textures/modules/hand.png";
-            iconId = Identifier.of(iconTexture);
+            iconId = Identifier.parse(iconTexture);
             iconQuadHeight = cardIconQuadHeight(iconId);
         }
         int iconColor = applyGlobalAlpha(MenuStyle.TEXT_PRIMARY);
         if (!UiMsdfIconAtlas.renderIconInkScaled(context, iconId, iconCenterX, iconCenterY, iconQuadHeight, iconColor)) {
             image.setTexture(iconTexture)
-                    .render(ShapeProperties.create(context.getMatrices(), iconCenterX - ICON_FALLBACK_SIZE / 2.0F,
+                    .render(ShapeProperties.create(context.pose(), iconCenterX - ICON_FALLBACK_SIZE / 2.0F,
                                     iconCenterY - ICON_FALLBACK_SIZE / 2.0F, ICON_FALLBACK_SIZE, ICON_FALLBACK_SIZE)
                             .color(iconColor).build());
         }
@@ -385,7 +385,7 @@ public class ModuleComponent extends AbstractComponent {
                 moduleName,
                 TITLE_TEXT_SIZE,
                 applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.medium(), moduleName, TITLE_TEXT_SIZE, x, width),
                 MenuStyle.centerMsdfTextY(TITLE_TEXT_SIZE, titleAreaY, titleAreaHeight),
                 0.0F
@@ -408,14 +408,14 @@ public class ModuleComponent extends AbstractComponent {
 
         // Paint the card outline last. Inner option/state strips no longer
         // cover or blend through the border while the menu is scaled or moved.
-        rectangle.render(ShapeProperties.create(context.getMatrices(), x, y, width, height)
+        rectangle.render(ShapeProperties.create(context.pose(), x, y, width, height)
                 .round(8).softness(1).thickness(3.6F).outlineColor(outlineColor)
                 .color(0x00000000).build());
 
-        context.getMatrices().pop();
+        context.pose().popPose();
     }
 
-    private void renderOptionsRow(DrawContext context, int mouseX, int mouseY, float optionsY, boolean standaloneRow, boolean inSearchMode) {
+    private void renderOptionsRow(GuiGraphics context, int mouseX, int mouseY, float optionsY, boolean standaloneRow, boolean inSearchMode) {
         boolean hasSettings = hasSettings();
         int baseRowColor = hasSettings
                 ? MenuStyle.CARD_OPTIONS
@@ -430,13 +430,13 @@ public class ModuleComponent extends AbstractComponent {
         int rowColor = MenuStyle.mix(baseRowColor, MenuStyle.TEXT_PRIMARY, rowHoverProgress * 0.055F);
         int borderColor = MenuStyle.withAlpha(MenuStyle.BORDER_LIGHT, applyGlobalAlpha(standaloneRow ? (0.45F + rowHoverProgress * 0.17F) : (0.35F + rowHoverProgress * 0.13F)));
 
-        rectangle.render(ShapeProperties.create(context.getMatrices(), rowX, optionsY, rowWidth, OPTIONS_ROW_HEIGHT)
+        rectangle.render(ShapeProperties.create(context.pose(), rowX, optionsY, rowWidth, OPTIONS_ROW_HEIGHT)
                 .round(0, standaloneRow ? STANDALONE_OPTIONS_RADIUS : 0, 0, standaloneRow ? STANDALONE_OPTIONS_RADIUS : 0).color(applyGlobalAlpha(rowColor)).build());
 
-        rectangle.render(ShapeProperties.create(context.getMatrices(), rowX, optionsY, rowWidth, 1.0F)
+        rectangle.render(ShapeProperties.create(context.pose(), rowX, optionsY, rowWidth, 1.0F)
                 .color(borderColor).build());
 
-        rectangle.render(ShapeProperties.create(context.getMatrices(), dividerX, optionsY, 1.0F, OPTIONS_ROW_HEIGHT - (standaloneRow ? 0.35F : 0.0F))
+        rectangle.render(ShapeProperties.create(context.pose(), dividerX, optionsY, 1.0F, OPTIONS_ROW_HEIGHT - (standaloneRow ? 0.35F : 0.0F))
                 .color(MenuStyle.withAlpha(MenuStyle.BORDER_LIGHT, applyGlobalAlpha(0.55F + rowHoverProgress * 0.15F))).build());
 
         String optionsLabel = "OPTIONS";
@@ -445,7 +445,7 @@ public class ModuleComponent extends AbstractComponent {
                 optionsLabel,
                 ROW_TEXT_SIZE,
                 applyGlobalAlpha(hasSettings ? MenuStyle.mix(MenuStyle.TEXT_PRIMARY, 0xFFFFFFFF, rowHoverProgress * 0.10F) : MenuStyle.mix(MenuStyle.TEXT_MUTED, 0xFFFFFFFF, rowHoverProgress * 0.08F)),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 rowX + 11.0F,
                 MenuStyle.centerMsdfTextY(ROW_TEXT_SIZE, optionsY, OPTIONS_ROW_HEIGHT),
                 0.0F
@@ -458,14 +458,14 @@ public class ModuleComponent extends AbstractComponent {
             if (!UiMsdfIconAtlas.renderIconInkFitted(context, OPTIONS_ICON, iconCenterX, iconCenterY,
                     OPTIONS_ICON_INK_SIZE, OPTIONS_ICON_INK_SIZE, iconColor)) {
                 image.setTexture("textures/settings.png")
-                        .render(ShapeProperties.create(context.getMatrices(), iconCenterX - OPTIONS_ICON_INK_SIZE / 2.0F,
+                        .render(ShapeProperties.create(context.pose(), iconCenterX - OPTIONS_ICON_INK_SIZE / 2.0F,
                                         iconCenterY - OPTIONS_ICON_INK_SIZE / 2.0F, OPTIONS_ICON_INK_SIZE, OPTIONS_ICON_INK_SIZE)
                                 .color(iconColor).build());
             }
         }
     }
 
-    private void renderStateRow(DrawContext context, float enabledY, float hoverProgress) {
+    private void renderStateRow(GuiGraphics context, float enabledY, float hoverProgress) {
         boolean locked = module.isServerLocked();
         int stateColor;
         String stateText;
@@ -481,7 +481,7 @@ public class ModuleComponent extends AbstractComponent {
         }
 
         // The old fill stopped one pixel short of the reserved state row.
-        rectangle.render(ShapeProperties.create(context.getMatrices(), getRowX(false), enabledY, getRowWidth(false), ENABLED_ROW_HEIGHT)
+        rectangle.render(ShapeProperties.create(context.pose(), getRowX(false), enabledY, getRowWidth(false), ENABLED_ROW_HEIGHT)
                 .round(0, STATE_ROW_RADIUS, 0, STATE_ROW_RADIUS).color(stateColor).build());
 
         MsdfRenderer.renderText(
@@ -489,7 +489,7 @@ public class ModuleComponent extends AbstractComponent {
                 stateText,
                 ROW_TEXT_SIZE,
                 applyGlobalAlpha(MenuStyle.TEXT_PRIMARY),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), stateText, ROW_TEXT_SIZE, x, width),
                 MenuStyle.centerMsdfTextY(ROW_TEXT_SIZE, enabledY, ENABLED_ROW_HEIGHT),
                 0.0F
@@ -640,14 +640,14 @@ public class ModuleComponent extends AbstractComponent {
         return MenuScreen.INSTANCE != null && MenuScreen.INSTANCE.getCategory() == ModuleCategory.SEARCH;
     }
 
-    private void drawBind(DrawContext context, float renderX, float renderY) {
+    private void drawBind(GuiGraphics context, float renderX, float renderY) {
         String bindName = StringUtil.getBindName(module.getKey());
         String name = binding ? "(" + bindName + ") ..." : bindName;
         float stringWidth = MsdfFonts.bold().getWidth(name, BIND_TEXT_SIZE);
         float bindX = renderX + width - stringWidth - 18.0F;
         float bindY = renderY + 6.0F;
 
-        rectangle.render(ShapeProperties.create(context.getMatrices(), bindX, bindY, stringWidth + 8.0F, 10.0F)
+        rectangle.render(ShapeProperties.create(context.pose(), bindX, bindY, stringWidth + 8.0F, 10.0F)
                 .round(2).thickness(1.2F).outlineColor(applyGlobalAlpha(MenuStyle.BORDER)).color(applyGlobalAlpha(MenuStyle.PANEL_CHIP)).build());
 
         MsdfRenderer.renderText(
@@ -655,7 +655,7 @@ public class ModuleComponent extends AbstractComponent {
                 name,
                 BIND_TEXT_SIZE,
                 applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 bindX + 4.0F,
                 MenuStyle.centerMsdfTextY(BIND_TEXT_SIZE, bindY, 10.0F),
                 0.0F
@@ -710,12 +710,12 @@ public class ModuleComponent extends AbstractComponent {
 
             String jsonString = GSON_COMPACT.toJson(rootObject);
 
-            net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
             if (client == null || client.getWindow() == null) {
                 return;
             }
 
-            long windowHandle = client.getWindow().getHandle();
+            long windowHandle = client.getWindow().getWindow();
             GLFW.glfwSetClipboardString(windowHandle, jsonString);
         } catch (Exception ignored) {
         }
@@ -729,12 +729,12 @@ public class ModuleComponent extends AbstractComponent {
         lastPasteTime = currentTime;
 
         try {
-            net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
             if (client == null || client.getWindow() == null) {
                 return;
             }
 
-            long windowHandle = client.getWindow().getHandle();
+            long windowHandle = client.getWindow().getWindow();
             String jsonString = GLFW.glfwGetClipboardString(windowHandle);
 
             if (jsonString == null || jsonString.trim().isEmpty()) {

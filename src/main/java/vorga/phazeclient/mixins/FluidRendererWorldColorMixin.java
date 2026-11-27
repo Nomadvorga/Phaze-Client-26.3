@@ -1,23 +1,23 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.block.FluidRenderer;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.BlockRenderView;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.block.LiquidBlockRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionController;
 
-@Mixin(FluidRenderer.class)
+@Mixin(LiquidBlockRenderer.class)
 public abstract class FluidRendererWorldColorMixin {
 
-    @Inject(method = "render", at = @At("HEAD"))
+    @Inject(method = "tesselate", at = @At("HEAD"))
     private void phaze$pushFluidWorldColor(
-            BlockRenderView world,
+            BlockAndTintGetter world,
             BlockPos pos,
             VertexConsumer vertexConsumer,
             BlockState blockState,
@@ -27,9 +27,9 @@ public abstract class FluidRendererWorldColorMixin {
         WorldColorCorrectionController.push(WorldColorCorrectionController.Target.FLUIDS);
     }
 
-    @Inject(method = "render", at = @At("RETURN"))
+    @Inject(method = "tesselate", at = @At("RETURN"))
     private void phaze$popFluidWorldColor(
-            BlockRenderView world,
+            BlockAndTintGetter world,
             BlockPos pos,
             VertexConsumer vertexConsumer,
             BlockState blockState,

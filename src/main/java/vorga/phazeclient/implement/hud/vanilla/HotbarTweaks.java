@@ -1,14 +1,7 @@
 package vorga.phazeclient.implement.hud.vanilla;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.player.ItemCooldownManager;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.vertex.PoseStack;
 import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
 import vorga.phazeclient.api.system.hud.HotbarSelectionRenderer;
 import vorga.phazeclient.api.system.hud.HotbarSlideAnimation;
@@ -21,6 +14,13 @@ import vorga.phazeclient.implement.hud.CustomHudRenderer;
 
 import java.util.function.DoubleUnaryOperator;
 import java.util.function.Function;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemCooldowns;
+import net.minecraft.world.item.ItemStack;
 
 /** Hotbar additions: cooldown numbers, the sliding selector and per-slot utility highlights. */
 public final class HotbarTweaks {
@@ -39,37 +39,37 @@ public final class HotbarTweaks {
 
     private HotbarTweaks() {}
 
-    public static void drawCooldownNumber(DrawContext context, int x, int y, float tickDelta, PlayerEntity player, ItemStack stack) {
+    public static void drawCooldownNumber(GuiGraphics context, int x, int y, float tickDelta, Player player, ItemStack stack) {
         Cooldowns module = Cooldowns.getInstance();
         if (module == null || !module.isEnabled()) return;
         if (stack == null || stack.isEmpty() || player == null) return;
-        ItemCooldownManager manager = player.getItemCooldownManager();
+        ItemCooldowns manager = player.getCooldowns();
         if (manager == null) return;
-        float progress = manager.getCooldownProgress(stack, tickDelta);
+        float progress = manager.getCooldownPercent(stack, tickDelta);
         if (progress <= 0.0F) return;
 
-        Identifier groupId = manager.getGroup(stack);
-        ItemCooldownManager.Entry entry = manager.entries.get(groupId);
+        Identifier groupId = manager.getCooldownGroup(stack);
+        ItemCooldowns.CooldownInstance entry = manager.cooldowns.get(groupId);
         if (entry == null) return;
-        float remainingTicks = entry.endTick - (manager.tick + tickDelta);
+        float remainingTicks = entry.endTime - (manager.tickCount + tickDelta);
         if (remainingTicks <= 0.0F) return;
         float remainingSeconds = remainingTicks / 20.0F;
 
         String text = module.formatSeconds(remainingSeconds);
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.textRenderer == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.font == null) return;
         int color = module.colorForProgress(progress);
-        int textWidth = mc.textRenderer.getWidth(text);
+        int textWidth = mc.font.width(text);
         int drawX = x + 8 - textWidth / 2;
         int drawY = y + 1;
         // +200 Z keeps the digits above the 3D item glyph, the same trick vanilla uses for stack counts.
-        MatrixStack matrices = context.getMatrices();
-        matrices.push();
+        PoseStack matrices = context.pose();
+        matrices.pushPose();
         matrices.translate(0.0F, 0.0F, 200.0F);
-        context.drawText(mc.textRenderer, text, drawX, drawY, color, module.textShadow.isValue());
+        context.drawString(mc.font, text, drawX, drawY, color, module.textShadow.isValue());
         // Flush under this Z so the pop doesn't leave the digits behind later hotbar overlays.
-        context.draw();
-        matrices.pop();
+        context.flush();
+        matrices.popPose();
     }
 
     public static void advanceSlide() {
@@ -79,14 +79,14 @@ public final class HotbarTweaks {
             ExordiumAnimationBridge.updateHotbarAnimation(0.0F, 0.0F, false, 0);
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null) {
             SLIDE.resetTracking();
             ExordiumAnimationBridge.updateHotbarAnimation(0.0F, 0.0F, false, 0);
             return;
         }
 
-        int selected = mc.player.getInventory().selectedSlot;
+        int selected = mc.player.getInventory().selected;
         float target = selected * SLOT_PX;
 
         SLIDE.advance(selected, module.isHotbarRolloverEnabled(), module.hotbarSpeed.getValue(),
@@ -99,10 +99,10 @@ public final class HotbarTweaks {
         );
     }
 
-    public static void renderSelection(DrawContext context, Function<Identifier, RenderLayer> layerFactory,
+    public static void renderSelection(GuiGraphics context, Function<Identifier, RenderType> layerFactory,
                                        Identifier texture, int x, int y, int width, int height, SelectionDraw original) {
         Animations module = Animations.getInstance();
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (module == null || !module.isHotbarSlideEnabled() || mc == null || mc.player == null) {
             original.drawAt(x);
             return;
@@ -116,22 +116,22 @@ public final class HotbarTweaks {
             return;
         }
 
-        int selectedSlot = mc.player.getInventory().selectedSlot;
+        int selectedSlot = mc.player.getInventory().selected;
         int newX = x - selectedSlot * SLOT_PX + Math.round(SLIDE.currentX());
         int mirrorOffset = SLIDE.mirrorOffset();
         if (mirrorOffset == 0) {
             original.drawAt(newX);
             return;
         }
-        int left = context.getScaledWindowWidth() / 2 - BG_W / 2;
-        int top = context.getScaledWindowHeight() - BG_H;
+        int left = context.guiWidth() / 2 - BG_W / 2;
+        int top = context.guiHeight() - BG_H;
         HotbarSelectionRenderer.drawClipped(context, layerFactory, texture, newX, y, width, height,
                 left, top, left + BG_W, top + BG_H);
         HotbarSelectionRenderer.drawClipped(context, layerFactory, texture, newX + mirrorOffset, y, width, height,
                 left, top, left + BG_W, top + BG_H);
     }
 
-    public static void drawUtilityHighlights(DrawContext context) {
+    public static void drawUtilityHighlights(GuiGraphics context) {
         MaceIndicator mace = MaceIndicator.getInstance();
         ItemHighlighter highlighter = ItemHighlighter.getInstance();
         HealingHelper healing = HealingHelper.getInstance();
@@ -149,27 +149,27 @@ public final class HotbarTweaks {
         );
     }
 
-    public static void flush(DrawContext context) {
-        context.draw();
+    public static void flush(GuiGraphics context) {
+        context.flush();
         CustomHudRenderer.resetGuiRenderState();
     }
 
-    private static void paintUtilityFills(DrawContext context, MaceIndicator mace, ItemHighlighter highlighter, HealingHelper healing) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+    private static void paintUtilityFills(GuiGraphics context, MaceIndicator mace, ItemHighlighter highlighter, HealingHelper healing) {
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null) return;
-        PlayerEntity player = mc.player;
+        Player player = mc.player;
 
-        int centerX = context.getScaledWindowWidth() / 2;
-        int itemY = context.getScaledWindowHeight() - 16 - 3;
+        int centerX = context.guiWidth() / 2;
+        int itemY = context.guiHeight() - 16 - 3;
 
-        context.draw();
+        context.flush();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
 
         for (int n = 0; n < 9; n++) {
-            ItemStack stack = player.getInventory().main.get(n);
+            ItemStack stack = player.getInventory().items.get(n);
             int itemX = centerX - 90 + n * 20 + 2;
             if (mace != null) {
                 fillSlot(context, itemX, itemY, mace.colorForStack(stack));
@@ -181,12 +181,12 @@ public final class HotbarTweaks {
                 fillSlot(context, itemX, itemY, healing.colorForPreparedStack(stack));
             }
         }
-        context.draw();
+        context.flush();
         RenderSystem.depthMask(true);
         CustomHudRenderer.resetGuiRenderState();
     }
 
-    private static void fillSlot(DrawContext context, int x, int y, int color) {
+    private static void fillSlot(GuiGraphics context, int x, int y, int color) {
         if ((color & 0xFF000000) != 0) {
             context.fill(x, y, x + 16, y + 16, color);
         }

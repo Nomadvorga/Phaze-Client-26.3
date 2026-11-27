@@ -1,14 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.resource.DefaultResourcePack;
-import net.minecraft.resource.InputSupplier;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.resource.ResourcePackInfo;
-import net.minecraft.resource.ResourcePackProfile;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.resource.metadata.ResourceMetadataSerializer;
-import net.minecraft.util.Identifier;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -35,6 +26,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.VanillaPackResources;
+import net.minecraft.server.packs.metadata.MetadataSectionType;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.resources.IoSupplier;
 
 /** Exercises the real scheduler with controlled completions; no game window or GPU required. */
 public final class PackPreviewCacheChecks {
@@ -234,8 +234,8 @@ public final class PackPreviewCacheChecks {
         CountDownLatch release = new CountDownLatch(1);
         AtomicReference<Thread> decodingThread = new AtomicReference<>();
         EmptyPack pack = new EmptyPack();
-        ResourcePackProfile profile = new ResourcePackProfile(null, null, null, null) {
-            @Override public ResourcePack createResourcePack() {
+        Pack profile = new Pack(null, null, null, null) {
+            @Override public PackResources open() {
                 decodingThread.set(Thread.currentThread());
                 entered.countDown();
                 try {
@@ -277,8 +277,8 @@ public final class PackPreviewCacheChecks {
     /** Empty image lists stand in for completed decodes; Data and ownership transitions are production code. */
     private static Fixture prepared(String packId, long textureBytes) throws Exception {
         Class<?> loaderClass = Class.forName(PackPreviewAssets.class.getName() + "$Loader");
-        Constructor<?> loaderConstructor = loaderClass.getDeclaredConstructor(MinecraftClient.class, String.class,
-                DefaultResourcePack.class, BooleanSupplier.class);
+        Constructor<?> loaderConstructor = loaderClass.getDeclaredConstructor(Minecraft.class, String.class,
+                VanillaPackResources.class, BooleanSupplier.class);
         loaderConstructor.setAccessible(true);
         Object loader = loaderConstructor.newInstance(null, packId, null, (BooleanSupplier) () -> false);
         field(loader, "textureBytes").setLong(loader, textureBytes);
@@ -346,15 +346,15 @@ public final class PackPreviewCacheChecks {
         void runNext() { tasks.remove().run(); }
     }
 
-    private static final class EmptyPack implements ResourcePack {
+    private static final class EmptyPack implements PackResources {
         private boolean scanned;
         private boolean closed;
-        @Override public InputSupplier<InputStream> openRoot(String... segments) { return null; }
-        @Override public InputSupplier<InputStream> open(ResourceType type, Identifier id) { return null; }
-        @Override public void findResources(ResourceType type, String namespace, String prefix, ResultConsumer consumer) { }
-        @Override public Set<String> getNamespaces(ResourceType type) { scanned = true; return Set.of(); }
-        @Override public <T> T parseMetadata(ResourceMetadataSerializer<T> serializer) { return null; }
-        @Override public ResourcePackInfo getInfo() { return null; }
+        @Override public IoSupplier<InputStream> getRootResource(String... segments) { return null; }
+        @Override public IoSupplier<InputStream> getResource(PackType type, Identifier id) { return null; }
+        @Override public void listResources(PackType type, String namespace, String prefix, ResourceOutput consumer) { }
+        @Override public Set<String> getNamespaces(PackType type) { scanned = true; return Set.of(); }
+        @Override public <T> T getMetadataSection(MetadataSectionType<T> serializer) { return null; }
+        @Override public PackLocationInfo location() { return null; }
         @Override public void close() { closed = true; }
     }
 }

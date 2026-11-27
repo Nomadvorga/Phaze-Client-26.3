@@ -1,11 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.gui.hud.ChatHud;
-import net.minecraft.client.gui.hud.ChatHudLine;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -15,6 +9,7 @@ import vorga.phazeclient.mixins.ChatHudAccessor;
 import vorga.phazeclient.mixins.NativeImageGetColorInvoker;
 
 import io.github.imurx.arboard.ImageData;
+import com.mojang.blaze3d.platform.NativeImage;
 import io.github.imurx.arboard.Clipboard;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,6 +18,11 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 public final class ChatHelper extends Module {
     private static final ChatHelper INSTANCE = new ChatHelper();
@@ -48,7 +48,7 @@ public final class ChatHelper extends Module {
      * mod by xBackpack (CC0). The mixin
      * {@link vorga.phazeclient.mixins.ChatHudHistoryLimitMixin}
      * rewrites the three {@code 100} integer constants in
-     * {@link net.minecraft.client.gui.hud.ChatHud} to the value
+     * {@link net.minecraft.client.gui.components.ChatComponent} to the value
      * returned by {@link #getChatHistoryLimit()}.
      */
     public final SectionSetting historySection = new SectionSetting("Longer Chat History");
@@ -89,7 +89,7 @@ public final class ChatHelper extends Module {
      * append a separately-colored {@code (Nx)} suffix instead of flattening
      * everything to plain white.
      */
-    private Text lastBaseStyled;
+    private Component lastBaseStyled;
     private String lastBaseRaw;
     private int lastCount;
 
@@ -150,7 +150,7 @@ public final class ChatHelper extends Module {
     }
 
     /**
-     * Trims {@link ChatHud}'s three internal lists down to the current
+     * Trims {@link ChatComponent}'s three internal lists down to the current
      * effective cap. Called from {@link #activate()} /
      * {@link #deactivate()} and from the {@link #longerHistory} toggle's
      * {@code onChange} callback so any state transition that reduces
@@ -159,29 +159,29 @@ public final class ChatHelper extends Module {
      * new larger cap).
      */
     private void phaze$applyHistoryLimit() {
-        net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
-        if (client == null || client.inGameHud == null) {
+        net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+        if (client == null || client.gui == null) {
             return;
         }
-        ChatHud hud = client.inGameHud.getChatHud();
+        ChatComponent hud = client.gui.getChat();
         if (hud == null) {
             return;
         }
         int cap = getChatHistoryLimit();
         ChatHudAccessor accessor = (ChatHudAccessor) hud;
-        List<ChatHudLine> messages = accessor.phaze$getMessages();
+        List<GuiMessage> messages = accessor.phaze$getMessages();
         if (messages != null) {
             while (messages.size() > cap) {
                 messages.remove(messages.size() - 1);
             }
         }
-        List<ChatHudLine.Visible> visibleMessages = accessor.phaze$getVisibleMessages();
+        List<GuiMessage.Line> visibleMessages = accessor.phaze$getVisibleMessages();
         if (visibleMessages != null) {
             while (visibleMessages.size() > cap) {
                 visibleMessages.remove(visibleMessages.size() - 1);
             }
         }
-        net.minecraft.util.collection.ArrayListDeque<String> messageHistory = accessor.phaze$getMessageHistory();
+        net.minecraft.util.ArrayListDeque<String> messageHistory = accessor.phaze$getMessageHistory();
         if (messageHistory != null) {
             while (messageHistory.size() > cap) {
                 messageHistory.removeFirst();
@@ -218,14 +218,14 @@ public final class ChatHelper extends Module {
     }
 
     /**
-     * Inspects the latest message in the {@link ChatHud}. If the new message
+     * Inspects the latest message in the {@link ChatComponent}. If the new message
      * matches the most recent unique base (ignoring any prior {@code (Nx)}
      * suffix), removes the previous occurrence and returns a styled
      * replacement: the ORIGINAL incoming text (with full color/formatting)
      * followed by a red {@code (Nx)} sibling. Returns {@code null} when no
      * collapse should happen.
      */
-    public Text tryCollapse(ChatHud hud, Text incoming) {
+    public Component tryCollapse(ChatComponent hud, Component incoming) {
         if (!isEnabled() || !collapseRepeats.isValue() || incoming == null) {
             return null;
         }
@@ -246,12 +246,12 @@ public final class ChatHelper extends Module {
         // currently sitting at the top of the chat and re-add a collapsed
         // version.
         ChatHudAccessor accessor = (ChatHudAccessor) hud;
-        List<ChatHudLine> messages = accessor.phaze$getMessages();
+        List<GuiMessage> messages = accessor.phaze$getMessages();
         if (messages == null || messages.isEmpty()) {
             return null;
         }
-        ChatHudLine removed = messages.remove(0);
-        List<ChatHudLine.Visible> visible = accessor.phaze$getVisibleMessages();
+        GuiMessage removed = messages.remove(0);
+        List<GuiMessage.Line> visible = accessor.phaze$getVisibleMessages();
         if (visible != null && !visible.isEmpty() && removed != null) {
             // Vanilla's addVisibleMessage breaks long messages into N
             // wrapped Visible entries, ALL sharing the same addedTime
@@ -267,13 +267,13 @@ public final class ChatHelper extends Module {
             // messages have arrived. Removing every Visible whose
             // addedTime matches the removed ChatHudLine's creationTick
             // wipes the whole wrapped block in one pass.
-            int removedTick = removed.creationTick();
+            int removedTick = removed.addedTime();
             visible.removeIf(v -> v != null && v.addedTime() == removedTick);
         }
 
         lastCount++;
-        MutableText replacement = lastBaseStyled.copy()
-                .append(Text.literal(" (" + lastCount + "x)").formatted(Formatting.RED));
+        MutableComponent replacement = lastBaseStyled.copy()
+                .append(Component.literal(" (" + lastCount + "x)").withStyle(ChatFormatting.RED));
         return replacement;
     }
 
@@ -384,7 +384,7 @@ public final class ChatHelper extends Module {
      * contributors). See {@code THIRD_PARTY_LICENSES.md} at the project
      * root for the full notice.
      */
-    public void copyImageToClipboardAsync(NativeImage image, Consumer<Text> messageReceiver) {
+    public void copyImageToClipboardAsync(NativeImage image, Consumer<Component> messageReceiver) {
         if (image == null) {
             return;
         }
@@ -425,13 +425,13 @@ public final class ChatHelper extends Module {
         t.start();
     }
 
-    private void phaze$sendClipboardError(Consumer<Text> messageReceiver, String message) {
+    private void phaze$sendClipboardError(Consumer<Component> messageReceiver, String message) {
         if (messageReceiver == null) return;
         long now = System.currentTimeMillis();
         long last = lastClipboardErrorMs.get();
         if (now - last < 3000L) return;
         lastClipboardErrorMs.set(now);
-        messageReceiver.accept(Text.literal(message).formatted(Formatting.RED));
+        messageReceiver.accept(Component.literal(message).withStyle(ChatFormatting.RED));
     }
 
     private static Clipboard phaze$getNativeClipboard() {
@@ -471,7 +471,7 @@ public final class ChatHelper extends Module {
         if (!os.contains("win")) return false;
         Path temp = Files.createTempFile("phaze_screencopy_", ".png");
         try {
-            image.writeTo(temp);
+            image.writeToFile(temp);
             String p = temp.toAbsolutePath().toString().replace("'", "''");
             String script =
                     "$path='" + p + "'; " +

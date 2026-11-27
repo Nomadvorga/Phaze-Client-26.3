@@ -1,12 +1,11 @@
 package vorga.phazeclient.api.system.colorcorrection;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumerProvider;
-
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Locale;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 public final class WorldColorRenderHelper {
     private static final ThreadLocal<Deque<float[]>> ENTITY_SHADER_COLOR_STACK =
@@ -17,7 +16,7 @@ public final class WorldColorRenderHelper {
     private WorldColorRenderHelper() {
     }
 
-    public static VertexConsumerProvider tintProvider(VertexConsumerProvider original, WorldColorCorrectionController.Target target) {
+    public static MultiBufferSource tintProvider(MultiBufferSource original, WorldColorCorrectionController.Target target) {
         if (original == null
                 || !shouldWrapEntityProvider(target)
                 || original instanceof TintingVertexConsumerProvider) {
@@ -69,7 +68,7 @@ public final class WorldColorRenderHelper {
         ENTITY_SHADER_COLOR_POOL.get().push(previous);
     }
 
-    public static boolean shouldForceBlendForLayer(RenderLayer layer) {
+    public static boolean shouldForceBlendForLayer(RenderType layer) {
         if (layer == null) {
             return false;
         }

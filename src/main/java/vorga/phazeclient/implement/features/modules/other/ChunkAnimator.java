@@ -1,10 +1,10 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.ChunkPos;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * so the offset is applied on the GPU side without touching any
  * chunk geometry, builder thread, or render-section state.
  *
- * <p>Animation state is keyed by {@link ChunkPos#toLong(int, int)} so
+ * <p>Animation state is keyed by {@link ChunkPos#asLong(int, int)} so
  * all sections in one column share a timestamp and retain their spacing.
  * Only fresh chunk-load events start a column animation; returning to the
  * camera frustum cannot replay it, even after lazy timestamp eviction.
@@ -56,7 +56,7 @@ public final class ChunkAnimator extends Module {
     private final Map<Long, Long> firstSeenMs = new ConcurrentHashMap<>();
 
     /**
-     * Column keys ({@link ChunkPos#toLong(int, int)}) that the client
+     * Column keys ({@link ChunkPos#asLong(int, int)}) that the client
      * has been told about but which haven't started their fall
      * animation yet. The set is populated <em>only</em> by Fabric's
      * {@link ClientChunkEvents#CHUNK_LOAD} event - i.e. the moment
@@ -148,7 +148,7 @@ public final class ChunkAnimator extends Module {
         if (!isEnabled() || position == null) {
             return false;
         }
-        long key = ChunkPos.toLong(position.getX() >> 4, position.getZ() >> 4);
+        long key = ChunkPos.asLong(position.getX() >> 4, position.getZ() >> 4);
         // The pending state is the animation's initial frame, before the
         // terrain renderer consumes the event and installs its timestamp.
         if (pendingAnimationKeys.contains(key)) {
@@ -166,7 +166,7 @@ public final class ChunkAnimator extends Module {
         int chunkX = position.getX() >> 4;
         int sectionY = position.getY() >> 4;
         int chunkZ = position.getZ() >> 4;
-        long regionKey = ChunkSectionPos.asLong(
+        long regionKey = SectionPos.asLong(
                 Math.floorDiv(chunkX, 8) * 8,
                 Math.floorDiv(sectionY, 4) * 4,
                 Math.floorDiv(chunkZ, 8) * 8
@@ -189,7 +189,7 @@ public final class ChunkAnimator extends Module {
     /**
      * Per-region first-seen tracker for the shadered fallback path.
      * Keyed by the region's chunk-space origin packed via
-     * {@link ChunkSectionPos#asLong}. Separate from
+     * {@link SectionPos#asLong}. Separate from
      * {@link #firstSeenMs} because the two paths animate at
      * different granularities:
      *
@@ -302,7 +302,7 @@ public final class ChunkAnimator extends Module {
             if (!isEnabled()) {
                 return;
             }
-            long key = ChunkPos.toLong(chunk.getPos().x, chunk.getPos().z);
+            long key = ChunkPos.asLong(chunk.getPos().x, chunk.getPos().z);
             firstSeenMs.remove(key);
             pendingAnimationKeys.add(key);
         });
@@ -312,7 +312,7 @@ public final class ChunkAnimator extends Module {
         // area would inherit the previous load's animation timestamp
         // the moment CHUNK_LOAD adds the key back to pendingAnimationKeys.
         ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
-            long key = ChunkPos.toLong(chunk.getPos().x, chunk.getPos().z);
+            long key = ChunkPos.asLong(chunk.getPos().x, chunk.getPos().z);
             firstSeenMs.remove(key);
             pendingAnimationKeys.remove(key);
         });
@@ -449,7 +449,7 @@ public final class ChunkAnimator extends Module {
         // at different heights" artifact reported by users under
         // sustained loading (elytra flight, low render-distance
         // pop-in, etc.).
-        long key = ChunkPos.toLong(origin.getX() >> 4, origin.getZ() >> 4);
+        long key = ChunkPos.asLong(origin.getX() >> 4, origin.getZ() >> 4);
         long now = System.currentTimeMillis();
         long total = Math.max(1L, (long) duration.getInt());
         int dist = distance.getInt();
@@ -606,7 +606,7 @@ public final class ChunkAnimator extends Module {
             // artifact the user reported. ChunkPos.toLong packs
             // (x,z) into a long the same way ChunkSectionPos
             // packs (x,y,z), so the map keying remains O(1).
-            long key = ChunkPos.toLong(sx, sz);
+            long key = ChunkPos.asLong(sx, sz);
 
             Long start = firstSeenMs.get(key);
             float offset;
@@ -884,7 +884,7 @@ public final class ChunkAnimator extends Module {
             int relZ = (slot >> 2) & 7;
             int sx = regionChunkX + relX;
             int sz = regionChunkZ + relZ;
-            long key = ChunkPos.toLong(sx, sz);
+            long key = ChunkPos.asLong(sx, sz);
 
             Long start = firstSeenMs.get(key);
             if (start == null && !pendingAnimationKeys.contains(key)) {
@@ -969,7 +969,7 @@ public final class ChunkAnimator extends Module {
         int regionChunkX = regionOriginBlockX >> 4;
         int regionChunkY = regionOriginBlockY >> 4;
         int regionChunkZ = regionOriginBlockZ >> 4;
-        long regionKey = ChunkSectionPos.asLong(regionChunkX, regionChunkY, regionChunkZ);
+        long regionKey = SectionPos.asLong(regionChunkX, regionChunkY, regionChunkZ);
 
         long now = System.currentTimeMillis();
         long total = Math.max(1L, (long) duration.getInt());
@@ -1066,12 +1066,12 @@ public final class ChunkAnimator extends Module {
         // the per-section path would see start==null and the key
         // missing from pendingAnimationKeys, treat the section as
         // "frustum-cull return", and skip the animation entirely.
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.world == null || mc.player == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.player == null) {
             return;
         }
-        int playerChunkX = mc.player.getChunkPos().x;
-        int playerChunkZ = mc.player.getChunkPos().z;
+        int playerChunkX = mc.player.chunkPosition().x;
+        int playerChunkZ = mc.player.chunkPosition().z;
         // Pull render distance from the options, with a +1 safety
         // margin: ClientChunkManager keeps a chunk cache sized at
         // (viewDistance + 3) per side, so anything visible right now
@@ -1079,7 +1079,7 @@ public final class ChunkAnimator extends Module {
         // tighter bound here avoids marking chunks the player can't
         // actually see yet, while still covering the entire view
         // frustum in every direction.
-        int viewDistance = mc.options.getViewDistance().getValue() + 1;
+        int viewDistance = mc.options.renderDistance().get() + 1;
         for (int dx = -viewDistance; dx <= viewDistance; dx++) {
             for (int dz = -viewDistance; dz <= viewDistance; dz++) {
                 int cx = playerChunkX + dx;
@@ -1088,8 +1088,8 @@ public final class ChunkAnimator extends Module {
                 // chunk hasn't fully loaded; we only animate fully-
                 // loaded chunks anyway since partial ones don't have
                 // sections built yet.
-                if (mc.world.getChunk(cx, cz, net.minecraft.world.chunk.ChunkStatus.FULL, false) != null) {
-                    pendingAnimationKeys.add(ChunkPos.toLong(cx, cz));
+                if (mc.level.getChunk(cx, cz, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) != null) {
+                    pendingAnimationKeys.add(ChunkPos.asLong(cx, cz));
                 }
             }
         }

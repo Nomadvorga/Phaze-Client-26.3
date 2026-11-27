@@ -1,8 +1,8 @@
 package vorga.phazeclient.mixins.test;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.ChatHud;
-import net.minecraft.client.render.entity.EntityRenderDispatcher;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -34,9 +34,9 @@ public final class HudEditorTestMixins {
         }
     }
 
-    @Mixin(DrawContext.class)
+    @Mixin(GuiGraphics.class)
     public abstract static class Items {
-        @Inject(method = "drawItem(Lnet/minecraft/item/ItemStack;II)V", at = @At("HEAD"))
+        @Inject(method = "renderItem(Lnet/minecraft/world/item/ItemStack;II)V", at = @At("HEAD"))
         private void item(CallbackInfo ci) {
             if (HudEditorProbe.recording && HudBuffer.activeCaptureTarget >= 0) HudEditorProbe.cachedItems++;
         }
@@ -44,7 +44,7 @@ public final class HudEditorTestMixins {
 
     @Mixin(EntityRenderDispatcher.class)
     public abstract static class Models {
-        @Inject(method = "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V",
+        @Inject(method = "render(Lnet/minecraft/world/entity/Entity;DDDFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
                 at = @At("HEAD"))
         private void model(CallbackInfo ci) {
             if (PaperDollRenderer.isDrawing()) HudEditorProbe.model();
@@ -59,7 +59,7 @@ public final class HudEditorTestMixins {
         }
     }
 
-    @Mixin(ChatHud.class)
+    @Mixin(ChatComponent.class)
     public abstract static class Chat {
         @Inject(method = "render", at = @At("HEAD"))
         private void chat(CallbackInfo ci) {

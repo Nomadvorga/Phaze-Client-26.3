@@ -1,10 +1,10 @@
 package vorga.phazeclient.api.system.hud;
 
+import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gl.ShaderProgram;
-import com.mojang.blaze3d.systems.ProjectionType;
-import net.minecraft.client.render.BufferRenderer;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import net.minecraft.client.renderer.CompiledShaderProgram;
 import org.lwjgl.opengl.GL15C;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11C;
@@ -25,7 +25,7 @@ public final class Render2DState implements AutoCloseable {
     private final boolean[] colorMask = new boolean[4];
     private int drawFramebuffer, readFramebuffer;
     private int vertexArray, arrayBuffer;
-    private ShaderProgram shader;
+    private CompiledShaderProgram shader;
     private int texture0, texture1, texture2;
     private double clearDepth;
     private float[] color, clearColor;
@@ -112,7 +112,7 @@ public final class Render2DState implements AutoCloseable {
         RenderSystem.getModelViewStack().set(modelView);
         RenderSystem.setShader(shader);
         GlStateManager._glUseProgram(program);
-        BufferRenderer.resetCurrentVertexBuffer();
+        BufferUploader.invalidate();
         GlStateManager._glBindVertexArray(vertexArray);
         GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, arrayBuffer);
         RenderSystem.setShaderTexture(0, texture0);

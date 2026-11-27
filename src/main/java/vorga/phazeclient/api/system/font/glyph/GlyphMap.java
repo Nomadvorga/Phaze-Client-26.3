@@ -1,13 +1,13 @@
 package vorga.phazeclient.api.system.font.glyph;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.chars.Char2ObjectArrayMap;
 import lombok.SneakyThrows;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.ColorHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import org.lwjgl.system.MemoryUtil;
 
 import java.awt.*;
@@ -24,7 +24,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static java.awt.RenderingHints.*;
-import static net.minecraft.client.texture.NativeImage.Format.*;
+import static com.mojang.blaze3d.platform.NativeImage.Format.*;
 
 public class GlyphMap {
     private final Char2ObjectArrayMap<Glyph> glyphs = new Char2ObjectArrayMap<>();
@@ -140,7 +140,7 @@ public class GlyphMap {
         NativeImage nativeImage = new NativeImage(RGBA, imageWidth, imageHeight, false);
 
 
-        IntBuffer buffer = MemoryUtil.memIntBuffer(nativeImage.pointer, nativeImage.getWidth() * nativeImage.getHeight());
+        IntBuffer buffer = MemoryUtil.memIntBuffer(nativeImage.pixels, nativeImage.getWidth() * nativeImage.getHeight());
 
         WritableRaster raster = inputImage.getRaster();
         ColorModel colorModel = inputImage.getColorModel();
@@ -154,17 +154,17 @@ public class GlyphMap {
                 int red = colorModel.getRed(data);
                 int green = colorModel.getGreen(data);
                 int blue = colorModel.getBlue(data);
-                buffer.put(ColorHelper.getArgb(alpha, blue, green, red));
+                buffer.put(ARGB.color(alpha, blue, green, red));
             }
         }
 
-        NativeImageBackedTexture texture = new NativeImageBackedTexture(nativeImage);
+        DynamicTexture texture = new DynamicTexture(nativeImage);
         texture.upload();
 
         if (RenderSystem.isOnRenderThread()) {
-            MinecraftClient.getInstance().getTextureManager().registerTexture(textureIdentifier, texture);
+            Minecraft.getInstance().getTextureManager().register(textureIdentifier, texture);
         } else {
-            RenderSystem.recordRenderCall(() -> MinecraftClient.getInstance().getTextureManager().registerTexture(textureIdentifier, texture));
+            RenderSystem.recordRenderCall(() -> Minecraft.getInstance().getTextureManager().register(textureIdentifier, texture));
         }
     }
 

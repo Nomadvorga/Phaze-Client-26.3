@@ -3,6 +3,7 @@ package vorga.phazeclient.implement.menu.components.implement.settings.select;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
+import net.minecraft.client.gui.GuiGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -13,10 +14,8 @@ import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Vector4f;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
 
 public class SelectedButton extends AbstractComponent {
@@ -44,8 +43,8 @@ public class SelectedButton extends AbstractComponent {
 
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        MatrixStack matrices = context.getMatrices();
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        PoseStack matrices = context.pose();
         isHovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
 
         alphaAnimation.setDirection(setting.getSelected().contains(text) ? Direction.FORWARDS : Direction.BACKWARDS);
@@ -65,7 +64,7 @@ public class SelectedButton extends AbstractComponent {
                 text,
                 ITEM_TEXT_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, alpha),
-                matrices.peek().getPositionMatrix(),
+                matrices.last().pose(),
                 x + 4,
                 MenuStyle.centerMsdfTextY(ITEM_TEXT_SIZE, y, height),
                 0.0F
@@ -84,7 +83,7 @@ public class SelectedButton extends AbstractComponent {
     }
 
 
-    public void renderTargetHudTooltip(DrawContext context) {
+    public void renderTargetHudTooltip(GuiGraphics context) {
     }
 
     private boolean isTargetHudStyleSetting() {

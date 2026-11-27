@@ -4,14 +4,6 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.ChatHud;
-import net.minecraft.client.gui.hud.ChatHudLine;
-import net.minecraft.client.gui.hud.MessageIndicator;
-import net.minecraft.network.message.MessageSignatureData;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -33,9 +25,17 @@ import vorga.phazeclient.implement.features.modules.other.NickHider;
 import vorga.phazeclient.implement.features.modules.other.Translator;
 
 import java.util.List;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.client.multiplayer.chat.GuiMessageTag;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MessageSignature;
+import net.minecraft.util.FormattedCharSequence;
 
 /**
- * Consolidated mixin for {@link ChatHud}. Combines the previous seven
+ * Consolidated mixin for {@link ChatComponent}. Combines the previous seven
  * sibling mixins (Collapse, FadeIn, HistoryLimit, MentionHighlight,
  * MessageSlide, NickHider, Translator) into a single class to cut the
  * mixin-config entry count without changing semantics. Every original
@@ -45,16 +45,16 @@ import java.util.List;
  * separate file because Mixin doesn't allow merging accessor
  * interfaces with class-form mixins.
  */
-@Mixin(ChatHud.class)
+@Mixin(ChatComponent.class)
 public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
 
     // ---------------------------------------------------------------
     // ChatHudMessageSlideMixin: shadows + unique state
     // ---------------------------------------------------------------
 
-    @Shadow private int scrolledLines;
+    @Shadow private int chatScrollbarPos;
 
-    @Shadow @Final private List<ChatHudLine.Visible> visibleMessages;
+    @Shadow @Final private List<GuiMessage.Line> trimmedMessages;
 
     @Shadow protected abstract int getLineHeight();
 
@@ -87,23 +87,23 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     // name" bug.
 
     @ModifyVariable(
-            method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
+            method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V",
             at = @At("HEAD"),
             argsOnly = true
     )
-    private Text phaze$mentionThenHide(Text original) {
+    private Component phaze$mentionThenHide(Component original) {
         if (PhazeBadgeUtil.hasBadge(original)) {
             return original;
         }
 
-        Text afterMention = original;
+        Component afterMention = original;
         MentionHighlight mention = MentionHighlight.getInstance();
         if (mention != null && mention.isEnabled()) {
             afterMention = mention.processIncoming(original);
         }
         String sender = PhazeBadgeUtil.extractChatSender(afterMention != null ? afterMention.getString() : null);
         NickHider hider = NickHider.getInstance();
-        Text result = hider == null ? afterMention : hider.rewrite(afterMention);
+        Component result = hider == null ? afterMention : hider.rewrite(afterMention);
 
         if (sender != null && PhazeBadgeUtil.isPhazeUser(sender)) {
             return PhazeBadgeUtil.withChatBadge(result, sender, PhazeBadgeUtil.isCodeBadgeUser(sender));
@@ -116,18 +116,18 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     // ---------------------------------------------------------------
 
     @Inject(
-            method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
+            method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V",
             at = @At("HEAD"),
             cancellable = true
     )
-    private void phaze$collapseRepeats(Text message, MessageSignatureData signature, MessageIndicator indicator, CallbackInfo ci) {
+    private void phaze$collapseRepeats(Component message, MessageSignature signature, GuiMessageTag indicator, CallbackInfo ci) {
         ChatHelper helper = ChatHelper.getInstance();
         if (helper == null || !helper.isEnabled() || helper.isBypassActive()) {
             return;
         }
 
-        ChatHud hud = (ChatHud) (Object) this;
-        Text replacement = helper.tryCollapse(hud, message);
+        ChatComponent hud = (ChatComponent) (Object) this;
+        Component replacement = helper.tryCollapse(hud, message);
         if (replacement == null) {
             return;
         }
@@ -141,10 +141,10 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     // ---------------------------------------------------------------
 
     @Inject(
-            method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
+            method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V",
             at = @At("HEAD")
     )
-    private void phaze$translateIncoming(Text message, MessageSignatureData signature, MessageIndicator indicator, CallbackInfo ci) {
+    private void phaze$translateIncoming(Component message, MessageSignature signature, GuiMessageTag indicator, CallbackInfo ci) {
         Translator translator = Translator.getInstance();
         if (translator == null || !translator.isEnabled() || translator.isBypassActive()) {
             return;
@@ -156,7 +156,7 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     // ChatHudFadeInMixin
     // ---------------------------------------------------------------
 
-    @Inject(method = "getMessageOpacityMultiplier", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getTimeFactor", at = @At("RETURN"), cancellable = true)
     private static void phaze$applyFadeIn(int messageAge, CallbackInfoReturnable<Double> cir) {
         Animations module = Animations.getInstance();
         if (module == null || !module.isChatFadeEnabled()) {
@@ -184,9 +184,9 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
 
     @ModifyExpressionValue(
             method = {
-                    "addVisibleMessage",
-                    "addMessage(Lnet/minecraft/client/gui/hud/ChatHudLine;)V",
-                    "addToMessageHistory"
+                    "addMessageToDisplayQueue",
+                    "addMessageToQueue(Lnet/minecraft/client/GuiMessage;)V",
+                    "addRecentChat"
             },
             at = @At(value = "CONSTANT", args = "intValue=100")
     )
@@ -203,13 +203,13 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     // ---------------------------------------------------------------
 
     @Inject(
-            method = "addMessage(Lnet/minecraft/client/gui/hud/ChatHudLine;)V",
+            method = "addMessageToQueue(Lnet/minecraft/client/GuiMessage;)V",
             at = @At("TAIL")
     )
-    private void phaze$stampMessageArrival(ChatHudLine line, CallbackInfo ci) {
+    private void phaze$stampMessageArrival(GuiMessage line, CallbackInfo ci) {
         phaze$lastMessageNanos = System.nanoTime();
-        if (!visibleMessages.isEmpty()) {
-            phaze$latestAddedTick = visibleMessages.get(0).addedTime();
+        if (!trimmedMessages.isEmpty()) {
+            phaze$latestAddedTick = trimmedMessages.get(0).addedTime();
         }
         // Do not wait for Exordium's component FPS cooldown: the next HUD
         // frame captures the new row once, then the animation uses that cache.
@@ -217,7 +217,7 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     }
 
     @Inject(method = "render", at = @At("HEAD"))
-    private void phaze$prepareFrame(DrawContext context, int currentTick, int mouseX, int mouseY,
+    private void phaze$prepareFrame(GuiGraphics context, int currentTick, int mouseX, int mouseY,
                                     boolean focused, CallbackInfo ci) {
         phaze$tickAnimationFrame();
     }
@@ -246,7 +246,7 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
 
         if (module.isChatSmoothScrollEnabled()
                 && !ChatScrollState.suppressSlide
-                && scrolledLines == 0) {
+                && chatScrollbarPos == 0) {
             boolean left = module.isChatMessageSlideLeft();
             float fadeMs = left ? module.chatLeftSlideFadeMs() : module.chatSlideFadeMs();
             if (fadeMs > 0.0F && lifetimeMs < fadeMs) {
@@ -279,7 +279,7 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     }
 
     @Unique
-    private boolean phaze$shouldShift(ChatHudLine.Visible visible) {
+    private boolean phaze$shouldShift(GuiMessage.Line visible) {
         return phaze$frameActive
                 && visible != null
                 && visible.addedTime() == phaze$latestAddedTick;
@@ -288,12 +288,12 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     @WrapOperation(
             method = "render",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V"),
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;fill(IIIII)V"),
             require = 0
     )
-    private void phaze$shiftFill(DrawContext ctx, int x1, int y1, int x2, int y2, int color,
+    private void phaze$shiftFill(GuiGraphics ctx, int x1, int y1, int x2, int y2, int color,
                                  Operation<Void> op,
-                                 @Local ChatHudLine.Visible visible) {
+                                 @Local GuiMessage.Line visible) {
         if (ExordiumAnimationBridge.isCapturingChat()) {
             ExordiumAnimationBridge.recordChatElement(
                     ctx, x1, y1, x2, y2,
@@ -314,19 +314,19 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     @WrapOperation(
             method = "render",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/OrderedText;III)I"),
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;III)I"),
             require = 0
     )
-    private int phaze$shiftText(DrawContext ctx, TextRenderer renderer, OrderedText text,
+    private int phaze$shiftText(GuiGraphics ctx, Font renderer, FormattedCharSequence text,
                                 int x, int y, int color,
                                 Operation<Integer> op,
-                                @Local ChatHudLine.Visible visible) {
+                                @Local GuiMessage.Line visible) {
         if (ExordiumAnimationBridge.isCapturingChat()) {
             ExordiumAnimationBridge.recordChatElement(
                     ctx,
                     x - 1.0F,
                     y - 1.0F,
-                    x + renderer.getWidth(text) + 2.0F,
+                    x + renderer.width(text) + 2.0F,
                     y + 10.0F,
                     visible != null && visible.addedTime() == phaze$latestAddedTick
             );

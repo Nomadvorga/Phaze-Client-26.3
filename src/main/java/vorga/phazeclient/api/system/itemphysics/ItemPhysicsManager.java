@@ -1,12 +1,12 @@
 package vorga.phazeclient.api.system.itemphysics;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.ItemEntity;
 import org.joml.Vector3f;
 import vorga.phazeclient.implement.features.modules.other.ItemPhysics;
 
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.item.ItemEntity;
 
 public class ItemPhysicsManager {
     private static final ItemPhysicsManager INSTANCE = new ItemPhysicsManager();
@@ -21,14 +21,14 @@ public class ItemPhysicsManager {
     public void updateRotation(ItemEntity entity, boolean isBlock) {
         if (!ItemPhysics.getInstance().isEnabled()) return;
 
-        MinecraftClient mc = MinecraftClient.getInstance();
-        float rotateBy = mc.getRenderTickCounter().getTickDelta(true) * BASE_MULTIPLIER * ItemPhysics.getInstance().getRotationSpeed();
+        Minecraft mc = Minecraft.getInstance();
+        float rotateBy = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true) * BASE_MULTIPLIER * ItemPhysics.getInstance().getRotationSpeed();
         if (mc.isPaused()) rotateBy = 0;
 
         int id = entity.getId();
         ItemPhysicsData data = itemDataMap.computeIfAbsent(id, k -> new ItemPhysicsData());
 
-        if (entity.isOnGround()) {
+        if (entity.onGround()) {
             data.onGround = true;
             float xRot = data.xRot;
             float target;
@@ -45,7 +45,7 @@ public class ItemPhysicsManager {
             data.xRot += rotateBy * 2.0f;
         }
 
-        data.yRot = entity.getYaw();
+        data.yRot = entity.getYRot();
     }
 
     public void removeItem(int id) {

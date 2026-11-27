@@ -1,85 +1,85 @@
-accessWidener v2 named
+accessWidener v2 official
 
 # Essential rendering access for GUI and custom rendering
-accessible field net/minecraft/client/util/math/MatrixStack stack Ljava/util/Deque;
-accessible field net/minecraft/client/gui/DrawContext vertexConsumers Lnet/minecraft/client/render/VertexConsumerProvider$Immediate;
-accessible field net/minecraft/client/gui/DrawContext guiAtlasManager Lnet/minecraft/client/texture/GuiAtlasManager;
+accessible field com/mojang/blaze3d/vertex/PoseStack poseStack Ljava/util/Deque;
+accessible field net/minecraft/client/gui/GuiGraphics bufferSource Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;
+accessible field net/minecraft/client/gui/GuiGraphics sprites Lnet/minecraft/client/gui/GuiSpriteManager;
 
 # Player movement and entity access
-accessible field net/minecraft/entity/Entity velocity Lnet/minecraft/util/math/Vec3d;
-accessible field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket onGround Z
-mutable field net/minecraft/network/packet/c2s/play/PlayerMoveC2SPacket onGround Z
-mutable field net/minecraft/util/math/Vec3d x D
-mutable field net/minecraft/util/math/Vec3d y D
-mutable field net/minecraft/util/math/Vec3d z D
-accessible method net/minecraft/entity/Entity movementInputToVelocity (Lnet/minecraft/util/math/Vec3d;FF)Lnet/minecraft/util/math/Vec3d;
+accessible field net/minecraft/world/entity/Entity deltaMovement Lnet/minecraft/world/phys/Vec3;
+accessible field net/minecraft/network/protocol/game/ServerboundMovePlayerPacket onGround Z
+mutable field net/minecraft/network/protocol/game/ServerboundMovePlayerPacket onGround Z
+mutable field net/minecraft/world/phys/Vec3 x D
+mutable field net/minecraft/world/phys/Vec3 y D
+mutable field net/minecraft/world/phys/Vec3 z D
+accessible method net/minecraft/world/entity/Entity getInputVector (Lnet/minecraft/world/phys/Vec3;FF)Lnet/minecraft/world/phys/Vec3;
 
 # Input handling for key bindings
-accessible field net/minecraft/client/util/InputUtil$Type map Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;
-accessible field net/minecraft/client/option/KeyBinding timesPressed I
+accessible field com/mojang/blaze3d/platform/InputConstants$Type map Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;
+accessible field net/minecraft/client/KeyMapping clickCount I
 
 # Mouse input for camera/look control
-accessible field net/minecraft/client/Mouse cursorDeltaX D
-accessible field net/minecraft/client/Mouse cursorDeltaY D
+accessible field net/minecraft/client/MouseHandler accumulatedDX D
+accessible field net/minecraft/client/MouseHandler accumulatedDY D
 
 # Camera control
-accessible method net/minecraft/client/render/Camera setRotation (FF)V
-accessible method net/minecraft/client/render/Camera setPos (Lnet/minecraft/util/math/Vec3d;)V
+accessible method net/minecraft/client/Camera setRotation (FF)V
+accessible method net/minecraft/client/Camera setPosition (Lnet/minecraft/world/phys/Vec3;)V
 
 # Client interaction methods
-accessible method net/minecraft/client/MinecraftClient doAttack ()Z
-accessible method net/minecraft/client/MinecraftClient doItemUse ()V
+accessible method net/minecraft/client/Minecraft startAttack ()Z
+accessible method net/minecraft/client/Minecraft startUseItem ()V
 
 # NativeImage access for font rendering
-accessible field net/minecraft/client/texture/NativeImage pointer J
+accessible field com/mojang/blaze3d/platform/NativeImage pixels J
 
 # ItemCooldownManager for cooldown functionality
-accessible field net/minecraft/entity/player/ItemCooldownManager tick I
-accessible field net/minecraft/entity/player/ItemCooldownManager entries Ljava/util/Map;
-accessible class net/minecraft/entity/player/ItemCooldownManager$Entry
-accessible field net/minecraft/entity/player/ItemCooldownManager$Entry endTick I
+accessible field net/minecraft/world/item/ItemCooldowns tickCount I
+accessible field net/minecraft/world/item/ItemCooldowns cooldowns Ljava/util/Map;
+accessible class net/minecraft/world/item/ItemCooldowns$CooldownInstance
+accessible field net/minecraft/world/item/ItemCooldowns$CooldownInstance endTime I
 
 # WorldRenderer frustum for projection
-accessible field net/minecraft/client/render/WorldRenderer frustum Lnet/minecraft/client/render/Frustum;
+accessible field net/minecraft/client/renderer/LevelRenderer cullingFrustum Lnet/minecraft/client/renderer/culling/Frustum;
 
 # ItemRenderState for item rendering
-accessible field net/minecraft/client/render/item/ItemRenderState layers [Lnet/minecraft/client/render/item/ItemRenderState$LayerRenderState;
-accessible field net/minecraft/client/render/item/ItemRenderState layerCount I
-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState model Lnet/minecraft/client/render/model/BakedModel;
+accessible field net/minecraft/client/renderer/item/ItemStackRenderState layers [Lnet/minecraft/client/renderer/item/ItemStackRenderState$LayerRenderState;
+accessible field net/minecraft/client/renderer/item/ItemStackRenderState activeLayerCount I
+accessible field net/minecraft/client/renderer/item/ItemStackRenderState$LayerRenderState model Lnet/minecraft/client/resources/model/BakedModel;
 
 # Framebuffer depth attachment for stencil
-accessible field net/minecraft/client/gl/Framebuffer depthAttachment I
+accessible field com/mojang/blaze3d/pipeline/RenderTarget depthBufferId I
 
 # BossBarHud access
-accessible field net/minecraft/client/gui/hud/BossBarHud bossBars Ljava/util/Map;
+accessible field net/minecraft/client/gui/components/BossHealthOverlay events Ljava/util/Map;
 
 # InGameHud private fields for HUD elements
-accessible field net/minecraft/client/gui/hud/InGameHud HOTBAR_TEXTURE Lnet/minecraft/util/Identifier;
-accessible field net/minecraft/client/gui/hud/InGameHud HOTBAR_ATTACK_INDICATOR_BACKGROUND_TEXTURE Lnet/minecraft/util/Identifier;
-accessible field net/minecraft/client/gui/hud/InGameHud heldItemTooltipFade I
-accessible field net/minecraft/client/gui/hud/InGameHud currentStack Lnet/minecraft/item/ItemStack;
-accessible field net/minecraft/client/gui/hud/InGameHud overlayRemaining I
-accessible field net/minecraft/client/gui/hud/InGameHud overlayMessage Lnet/minecraft/text/Text;
+accessible field net/minecraft/client/gui/Gui HOTBAR_SPRITE Lnet/minecraft/resources/Identifier;
+accessible field net/minecraft/client/gui/Gui HOTBAR_ATTACK_INDICATOR_BACKGROUND_SPRITE Lnet/minecraft/resources/Identifier;
+accessible field net/minecraft/client/gui/Gui toolHighlightTimer I
+accessible field net/minecraft/client/gui/Gui lastToolHighlight Lnet/minecraft/world/item/ItemStack;
+accessible field net/minecraft/client/gui/Gui overlayMessageTime I
+accessible field net/minecraft/client/gui/Gui overlayMessageString Lnet/minecraft/network/chat/Component;
 
 # PlayerEntity inventory access
-accessible field net/minecraft/entity/player/PlayerEntity inventory Lnet/minecraft/entity/player/PlayerInventory;
+accessible field net/minecraft/world/entity/player/Player inventory Lnet/minecraft/world/entity/player/Inventory;
 
 # ModelPart rendering for custom crystal rendering
-accessible method net/minecraft/client/model/ModelPart renderCuboids (Lnet/minecraft/client/util/math/MatrixStack$Entry;Lnet/minecraft/client/render/VertexConsumer;III)V
-accessible field net/minecraft/client/model/ModelPart pivotY F
+accessible method net/minecraft/client/model/geom/ModelPart compile (Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V
+accessible field net/minecraft/client/model/geom/ModelPart y F
 
 # Motion Blur shader access
-accessible method net/minecraft/client/render/GameRenderer getFov (Lnet/minecraft/client/render/Camera;FZ)F
-accessible class net/minecraft/client/gl/ShaderLoader$Cache
+accessible method net/minecraft/client/renderer/GameRenderer getFov (Lnet/minecraft/client/Camera;FZ)F
+accessible class net/minecraft/client/renderer/ShaderManager$CompilationCache
 
 # HitRange custom RenderLayer construction (port of uku3lig/hitrange).
 # RenderLayer.of(...) is package-private in vanilla and the MultiPhase /
 # MultiPhaseParameters inner classes are non-public; the upstream mod
 # uses the same widener entries to bake its translucent line / quad /
 # triangle-fan layers for the hit-range circle.
-accessible class net/minecraft/client/render/RenderLayer$MultiPhase
-accessible class net/minecraft/client/render/RenderLayer$MultiPhaseParameters
-accessible method net/minecraft/client/render/RenderLayer of (Ljava/lang/String;Lnet/minecraft/client/render/VertexFormat;Lnet/minecraft/client/render/VertexFormat$DrawMode;IZZLnet/minecraft/client/render/RenderLayer$MultiPhaseParameters;)Lnet/minecraft/client/render/RenderLayer$MultiPhase;
+accessible class net/minecraft/client/renderer/rendertype/RenderType$CompositeRenderType
+accessible class net/minecraft/client/renderer/rendertype/RenderType$CompositeState
+accessible method net/minecraft/client/renderer/rendertype/RenderType create (Ljava/lang/String;Lcom/mojang/blaze3d/vertex/VertexFormat;Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;IZZLnet/minecraft/client/renderer/RenderType$CompositeState;)Lnet/minecraft/client/renderer/RenderType$CompositeRenderType;
 
 # Batched rectangle renderer needs raw write access to BufferBuilder's
 # per-element memory pointer for our custom GENERIC vertex attributes
@@ -88,4 +88,4 @@ accessible method net/minecraft/client/render/RenderLayer of (Ljava/lang/String;
 # bypass them by calling beginElement(VertexFormatElement) and writing
 # the floats directly via MemoryUtil at the returned pointer - same
 # pattern vanilla uses internally for its own vertex(...) overloads.
-accessible method net/minecraft/client/render/BufferBuilder beginElement (Lnet/minecraft/client/render/VertexFormatElement;)J
+accessible method com/mojang/blaze3d/vertex/BufferBuilder beginElement (Lcom/mojang/blaze3d/vertex/VertexFormatElement;)J

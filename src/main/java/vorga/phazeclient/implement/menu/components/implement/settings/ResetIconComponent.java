@@ -1,13 +1,13 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import vorga.phazeclient.api.system.shape.ShapeProperties;
+import com.mojang.blaze3d.vertex.PoseStack;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
-import net.minecraft.client.util.math.MatrixStack;
 
 public class ResetIconComponent implements QuickImports {
 
@@ -53,7 +53,7 @@ public class ResetIconComponent implements QuickImports {
         return this;
     }
 
-    public void render(MatrixStack matrix) {
+    public void render(PoseStack matrix) {
         Direction targetDir = isModified ? Direction.FORWARDS : Direction.BACKWARDS;
         if (!visibilitySeeded) {
             // First render after a fresh attach: snap directly to

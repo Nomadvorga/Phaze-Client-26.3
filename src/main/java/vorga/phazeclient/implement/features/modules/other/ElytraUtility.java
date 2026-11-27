@@ -1,17 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.EquippableComponent;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemGroup;
-import net.minecraft.item.ItemGroups;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.screen.slot.SlotActionType;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -20,6 +8,18 @@ import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.base.util.ServerUtil;
 
 import java.lang.reflect.Method;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.equipment.Equippable;
 
 /**
  * Quick-swap chestplate <-> elytra utility. Triggered by a dedicated keybind
@@ -82,10 +82,10 @@ public final class ElytraUtility extends Module {
         if (!isEnabled() || action != GLFW.GLFW_PRESS) {
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         // Allow ElytraSwap inside Creative inventory. For all other
         // screens keep the old guard to avoid accidental swaps in UI.
-        if (mc.currentScreen != null && !(mc.currentScreen instanceof CreativeInventoryScreen)) {
+        if (mc.screen != null && !(mc.screen instanceof CreativeModeInventoryScreen)) {
             return;
         }
         if (!ServerUtil.isElytraUtilitySupported()) {
@@ -98,8 +98,8 @@ public final class ElytraUtility extends Module {
     }
 
     private void beginInventorySwap() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player == null || mc.interactionManager == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.gameMode == null) {
             return;
         }
 
@@ -108,8 +108,8 @@ public final class ElytraUtility extends Module {
             return;
         }
 
-        ItemStack chestStack = mc.player.playerScreenHandler.getSlot(CHEST_SLOT_ID).getStack();
-        boolean elytraEquipped = chestStack.isOf(Items.ELYTRA);
+        ItemStack chestStack = mc.player.inventoryMenu.getSlot(CHEST_SLOT_ID).getItem();
+        boolean elytraEquipped = chestStack.is(Items.ELYTRA);
         int sourceSlotId = elytraEquipped ? findChestplateSlotId() : findElytraSlotId();
         if (sourceSlotId == -1) {
             return;
@@ -138,13 +138,13 @@ public final class ElytraUtility extends Module {
     }
 
     private void phaze$ensureCreativeInventoryTab() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || !mc.player.isCreative()) {
             return;
         }
-        if (mc.currentScreen instanceof CreativeInventoryScreen creativeScreen) {
+        if (mc.screen instanceof CreativeModeInventoryScreen creativeScreen) {
             try {
-                ItemGroup inventoryGroup = Registries.ITEM_GROUP.get(ItemGroups.INVENTORY);
+                CreativeModeTab inventoryGroup = BuiltInRegistries.CREATIVE_MODE_TAB.getValue(CreativeModeTabs.INVENTORY);
                 if (inventoryGroup == null) {
                     return;
                 }
@@ -166,33 +166,33 @@ public final class ElytraUtility extends Module {
     }
 
     private void performSwap(int sourceSlotId) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player == null || mc.interactionManager == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.gameMode == null) {
             return;
         }
-        if (sourceSlotId < 0 || sourceSlotId >= mc.player.playerScreenHandler.slots.size()) {
+        if (sourceSlotId < 0 || sourceSlotId >= mc.player.inventoryMenu.slots.size()) {
             return;
         }
-        int syncId = mc.player.playerScreenHandler.syncId;
-        mc.interactionManager.clickSlot(syncId, sourceSlotId, 0, SlotActionType.PICKUP, mc.player);
-        mc.interactionManager.clickSlot(syncId, CHEST_SLOT_ID, 0, SlotActionType.PICKUP, mc.player);
-        mc.interactionManager.clickSlot(syncId, sourceSlotId, 0, SlotActionType.PICKUP, mc.player);
+        int syncId = mc.player.inventoryMenu.containerId;
+        mc.gameMode.handleInventoryMouseClick(syncId, sourceSlotId, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleInventoryMouseClick(syncId, CHEST_SLOT_ID, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleInventoryMouseClick(syncId, sourceSlotId, 0, ContainerInput.PICKUP, mc.player);
     }
 
     private void finishSwap() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
-            mc.player.closeHandledScreen();
+            mc.player.closeContainer();
         }
         mc.setScreen(null);
         swapping = false;
     }
 
     private int findElytraSlotId() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return -1;
         for (int slotId = 9; slotId <= 44; slotId++) {
-            if (mc.player.playerScreenHandler.getSlot(slotId).getStack().isOf(Items.ELYTRA)) {
+            if (mc.player.inventoryMenu.getSlot(slotId).getItem().is(Items.ELYTRA)) {
                 return slotId;
             }
         }
@@ -200,12 +200,12 @@ public final class ElytraUtility extends Module {
     }
 
     private int findChestplateSlotId() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return -1;
         for (int slotId = 9; slotId <= 44; slotId++) {
-            ItemStack stack = mc.player.playerScreenHandler.getSlot(slotId).getStack();
-            EquippableComponent equippable = stack.get(DataComponentTypes.EQUIPPABLE);
-            if (equippable != null && equippable.slot() == EquipmentSlot.CHEST && !stack.isOf(Items.ELYTRA)) {
+            ItemStack stack = mc.player.inventoryMenu.getSlot(slotId).getItem();
+            Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
+            if (equippable != null && equippable.slot() == EquipmentSlot.CHEST && !stack.is(Items.ELYTRA)) {
                 return slotId;
             }
         }

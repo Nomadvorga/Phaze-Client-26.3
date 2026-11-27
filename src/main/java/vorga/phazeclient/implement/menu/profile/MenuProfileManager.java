@@ -40,8 +40,8 @@ public final class MenuProfileManager implements QuickImports {
     private java.nio.file.Path activeProfileFile;
 
     private MenuProfileManager() {
-        net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
-        Path root = client != null ? client.runDirectory.toPath() : Path.of(".");
+        net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+        Path root = client != null ? client.gameDirectory.toPath() : Path.of(".");
         activeProfileFile = root.resolve("Phaze").resolve("files").resolve("current_config");
     }
 
@@ -579,8 +579,8 @@ public final class MenuProfileManager implements QuickImports {
     }
 
     private Path profilesDirectory() {
-        net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
-        Path root = client != null ? client.runDirectory.toPath() : Path.of(".");
+        net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+        Path root = client != null ? client.gameDirectory.toPath() : Path.of(".");
         return root.resolve("Phaze").resolve("configs");
     }
 

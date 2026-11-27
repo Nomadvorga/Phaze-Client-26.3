@@ -1,7 +1,7 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.Mouse;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.other.FreeLook;
 import vorga.phazeclient.implement.features.modules.other.Zoom;
 
-@Mixin(value = Mouse.class, priority = 500)
+@Mixin(value = MouseHandler.class, priority = 500)
 public class MouseZoomMixin {
     
     @Unique
@@ -23,17 +23,17 @@ public class MouseZoomMixin {
 
     @Final
     @Shadow
-    private MinecraftClient client;
+    private Minecraft minecraft;
 
     @Shadow
-    private double cursorDeltaX;
+    private double accumulatedDX;
 
     @Shadow
-    private double cursorDeltaY;
+    private double accumulatedDY;
 
-    @Inject(method = "onMouseButton", at = @At("HEAD"))
+    @Inject(method = "onPress", at = @At("HEAD"))
     private void phaze$onMouseButton(long window, int button, int action, int mods, CallbackInfo ci) {
-        if (window == client.getWindow().getHandle()) {
+        if (window == minecraft.getWindow().getWindow()) {
             FreeLook freeLook = FreeLook.getInstance();
             if (freeLook != null && freeLook.isEnabled()) {
                 freeLook.onBindStateChanged(button, action);
@@ -41,13 +41,13 @@ public class MouseZoomMixin {
         }
     }
 
-    @Inject(method = "onMouseScroll", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void scrollZoom(long window, double horizontal, double vertical, CallbackInfo ci) {
         if (!Zoom.getInstance().isEnabled() || !Zoom.isZoomActive()) {
             return;
         }
 
-        if (MinecraftClient.getInstance().currentScreen != null) {
+        if (Minecraft.getInstance().screen != null) {
             return;
         }
 
@@ -89,11 +89,11 @@ public class MouseZoomMixin {
     }
 
     @org.spongepowered.asm.mixin.injection.Redirect(
-            method = "updateMouse",
+            method = "turnPlayer",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/network/ClientPlayerEntity;changeLookDirection(DD)V")
+                    target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V")
     )
-    private void phaze$redirectChangeLookDirection(net.minecraft.client.network.ClientPlayerEntity player,
+    private void phaze$redirectChangeLookDirection(net.minecraft.client.player.LocalPlayer player,
                                                    double cursorDeltaX, double cursorDeltaY) {
         // {@code cursorDeltaX/Y} here are the FINAL per-frame
         // yaw/pitch step in degrees: vanilla's {@code updateMouse}
@@ -111,17 +111,17 @@ public class MouseZoomMixin {
             freeLook.onMouseLook(cursorDeltaX, cursorDeltaY);
             return;
         }
-        player.changeLookDirection(cursorDeltaX, cursorDeltaY);
+        player.turn(cursorDeltaX, cursorDeltaY);
     }
 
-    @ModifyArg(method = "updateMouse", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/network/ClientPlayerEntity;changeLookDirection(DD)V"), index = 0)
+    @ModifyArg(method = "turnPlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"), index = 0)
     private double zoomSensitivityX(double x) {
         if (!Zoom.getInstance().isEnabled() || !Zoom.isZoomActive()) {
             cinematic$smoothX = 0;
             return x;
         }
 
-        if (MinecraftClient.getInstance().currentScreen != null) {
+        if (Minecraft.getInstance().screen != null) {
             cinematic$smoothX = 0;
             return x;
         }
@@ -141,7 +141,7 @@ public class MouseZoomMixin {
             // exponent shrinks so the per-frame nudge is smaller,
             // and at lower fps it grows so the camera still catches
             // up.
-            float dt = MinecraftClient.getInstance().getRenderTickCounter().getLastFrameDuration() / 20.0F;
+            float dt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks() / 20.0F;
             float alpha = 1.0F - (float) Math.pow(1.0F - 0.15F, 60.0F * dt);
             if (alpha < 0.0F) alpha = 0.0F;
             if (alpha > 1.0F) alpha = 1.0F;
@@ -152,14 +152,14 @@ public class MouseZoomMixin {
         return x / zoomLevel;
     }
 
-    @ModifyArg(method = "updateMouse", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/network/ClientPlayerEntity;changeLookDirection(DD)V"), index = 1)
+    @ModifyArg(method = "turnPlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"), index = 1)
     private double zoomSensitivityY(double y) {
         if (!Zoom.getInstance().isEnabled() || !Zoom.isZoomActive()) {
             cinematic$smoothY = 0;
             return y;
         }
 
-        if (MinecraftClient.getInstance().currentScreen != null) {
+        if (Minecraft.getInstance().screen != null) {
             cinematic$smoothY = 0;
             return y;
         }
@@ -169,7 +169,7 @@ public class MouseZoomMixin {
         if (Zoom.getInstance().isCinematicCamera()) {
             // Same FPS-independent smoothing as zoomSensitivityX -
             // see that method for the alpha conversion rationale.
-            float dt = MinecraftClient.getInstance().getRenderTickCounter().getLastFrameDuration() / 20.0F;
+            float dt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks() / 20.0F;
             float alpha = 1.0F - (float) Math.pow(1.0F - 0.15F, 60.0F * dt);
             if (alpha < 0.0F) alpha = 0.0F;
             if (alpha > 1.0F) alpha = 1.0F;

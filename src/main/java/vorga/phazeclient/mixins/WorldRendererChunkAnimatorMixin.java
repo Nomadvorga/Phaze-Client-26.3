@@ -1,8 +1,8 @@
 package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.sugar.Local;
-import net.minecraft.client.render.WorldRenderer;
-import net.minecraft.client.render.chunk.ChunkBuilder;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
@@ -13,7 +13,7 @@ import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
  * Bolts the {@link ChunkAnimator} drop animation onto the vanilla
  * chunk render path. {@code WorldRenderer.renderLayer} sets a
  * {@code modelOffset} shader uniform once per visible
- * {@link ChunkBuilder.BuiltChunk} as (originX - cameraX,
+ * {@link SectionRenderDispatcher.RenderSection} as (originX - cameraX,
  * originY - cameraY, originZ - cameraZ); intercepting just the Y
  * component of that uniform's input is the surgical spot where we
  * can shift the chunk on the GPU without touching geometry, vertex
@@ -50,7 +50,7 @@ import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
  * doesn't fire on Iris's frequent pipeline rebuilds, which would
  * otherwise visibly restart in-flight animations.
  */
-@Mixin(WorldRenderer.class)
+@Mixin(LevelRenderer.class)
 public abstract class WorldRendererChunkAnimatorMixin {
 
     /**
@@ -69,7 +69,7 @@ public abstract class WorldRendererChunkAnimatorMixin {
                     ordinal = 0
             )
     )
-    private void phaze$chunkAnimatorModelOffset(Args args, @Local ChunkBuilder.BuiltChunk builtChunk) {
+    private void phaze$chunkAnimatorModelOffset(Args args, @Local SectionRenderDispatcher.RenderSection builtChunk) {
         ChunkAnimator animator = ChunkAnimator.getInstance();
         if (animator == null || !animator.isEnabled() || builtChunk == null) {
             return;

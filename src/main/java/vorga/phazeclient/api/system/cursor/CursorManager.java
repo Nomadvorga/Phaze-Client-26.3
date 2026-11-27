@@ -1,6 +1,6 @@
 package vorga.phazeclient.api.system.cursor;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -396,10 +396,10 @@ public final class CursorManager {
     }
 
     private static long windowHandle() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
             return 0L;
         }
-        return mc.getWindow().getHandle();
+        return mc.getWindow().getWindow();
     }
 }

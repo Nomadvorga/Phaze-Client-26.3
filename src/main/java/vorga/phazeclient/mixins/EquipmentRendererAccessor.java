@@ -1,12 +1,12 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.render.entity.equipment.EquipmentModelLoader;
-import net.minecraft.client.render.entity.equipment.EquipmentRenderer;
+import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
+import net.minecraft.client.resources.model.EquipmentAssetManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-@Mixin(EquipmentRenderer.class)
+@Mixin(EquipmentLayerRenderer.class)
 public interface EquipmentRendererAccessor {
-    @Accessor("equipmentModelLoader")
-    EquipmentModelLoader phaze$getEquipmentModelLoader();
+    @Accessor("equipmentAssets")
+    EquipmentAssetManager phaze$getEquipmentModelLoader();
 }

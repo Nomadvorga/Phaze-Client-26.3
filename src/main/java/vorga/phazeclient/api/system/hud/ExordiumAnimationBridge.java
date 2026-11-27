@@ -1,13 +1,8 @@
 package vorga.phazeclient.api.system.hud;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.GlUniform;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import vorga.phazeclient.implement.features.modules.other.Animations;
@@ -24,6 +19,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.CompiledShaderProgram;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 
 /**
  * Optional, reflection-backed bridge for Exordium 1.4.x.
@@ -76,7 +76,7 @@ public final class ExordiumAnimationBridge {
     private static Object exordiumShaderManager;
     private static boolean reflectionFailed;
 
-    private static DrawContext frameContext;
+    private static GuiGraphics frameContext;
     private static boolean lastHotbarEnabled;
     private static boolean lastTabEnabled;
     private static boolean lastChatAnimationEnabled;
@@ -107,7 +107,7 @@ public final class ExordiumAnimationBridge {
     private ExordiumAnimationBridge() {
     }
 
-    public static void beginHudFrame(DrawContext context) {
+    public static void beginHudFrame(GuiGraphics context) {
         frameContext = context;
         DEFERRED.clear();
         hotbarSubmitted = false;
@@ -167,7 +167,7 @@ public final class ExordiumAnimationBridge {
      * listener and releases Exordium's pacing cooldown only when Phaze needs a
      * clean, unanimated source texture.
      */
-    public static void beforeBufferRender(Object instance, DrawContext context) {
+    public static void beforeBufferRender(Object instance, GuiGraphics context) {
         if (instance == null || reflectionFailed) {
             return;
         }
@@ -333,18 +333,18 @@ public final class ExordiumAnimationBridge {
      * and only the other cached textures that require a live transform.
      */
     public static void renderDeferredComponents() {
-        DrawContext context = frameContext;
+        GuiGraphics context = frameContext;
         if (context == null || (!hotbarSubmitted && DEFERRED.isEmpty()) || reflectionFailed) {
             DEFERRED.clear();
             hotbarSubmitted = false;
             return;
         }
 
-        context.draw();
+        context.flush();
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(
-                GlStateManager.SrcFactor.ONE,
-                GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA
+                GlStateManager.SourceFactor.ONE,
+                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA
         );
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
@@ -354,7 +354,7 @@ public final class ExordiumAnimationBridge {
             if (hotbarSubmitted) {
                 renderHotbarSelection(context);
                 // Only the small live selector; the cache was drawn by the normal batch.
-                context.draw();
+                context.flush();
             }
             for (Map.Entry<Object, String> entry : DEFERRED.entrySet()) {
                 int texture;
@@ -373,7 +373,7 @@ public final class ExordiumAnimationBridge {
                     }
                 }
             }
-            context.draw();
+            context.flush();
         } finally {
             DEFERRED.clear();
             hotbarSubmitted = false;
@@ -389,7 +389,7 @@ public final class ExordiumAnimationBridge {
     }
 
     public static void recordHotbarSelection(
-            Function<Identifier, RenderLayer> layerFactory,
+            Function<Identifier, RenderType> layerFactory,
             Identifier texture,
             int x,
             int y,
@@ -399,12 +399,12 @@ public final class ExordiumAnimationBridge {
         if (!isCapturingHotbar() || layerFactory == null || texture == null) {
             return;
         }
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        float screenWidth = client.getWindow().getScaledWidth();
-        float screenHeight = client.getWindow().getScaledHeight();
+        float screenWidth = client.getWindow().getGuiScaledWidth();
+        float screenHeight = client.getWindow().getGuiScaledHeight();
         float hotbarLeft = screenWidth * 0.5F - 91.0F;
         Rect clip = new Rect(hotbarLeft, screenHeight - 22.0F, hotbarLeft + 182.0F, screenHeight);
         // Keep an absolute slot-zero origin. The cached selector may have
@@ -427,7 +427,7 @@ public final class ExordiumAnimationBridge {
     }
 
     public static void recordTabElement(
-            DrawContext context,
+            GuiGraphics context,
             float x1,
             float y1,
             float x2,
@@ -440,7 +440,7 @@ public final class ExordiumAnimationBridge {
     }
 
     public static void recordChatElement(
-            DrawContext context,
+            GuiGraphics context,
             float x1,
             float y1,
             float x2,
@@ -457,7 +457,7 @@ public final class ExordiumAnimationBridge {
         }
     }
 
-    private static void renderHotbarSelection(DrawContext context) {
+    private static void renderHotbarSelection(GuiGraphics context) {
         HotbarSelector selector = hotbarSelector;
         if (selector == null) {
             return;
@@ -475,8 +475,8 @@ public final class ExordiumAnimationBridge {
         }
     }
 
-    private static void renderPlayerList(DrawContext context, int texture) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    private static void renderPlayerList(GuiGraphics context, int texture) {
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
@@ -501,7 +501,7 @@ public final class ExordiumAnimationBridge {
         drawExordiumTexture(texture, matrix, 1.0F);
     }
 
-    private static void renderChat(DrawContext context, int texture) {
+    private static void renderChat(GuiGraphics context, int texture) {
         Rect component = chatBounds;
         Rect latest = latestChatBounds;
         if (component == null || latest == null) {
@@ -539,7 +539,7 @@ public final class ExordiumAnimationBridge {
      * servers with large player lists.
      */
     public static boolean renderClosingPlayerListFromCache() {
-        DrawContext context = frameContext;
+        GuiGraphics context = frameContext;
         Object buffer = playerListBuffer;
         if (context == null
                 || buffer == null
@@ -559,18 +559,18 @@ public final class ExordiumAnimationBridge {
             return false;
         }
 
-        context.draw();
+        context.flush();
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(
-                GlStateManager.SrcFactor.ONE,
-                GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA
+                GlStateManager.SourceFactor.ONE,
+                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA
         );
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         try {
             renderPlayerList(context, texture);
-            context.draw();
+            context.flush();
             return true;
         } finally {
             RenderSystem.setShaderTexture(0, 0);
@@ -595,7 +595,7 @@ public final class ExordiumAnimationBridge {
     }
 
     private static void drawTextureMinusHole(
-            DrawContext context,
+            GuiGraphics context,
             int texture,
             Rect component,
             Rect hole,
@@ -627,7 +627,7 @@ public final class ExordiumAnimationBridge {
      * cached rendering and only changes its display transform.
      */
     private static void drawExordiumTextureClipped(
-            DrawContext context,
+            GuiGraphics context,
             int texture,
             Matrix4f matrix,
             float alpha,
@@ -658,8 +658,8 @@ public final class ExordiumAnimationBridge {
             Object model = exordiumGetModelMethod.invoke(null);
             Object shaderObject = exordiumGetMultiTextureShaderMethod.invoke(exordiumShaderManager);
             Object uniformObject = exordiumGetTextureCountUniformMethod.invoke(exordiumShaderManager);
-            if (!(shaderObject instanceof ShaderProgram shader)
-                    || !(uniformObject instanceof GlUniform textureCount)
+            if (!(shaderObject instanceof CompiledShaderProgram shader)
+                    || !(uniformObject instanceof Uniform textureCount)
                     || model == null) {
                 return;
             }
@@ -670,8 +670,8 @@ public final class ExordiumAnimationBridge {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, clamp01(alpha));
             RenderSystem.enableBlend();
             RenderSystem.blendFunc(
-                    GlStateManager.SrcFactor.ONE,
-                    GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA
+                    GlStateManager.SourceFactor.ONE,
+                    GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA
             );
             exordiumModelDrawMethod.invoke(model, matrix);
         } catch (Throwable ignored) {
@@ -681,22 +681,22 @@ public final class ExordiumAnimationBridge {
         }
     }
 
-    private static Matrix4f baseModelViewMatrix(DrawContext context) {
+    private static Matrix4f baseModelViewMatrix(GuiGraphics context) {
         Matrix4f matrix = new Matrix4f(RenderSystem.getModelViewMatrix());
         if (context != null) {
-            matrix.mul(context.getMatrices().peek().getPositionMatrix());
+            matrix.mul(context.pose().last().pose());
         }
         return matrix;
     }
 
     private static Rect transformRect(
-            DrawContext context,
+            GuiGraphics context,
             float x1,
             float y1,
             float x2,
             float y2
     ) {
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
+        Matrix4f matrix = context.pose().last().pose();
         Vector4f p1 = matrix.transform(new Vector4f(x1, y1, 0.0F, 1.0F));
         Vector4f p2 = matrix.transform(new Vector4f(x2, y1, 0.0F, 1.0F));
         Vector4f p3 = matrix.transform(new Vector4f(x2, y2, 0.0F, 1.0F));
@@ -809,7 +809,7 @@ public final class ExordiumAnimationBridge {
     }
 
     private record HotbarSelector(
-            Function<Identifier, RenderLayer> layerFactory,
+            Function<Identifier, RenderType> layerFactory,
             Identifier texture,
             int baseX,
             int y,

@@ -4,8 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.Util;
 import vorga.phazeclient.base.util.Lang;
 
 import java.io.InputStream;
@@ -18,6 +16,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
 import java.util.zip.ZipFile;
+import net.minecraft.util.Util;
+import net.minecraft.client.Minecraft;
 
 /**
  * Persistent state for the standalone COSMETICS page.
@@ -273,7 +273,7 @@ public final class CosmeticsState {
 
     /** Rendering asks per card and per frame; one disk stat per file per second is enough. */
     private boolean fileExists(Path file) {
-        long now = Util.getMeasuringTimeMs();
+        long now = Util.getMillis();
         if (now - fileExistsCheckedMs >= FILE_EXISTS_RECHECK_MS) {
             fileExists.clear();
             fileExistsCheckedMs = now;
@@ -282,9 +282,9 @@ public final class CosmeticsState {
     }
 
     public Path cosmeticsDirectory() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        Path runDirectory = client != null && client.runDirectory != null
-                ? client.runDirectory.toPath()
+        Minecraft client = Minecraft.getInstance();
+        Path runDirectory = client != null && client.gameDirectory != null
+                ? client.gameDirectory.toPath()
                 : Path.of(".");
         return runDirectory.resolve("Phaze").resolve("cosmetics");
     }

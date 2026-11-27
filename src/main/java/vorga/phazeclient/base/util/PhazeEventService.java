@@ -3,10 +3,6 @@ package vorga.phazeclient.base.util;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,6 +15,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 /**
  * Holds a long-lived connection to {@code GET /api/events} and reacts
@@ -275,19 +273,19 @@ public final class PhazeEventService {
      * disconnect is handed to Minecraft's own executor.
      */
     private void disconnectNow(String message) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return;
         }
         client.execute(() -> {
             try {
-                if (client.isInSingleplayer()) {
+                if (client.isLocalServer()) {
                     return;
                 }
-                if (client.getNetworkHandler() == null) {
+                if (client.getConnection() == null) {
                     return;
                 }
-                client.getNetworkHandler().getConnection().disconnect(Text.literal(message));
+                client.getConnection().getConnection().disconnect(Component.literal(message));
             } catch (Throwable t) {
                 LOG.warn("disconnect failed: {}", t.toString());
             }

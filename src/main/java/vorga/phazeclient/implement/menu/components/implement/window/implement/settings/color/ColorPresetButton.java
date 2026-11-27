@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color;
 
 import lombok.RequiredArgsConstructor;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
@@ -13,8 +13,8 @@ public class ColorPresetButton extends AbstractComponent {
     private final int color;
     
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        rectangle.render(ShapeProperties.create(context.getMatrices(), x, y, 8, 8).round(2).color(color).build());
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        rectangle.render(ShapeProperties.create(context.pose(), x, y, 8, 8).round(2).color(color).build());
     }
     
     @Override

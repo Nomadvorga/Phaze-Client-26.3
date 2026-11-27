@@ -1,20 +1,14 @@
 package vorga.phazeclient.implement.menu;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.AbstractTexture;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.resource.Resource;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.font.msdf.ResourceProvider;
@@ -29,6 +23,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.CompiledShaderProgram;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
 
 /**
  * Static UI icon MSDF atlas shared by the main menu and in-game GUI.
@@ -39,10 +39,10 @@ import java.util.Set;
  * SDF generated on the client.</p>
  */
 public final class UiMsdfIconAtlas {
-    private static final MinecraftClient MC = MinecraftClient.getInstance();
-    private static final Identifier ATLAS_TEXTURE_ID = Identifier.of("phaze", "msdf/ui_icons.png");
-    private static final Identifier ATLAS_DATA_ID = Identifier.of("phaze", "msdf/ui_icons.json");
-    public static final Identifier BACK_ARROW_ICON_ID = Identifier.ofVanilla("textures/back_arrow.png");
+    private static final Minecraft MC = Minecraft.getInstance();
+    private static final Identifier ATLAS_TEXTURE_ID = Identifier.fromNamespaceAndPath("phaze", "msdf/ui_icons.png");
+    private static final Identifier ATLAS_DATA_ID = Identifier.fromNamespaceAndPath("phaze", "msdf/ui_icons.json");
+    public static final Identifier BACK_ARROW_ICON_ID = Identifier.withDefaultNamespace("textures/back_arrow.png");
     /** Visible chevron height in back_arrow.svg as a fraction of its 24-unit box, the PNG's size convention. */
     private static final float BACK_ARROW_INK_HEIGHT = 14.7972F / 24.0F;
     private static final float DEFAULT_DISTANCE_RANGE = 12.0F;
@@ -79,7 +79,7 @@ public final class UiMsdfIconAtlas {
 
     public static void registerTexture(String texture) {
         try {
-            registerTexture(Identifier.of(texture));
+            registerTexture(Identifier.parse(texture));
         } catch (Throwable ignored) {
         }
     }
@@ -92,7 +92,7 @@ public final class UiMsdfIconAtlas {
     }
 
     /** The back chevron, as large as the old 24px texture at {@code size} and centred on its visible stroke. */
-    public static boolean renderBackArrow(DrawContext context, float centerX, float centerY, float size, int color) {
+    public static boolean renderBackArrow(GuiGraphics context, float centerX, float centerY, float size, int color) {
         IconInk ink = ink(BACK_ARROW_ICON_ID);
         float drawSize = size * BACK_ARROW_INK_HEIGHT / Math.max(0.0001F, ink.height());
         return renderIcon(context, BACK_ARROW_ICON_ID,
@@ -101,7 +101,7 @@ public final class UiMsdfIconAtlas {
     }
 
     /** Scales the icon until its visible shape fills {@code maxInkWidth} x {@code maxInkHeight} and centres that shape on the point. */
-    public static boolean renderIconInkFitted(DrawContext context, Identifier icon, float centerX, float centerY,
+    public static boolean renderIconInkFitted(GuiGraphics context, Identifier icon, float centerX, float centerY,
                                               float maxInkWidth, float maxInkHeight, int color) {
         IconInk ink = ink(icon);
         float aspect = resolveAspectRatio(icon);
@@ -111,7 +111,7 @@ public final class UiMsdfIconAtlas {
     }
 
     /** Draws the icon's quad {@code quadHeight} tall with its visible shape, not its padded cell, centred on the point. */
-    public static boolean renderIconInkScaled(DrawContext context, Identifier icon, float centerX, float centerY,
+    public static boolean renderIconInkScaled(GuiGraphics context, Identifier icon, float centerX, float centerY,
                                               float quadHeight, int color) {
         IconInk ink = ink(icon);
         float quadWidth = quadHeight * resolveAspectRatio(icon);
@@ -129,7 +129,7 @@ public final class UiMsdfIconAtlas {
      * deferred quad like {@link #renderIcon} - no extra draw calls, no runtime
      * texture work.</p>
      */
-    public static boolean renderIconInkFitted(MatrixStack matrix, Identifier icon, float centerX, float centerY,
+    public static boolean renderIconInkFitted(PoseStack matrix, Identifier icon, float centerX, float centerY,
                                               float maxInkWidth, float maxInkHeight, int color,
                                               float thickness, float smoothness) {
         AtlasIcon atlasIcon = ensureIconReady(icon);
@@ -139,7 +139,7 @@ public final class UiMsdfIconAtlas {
         float aspect = atlasIcon.aspectRatio > 0.0F ? atlasIcon.aspectRatio : 1.0F;
         float scale = Math.min(maxInkWidth / Math.max(0.0001F, aspect * atlasIcon.ink.width()),
                 maxInkHeight / Math.max(0.0001F, atlasIcon.ink.height()));
-        return renderInkQuad(matrix.peek().getPositionMatrix(), atlasIcon, centerX, centerY,
+        return renderInkQuad(matrix.last().pose(), atlasIcon, centerX, centerY,
                 Math.max(1.0F, scale * aspect), scale, color, thickness, smoothness);
     }
 
@@ -153,7 +153,7 @@ public final class UiMsdfIconAtlas {
     }
 
     public static boolean renderIcon(
-            DrawContext context,
+            GuiGraphics context,
             Identifier icon,
             float x,
             float y,
@@ -166,7 +166,7 @@ public final class UiMsdfIconAtlas {
     }
 
     public static boolean renderIcon(
-            DrawContext context,
+            GuiGraphics context,
             Identifier icon,
             float x,
             float y,
@@ -188,7 +188,7 @@ public final class UiMsdfIconAtlas {
         float drawHeight = precise ? Math.max(1.0F, height) : Math.max(1.0F, Math.round(height));
         FittedRect fittedRect = fitRect(x1, y1, drawWidth, drawHeight, atlasIcon.aspectRatio);
         return renderQuad(
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 atlasIcon,
                 fittedRect.left,
                 fittedRect.top,
@@ -202,7 +202,7 @@ public final class UiMsdfIconAtlas {
     }
 
     public static boolean renderIcon(
-            MatrixStack matrix,
+            PoseStack matrix,
             Identifier icon,
             float x,
             float y,
@@ -215,7 +215,7 @@ public final class UiMsdfIconAtlas {
             return false;
         }
         FittedRect fittedRect = fitRect(x, y, Math.max(1.0F, width), Math.max(1.0F, height), atlasIcon.aspectRatio);
-        return renderQuad(matrix.peek().getPositionMatrix(), atlasIcon, fittedRect.left, fittedRect.top, fittedRect.right, fittedRect.bottom, color, true, THICKNESS, ICON_SMOOTHNESS);
+        return renderQuad(matrix.last().pose(), atlasIcon, fittedRect.left, fittedRect.top, fittedRect.right, fittedRect.bottom, color, true, THICKNESS, ICON_SMOOTHNESS);
     }
 
     public static boolean renderIcon(
@@ -275,7 +275,7 @@ public final class UiMsdfIconAtlas {
                     }
 
                     try {
-                        Identifier identifier = Identifier.of(iconDefinition.id);
+                        Identifier identifier = Identifier.parse(iconDefinition.id);
                         AtlasBounds bounds = iconDefinition.atlasBounds;
                         float minU = (bounds.left + UV_INSET) / atlasWidth;
                         float maxU = (bounds.right - UV_INSET) / atlasWidth;
@@ -377,7 +377,7 @@ public final class UiMsdfIconAtlas {
         try {
             Optional<Resource> resource = MC.getResourceManager().getResource(icon);
             if (resource.isPresent()) {
-                try (InputStream stream = resource.get().getInputStream()) {
+                try (InputStream stream = resource.get().open()) {
                     NativeImage image = NativeImage.read(stream);
                     float aspectRatio = image.getWidth() / (float) Math.max(1, image.getHeight());
                     image.close();
@@ -424,7 +424,7 @@ public final class UiMsdfIconAtlas {
         }
 
         if (atlasTexture != null && MsdfBatch.canDefer()) {
-            GuiBatch.Run run = MsdfBatch.beginIcon(atlasTexture.getGlId(), distanceRange, thickness, iconSmoothness);
+            GuiBatch.Run run = MsdfBatch.beginIcon(atlasTexture.getId(), distanceRange, thickness, iconSmoothness);
             // Same corner-to-UV mapping as emitQuad; the legacy orientation is a quarter turn.
             if (legacyImageOrientation) {
                 run.quad(matrix, x1, y1, x2 - x1, y2 - y1, 0.0F,
@@ -444,29 +444,29 @@ public final class UiMsdfIconAtlas {
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.setShaderTexture(0, ATLAS_TEXTURE_ID);
 
-        ShaderProgram shader = RenderSystem.setShader(MsdfRenderer.MSDF_FONT_SHADER_KEY);
+        CompiledShaderProgram shader = RenderSystem.setShader(MsdfRenderer.MSDF_FONT_SHADER_KEY);
         if (shader != null) {
             shader.getUniform("Range").set(distanceRange);
             shader.getUniform("Thickness").set(thickness);
             shader.getUniform("Smoothness").set(iconSmoothness);
             shader.getUniform("Outline").set(0);
             shader.getUniform("OutlineThickness").set(0.0F);
-            shader.getUniform("OutlineColor").set(0.0F, 0.0F, 0.0F, 0.0F);
+            shader.getUniform("OutlineColor").setMat2x2(0.0F, 0.0F, 0.0F, 0.0F);
             shader.getUniform("EnableFadeout").set(0);
             shader.getUniform("LabelFadeEnabled").set(0);
             shader.getUniform("FadeoutStart").set(0.0F);
             shader.getUniform("FadeoutEnd").set(1.0F);
             shader.getUniform("MaxWidth").set(0.0F);
             shader.getUniform("TextPosX").set(x1);
-            shader.getUniform("ColorModulator").set(1.0F, 1.0F, 1.0F, 1.0F);
+            shader.getUniform("ColorModulator").setMat2x2(1.0F, 1.0F, 1.0F, 1.0F);
         }
 
-        BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         emitQuad(builder, matrix, atlasIcon, x1, y1, x2, y2, color, legacyImageOrientation);
 
-        BuiltBuffer builtBuffer = builder.endNullable();
+        MeshData builtBuffer = builder.build();
         if (builtBuffer != null) {
-            BufferRenderer.drawWithGlobalProgram(builtBuffer);
+            BufferUploader.drawWithShader(builtBuffer);
         }
 
         RenderSystem.setShaderTexture(0, 0);
@@ -479,15 +479,15 @@ public final class UiMsdfIconAtlas {
     private static void emitQuad(BufferBuilder builder, Matrix4f matrix, AtlasIcon atlasIcon,
                                  float x1, float y1, float x2, float y2, int color, boolean legacyImageOrientation) {
         if (legacyImageOrientation) {
-            builder.vertex(matrix, x1, y2, 0.0F).texture(atlasIcon.minU, atlasIcon.minV).color(color);
-            builder.vertex(matrix, x2, y2, 0.0F).texture(atlasIcon.minU, atlasIcon.maxV).color(color);
-            builder.vertex(matrix, x2, y1, 0.0F).texture(atlasIcon.maxU, atlasIcon.maxV).color(color);
-            builder.vertex(matrix, x1, y1, 0.0F).texture(atlasIcon.maxU, atlasIcon.minV).color(color);
+            builder.addVertex(matrix, x1, y2, 0.0F).setUv(atlasIcon.minU, atlasIcon.minV).setColor(color);
+            builder.addVertex(matrix, x2, y2, 0.0F).setUv(atlasIcon.minU, atlasIcon.maxV).setColor(color);
+            builder.addVertex(matrix, x2, y1, 0.0F).setUv(atlasIcon.maxU, atlasIcon.maxV).setColor(color);
+            builder.addVertex(matrix, x1, y1, 0.0F).setUv(atlasIcon.maxU, atlasIcon.minV).setColor(color);
         } else {
-            builder.vertex(matrix, x1, y1, 0.0F).texture(atlasIcon.minU, atlasIcon.minV).color(color);
-            builder.vertex(matrix, x1, y2, 0.0F).texture(atlasIcon.minU, atlasIcon.maxV).color(color);
-            builder.vertex(matrix, x2, y2, 0.0F).texture(atlasIcon.maxU, atlasIcon.maxV).color(color);
-            builder.vertex(matrix, x2, y1, 0.0F).texture(atlasIcon.maxU, atlasIcon.minV).color(color);
+            builder.addVertex(matrix, x1, y1, 0.0F).setUv(atlasIcon.minU, atlasIcon.minV).setColor(color);
+            builder.addVertex(matrix, x1, y2, 0.0F).setUv(atlasIcon.minU, atlasIcon.maxV).setColor(color);
+            builder.addVertex(matrix, x2, y2, 0.0F).setUv(atlasIcon.maxU, atlasIcon.maxV).setColor(color);
+            builder.addVertex(matrix, x2, y1, 0.0F).setUv(atlasIcon.maxU, atlasIcon.minV).setColor(color);
         }
     }
 

@@ -1,6 +1,6 @@
 package vorga.phazeclient.api.system.font.msdf;
 
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 
@@ -58,10 +58,10 @@ public final class MsdfGlyph {
         float scaledWidth = this.width * size;
         float scaledHeight = this.height * size;
 
-        consumer.vertex(matrix, x, y, z).texture(this.minU, this.minV).color(color);
-        consumer.vertex(matrix, x, y + scaledHeight, z).texture(this.minU, this.maxV).color(color);
-        consumer.vertex(matrix, x + scaledWidth, y + scaledHeight, z).texture(this.maxU, this.maxV).color(color);
-        consumer.vertex(matrix, x + scaledWidth, y, z).texture(this.maxU, this.minV).color(color);
+        consumer.addVertex(matrix, x, y, z).setUv(this.minU, this.minV).setColor(color);
+        consumer.addVertex(matrix, x, y + scaledHeight, z).setUv(this.minU, this.maxV).setColor(color);
+        consumer.addVertex(matrix, x + scaledWidth, y + scaledHeight, z).setUv(this.maxU, this.maxV).setColor(color);
+        consumer.addVertex(matrix, x + scaledWidth, y, z).setUv(this.maxU, this.minV).setColor(color);
 
         return this.advance * size;
     }

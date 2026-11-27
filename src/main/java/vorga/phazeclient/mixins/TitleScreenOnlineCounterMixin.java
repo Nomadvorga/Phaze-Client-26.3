@@ -1,8 +1,8 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.TitleScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -45,16 +45,16 @@ public abstract class TitleScreenOnlineCounterMixin {
 
     @Inject(method = "render", at = @At("TAIL"))
     private void phaze$drawOnlineCounter(
-            DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.textRenderer == null) {
+            GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.font == null) {
             return;
         }
 
         // The main menu is where a "new build is out" announcement is
         // most useful - before the player joins anything.
         vorga.phazeclient.implement.menu.AnnouncementOverlay.render(context);
-        if (client.currentScreen instanceof MainMenuScreen) {
+        if (client.screen instanceof MainMenuScreen) {
             return;
         }
 
@@ -64,6 +64,6 @@ public abstract class TitleScreenOnlineCounterMixin {
                 : "Phaze: " + count + " online";
         // Keep the vanilla and Phaze title screens anchored to the same
         // top-left row; switching menu modes must not move the counter.
-        context.drawTextWithShadow(client.textRenderer, text, PADDING, PADDING, TEXT_COLOR);
+        context.drawString(client.font, text, PADDING, PADDING, TEXT_COLOR);
     }
 }

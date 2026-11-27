@@ -2,24 +2,24 @@ package vorga.phazeclient.implement.features.modules.hud;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.ClientBossBar;
 import vorga.phazeclient.implement.hud.CustomHudRenderer;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.world.WorldCreator;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.entity.boss.BossBar;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.LerpingBossEvent;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.Difficulty;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
@@ -67,7 +67,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
     private static final BossBarHud MODULE = BossBarHud.getInstance();
     private static final int HUD_INDEX = 28;
     private static final int FILL = 0xFF35C975;
-    private static final Identifier SENTINEL = Identifier.ofVanilla("boss_bar/white_progress");
+    private static final Identifier SENTINEL = Identifier.withDefaultNamespace("boss_bar/white_progress");
     private static final String LONG_NAME = "A long boss name: bold text, descenders gjpqy, and a vanilla shadow";
     private static int checks;
 
@@ -77,7 +77,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
         context.waitFor(client -> client.getOverlay() == null);
         SavedState saved = context.computeOnClient(client -> {
             requireIsolatedRun(client);
-            check(client.world == null, "fixture does not replace an existing world");
+            check(client.level == null, "fixture does not replace an existing world");
             return SavedState.capture(client);
         });
         boolean exordium = FabricLoader.getInstance().isModLoaded("exordium");
@@ -89,11 +89,11 @@ public final class BossBarClientTest implements FabricClientGameTest {
                 Module.setGlobalStateChangeListener(null);
                 disableModules();
                 client.options.pauseOnLostFocus = false;
-                client.options.hudHidden = false;
-                client.options.getGuiScale().setValue(2);
-                client.options.getViewDistance().setValue(2);
+                client.options.hideGui = false;
+                client.options.guiScale().set(2);
+                client.options.renderDistance().set(2);
                 client.getToastManager().clear();
-                if (client.inGameHud.getDebugHud().shouldShowDebugHud()) client.inGameHud.getDebugHud().toggleDebugHud();
+                if (client.gui.getDebugOverlay().showDebugScreen()) client.gui.getDebugOverlay().toggleOverlay();
             });
             context.getInput().resizeWindow(1280, 720);
             menuSettings(context);
@@ -104,16 +104,16 @@ public final class BossBarClientTest implements FabricClientGameTest {
                 client.setScreen(null);
             });
             world = context.worldBuilder().adjustSettings(creator -> {
-                creator.setWorldName("Phaze Boss Bar integration" + (exordium ? " Exordium" : ""));
-                creator.setGameMode(WorldCreator.Mode.CREATIVE);
+                creator.setName("Phaze Boss Bar integration" + (exordium ? " Exordium" : ""));
+                creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
                 creator.setDifficulty(Difficulty.PEACEFUL);
-                creator.setCheatsEnabled(true);
+                creator.setAllowCommands(true);
             }).create();
             world.getClientWorld().waitForChunksRender();
             context.waitFor(client -> client.player != null && client.getOverlay() == null);
             addServerBars(world);
             context.waitFor(client -> bars(client).size() == 7);
-            context.runOnClient(client -> check(bars(client).values().stream().allMatch(bar -> bar.getPercent() == 0.75F),
+            context.runOnClient(client -> check(bars(client).values().stream().allMatch(bar -> bar.getProgress() == 0.75F),
                     "the client received complete server-backed bars"));
             vanillaRendering(context);
             packetAndReload(context, world);
@@ -247,7 +247,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
             var configs = ConfigManager.getInstance();
             var profiles = MenuProfileManager.getInstance();
             Path profileDir = (Path) invoke(profiles, "profilesDirectory");
-            check(profileDir.toAbsolutePath().normalize().startsWith(client.runDirectory.toPath().toAbsolutePath().normalize()),
+            check(profileDir.toAbsolutePath().normalize().startsWith(client.gameDirectory.toPath().toAbsolutePath().normalize()),
                     "profile I/O is confined to this runner");
             String suffix = Long.toUnsignedString(System.nanoTime());
             for (boolean profile : new boolean[]{false, true}) {
@@ -268,9 +268,9 @@ public final class BossBarClientTest implements FabricClientGameTest {
                 writeJson(file, root);
                 loadFile(profile, name);
                 close(MODULE.getHudScale(), 1.5F, "real legacy size migration");
-                close(MODULE.getHudX(), client.getWindow().getWidth() / 2.0F - 91 * 1.5F * (float) client.getWindow().getScaleFactor(),
+                close(MODULE.getHudX(), client.getWindow().getScreenWidth() / 2.0F - 91 * 1.5F * (float) client.getWindow().getGuiScale(),
                         "real legacy centered position migration");
-                close(MODULE.getHudY(), 43 * (float) client.getWindow().getScaleFactor(), "real legacy Y Offset migration");
+                close(MODULE.getHudY(), 43 * (float) client.getWindow().getGuiScale(), "real legacy Y Offset migration");
                 check(MODULE.isEnabled() && MODULE.getKey() == 48 && !MODULE.renderHealth.isValue() && !MODULE.renderText.isValue(),
                         "legacy visibility, module state and bind survive actual loading");
                 check(readJson(file).equals(root), "loading does not rewrite the legacy file");
@@ -309,8 +309,8 @@ public final class BossBarClientTest implements FabricClientGameTest {
                 loadFile(profile, automatic);
                 check(!MODULE.isEnabled() && MODULE.isHudPositionAutomatic(), "never-enabled module retains automatic positioning after loading");
                 MODULE.setStateSilent(true);
-                ((BossBarHudAccess) client.inGameHud.getBossBarHud()).phaze$updateLayout();
-                close(MODULE.getHudX(), (client.getWindow().getScaledWidth() / 2 - 91) * (float) client.getWindow().getScaleFactor(),
+                ((BossBarHudAccess) client.gui.getBossOverlay()).phaze$updateLayout();
+                close(MODULE.getHudX(), (client.getWindow().getGuiScaledWidth() / 2 - 91) * (float) client.getWindow().getGuiScale(),
                         "first enable centers a previously saved untouched bar");
                 check(MODULE.isHudPositionAutomatic(), "resolving the initial position does not mark it as a manual drag");
             }
@@ -325,14 +325,14 @@ public final class BossBarClientTest implements FabricClientGameTest {
 
     private static void addServerBars(TestSingleplayerContext world) {
         world.getServer().runOnServer(server -> {
-            var player = server.getPlayerManager().getPlayerList().getFirst();
+            var player = server.getPlayerList().getPlayers().getFirst();
             for (int i = 0; i < 7; i++) {
-                Text name = i == 5 ? Text.literal(LONG_NAME).formatted(Formatting.GOLD, Formatting.BOLD)
-                        : Text.literal("Server Boss " + (i + 1));
-                var bar = server.getBossBarManager().add(Identifier.of("phaze", "boss_test_" + i), name);
-                bar.setColor(BossBar.Color.values()[i]);
-                bar.setStyle(BossBar.Style.values()[i % BossBar.Style.values().length]);
-                bar.setMaxValue(100);
+                Component name = i == 5 ? Component.literal(LONG_NAME).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                        : Component.literal("Server Boss " + (i + 1));
+                var bar = server.getCustomBossEvents().create(Identifier.fromNamespaceAndPath("phaze", "boss_test_" + i), name);
+                bar.setColor(BossEvent.BossBarColor.values()[i]);
+                bar.setOverlay(BossEvent.BossBarOverlay.values()[i % BossEvent.BossBarOverlay.values().length]);
+                bar.setMax(100);
                 bar.setValue(75);
                 bar.addPlayer(player);
             }
@@ -356,7 +356,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
         Path custom = screenshot(context, "custom-live-bars");
         context.runOnClient(client -> {
             verifyTint(true, visible);
-            int longest = bars(client).values().stream().limit(visible).mapToInt(bar -> client.textRenderer.getWidth(bar.getName())).max().orElse(0);
+            int longest = bars(client).values().stream().limit(visible).mapToInt(bar -> client.font.width(bar.getName())).max().orElse(0);
             check(MODULE.getBaseWidth() >= longest + 1 && MODULE.getBaseHeight() == (visible - 1) * 19 + 14,
                     "editor bounds include long formatted names, their shadow and all visible rows");
             check(BossBarProbe.foreignRenders == 1 && BossBarProbe.foreignProgress == visible, "enabled module retains both foreign hook chains");
@@ -379,14 +379,14 @@ public final class BossBarClientTest implements FabricClientGameTest {
             }
         }
         for (int guiScale : new int[]{1, 2, 3}) {
-            context.runOnClient(client -> client.options.getGuiScale().setValue(guiScale));
+            context.runOnClient(client -> client.options.guiScale().set(guiScale));
             context.getInput().resizeWindow(1280, 720);
             for (float scale : new float[]{0.5F, 1, 2, 3}) {
                 context.runOnClient(client -> {
                     MODULE.renderHealth.setValue(true);
                     MODULE.renderText.setValue(false);
                     MODULE.setHudScale(scale);
-                    MODULE.setHudPosition(40, 40, client.getWindow().getWidth(), client.getWindow().getHeight());
+                    MODULE.setHudPosition(40, 40, client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight());
                 });
                 render(context, 2);
                 context.runOnClient(client -> {
@@ -394,15 +394,15 @@ public final class BossBarClientTest implements FabricClientGameTest {
                             .filter(quad -> !quad.texture().getPath().contains("notched")).findFirst().orElseThrow();
                     close(background.x2() - background.x1(), 182 * scale, "render width is exactly native 182px times the requested scale");
                     close(background.y2() - background.y1(), 5 * scale, "render height is native-relative too");
-                    close(background.x1() * (float) client.getWindow().getScaleFactor(), MODULE.getHudX(), "draw position matches the editor's physical X");
-                    close(background.y1() * (float) client.getWindow().getScaleFactor(), MODULE.getHudY(), "draw position matches the editor's physical Y");
-                    close(MODULE.getRenderHudScale(), scale * (float) client.getWindow().getScaleFactor(), "GUI and HUD scale are independent");
+                    close(background.x1() * (float) client.getWindow().getGuiScale(), MODULE.getHudX(), "draw position matches the editor's physical X");
+                    close(background.y1() * (float) client.getWindow().getGuiScale(), MODULE.getHudY(), "draw position matches the editor's physical Y");
+                    close(MODULE.getRenderHudScale(), scale * (float) client.getWindow().getGuiScale(), "GUI and HUD scale are independent");
                 });
                 if (guiScale == 2 && (scale == 0.5F || scale == 3)) screenshot(context, "native-scale-" + scale);
             }
         }
         context.runOnClient(client -> {
-            client.options.getGuiScale().setValue(2);
+            client.options.guiScale().set(2);
             resetBossBar();
             MODULE.renderText.setValue(true);
             MODULE.fillColor.setColor(FILL);
@@ -413,33 +413,33 @@ public final class BossBarClientTest implements FabricClientGameTest {
 
     private static void packetAndReload(ClientGameTestContext context, TestSingleplayerContext world) {
         world.getServer().runOnServer(server -> {
-            var bar = server.getBossBarManager().get(Identifier.of("phaze", "boss_test_0"));
-            bar.setName(Text.literal(LONG_NAME + " - renamed by server").formatted(Formatting.AQUA, Formatting.BOLD));
+            var bar = server.getCustomBossEvents().get(Identifier.fromNamespaceAndPath("phaze", "boss_test_0"));
+            bar.setName(Component.literal(LONG_NAME + " - renamed by server").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
             bar.setValue(50);
-            bar.setStyle(BossBar.Style.NOTCHED_20);
+            bar.setOverlay(BossEvent.BossBarOverlay.NOTCHED_20);
         });
         context.waitFor(client -> bars(client).values().stream().anyMatch(bar -> bar.getName().getString().endsWith("renamed by server")));
-        context.waitFor(client -> bars(client).values().stream().anyMatch(bar -> bar.getPercent() == 0.5F));
+        context.waitFor(client -> bars(client).values().stream().anyMatch(bar -> bar.getProgress() == 0.5F));
         render(context, 3);
         context.runOnClient(client -> {
-            int longest = bars(client).values().stream().limit(visibleRows(client)).mapToInt(bar -> client.textRenderer.getWidth(bar.getName())).max().orElse(0);
+            int longest = bars(client).values().stream().limit(visibleRows(client)).mapToInt(bar -> client.font.width(bar.getName())).max().orElse(0);
             check(MODULE.getBaseWidth() >= longest + 1, "server rename invalidates the cached layout");
-            var draw = new DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
+            var draw = new GuiGraphics(client, client.renderBuffers().bufferSource());
             MODULE.invalidateNameWidths();
             BossBarProbe.startWidths();
-            client.inGameHud.getBossBarHud().render(draw);
+            client.gui.getBossOverlay().render(draw);
             int first = BossBarProbe.widthReads;
-            draw.draw();
+            draw.flush();
             BossBarProbe.startWidths();
-            client.inGameHud.getBossBarHud().render(draw);
-            draw.draw();
+            client.gui.getBossOverlay().render(draw);
+            draw.flush();
             check(first == visibleRows(client) && BossBarProbe.widthReads == 0,
                     "unchanged names are measured once, not every rendered frame: first=" + first + ", second=" + BossBarProbe.widthReads);
             check(BossBarProbe.images == 0 && BossBarProbe.uploads == 0 && BossBarProbe.registrations == 0,
                     "normal draw does not create, upload or register textures");
             BossBarProbe.stop();
         });
-        var reload = context.computeOnClient(MinecraftClient::reloadResources);
+        var reload = context.computeOnClient(Minecraft::reloadResourcePacks);
         context.waitFor(client -> reload.isDone() && client.getOverlay() == null);
         check(!reload.isCompletedExceptionally(), "real resource reload succeeds with live bars");
         screenshot(context, "after-resource-reload");
@@ -450,7 +450,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
     private static void foreignHooks(ClientGameTestContext context) {
         context.runOnClient(client -> {
             MODULE.setHudScale(1.3F);
-            MODULE.setHudPosition(90, 70, client.getWindow().getWidth(), client.getWindow().getHeight());
+            MODULE.setHudPosition(90, 70, client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight());
             for (int mode = 0; mode < 5; mode++) {
                 BossBarProbe.clearForeignHooks();
                 BossBarProbe.cancelRender = mode == 0;
@@ -458,22 +458,22 @@ public final class BossBarClientTest implements FabricClientGameTest {
                 BossBarProbe.cancelProgress = mode == 2;
                 BossBarProbe.failProgress = mode == 3;
                 BossBarProbe.replaceProgress = mode == 4;
-                var draw = new DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
-                draw.getMatrices().translate(7.25F, 11.5F, 30);
-                Matrix4f before = new Matrix4f(draw.getMatrices().peek().getPositionMatrix());
+                var draw = new GuiGraphics(client, client.renderBuffers().bufferSource());
+                draw.pose().translate(7.25F, 11.5F, 30);
+                Matrix4f before = new Matrix4f(draw.pose().last().pose());
                 int previous = BossBarColorContext.setTint(0xFF80A0C0);
                 boolean thrown = false;
                 BossBarProbe.start();
                 try {
-                    client.inGameHud.getBossBarHud().render(draw);
+                    client.gui.getBossOverlay().render(draw);
                 } catch (BossBarProbe.ForeignRenderException expected) {
                     thrown = true;
                 } finally {
-                    check(draw.getMatrices().isEmpty() && draw.getMatrices().peek().getPositionMatrix().equals(before, 0.00001F),
+                    check(draw.pose().clear() && draw.pose().last().pose().equals(before, 0.00001F),
                             "foreign cancellation/exception leaves the caller's complete matrix stack intact: " + mode);
                     check(BossBarColorContext.applyTint(0xFFFFFFFF) == 0xFF80A0C0, "foreign cancellation/exception restores the caller's tint: " + mode);
                     BossBarColorContext.setTint(previous);
-                    draw.draw();
+                    draw.flush();
                 }
                 check(thrown == (mode == 1 || mode == 3), "foreign exceptions propagate unchanged");
                 check(BossBarProbe.foreignRenders == 1, "foreign top-level injection was really reached");
@@ -536,12 +536,12 @@ public final class BossBarClientTest implements FabricClientGameTest {
             }
             BossBarProbe.stop();
             NoRender.getInstance().setStateSilent(false);
-            client.options.hudHidden = true;
+            client.options.hideGui = true;
             BossBarProbe.start();
             render(client, 3);
             check(BossBarProbe.renders == 0, "F1 suppresses live boss bars too");
             BossBarProbe.stop();
-            client.options.hudHidden = false;
+            client.options.hideGui = false;
             resetBossBar();
         });
         screenshot(context, exordium ? "exordium-live-custom" : "gameplay-live-custom");
@@ -563,7 +563,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
         });
         var reload = context.computeOnClient(client -> {
             BossBarProbe.start();
-            return client.reloadResources();
+            return client.reloadResourcePacks();
         });
         context.waitFor(client -> reload.isDone() && client.getOverlay() == null);
         check(!reload.isCompletedExceptionally(), "resource reload succeeds with an already-cached Exordium Custom bar");
@@ -606,9 +606,9 @@ public final class BossBarClientTest implements FabricClientGameTest {
             render(context, 2);
             context.getInput().holdMouse(0);
             context.runOnClient(client -> {
-                check(((BossBarTestMixins.MouseState) client.mouse).phazeTest$getActiveButton() == 0,
+                check(((BossBarTestMixins.MouseState) client.mouseHandler).phazeTest$getActiveButton() == 0,
                         "Fabric delivered the synthetic mouse callback");
-                check(GLFW.glfwGetMouseButton(client.getWindow().getHandle(), 0) == GLFW.GLFW_RELEASE,
+                check(GLFW.glfwGetMouseButton(client.getWindow().getWindow(), 0) == GLFW.GLFW_RELEASE,
                         "Fabric's callback does not alter native GLFW button state");
             });
             mouse.hold(context);
@@ -650,18 +650,18 @@ public final class BossBarClientTest implements FabricClientGameTest {
             });
             screenshot(context, "editor-resize-3x");
             context.runOnClient(client -> {
-                check(GLFW.glfwGetMouseButton(client.getWindow().getHandle(), 0) == GLFW.GLFW_PRESS,
-                        "native mouse stays held across the resize screenshot; focused=" + client.isWindowFocused());
+                check(GLFW.glfwGetMouseButton(client.getWindow().getWindow(), 0) == GLFW.GLFW_PRESS,
+                        "native mouse stays held across the resize screenshot; focused=" + client.isWindowActive());
                 check(interaction("RECT_RESIZING"), "shared resizing remains active across the screenshot");
             });
             context.getInput().setCursorPos(50, 50);
             render(context, 3);
             context.runOnClient(client -> close(MODULE.getHudScale(), 0.5F,
                     "real corner drag reaches the 0.5x minimum; native="
-                            + GLFW.glfwGetMouseButton(client.getWindow().getHandle(), 0)
+                            + GLFW.glfwGetMouseButton(client.getWindow().getWindow(), 0)
                             + ", resizing=" + interaction("RECT_RESIZING")
-                            + ", pointer=" + client.mouse.getX() + "," + client.mouse.getY()
-                            + ", focused=" + client.isWindowFocused()));
+                            + ", pointer=" + client.mouseHandler.xpos() + "," + client.mouseHandler.ypos()
+                            + ", focused=" + client.isWindowActive()));
             screenshot(context, "editor-resize-half");
             mouse.release(context);
             render(context, 2);
@@ -727,7 +727,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
         });
     }
 
-    private static double[] measureFrames(MinecraftClient client, int frames) {
+    private static double[] measureFrames(Minecraft client, int frames) {
         GL11.glFinish();
         BossBarProbe.renders = 0;
         BossBarProbe.renderNanos = 0;
@@ -735,7 +735,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
         long started = System.nanoTime();
         try {
             for (int frame = 0; frame < frames; frame++) {
-                client.gameRenderer.render(RenderTickCounter.ZERO, true);
+                client.gameRenderer.render(DeltaTracker.ZERO, true);
                 GL11.glFinish();
             }
         } finally {
@@ -747,9 +747,9 @@ public final class BossBarClientTest implements FabricClientGameTest {
 
     private static void removeServerBars(TestSingleplayerContext world) {
         world.getServer().runOnServer(server -> {
-            for (var bar : List.copyOf(server.getBossBarManager().getAll())) {
-                bar.clearPlayers();
-                server.getBossBarManager().remove(bar);
+            for (var bar : List.copyOf(server.getCustomBossEvents().getEvents())) {
+                bar.removeAllPlayers();
+                server.getCustomBossEvents().remove(bar);
             }
         });
     }
@@ -757,7 +757,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
     private static void preview(ClientGameTestContext context) {
         context.runOnClient(client -> {
             resetBossBar();
-            MODULE.setHudPosition(80, 80, client.getWindow().getWidth(), client.getWindow().getHeight());
+            MODULE.setHudPosition(80, 80, client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight());
             MODULE.renderText.setValue(true);
             client.setScreen(new ChatScreen(""));
             BossBarProbe.start();
@@ -767,25 +767,25 @@ public final class BossBarClientTest implements FabricClientGameTest {
                     "empty-map editor preview still reaches vanilla progress and foreign hooks");
             check(BossBarColorContext.applyTint(0xFFFFFFFF) == 0xFFFFFFFF, "preview leaves subsequent GUI vertex tint untouched");
             BossBarProbe.stop();
-            var access = (BossBarHudAccess) client.inGameHud.getBossBarHud();
-            var draw = new DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
+            var access = (BossBarHudAccess) client.gui.getBossOverlay();
+            var draw = new GuiGraphics(client, client.renderBuffers().bufferSource());
             MODULE.invalidateNameWidths();
             BossBarProbe.startWidths();
             access.phaze$updateLayout();
             access.phaze$renderPreview(draw);
-            draw.draw();
+            draw.flush();
             int first = BossBarProbe.widthReads;
             BossBarProbe.startWidths();
             access.phaze$updateLayout();
             access.phaze$renderPreview(draw);
-            draw.draw();
+            draw.flush();
             check(first == 1 && BossBarProbe.widthReads == 0, "preview name width is cached across frames too");
             MODULE.renderText.setValue(false);
             MODULE.invalidateNameWidths();
             BossBarProbe.startWidths();
             access.phaze$updateLayout();
             access.phaze$renderPreview(draw);
-            draw.draw();
+            draw.flush();
             check(BossBarProbe.widthReads == 0, "hidden preview text is never measured");
             BossBarProbe.stop();
             MODULE.renderText.setValue(true);
@@ -818,7 +818,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
     }
 
     private static void compareUnchangedPixels(ClientGameTestContext context, Path vanilla, Path custom, int rows) {
-        int gui = context.computeOnClient(client -> (int) client.getWindow().getScaleFactor());
+        int gui = context.computeOnClient(client -> (int) client.getWindow().getGuiScale());
         try (var inA = Files.newInputStream(vanilla); var inB = Files.newInputStream(custom);
              NativeImage first = NativeImage.read(inA); NativeImage second = NativeImage.read(inB)) {
             int left = first.getWidth() / 2 - 91 * gui;
@@ -826,22 +826,22 @@ public final class BossBarClientTest implements FabricClientGameTest {
             for (int row = 0; row < rows; row++) {
                 for (int y = (3 + row * 19) * gui; y < (11 + row * 19) * gui; y++) {
                     for (int x = 0; x < first.getWidth(); x++) {
-                        check(first.getColorArgb(x, y) == second.getColorArgb(x, y), "custom fill leaves actual name pixels and shadows unchanged");
+                        check(first.getPixel(x, y) == second.getPixel(x, y), "custom fill leaves actual name pixels and shadows unchanged");
                     }
                 }
                 for (int y = (12 + row * 19) * gui; y < (17 + row * 19) * gui; y++) {
                     for (int x = left + 160 * gui; x < left + 180 * gui; x++) {
-                        check(first.getColorArgb(x, y) == second.getColorArgb(x, y), "custom fill leaves unfilled background/notch pixels unchanged");
+                        check(first.getPixel(x, y) == second.getPixel(x, y), "custom fill leaves unfilled background/notch pixels unchanged");
                     }
                     for (int x = left + 10 * gui; x < left + 100 * gui; x++) {
-                        if (first.getColorArgb(x, y) != second.getColorArgb(x, y)) changedFill++;
+                        if (first.getPixel(x, y) != second.getPixel(x, y)) changedFill++;
                     }
                 }
             }
             check(changedFill > 500, "custom fill really changed framebuffer pixels");
             for (int y = first.getHeight() - 60; y < first.getHeight() - 20; y++) {
                 for (int x = 0; x < 420; x++) {
-                    check(first.getColorArgb(x, y) == second.getColorArgb(x, y), "later GUI sprite/text sentinel is pixel-identical");
+                    check(first.getPixel(x, y) == second.getPixel(x, y), "later GUI sprite/text sentinel is pixel-identical");
                 }
             }
         } catch (IOException e) {
@@ -849,9 +849,9 @@ public final class BossBarClientTest implements FabricClientGameTest {
         }
     }
 
-    private static void requireIsolatedRun(MinecraftClient client) {
+    private static void requireIsolatedRun(Minecraft client) {
         try {
-            Path run = client.runDirectory.toPath().toRealPath();
+            Path run = client.gameDirectory.toPath().toRealPath();
             check(System.getProperty("fabric.client.gametest") != null && run.getParent().getFileName().equals(Path.of("build")),
                     "Boss Bar integration requires an isolated build/ runner");
             check(ConfigManager.getInstance().getConfigsDir().toPath().toRealPath().startsWith(run), "all config writes stay inside the runner");
@@ -871,12 +871,12 @@ public final class BossBarClientTest implements FabricClientGameTest {
         for (Module module : Main.getInstance().getModuleProvider().getModules()) module.setStateSilent(false);
     }
 
-    private static Map<UUID, ClientBossBar> bars(MinecraftClient client) {
-        return ((BossBarTestMixins.Bars) client.inGameHud.getBossBarHud()).phazeTest$getBars();
+    private static Map<UUID, LerpingBossEvent> bars(Minecraft client) {
+        return ((BossBarTestMixins.Bars) client.gui.getBossOverlay()).phazeTest$getBars();
     }
 
-    private static int visibleRows(MinecraftClient client) {
-        return Math.min(bars(client).size(), Math.max(1, (client.getWindow().getScaledHeight() / 3 - 12 + 18) / 19));
+    private static int visibleRows(Minecraft client) {
+        return Math.min(bars(client).size(), Math.max(1, (client.getWindow().getGuiScaledHeight() / 3 - 12 + 18) / 19));
     }
 
     private static boolean interaction(String field) {
@@ -897,7 +897,7 @@ public final class BossBarClientTest implements FabricClientGameTest {
     private static void menuHover(ClientGameTestContext context, double x, double y) {
         double[] point = context.computeOnClient(client -> {
             var menu = MenuScreen.INSTANCE;
-            double scale = menu.getOverlayRenderScale() * client.getWindow().getScaleFactor();
+            double scale = menu.getOverlayRenderScale() * client.getWindow().getGuiScale();
             double guiScale = MenuUiSettings.getInstance().getGuiScale();
             double centerX = menu.x + menu.width / 2, centerY = menu.y + menu.height / 2;
             return new double[]{(centerX + (x - centerX) * guiScale) * scale,
@@ -917,8 +917,8 @@ public final class BossBarClientTest implements FabricClientGameTest {
 
     private static void render(ClientGameTestContext context, int frames) { context.runOnClient(client -> render(client, frames)); }
 
-    private static void render(MinecraftClient client, int frames) {
-        for (int frame = 0; frame < frames; frame++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
+    private static void render(Minecraft client, int frames) {
+        for (int frame = 0; frame < frames; frame++) client.gameRenderer.render(DeltaTracker.ZERO, true);
     }
 
     private static double median(List<Double> values) {
@@ -982,16 +982,16 @@ public final class BossBarClientTest implements FabricClientGameTest {
                               int width, int height, int guiScale, int viewDistance, boolean hudHidden, boolean pause,
                               Consumer<Setting> settings, Consumer<Module> modules) {
         @SuppressWarnings("unchecked")
-        static SavedState capture(MinecraftClient client) {
+        static SavedState capture(Minecraft client) {
             var configs = ConfigManager.getInstance();
             return new SavedState((JsonObject) invoke(configs, "buildCurrentConfigJson"), BossBarProbe.field(ConfigManager.class, "currentConfig", configs),
-                    configs.getCurrentConfigName(), Lang.getActive(), client.currentScreen, client.getWindow().getWidth(), client.getWindow().getHeight(),
-                    client.options.getGuiScale().getValue(), client.options.getViewDistance().getValue(), client.options.hudHidden, client.options.pauseOnLostFocus,
+                    configs.getCurrentConfigName(), Lang.getActive(), client.screen, client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight(),
+                    client.options.guiScale().get(), client.options.renderDistance().get(), client.options.hideGui, client.options.pauseOnLostFocus,
                     (Consumer<Setting>) BossBarProbe.field(Setting.class, "globalChangeListener", null),
                     (Consumer<Module>) BossBarProbe.field(Module.class, "globalStateChangeListener", null));
         }
 
-        void restore(MinecraftClient client) {
+        void restore(Minecraft client) {
             try {
                 var configs = ConfigManager.getInstance();
                 invoke(configs, "applyInCodeDefaults");
@@ -999,9 +999,9 @@ public final class BossBarClientTest implements FabricClientGameTest {
                 setField(configs, "currentConfig", activeFile);
                 configs.setCurrentConfigName(activeName);
                 Lang.setActive(language);
-                client.options.getGuiScale().setValue(guiScale);
-                client.options.getViewDistance().setValue(viewDistance);
-                client.options.hudHidden = hudHidden;
+                client.options.guiScale().set(guiScale);
+                client.options.renderDistance().set(viewDistance);
+                client.options.hideGui = hudHidden;
                 client.options.pauseOnLostFocus = pause;
                 client.setScreen(screen);
                 CursorManager.forceArrow();
@@ -1013,27 +1013,27 @@ public final class BossBarClientTest implements FabricClientGameTest {
     }
 
     private static final class RenderFixture extends Screen {
-        RenderFixture() { super(Text.literal("Vanilla Boss Bar framebuffer reference")); }
+        RenderFixture() { super(Component.literal("Vanilla Boss Bar framebuffer reference")); }
 
         @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-            context.getMatrices().push();
-            context.getMatrices().translate(0, 0, 400);
+        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+            context.pose().pushPose();
+            context.pose().translate(0, 0, 400);
             context.fill(0, 0, width, height, 0xFF242424);
-            context.draw();
+            context.flush();
             BossBarProbe.start();
-            client.inGameHud.getBossBarHud().render(context);
-            context.drawGuiTexture(RenderLayer::getGuiTextured, SENTINEL, 182, 5, 0, 0, 12, height - 28, 182, 5);
-            context.drawTextWithShadow(textRenderer, "GUI sentinel", 12, height - 16, 0xFFFFFFFF);
-            context.draw();
+            minecraft.gui.getBossOverlay().render(context);
+            context.blitSprite(RenderType::guiTextured, SENTINEL, 182, 5, 0, 0, 12, height - 28, 182, 5);
+            context.drawString(font, "GUI sentinel", 12, height - 16, 0xFFFFFFFF);
+            context.flush();
             BossBarProbe.stop();
-            context.getMatrices().pop();
+            context.pose().popPose();
         }
 
         @Override
-        public boolean shouldPause() { return false; }
+        public boolean isPauseScreen() { return false; }
 
         @Override
-        public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {}
+        public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {}
     }
 }

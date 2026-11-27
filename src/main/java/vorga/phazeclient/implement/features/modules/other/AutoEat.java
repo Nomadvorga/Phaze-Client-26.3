@@ -1,14 +1,14 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -73,14 +73,14 @@ public final class AutoEat extends Module {
 
     @Override
     public void deactivate() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc != null) {
             finishEating(mc);
         }
     }
 
-    private void tick(MinecraftClient mc) {
-        if (mc == null || mc.player == null || mc.interactionManager == null) {
+    private void tick(Minecraft mc) {
+        if (mc == null || mc.player == null || mc.gameMode == null) {
             if (eating && mc != null) {
                 finishEating(mc);
             }
@@ -101,9 +101,9 @@ public final class AutoEat extends Module {
         // physical bite tick to its natural completion below - the bite
         // is server-tick driven and would resolve weirdly if we cancelled
         // it mid-use just because the user opened their inventory.
-        boolean screenOpen = mc.currentScreen != null;
+        boolean screenOpen = mc.screen != null;
 
-        int hunger = mc.player.getHungerManager().getFoodLevel();
+        int hunger = mc.player.getFoodData().getFoodLevel();
         int threshold = hungerThreshold.getInt();
 
         if (useCommand.isValue()) {
@@ -113,10 +113,10 @@ public final class AutoEat extends Module {
             if (screenOpen) {
                 return;
             }
-            if (hunger <= threshold && mc.getNetworkHandler() != null) {
+            if (hunger <= threshold && mc.getConnection() != null) {
                 long now = System.currentTimeMillis();
                 if (now - lastCommandMs > FEED_COMMAND_COOLDOWN_MS) {
-                    mc.getNetworkHandler().sendChatCommand("feed");
+                    mc.getConnection().sendCommand("feed");
                     lastCommandMs = now;
                 }
             }
@@ -153,11 +153,11 @@ public final class AutoEat extends Module {
             return;
         }
 
-        PlayerInventory inventory = mc.player.getInventory();
-        previousSlot = inventory.selectedSlot;
+        Inventory inventory = mc.player.getInventory();
+        previousSlot = inventory.selected;
         selectHotbarSlot(mc, foodSlot);
-        ActionResult result = mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
-        if (result.isAccepted()) {
+        InteractionResult result = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
+        if (result.consumesAction()) {
             eating = true;
         } else {
             // Item couldn't be used - swap back immediately.
@@ -171,20 +171,20 @@ public final class AutoEat extends Module {
      * to the server, mirroring how vanilla updates the slot when the user
      * scrolls or presses a number key.
      */
-    private void selectHotbarSlot(MinecraftClient mc, int slot) {
+    private void selectHotbarSlot(Minecraft mc, int slot) {
         if (mc == null || mc.player == null) {
             return;
         }
-        mc.player.getInventory().selectedSlot = slot;
-        if (mc.getNetworkHandler() != null) {
-            mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
+        mc.player.getInventory().selected = slot;
+        if (mc.getConnection() != null) {
+            mc.getConnection().send(new ServerboundSetCarriedItemPacket(slot));
         }
     }
 
-    private int findFoodInHotbar(PlayerEntity player) {
-        PlayerInventory inventory = player.getInventory();
+    private int findFoodInHotbar(Player player) {
+        Inventory inventory = player.getInventory();
         for (int i = 0; i < 9; i++) {
-            ItemStack stack = inventory.getStack(i);
+            ItemStack stack = inventory.getItem(i);
             if (isFood(stack)) {
                 return i;
             }
@@ -196,10 +196,10 @@ public final class AutoEat extends Module {
         if (stack == null || stack.isEmpty()) {
             return false;
         }
-        return stack.contains(DataComponentTypes.FOOD);
+        return stack.has(DataComponents.FOOD);
     }
 
-    private void finishEating(MinecraftClient mc) {
+    private void finishEating(Minecraft mc) {
         boolean wasEating = eating;
         eating = false;
         if (wasEating && previousSlot >= 0 && mc != null && mc.player != null) {

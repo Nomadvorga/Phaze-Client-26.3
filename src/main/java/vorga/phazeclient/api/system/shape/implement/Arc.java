@@ -1,14 +1,14 @@
 package vorga.phazeclient.api.system.shape.implement;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gl.Defines;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gl.ShaderProgramKey;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import net.minecraft.client.renderer.CompiledShaderProgram;
+import net.minecraft.client.renderer.ShaderDefines;
+import net.minecraft.client.renderer.ShaderProgram;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -18,7 +18,7 @@ import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.color.ColorUtil;
 
 public class Arc implements Shape, QuickImports {
-    private final ShaderProgramKey SHADER_KEY = new ShaderProgramKey(Identifier.of("phaze", "core/arc"), VertexFormats.POSITION, Defines.EMPTY);
+    private final ShaderProgram SHADER_KEY = new ShaderProgram(Identifier.fromNamespaceAndPath("phaze", "core/arc"), DefaultVertexFormat.POSITION, ShaderDefines.EMPTY);
     private final Vector3f scratchPosition = new Vector3f();
     private final Vector3f scratchSize = new Vector3f();
     private final Vector4f scratchRound = new Vector4f();
@@ -37,10 +37,10 @@ public class Arc implements Shape, QuickImports {
         RenderSystem.enableCull();
 
         if (window() == null) return;
-        float scale = (float) window().getScaleFactor();
+        float scale = (float) window().getGuiScale();
         float alpha = RenderSystem.getShaderColor()[3];
 
-        Matrix4f matrix4f = shape.getMatrix().peek().getPositionMatrix();
+        Matrix4f matrix4f = shape.getMatrix().last().pose();
         Vector3f pos = matrix4f.transformPosition(shape.getX(), shape.getY(), 0, scratchPosition).mul(scale);
         Vector3f size = matrix4f.getScale(scratchSize).mul(scale);
         Vector4f round = scratchRound.set(shape.getRound()).mul(size.y);
@@ -48,21 +48,21 @@ public class Arc implements Shape, QuickImports {
         float width = shape.getWidth() * size.x;
         float height = shape.getHeight() * size.y;
 
-        BufferBuilder buffer = tessellator().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION);
+        BufferBuilder buffer = tessellator().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
         drawEngine.quad(matrix4f, buffer, shape.getX(), shape.getY(), shape.getWidth(), shape.getHeight());
 
-        ShaderProgram shader = RenderSystem.setShader(SHADER_KEY);
+        CompiledShaderProgram shader = RenderSystem.setShader(SHADER_KEY);
         if (shader == null) return;
-        shader.getUniformOrDefault("size").set(width, height);
-        shader.getUniformOrDefault("location").set(pos.x, window().getHeight() - height - pos.y);
-        shader.getUniformOrDefault("radius").set(round.x);
-        shader.getUniformOrDefault("thickness").set(shape.getThickness());
-        shader.getUniformOrDefault("start").set(shape.getStart());
-        shader.getUniformOrDefault("end").set(shape.getEnd());
-        shader.getUniformOrDefault("color1").set(ColorUtil.redf(shape.getColor().x),ColorUtil.greenf(shape.getColor().x),ColorUtil.bluef(shape.getColor().x),ColorUtil.alphaf(ColorUtil.multAlpha(shape.getColor().x,alpha)));
-        shader.getUniformOrDefault("color2").set(ColorUtil.redf(shape.getColor().y),ColorUtil.greenf(shape.getColor().y),ColorUtil.bluef(shape.getColor().y),ColorUtil.alphaf(ColorUtil.multAlpha(shape.getColor().y,alpha)));
+        shader.safeGetUniform("size").set(width, height);
+        shader.safeGetUniform("location").set(pos.x, window().getScreenHeight() - height - pos.y);
+        shader.safeGetUniform("radius").set(round.x);
+        shader.safeGetUniform("thickness").set(shape.getThickness());
+        shader.safeGetUniform("start").set(shape.getStart());
+        shader.safeGetUniform("end").set(shape.getEnd());
+        shader.safeGetUniform("color1").set(ColorUtil.redf(shape.getColor().x),ColorUtil.greenf(shape.getColor().x),ColorUtil.bluef(shape.getColor().x),ColorUtil.alphaf(ColorUtil.multAlpha(shape.getColor().x,alpha)));
+        shader.safeGetUniform("color2").set(ColorUtil.redf(shape.getColor().y),ColorUtil.greenf(shape.getColor().y),ColorUtil.bluef(shape.getColor().y),ColorUtil.alphaf(ColorUtil.multAlpha(shape.getColor().y,alpha)));
 
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
         RenderSystem.disableBlend();
     }
 }

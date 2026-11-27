@@ -1,11 +1,11 @@
 package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import net.minecraft.client.render.BackgroundRenderer;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,7 +14,7 @@ import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 
 /**
  * Tints the fog colour vector returned by
- * {@link BackgroundRenderer#getFogColor} so the horizon, the
+ * {@link FogRenderer#computeFogColor} so the horizon, the
  * framebuffer clear-colour, and the {@code RenderSystem.setShaderFog}
  * uniform pick up the configured sky tint.
  *
@@ -23,7 +23,7 @@ import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
  * friends) draw the sky through their own {@code gbuffers_skybasic}
  * shader which procedurally scatters light from the sun direction
  * and ignores the vanilla {@code skyColor} uniform entirely. As a
- * result, tinting only the {@link ClientWorld#getSkyColor} accessor
+ * result, tinting only the {@link ClientLevel#getSkyColor} accessor
  * never reaches the visible sky-dome under those packs - the
  * scattering shader rebuilds the colour from physics.
  *
@@ -58,17 +58,17 @@ import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
  * be confusing if overridden by a sky tint, so we leave them
  * alone.
  */
-@Mixin(value = BackgroundRenderer.class, priority = 900)
+@Mixin(value = FogRenderer.class, priority = 900)
 public abstract class BackgroundRendererSkyCustomizerMixin {
 
-    @ModifyReturnValue(method = "getFogColor", at = @At("RETURN"))
-    private static Vector4f phaze$tintFogColor(Vector4f vanilla, Camera camera, float tickDelta, ClientWorld world,
+    @ModifyReturnValue(method = "computeFogColor", at = @At("RETURN"))
+    private static Vector4f phaze$tintFogColor(Vector4f vanilla, Camera camera, float tickDelta, ClientLevel world,
                                                int viewDistance, float skyDarkness) {
         if (vanilla == null) {
             return vanilla;
         }
         if (camera != null) {
-            switch (camera.getSubmersionType()) {
+            switch (camera.getFluidInCamera()) {
                 case WATER:
                 case LAVA:
                 case POWDER_SNOW:
@@ -76,9 +76,9 @@ public abstract class BackgroundRendererSkyCustomizerMixin {
                 default:
                     break;
             }
-            if (camera.getFocusedEntity() instanceof LivingEntity living
-                    && (living.hasStatusEffect(StatusEffects.BLINDNESS)
-                    || living.hasStatusEffect(StatusEffects.DARKNESS))) {
+            if (camera.getEntity() instanceof LivingEntity living
+                    && (living.hasEffect(MobEffects.BLINDNESS)
+                    || living.hasEffect(MobEffects.DARKNESS))) {
                 return vanilla;
             }
         }
@@ -91,7 +91,7 @@ public abstract class BackgroundRendererSkyCustomizerMixin {
         int working = incoming;
         SkyCustomizer module = SkyCustomizer.getInstance();
         if (module != null && module.isEnabled()) {
-            float brightness = world != null ? world.getSkyBrightness(tickDelta) : 0.5F;
+            float brightness = world != null ? world.getSkyDarken(tickDelta) : 0.5F;
             working = module.applyToSky(incoming, brightness);
         }
 

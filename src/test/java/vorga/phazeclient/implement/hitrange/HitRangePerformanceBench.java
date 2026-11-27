@@ -1,11 +1,11 @@
 package vorga.phazeclient.implement.hitrange;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.sun.management.ThreadMXBean;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.BufferAllocator;
-import net.minecraft.client.util.math.MatrixStack;
 import vorga.phazeclient.implement.features.modules.other.HitRange;
 
 import java.lang.invoke.MethodHandle;
@@ -26,9 +26,9 @@ public final class HitRangePerformanceBench {
             MethodHandle emitter = HitRangeGeometryChecks.emitter(mode);
             HitRangeGeometryChecks.LegacyGeometry legacy = new HitRangeGeometryChecks.LegacyGeometry(config);
             for (int players : new int[]{1, 16}) {
-                MatrixStack[] matrices = new MatrixStack[players];
-                for (int p = 0; p < players; p++) { matrices[p] = new MatrixStack(); matrices[p].translate(p * 5.25, -1.5, -8.25); }
-                try (BufferAllocator allocator = new BufferAllocator(262144)) {
+                PoseStack[] matrices = new PoseStack[players];
+                for (int p = 0; p < players; p++) { matrices[p] = new PoseStack(); matrices[p].translate(p * 5.25, -1.5, -8.25); }
+                try (ByteBufferBuilder allocator = new ByteBufferBuilder(262144)) {
                     Work old = () -> frame(mode, matrices, allocator, legacy, null);
                     Work current = () -> frame(mode, matrices, allocator, null, emitter);
                     for (int warm = 0; warm < 3000; warm++) { old.run(); current.run(); }
@@ -45,16 +45,16 @@ public final class HitRangePerformanceBench {
         }
     }
 
-    private static void frame(String mode, MatrixStack[] matrices, BufferAllocator allocator,
+    private static void frame(String mode, PoseStack[] matrices, ByteBufferBuilder allocator,
                               HitRangeGeometryChecks.LegacyGeometry legacy, MethodHandle current) throws Throwable {
-        BufferBuilder builder = new BufferBuilder(allocator, HitRangeGeometryChecks.drawMode(mode), VertexFormats.POSITION_COLOR);
-        for (MatrixStack matrix : matrices) {
+        BufferBuilder builder = new BufferBuilder(allocator, HitRangeGeometryChecks.drawMode(mode), DefaultVertexFormat.POSITION_COLOR);
+        for (PoseStack matrix : matrices) {
             if (legacy != null) legacy.emit(mode, matrix, builder, 0.125F, 0x804080C0);
             else current.invokeExact(matrix, builder, 0.125F, 0x804080C0);
         }
-        try (BuiltBuffer built = builder.end()) {
-            if (mode.equals("Thick")) built.sortQuads(allocator, com.mojang.blaze3d.systems.VertexSorter.BY_DISTANCE);
-            sink += Float.floatToIntBits(built.getBuffer().getFloat(0));
+        try (MeshData built = builder.buildOrThrow()) {
+            if (mode.equals("Thick")) built.sortQuads(allocator, com.mojang.blaze3d.vertex.VertexSorting.DISTANCE_TO_ORIGIN);
+            sink += Float.floatToIntBits(built.vertexBuffer().getFloat(0));
         }
         allocator.clear();
     }

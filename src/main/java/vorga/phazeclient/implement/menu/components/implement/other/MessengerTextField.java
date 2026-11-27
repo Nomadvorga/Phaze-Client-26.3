@@ -1,7 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.util.math.MatrixStack;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -11,8 +9,9 @@ import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.implement.menu.MenuStyle;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.function.Predicate;
+import net.minecraft.client.Minecraft;
 
 /**
  * One-line input used by the messenger's forms: nickname lookup, friend notes
@@ -66,12 +65,12 @@ final class MessengerTextField implements QuickImports {
         invalid = next;
     }
 
-    void render(MatrixStack matrices, float x, float y, float w, String placeholder, float alpha) {
+    void render(PoseStack matrices, float x, float y, float w, String placeholder, float alpha) {
         render(matrices, x, y, w, placeholder, null, alpha);
     }
 
     /** {@code prefix} is a muted label inside the box, before the value (the "X:" of a coordinate). */
-    void render(MatrixStack matrices, float x, float y, float w, String placeholder, String prefix, float alpha) {
+    void render(PoseStack matrices, float x, float y, float w, String placeholder, String prefix, float alpha) {
         boxX = x;
         boxY = y;
         boxW = w;
@@ -88,7 +87,7 @@ final class MessengerTextField implements QuickImports {
         float textX = x + PAD;
         if (prefix != null && !prefix.isEmpty()) {
             MsdfRenderer.renderText(MsdfFonts.medium(), prefix, TEXT_SIZE,
-                    MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, alpha), matrices.peek().getPositionMatrix(),
+                    MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, alpha), matrices.last().pose(),
                     textX, textY, 0.0F);
             textX += width(prefix) + 3.0F;
         }
@@ -96,7 +95,7 @@ final class MessengerTextField implements QuickImports {
         if (value.isEmpty()) {
             if (!focused && placeholder != null) {
                 MsdfRenderer.renderText(MsdfFonts.medium(), placeholder, TEXT_SIZE,
-                        MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, alpha), matrices.peek().getPositionMatrix(),
+                        MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, alpha), matrices.last().pose(),
                         textX, textY, 0.0F);
             }
         } else {
@@ -108,7 +107,7 @@ final class MessengerTextField implements QuickImports {
                         .color(MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.CHIP_ACTIVE, MenuStyle.TEXT_PRIMARY, 0.35F), alpha)).build());
             }
             MsdfRenderer.renderText(MsdfFonts.medium(), visible, TEXT_SIZE,
-                    MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, alpha), matrices.peek().getPositionMatrix(),
+                    MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, alpha), matrices.last().pose(),
                     textX, textY, 0.0F);
         }
         if (focused && (System.currentTimeMillis() / 500L) % 2L == 0L) {
@@ -149,11 +148,11 @@ final class MessengerTextField implements QuickImports {
             return true;
         }
         if (control && keyCode == GLFW.GLFW_KEY_C) {
-            if (allSelected) MinecraftClient.getInstance().keyboard.setClipboard(value);
+            if (allSelected) Minecraft.getInstance().keyboardHandler.setClipboard(value);
             return true;
         }
         if (control && keyCode == GLFW.GLFW_KEY_V) {
-            String clipboard = MinecraftClient.getInstance().keyboard.getClipboard();
+            String clipboard = Minecraft.getInstance().keyboardHandler.getClipboard();
             if (clipboard != null) insert(clipboard.replace('\r', ' ').replace('\n', ' '));
             return true;
         }

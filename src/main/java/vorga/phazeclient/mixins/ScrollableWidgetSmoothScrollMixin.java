@@ -1,8 +1,8 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.EntryListWidget;
-import net.minecraft.client.gui.widget.ScrollableWidget;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractScrollArea;
+import net.minecraft.client.gui.components.AbstractSelectionList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -14,14 +14,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.Animations;
 
 /**
- * Smooth scrolling for any {@link ScrollableWidget} that's actually an
- * {@link EntryListWidget} (option lists, server lists, resource pack lists,
+ * Smooth scrolling for any {@link AbstractScrollArea} that's actually an
+ * {@link AbstractSelectionList} (option lists, server lists, resource pack lists,
  * etc.). Text-edit widgets also extend ScrollableWidget but we deliberately
  * skip those via an instanceof check so typing/cursor behaviour is untouched.
  *
  * <p>In 1.21.4 the field {@code scrollY} and the method {@code setScrollY}
- * live on {@link ScrollableWidget}; in earlier versions they lived on
- * {@link EntryListWidget} as {@code scrollAmount} / {@code setScrollAmount}.
+ * live on {@link AbstractScrollArea}; in earlier versions they lived on
+ * {@link AbstractSelectionList} as {@code scrollAmount} / {@code setScrollAmount}.
  * Targeting the parent class is forward-compatible with however the subclass
  * hierarchy evolves and lets us shadow the private field directly.
  *
@@ -38,10 +38,10 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
  *     vanilla's "scrollY -= delta * deltaPerScroll" math chains against the
  *     latest target instead of the in-flight smoothed value.
  */
-@Mixin(ScrollableWidget.class)
+@Mixin(AbstractScrollArea.class)
 public abstract class ScrollableWidgetSmoothScrollMixin {
 
-    @Shadow private double scrollY;
+    @Shadow private double scrollAmount;
 
     @Unique private double phaze$targetScroll;
     @Unique private double phaze$displayScroll;
@@ -59,19 +59,19 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
 
     @Unique
     private boolean phaze$shouldApply() {
-        if (!((Object) this instanceof EntryListWidget)) {
+        if (!((Object) this instanceof AbstractSelectionList)) {
             return false;
         }
         Animations module = Animations.getInstance();
         return module != null && module.isListSmoothScrollEnabled();
     }
 
-    @Inject(method = "setScrollY", at = @At("TAIL"))
+    @Inject(method = "setScrollAmount", at = @At("TAIL"))
     private void phaze$captureTargetAndRestore(double y, CallbackInfo ci) {
         if (!phaze$shouldApply()) {
             // Sync state so a later toggle-on doesn't see a stale display.
-            phaze$displayScroll = scrollY;
-            phaze$targetScroll = scrollY;
+            phaze$displayScroll = scrollAmount;
+            phaze$targetScroll = scrollAmount;
             return;
         }
 
@@ -82,16 +82,16 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
         // leaving the thumb visibly behind the cursor by however far
         // the lerp hadn't caught up yet.
         if (phaze$insideMouseDragged) {
-            phaze$displayScroll = scrollY;
-            phaze$targetScroll = scrollY;
+            phaze$displayScroll = scrollAmount;
+            phaze$targetScroll = scrollAmount;
             phaze$initialized = true;
             return;
         }
 
-        phaze$targetScroll = scrollY;
+        phaze$targetScroll = scrollAmount;
 
         if (!phaze$initialized) {
-            phaze$displayScroll = scrollY;
+            phaze$displayScroll = scrollAmount;
             phaze$initialized = true;
             return;
         }
@@ -99,7 +99,7 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
         // Roll vanilla's instant jump back: keep the field at the smooth
         // value so the upcoming renderList still draws from where we are,
         // not where we're going.
-        scrollY = phaze$displayScroll;
+        scrollAmount = phaze$displayScroll;
     }
 
     /*
@@ -126,14 +126,14 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
         phaze$insideMouseDragged = false;
     }
 
-    @Inject(method = "drawScrollbar", at = @At("HEAD"))
-    private void phaze$tickDecay(DrawContext context, CallbackInfo ci) {
+    @Inject(method = "renderScrollbar", at = @At("HEAD"))
+    private void phaze$tickDecay(GuiGraphics context, CallbackInfo ci) {
         if (!phaze$shouldApply()) {
             return;
         }
         if (!phaze$initialized) {
-            phaze$displayScroll = scrollY;
-            phaze$targetScroll = scrollY;
+            phaze$displayScroll = scrollAmount;
+            phaze$targetScroll = scrollAmount;
             phaze$initialized = true;
             return;
         }
@@ -156,7 +156,7 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
             phaze$displayScroll = phaze$targetScroll;
         }
 
-        scrollY = phaze$displayScroll;
+        scrollAmount = phaze$displayScroll;
     }
 
     @Inject(method = "mouseScrolled", at = @At("HEAD"), require = 0)
@@ -169,7 +169,7 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
         // Priming scrollY to targetScroll makes successive wheel ticks chain
         // from the latest target instead of the in-flight smoothed value -
         // otherwise rapid wheels would spread out as displayScroll caught up.
-        scrollY = phaze$targetScroll;
+        scrollAmount = phaze$targetScroll;
     }
 
     /**
@@ -180,18 +180,18 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
      * multiplier. Result for {@code lines = N} is the wheel advancing
      * N entries instead of the vanilla 1.
      *
-     * <p>Skipped for non-{@link EntryListWidget} widgets (e.g. text edits)
+     * <p>Skipped for non-{@link AbstractSelectionList} widgets (e.g. text edits)
      * and for any module-disabled state - in both cases the original
      * argument is returned untouched so vanilla feel is preserved.
      */
     @ModifyArg(
             method = "mouseScrolled",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/widget/ScrollableWidget;setScrollY(D)V"),
+                    target = "Lnet/minecraft/client/gui/components/AbstractScrollArea;setScrollAmount(D)V"),
             require = 0
     )
     private double phaze$multiplyWheelDelta(double newScrollY) {
-        if (!((Object) this instanceof EntryListWidget)) {
+        if (!((Object) this instanceof AbstractSelectionList)) {
             return newScrollY;
         }
         Animations module = Animations.getInstance();
@@ -211,7 +211,7 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
         // value (mirrors phaze$wheelChain's reasoning - phaze$shouldApply
         // there primed scrollY = targetScroll, but we may run before
         // phaze$shouldApply ever gated, so fall back to the field).
-        double anchor = phaze$initialized ? phaze$targetScroll : scrollY;
+        double anchor = phaze$initialized ? phaze$targetScroll : scrollAmount;
         return anchor + (newScrollY - anchor) * lines;
     }
 }

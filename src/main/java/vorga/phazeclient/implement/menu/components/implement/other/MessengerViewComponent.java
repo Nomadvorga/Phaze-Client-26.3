@@ -1,9 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -43,6 +40,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
 
 /**
  * Full-width messenger page. Layout calculations intentionally live in one
@@ -95,12 +95,12 @@ public final class MessengerViewComponent extends AbstractComponent {
     private static final float REQUEST_BUTTON_SIZE = CARD_AVATAR_SIZE;
     private static final float REQUEST_BUTTON_GAP = 4.0F;
     private static final float REQUEST_ICON_SIZE = 7.0F;
-    private static final Identifier ACCEPT_ICON = Identifier.of("phaze", "textures/menu/check.png");
-    private static final Identifier DECLINE_ICON = Identifier.of("phaze", "textures/menu/cross.png");
-    private static final Identifier SETTINGS_ICON = Identifier.of("phaze", "textures/menu/settings.png");
-    private static final Identifier POINT_ICON = Identifier.of("phaze", "textures/modules/death_coords.png");
-    private static final Identifier DEATH_ICON = Identifier.of("phaze", "textures/modules/skull-outline.png");
-    private static final Identifier CONFIG_ICON = Identifier.ofVanilla("textures/file.png");
+    private static final Identifier ACCEPT_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/check.png");
+    private static final Identifier DECLINE_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/cross.png");
+    private static final Identifier SETTINGS_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/settings.png");
+    private static final Identifier POINT_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/modules/death_coords.png");
+    private static final Identifier DEATH_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/modules/skull-outline.png");
+    private static final Identifier CONFIG_ICON = Identifier.withDefaultNamespace("textures/file.png");
     private static final float BLOCKED_ROW_HEIGHT = 25.0F;
     private static final float BLOCKED_ROW_STEP = BLOCKED_ROW_HEIGHT + 4.0F;
     private static final float UNBLOCK_TEXT_SIZE = 5.2F;
@@ -355,7 +355,7 @@ public final class MessengerViewComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         if (!shouldRender()) return;
         float inheritedAlpha = globalAlpha;
         globalAlpha *= pageAnimation.getOutputFloat();
@@ -404,7 +404,7 @@ public final class MessengerViewComponent extends AbstractComponent {
 
     /* ---- left panel ---------------------------------------------------- */
 
-    private void renderProfile(DrawContext context, float panelX, float panelY, float panelW,
+    private void renderProfile(GuiGraphics context, float panelX, float panelY, float panelW,
                                int mouseX, int mouseY) {
         drawSurface(context, panelX, panelY, panelW, PROFILE_HEIGHT, MenuStyle.CARD_INNER);
         String username = service.getCurrentUser() == null
@@ -432,7 +432,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return panelX + panelW - GEAR_SIZE - 4.0F;
     }
 
-    private void renderNavigation(DrawContext context, float navX, float navY, float navW,
+    private void renderNavigation(GuiGraphics context, float navX, float navY, float navW,
                                   int mouseX, int mouseY) {
         for (Section item : Section.values()) {
             float rowY = navY + item.ordinal() * (NAV_HEIGHT + NAV_GAP);
@@ -458,7 +458,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderFriendPreview(DrawContext context, float listX, float listY, float listW, float bottom,
+    private void renderFriendPreview(GuiGraphics context, float listX, float listY, float listW, float bottom,
                                      int mouseX, int mouseY) {
         drawText(context, Lang.t("messenger.friends"), listX + 2.0F, listY, 5.6F, MenuStyle.TEXT_PRIMARY, true);
         List<MessengerService.Friend> friends = service.getFriends();
@@ -503,7 +503,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return inside(mouseX, mouseY, listX, rowY, listW, COMPACT_FRIEND_ROW) ? index : -1;
     }
 
-    private void renderCompactFriend(DrawContext context, MessengerService.Friend friend,
+    private void renderCompactFriend(GuiGraphics context, MessengerService.Friend friend,
                                       float rowX, float rowY, float rowW, int mouseX, int mouseY) {
         boolean hovered = insideList(mouseX, mouseY, rowX, rowY, rowW, COMPACT_FRIEND_ROW);
         float hover = animatedHover("compact:" + friend.id(), hovered);
@@ -524,7 +524,7 @@ public final class MessengerViewComponent extends AbstractComponent {
 
     /* ---- center ------------------------------------------------------- */
 
-    private void renderCenter(DrawContext context, float contentX, float contentY, float contentW,
+    private void renderCenter(GuiGraphics context, float contentX, float contentY, float contentW,
                               float contentH, int mouseX, int mouseY) {
         if (form != Form.NONE) {
             renderForm(context, contentX, contentY, contentW, contentH, mouseX, mouseY);
@@ -577,7 +577,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderDirectHeader(DrawContext context, MessengerService.Conversation conversation,
+    private void renderDirectHeader(GuiGraphics context, MessengerService.Conversation conversation,
                                     float contentX, float contentY, float contentW, int mouseX, int mouseY) {
         renderConversationHeader(context, contentX, contentY, contentW, mouseX, mouseY);
         renderAvatar(context, contentX + 28.0F, contentY + 3.0F, 21.0F,
@@ -591,7 +591,7 @@ public final class MessengerViewComponent extends AbstractComponent {
     }
 
     /** The header card with the square back button every sub-page (DM, group, form) shares. */
-    private void renderConversationHeader(DrawContext context, float contentX, float contentY, float contentW,
+    private void renderConversationHeader(GuiGraphics context, float contentX, float contentY, float contentW,
                                           int mouseX, int mouseY) {
         drawChatCard(context, contentX, contentY, contentW, DIRECT_HEADER_HEIGHT, 0.0F);
         float backX = contentX + DIRECT_BACK_INSET;
@@ -611,7 +611,7 @@ public final class MessengerViewComponent extends AbstractComponent {
                 DIRECT_BACK_SIZE, DIRECT_BACK_SIZE);
     }
 
-    private void renderGroupHeader(DrawContext context, MessengerService.Group group,
+    private void renderGroupHeader(GuiGraphics context, MessengerService.Group group,
                                    float contentX, float contentY, float contentW, int mouseX, int mouseY) {
         renderConversationHeader(context, contentX, contentY, contentW, mouseX, mouseY);
         renderAvatarGrid(context, group.members(), contentX + 28.0F, contentY + 3.0F, 21.0F);
@@ -632,7 +632,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return contentX + contentW - HEADER_CONTROL_HEIGHT - HEADER_TEXT_INSET;
     }
 
-    private void renderPlusButton(DrawContext context, String key, float buttonX, float buttonY, int mouseX, int mouseY) {
+    private void renderPlusButton(GuiGraphics context, String key, float buttonX, float buttonY, int mouseX, int mouseY) {
         float size = HEADER_CONTROL_HEIGHT;
         float hover = animatedHover(key, inside(mouseX, mouseY, buttonX, buttonY, size, size));
         drawButtonSurface(context, buttonX, buttonY, size, size,
@@ -642,9 +642,9 @@ public final class MessengerViewComponent extends AbstractComponent {
         float stroke = 1.2F;
         float cx = buttonX + size / 2.0F;
         float cy = buttonY + size / 2.0F;
-        rectangle.render(ShapeProperties.create(context.getMatrices(), cx - arm / 2.0F, cy - stroke / 2.0F, arm, stroke)
+        rectangle.render(ShapeProperties.create(context.pose(), cx - arm / 2.0F, cy - stroke / 2.0F, arm, stroke)
                 .round(stroke / 2.0F).color(color).build());
-        rectangle.render(ShapeProperties.create(context.getMatrices(), cx - stroke / 2.0F, cy - arm / 2.0F, stroke, arm)
+        rectangle.render(ShapeProperties.create(context.pose(), cx - stroke / 2.0F, cy - arm / 2.0F, stroke, arm)
                 .round(stroke / 2.0F).color(color).build());
     }
 
@@ -670,7 +670,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         };
     }
 
-    private void renderRequestTabs(DrawContext context, float contentX, float contentY, float contentW,
+    private void renderRequestTabs(GuiGraphics context, float contentX, float contentY, float contentW,
                                    int mouseX, int mouseY) {
         float[][] rects = requestTabRects(contentX, contentY, contentW);
         String[] labels = requestTabLabels();
@@ -688,7 +688,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderGlobalMessages(DrawContext context, float contentX, float listTop,
+    private void renderGlobalMessages(GuiGraphics context, float contentX, float listTop,
                                       float contentW, float listBottom, int mouseX, int mouseY) {
         List<MessengerService.Message> list = service.getGlobalMessages();
         if (list.isEmpty()) {
@@ -698,7 +698,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         renderMessageList(context, list, contentX, listTop, contentW, listBottom, mouseX, mouseY);
     }
 
-    private void renderConversationMessages(DrawContext context, String conversationId, boolean group,
+    private void renderConversationMessages(GuiGraphics context, String conversationId, boolean group,
                                             float contentX, float listTop, float contentW, float listBottom,
                                             int mouseX, int mouseY) {
         List<MessengerService.Message> list = service.getMessages(conversationId);
@@ -715,7 +715,7 @@ public final class MessengerViewComponent extends AbstractComponent {
      * message: 0 shows the newest at the bottom, the maximum shows the oldest at the top, and
      * nothing beyond either end is reachable.
      */
-    private void renderMessageList(DrawContext context, List<MessengerService.Message> list,
+    private void renderMessageList(GuiGraphics context, List<MessengerService.Message> list,
                                    float contentX, float listTop, float contentW, float listBottom,
                                    int mouseX, int mouseY) {
         float rowW = contentW - 6.0F;
@@ -830,7 +830,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return cardIndex(mouseX, mouseY, listX, top - (float) listScroll, listW, cardHeight, step, listBottom, size);
     }
 
-    private void renderSectionRows(DrawContext context, float contentX, float listTop, float contentW,
+    private void renderSectionRows(GuiGraphics context, float contentX, float listTop, float contentW,
                                    float listBottom, int mouseX, int mouseY) {
         float viewport = listBottom - listTop;
         if (section == Section.GROUPS) {
@@ -899,7 +899,7 @@ public final class MessengerViewComponent extends AbstractComponent {
     }
 
     /** Centred in the list area, wrapped onto two lines when it would not fit on one. */
-    private void drawEmptyState(DrawContext context, String text, float listX, float listTop,
+    private void drawEmptyState(GuiGraphics context, String text, float listX, float listTop,
                                 float listW, float listBottom) {
         List<String> lines = splitToWidth(text, listW - 12.0F, EMPTY_STATE_TEXT_SIZE);
         float lineH = EMPTY_STATE_TEXT_SIZE + 3.0F;
@@ -910,10 +910,10 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderAddFriendRow(DrawContext context, float contentX, float rowY, float contentW,
+    private void renderAddFriendRow(GuiGraphics context, float contentX, float rowY, float contentW,
                                     int mouseX, int mouseY) {
         float fieldW = contentW - ADD_BUTTON_WIDTH - GAP;
-        nickField.render(context.getMatrices(), contentX, rowY, fieldW, Lang.t("messenger.nick_placeholder"),
+        nickField.render(context.pose(), contentX, rowY, fieldW, Lang.t("messenger.nick_placeholder"),
                 applyGlobalAlpha(1.0F));
         renderPrimaryButton(context, "requests:add", Lang.t("messenger.add"), contentX + fieldW + GAP, rowY,
                 ADD_BUTTON_WIDTH, MessengerTextField.HEIGHT, !nickField.value().isBlank() && !formPending, mouseX, mouseY);
@@ -924,7 +924,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderConversationCard(DrawContext context, MessengerService.Conversation conversation,
+    private void renderConversationCard(GuiGraphics context, MessengerService.Conversation conversation,
                                         float rowX, float rowY, float rowW, int mouseX, int mouseY) {
         boolean hovered = insideList(mouseX, mouseY, rowX, rowY, rowW, DIRECT_CARD_HEIGHT);
         float hover = animatedHover("conversation-card:" + conversation.id(), hovered);
@@ -945,7 +945,7 @@ public final class MessengerViewComponent extends AbstractComponent {
                 textX, nameY + CARD_TEXT_LINE_STEP, 5.2F, MenuStyle.TEXT_MUTED, false);
     }
 
-    private void renderGroupCard(DrawContext context, MessengerService.Group group,
+    private void renderGroupCard(GuiGraphics context, MessengerService.Group group,
                                  float rowX, float rowY, float rowW, int mouseX, int mouseY) {
         boolean hovered = insideList(mouseX, mouseY, rowX, rowY, rowW, DIRECT_CARD_HEIGHT);
         float hover = animatedHover("group-card:" + group.id(), hovered);
@@ -965,7 +965,7 @@ public final class MessengerViewComponent extends AbstractComponent {
                 textX, nameY + CARD_TEXT_LINE_STEP, 5.2F, MenuStyle.TEXT_MUTED, false);
     }
 
-    private void renderGroupInviteCard(DrawContext context, MessengerService.GroupInvite invite,
+    private void renderGroupInviteCard(GuiGraphics context, MessengerService.GroupInvite invite,
                                        float rowX, float rowY, float rowW, int mouseX, int mouseY) {
         float acceptX = requestAcceptX(rowX, rowW);
         float declineX = requestDeclineX(rowX, rowW);
@@ -988,7 +988,7 @@ public final class MessengerViewComponent extends AbstractComponent {
                 mouseX, mouseY, ERROR_COLOR);
     }
 
-    private void renderFriendRequestCard(DrawContext context, MessengerService.FriendRequest request,
+    private void renderFriendRequestCard(GuiGraphics context, MessengerService.FriendRequest request,
                                           float rowX, float rowY, float rowW, int mouseX, int mouseY) {
         float acceptX = requestAcceptX(rowX, rowW);
         float declineX = requestDeclineX(rowX, rowW);
@@ -1015,7 +1015,7 @@ public final class MessengerViewComponent extends AbstractComponent {
                 mouseX, mouseY, ERROR_COLOR);
     }
 
-    private void renderOutgoingRequestCard(DrawContext context, MessengerService.FriendRequest request,
+    private void renderOutgoingRequestCard(GuiGraphics context, MessengerService.FriendRequest request,
                                            float rowX, float rowY, float rowW, int mouseX, int mouseY) {
         float cancelX = requestDeclineX(rowX, rowW);
         float buttonY = rowY + CARD_AVATAR_INSET;
@@ -1044,7 +1044,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return requestDeclineX(rowX, rowW) - REQUEST_BUTTON_GAP - REQUEST_BUTTON_SIZE;
     }
 
-    private void renderSelectableUser(DrawContext context, String id, String username, float rowX,
+    private void renderSelectableUser(GuiGraphics context, String id, String username, float rowX,
                                       float rowY, float rowW, int mouseX, int mouseY) {
         boolean selected = id.equals(selectedFriendId) || id.equals(selectedConversationId);
         boolean hovered = insideList(mouseX, mouseY, rowX, rowY, rowW, BLOCKED_ROW_HEIGHT);
@@ -1082,13 +1082,13 @@ public final class MessengerViewComponent extends AbstractComponent {
     }
 
     /** A pill with the unread count, right-aligned at {@code right}; returns its width (0 when none). */
-    private float renderUnread(DrawContext context, int count, float right, float centerY) {
+    private float renderUnread(GuiGraphics context, int count, float right, float centerY) {
         if (count <= 0) return 0.0F;
         String text = count > 99 ? "99+" : String.valueOf(count);
         float w = Math.max(UNREAD_HEIGHT, MsdfFonts.bold().getWidth(text, 4.6F) + 6.0F);
         float pillX = right - w;
         float pillY = centerY - UNREAD_HEIGHT / 2.0F;
-        rectangle.render(ShapeProperties.create(context.getMatrices(), pillX, pillY, w, UNREAD_HEIGHT)
+        rectangle.render(ShapeProperties.create(context.pose(), pillX, pillY, w, UNREAD_HEIGHT)
                 .round(UNREAD_HEIGHT / 2.0F).color(applyGlobalAlpha(MenuStyle.CHIP_ACTIVE)).build());
         // Centred on the visible glyphs, not their advance: a lone "1" would otherwise sit off-centre.
         MsdfFont font = MsdfFonts.bold();
@@ -1099,7 +1099,7 @@ public final class MessengerViewComponent extends AbstractComponent {
     }
 
     /** One head, or a 2x2 grid of member heads in the same square. */
-    private void renderAvatarGrid(DrawContext context, List<MessengerService.GroupMember> members,
+    private void renderAvatarGrid(GuiGraphics context, List<MessengerService.GroupMember> members,
                                   float gridX, float gridY, float size) {
         int count = Math.min(4, members.size());
         if (count <= 1) {
@@ -1122,7 +1122,7 @@ public final class MessengerViewComponent extends AbstractComponent {
 
     /* ---- messages ----------------------------------------------------- */
 
-    private void renderMessage(DrawContext context, MessengerService.Message message, float rowX,
+    private void renderMessage(GuiGraphics context, MessengerService.Message message, float rowX,
                                float rowY, float rowW, int mouseX, int mouseY) {
         boolean hidden = isHiddenMessage(message);
         MessageView view = view(message);
@@ -1134,7 +1134,7 @@ public final class MessengerViewComponent extends AbstractComponent {
             renderAvatar(context, rowX, rowY + 1.0F, MESSAGE_AVATAR_SIZE, message.senderId(), message.senderUsername());
         }
         if (avatarHover > 0.0F) {
-            rectangle.render(ShapeProperties.create(context.getMatrices(), rowX, rowY + 1.0F,
+            rectangle.render(ShapeProperties.create(context.pose(), rowX, rowY + 1.0F,
                             MESSAGE_AVATAR_SIZE, MESSAGE_AVATAR_SIZE)
                     .round(avatarRadius(MESSAGE_AVATAR_SIZE))
                     .color(applyGlobalAlpha(MenuStyle.withAlpha(0xFFFFFFFF, avatarHover * 0.08F))).build());
@@ -1174,7 +1174,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return view;
     }
 
-    private void renderAttachment(DrawContext context, MessageView view, float cardX, float cardY,
+    private void renderAttachment(GuiGraphics context, MessageView view, float cardX, float cardY,
                                   float cardW, int mouseX, int mouseY) {
         MessengerService.Message message = view.message;
         MessengerService.Attachment attachment = message.attachment();
@@ -1303,7 +1303,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return contentX + contentW - SEND_WIDTH - GAP - inputBoxX(contentX);
     }
 
-    private void renderInput(DrawContext context, float contentX, float inputY, float contentW, int mouseX, int mouseY) {
+    private void renderInput(GuiGraphics context, float contentX, float inputY, float contentW, int mouseX, int mouseY) {
         updateMentions();
         float inputX = inputBoxX(contentX);
         float boxW = inputBoxWidth(contentX, contentW);
@@ -1317,9 +1317,9 @@ public final class MessengerViewComponent extends AbstractComponent {
             float cy = inputY + INPUT_HEIGHT / 2.0F;
             int color = applyGlobalAlpha(MenuStyle.mix(MenuStyle.TEXT_MUTED, MenuStyle.TEXT_PRIMARY,
                     attachOpen ? 1.0F : 0.55F + hover * 0.45F));
-            rectangle.render(ShapeProperties.create(context.getMatrices(), cx - arm / 2.0F, cy - stroke / 2.0F, arm, stroke)
+            rectangle.render(ShapeProperties.create(context.pose(), cx - arm / 2.0F, cy - stroke / 2.0F, arm, stroke)
                     .round(stroke / 2.0F).color(color).build());
-            rectangle.render(ShapeProperties.create(context.getMatrices(), cx - stroke / 2.0F, cy - arm / 2.0F, stroke, arm)
+            rectangle.render(ShapeProperties.create(context.pose(), cx - stroke / 2.0F, cy - arm / 2.0F, stroke, arm)
                     .round(stroke / 2.0F).color(color).build());
         }
         drawSurface(context, inputX, inputY, boxW, INPUT_HEIGHT, MenuStyle.CARD_INNER, MenuStyle.BORDER);
@@ -1346,7 +1346,7 @@ public final class MessengerViewComponent extends AbstractComponent {
                 if (start < end) {
                     float sx = startX + renderedTextWidth(input.substring(visibleStart, start), INPUT_TEXT_SIZE);
                     float sw = renderedTextWidth(input.substring(start, end), INPUT_TEXT_SIZE);
-                    rectangle.render(ShapeProperties.create(context.getMatrices(), sx, lineY, sw, lineHeight)
+                    rectangle.render(ShapeProperties.create(context.pose(), sx, lineY, sw, lineHeight)
                             .color(applyGlobalAlpha(MenuStyle.mix(MenuStyle.CHIP_ACTIVE, MenuStyle.TEXT_PRIMARY, 0.35F))).build());
                 }
             }
@@ -1354,7 +1354,7 @@ public final class MessengerViewComponent extends AbstractComponent {
             if (inputFocused && (System.currentTimeMillis() / 500L) % 2L == 0L) {
                 int caret = Math.max(visibleStart, Math.min(cursor, visibleEnd));
                 float caretX = startX + renderedTextWidth(input.substring(visibleStart, caret), INPUT_TEXT_SIZE);
-                rectangle.render(ShapeProperties.create(context.getMatrices(), caretX, lineY, 0.7F, lineHeight)
+                rectangle.render(ShapeProperties.create(context.pose(), caretX, lineY, 0.7F, lineHeight)
                         .color(applyGlobalAlpha(MenuStyle.TEXT_PRIMARY)).build());
             }
         }
@@ -1479,7 +1479,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return new float[]{inputBoxX(contentX), inputY - 4.0F - h, MENTION_MENU_WIDTH, h};
     }
 
-    private void renderMentionMenu(DrawContext context, float contentX, float inputY, int mouseX, int mouseY) {
+    private void renderMentionMenu(GuiGraphics context, float contentX, float inputY, int mouseX, int mouseY) {
         float[] menu = mentionMenuRect(contentX, inputY);
         float innerAlpha = ((MenuStyle.CARD_INNER >>> 24) & 0xFF) / 255.0F;
         int solid = 0xFF000000 | (MenuStyle.mix(MenuStyle.PANEL_BG, MenuStyle.CARD_INNER, innerAlpha) & 0x00FFFFFF);
@@ -1521,7 +1521,7 @@ public final class MessengerViewComponent extends AbstractComponent {
     }
 
     /** Draws text with every "@name" in the mention colour; plain text costs one call as before. */
-    private void drawMentionText(DrawContext context, String text, float textX, float textY, float size, int color) {
+    private void drawMentionText(GuiGraphics context, String text, float textX, float textY, float size, int color) {
         int at = text.indexOf('@');
         if (at < 0) {
             drawText(context, text, textX, textY, size, color, false);
@@ -1555,7 +1555,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return new float[]{contentX, inputY - 4.0F - h, ATTACH_MENU_WIDTH, h};
     }
 
-    private void renderAttachMenu(DrawContext context, float contentX, float inputY, int mouseX, int mouseY) {
+    private void renderAttachMenu(GuiGraphics context, float contentX, float inputY, int mouseX, int mouseY) {
         float[] menu = attachMenuRect(contentX, inputY);
         float innerAlpha = ((MenuStyle.CARD_INNER >>> 24) & 0xFF) / 255.0F;
         int solid = 0xFF000000 | (MenuStyle.mix(MenuStyle.PANEL_BG, MenuStyle.CARD_INNER, innerAlpha) & 0x00FFFFFF);
@@ -1706,7 +1706,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return contentY + contentH - FORM_BUTTON_HEIGHT - 6.0F;
     }
 
-    private void renderForm(DrawContext context, float contentX, float contentY, float contentW, float contentH,
+    private void renderForm(GuiGraphics context, float contentX, float contentY, float contentW, float contentH,
                             int mouseX, int mouseY) {
         renderConversationHeader(context, contentX, contentY, contentW, mouseX, mouseY);
         drawText(context, fitSingleLine(formTitle(), contentW - 34.0F, 6.4F, "..."), contentX + 28.0F,
@@ -1716,7 +1716,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         switch (form) {
             case CREATE_GROUP, INVITE -> {
                 if (form == Form.CREATE_GROUP) {
-                    nameField.render(context.getMatrices(), contentX, top, contentW, Lang.t("messenger.group_name"),
+                    nameField.render(context.pose(), contentX, top, contentW, Lang.t("messenger.group_name"),
                             applyGlobalAlpha(1.0F));
                 }
                 float labelY = form == Form.CREATE_GROUP ? top + MessengerTextField.HEIGHT + 7.0F : top + 1.0F;
@@ -1732,7 +1732,7 @@ public final class MessengerViewComponent extends AbstractComponent {
                         bottom - FORM_BUTTON_HEIGHT, contentW, FORM_BUTTON_HEIGHT, enabled, mouseX, mouseY);
             }
             case RENAME -> {
-                nameField.render(context.getMatrices(), contentX, top, contentW, Lang.t("messenger.group_name"),
+                nameField.render(context.pose(), contentX, top, contentW, Lang.t("messenger.group_name"),
                         applyGlobalAlpha(1.0F));
                 renderPrimaryButton(context, "form:submit", formPending ? "..." : Lang.t("messenger.save"), contentX,
                         top + MessengerTextField.HEIGHT + 6.0F, contentW, FORM_BUTTON_HEIGHT,
@@ -1751,7 +1751,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderPickList(DrawContext context, float listX, float listTop, float listW, float listBottom,
+    private void renderPickList(GuiGraphics context, float listX, float listTop, float listW, float listBottom,
                                 int mouseX, int mouseY) {
         List<MessengerService.Friend> friends = pickableFriends();
         listClipTop = listTop;
@@ -1769,7 +1769,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         context.disableScissor();
     }
 
-    private void renderPickRow(DrawContext context, MessengerService.Friend friend, float rowX, float rowY, float rowW,
+    private void renderPickRow(GuiGraphics context, MessengerService.Friend friend, float rowX, float rowY, float rowW,
                                int mouseX, int mouseY) {
         boolean picked = pickedFriends.contains(friend.id());
         boolean hovered = insideList(mouseX, mouseY, rowX, rowY, rowW, DIRECT_CARD_HEIGHT);
@@ -1788,7 +1788,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         float state = animatedState("pick-state:" + friend.id(), picked);
         int fill = MenuStyle.mix(MenuStyle.CARD_INNER, MenuStyle.ACCENT_GREEN, 0.20F + state * 0.35F);
         int border = MenuStyle.mix(MenuStyle.BORDER, MenuStyle.ACCENT_GREEN, 0.25F + state * 0.55F);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), checkX, checkY, PICK_CHECK_SIZE, PICK_CHECK_SIZE)
+        rectangle.render(ShapeProperties.create(context.pose(), checkX, checkY, PICK_CHECK_SIZE, PICK_CHECK_SIZE)
                 .round(avatarRadius(PICK_CHECK_SIZE)).thickness(1.2F)
                 .outlineColor(applyGlobalAlpha(border))
                 .color(applyGlobalAlpha(MenuStyle.withAlpha(fill, 0.35F + state * 0.65F))).build());
@@ -1799,7 +1799,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderSettings(DrawContext context, float contentX, float top, float contentW, float bottom,
+    private void renderSettings(GuiGraphics context, float contentX, float top, float contentW, float bottom,
                                 int mouseX, int mouseY) {
         MessengerPrefs prefs = MessengerPrefs.get();
         boolean[] values = settingValues(prefs);
@@ -1857,21 +1857,21 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderSwitch(DrawContext context, String key, float switchX, float switchY, boolean on, boolean dimmed) {
+    private void renderSwitch(GuiGraphics context, String key, float switchX, float switchY, boolean on, boolean dimmed) {
         float state = animatedState(key, on);
         int track = MenuStyle.mix(MenuStyle.mix(MenuStyle.PANEL_ROW, MenuStyle.CARD_INNER, 0.2F), MenuStyle.ACCENT_GREEN,
                 state * 0.85F);
         if (dimmed) track = MenuStyle.withAlpha(track, 0.5F);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), switchX, switchY, SWITCH_WIDTH, SWITCH_HEIGHT)
+        rectangle.render(ShapeProperties.create(context.pose(), switchX, switchY, SWITCH_WIDTH, SWITCH_HEIGHT)
                 .round(SWITCH_HEIGHT / 2.0F).thickness(1.0F)
                 .outlineColor(applyGlobalAlpha(MenuStyle.BORDER)).color(applyGlobalAlpha(track)).build());
         float knob = SWITCH_HEIGHT - 3.0F;
         float knobX = switchX + 1.5F + state * (SWITCH_WIDTH - knob - 3.0F);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), knobX, switchY + 1.5F, knob, knob)
+        rectangle.render(ShapeProperties.create(context.pose(), knobX, switchY + 1.5F, knob, knob)
                 .round(knob / 2.0F).color(applyGlobalAlpha(MenuStyle.withAlpha(0xFFFFFFFF, dimmed ? 0.5F : 0.95F))).build());
     }
 
-    private void renderPrimaryButton(DrawContext context, String key, String label, float buttonX, float buttonY,
+    private void renderPrimaryButton(GuiGraphics context, String key, String label, float buttonX, float buttonY,
                                      float buttonW, float buttonH, boolean enabled, int mouseX, int mouseY) {
         float hover = animatedHover(key, enabled && inside(mouseX, mouseY, buttonX, buttonY, buttonW, buttonH));
         drawButtonSurface(context, buttonX, buttonY, buttonW, buttonH,
@@ -1931,7 +1931,7 @@ public final class MessengerViewComponent extends AbstractComponent {
 
     /* ---- right panel -------------------------------------------------- */
 
-    private void renderDetails(DrawContext context, float panelX, float panelY, float panelW,
+    private void renderDetails(GuiGraphics context, float panelX, float panelY, float panelW,
                                float panelH, int mouseX, int mouseY) {
         if (groupPanelVisible()) {
             renderGroupPanel(context, selectedGroup(), panelX, panelY, panelW, panelH, mouseX, mouseY);
@@ -1984,11 +1984,11 @@ public final class MessengerViewComponent extends AbstractComponent {
         return panelY + 70.0F + MessengerTextField.HEIGHT + 4.0F;
     }
 
-    private void renderNote(DrawContext context, MessengerService.Friend selected, float panelX, float noteY, float panelW,
+    private void renderNote(GuiGraphics context, MessengerService.Friend selected, float panelX, float noteY, float panelW,
                             int mouseX, int mouseY) {
         if (isMe(selected.id())) return;
         if (editingNote) {
-            noteField.render(context.getMatrices(), panelX, noteY, panelW, Lang.t("messenger.note_placeholder"),
+            noteField.render(context.pose(), panelX, noteY, panelW, Lang.t("messenger.note_placeholder"),
                     applyGlobalAlpha(1.0F));
             return;
         }
@@ -2171,7 +2171,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return panelY + panelH - buttons * DETAIL_BUTTON_STEP + (DETAIL_BUTTON_STEP - DETAIL_BUTTON_HEIGHT);
     }
 
-    private void renderGroupPanel(DrawContext context, MessengerService.Group group, float panelX, float panelY,
+    private void renderGroupPanel(GuiGraphics context, MessengerService.Group group, float panelX, float panelY,
                                   float panelW, float panelH, int mouseX, int mouseY) {
         drawText(context, Lang.t("messenger.members") + " · " + group.members().size(), panelX + 2.0F, panelY + 2.0F,
                 5.6F, MenuStyle.TEXT_PRIMARY, true);
@@ -2225,7 +2225,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return split < 0 ? List.of(text) : List.of(text.substring(0, split), text.substring(split + 1));
     }
 
-    private void renderActionButton(DrawContext context, String key, String label, float buttonX, float buttonY,
+    private void renderActionButton(GuiGraphics context, String key, String label, float buttonX, float buttonY,
                                     float buttonW, int mouseX, int mouseY, boolean active, boolean destructive) {
         boolean hovered = inside(mouseX, mouseY, buttonX, buttonY, buttonW, 18.0F);
         float hover = animatedHover(key, hovered);
@@ -2240,13 +2240,13 @@ public final class MessengerViewComponent extends AbstractComponent {
                 MenuStyle.mix(text, MenuStyle.TEXT_PRIMARY, hover * 0.45F), true);
     }
 
-    private void renderRequestActionButton(DrawContext context, String key, Identifier icon, float buttonX, float buttonY,
+    private void renderRequestActionButton(GuiGraphics context, String key, Identifier icon, float buttonX, float buttonY,
                                            int mouseX, int mouseY, int accent) {
         float hover = animatedHover(key,
                 insideList(mouseX, mouseY, buttonX, buttonY, REQUEST_BUTTON_SIZE, REQUEST_BUTTON_SIZE));
         int fill = MenuStyle.mix(MenuStyle.CARD_INNER, accent, 0.20F + hover * 0.18F);
         int border = MenuStyle.mix(MenuStyle.BORDER, accent, 0.45F + hover * 0.30F);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), buttonX, buttonY,
+        rectangle.render(ShapeProperties.create(context.pose(), buttonX, buttonY,
                         REQUEST_BUTTON_SIZE, REQUEST_BUTTON_SIZE)
                 .round(avatarRadius(REQUEST_BUTTON_SIZE)).thickness(1.2F)
                 .outlineColor(applyGlobalAlpha(border)).color(applyGlobalAlpha(fill)).build());
@@ -2479,8 +2479,8 @@ public final class MessengerViewComponent extends AbstractComponent {
         if (hasInput && inside(mouseX, mouseY, inputX, inputY, inputW, INPUT_HEIGHT)) {
             inputFocused = true;
             int clicked = cursorFromMouse(mouseX, inputX, inputW);
-            if ((GLFW.glfwGetKey(MinecraftClient.getInstance().getWindow().getHandle(), GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
-                    || GLFW.glfwGetKey(MinecraftClient.getInstance().getWindow().getHandle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS)) {
+            if ((GLFW.glfwGetKey(Minecraft.getInstance().getWindow().getWindow(), GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
+                    || GLFW.glfwGetKey(Minecraft.getInstance().getWindow().getWindow(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS)) {
                 cursor = clicked;
             } else {
                 cursor = clicked;
@@ -2855,12 +2855,12 @@ public final class MessengerViewComponent extends AbstractComponent {
             return true;
         }
         if (control && keyCode == GLFW.GLFW_KEY_C) {
-            if (hasSelection()) MinecraftClient.getInstance().keyboard.setClipboard(selectedText());
+            if (hasSelection()) Minecraft.getInstance().keyboardHandler.setClipboard(selectedText());
             return true;
         }
         if (control && keyCode == GLFW.GLFW_KEY_X) {
             if (!sendPending && hasSelection()) {
-                MinecraftClient.getInstance().keyboard.setClipboard(selectedText());
+                Minecraft.getInstance().keyboardHandler.setClipboard(selectedText());
                 deleteSelection();
             }
             return true;
@@ -2901,7 +2901,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         if (keyCode == GLFW.GLFW_KEY_HOME) { cursor = 0; if (!control) selectionAnchor = cursor; return true; }
         if (keyCode == GLFW.GLFW_KEY_END) { cursor = input.length(); if (!control) selectionAnchor = cursor; return true; }
         if (keyCode == GLFW.GLFW_KEY_V && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
-            String clipboard = MinecraftClient.getInstance().keyboard.getClipboard();
+            String clipboard = Minecraft.getInstance().keyboardHandler.getClipboard();
             if (clipboard != null && !clipboard.isEmpty() && !sendPending) {
                 replaceSelection(clipboard);
             }
@@ -3221,7 +3221,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         return value + ellipsis;
     }
 
-    private void drawMarqueeLabel(DrawContext context, String key, String text, float size,
+    private void drawMarqueeLabel(GuiGraphics context, String key, String text, float size,
                                   float textX, float textY, float right, float top, float height,
                                   int color, boolean bold, boolean hovered) {
         String value = text == null ? "" : text.replace('\r', ' ').replace('\n', ' ');
@@ -3229,7 +3229,7 @@ public final class MessengerViewComponent extends AbstractComponent {
         label.updateHover(hovered);
         // SettingLabel intentionally uses the same bold MSDF atlas as module
         // labels, including the existing edge fade and hover marquee.
-        label.renderMsdf(context.getMatrices(), value, size, textX, textY,
+        label.renderMsdf(context.pose(), value, size, textX, textY,
                 right, top, height, applyGlobalAlpha(color));
     }
 
@@ -3256,51 +3256,51 @@ public final class MessengerViewComponent extends AbstractComponent {
         return animation.getOutputFloat();
     }
 
-    private void drawButtonSurface(DrawContext context, float drawX, float drawY, float drawW, float drawH,
+    private void drawButtonSurface(GuiGraphics context, float drawX, float drawY, float drawW, float drawH,
                                    int color, int border, float hover) {
         drawSurface(context, drawX, drawY, drawW, drawH,
                 MenuStyle.mix(color, 0xFFFFFFFF, hover * 0.08F),
                 MenuStyle.mix(border, 0xFFFFFFFF, hover * 0.12F));
     }
 
-    private void drawChatCard(DrawContext context, float drawX, float drawY, float drawW, float drawH,
+    private void drawChatCard(GuiGraphics context, float drawX, float drawY, float drawW, float drawH,
                               float hover) {
         drawChatCard(context, drawX, drawY, drawW, drawH, hover, 1.0F);
     }
 
-    private void drawChatCard(DrawContext context, float drawX, float drawY, float drawW, float drawH,
+    private void drawChatCard(GuiGraphics context, float drawX, float drawY, float drawW, float drawH,
                               float hover, float opacity) {
         // Match module-setting rows, including their translucent fill and soft outline.
         int color = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.settingSurface(false), 0xFFFFFFFF,
                 hover * 0.08F), opacity * 0.78F);
         int border = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.settingOutline(false), 0xFFFFFFFF,
                 hover * 0.12F), opacity * 0.74F);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), drawX, drawY, drawW, drawH)
+        rectangle.render(ShapeProperties.create(context.pose(), drawX, drawY, drawW, drawH)
                 .round(PANEL_RADIUS).softness(1.12F).thickness(1.2F)
                 .outlineColor(applyGlobalAlpha(border)).color(applyGlobalAlpha(color)).build());
     }
 
-    private void drawPanel(DrawContext context, float panelX, float panelY, float panelW, float panelH, int color) {
+    private void drawPanel(GuiGraphics context, float panelX, float panelY, float panelW, float panelH, int color) {
         drawSurface(context, panelX, panelY, panelW, panelH, color, MenuStyle.BORDER);
     }
 
-    private void drawSurface(DrawContext context, float drawX, float drawY, float drawW, float drawH, int color) {
+    private void drawSurface(GuiGraphics context, float drawX, float drawY, float drawW, float drawH, int color) {
         drawSurface(context, drawX, drawY, drawW, drawH, color, MenuStyle.BORDER);
     }
 
-    private void drawSurface(DrawContext context, float drawX, float drawY, float drawW, float drawH,
+    private void drawSurface(GuiGraphics context, float drawX, float drawY, float drawW, float drawH,
                              int color, int border) {
-        rectangle.render(ShapeProperties.create(context.getMatrices(), drawX, drawY, drawW, drawH)
+        rectangle.render(ShapeProperties.create(context.pose(), drawX, drawY, drawW, drawH)
                 .round(PANEL_RADIUS).thickness(1.5F)
                 .outlineColor(applyGlobalAlpha(border)).color(applyGlobalAlpha(color)).build());
     }
 
-    private void drawLine(DrawContext context, float lineX, float lineY, float lineW, int color) {
-        rectangle.render(ShapeProperties.create(context.getMatrices(), lineX, lineY, lineW, 0.8F)
+    private void drawLine(GuiGraphics context, float lineX, float lineY, float lineW, int color) {
+        rectangle.render(ShapeProperties.create(context.pose(), lineX, lineY, lineW, 0.8F)
                 .color(applyGlobalAlpha(color)).build());
     }
 
-    private void drawBadge(DrawContext context, float rowX, float rowY, float rowW, float rowH, String value) {
+    private void drawBadge(GuiGraphics context, float rowX, float rowY, float rowW, float rowH, String value) {
         float textSize = 4.4F;
         float textWidth = MsdfFonts.bold().getWidth(value, textSize);
         float badgeWidth = Math.max(10.0F, textWidth + 2.0F);
@@ -3312,14 +3312,14 @@ public final class MessengerViewComponent extends AbstractComponent {
     }
 
     /** "Online · HolyWorld" when a known server is shared, cut to {@code maxWidth}. */
-    private void drawStatus(DrawContext context, float statusX, float statusY, boolean online, String server, float maxWidth) {
+    private void drawStatus(GuiGraphics context, float statusX, float statusY, boolean online, String server, float maxWidth) {
         String text = Lang.t(online ? "messenger.online" : "messenger.offline");
         if (online && server != null) text = text + " · " + server;
         drawText(context, fitSingleLine(text, Math.max(10.0F, maxWidth), 4.8F, "..."), statusX, statusY,
                 4.8F, online ? MenuStyle.ACCENT_GREEN : MenuStyle.TEXT_MUTED, false);
     }
 
-    private void drawCenteredStatus(DrawContext context, float boxX, float boxY, float boxW, String userId) {
+    private void drawCenteredStatus(GuiGraphics context, float boxX, float boxY, float boxW, String userId) {
         boolean online = service.isUserOnline(userId);
         String server = serverName(userId);
         String text = Lang.t(online ? "messenger.online" : "messenger.offline");
@@ -3334,15 +3334,15 @@ public final class MessengerViewComponent extends AbstractComponent {
      * The head texture already carries its rounded corners, so an avatar is one textured quad
      * at exact float coordinates. A user who blocked the local player is shown anonymised.
      */
-    private void renderAvatar(DrawContext context, float avatarX, float avatarY, float size,
+    private void renderAvatar(GuiGraphics context, float avatarX, float avatarY, float size,
                               String userId, String name) {
         int head = service.isBlockedBy(userId) ? skins.anonymousHead() : skins.head(name);
         drawHead(context, head, avatarX, avatarY, size);
     }
 
     /** One atlas quad at float coordinates; it joins the open GUI batch instead of breaking it. */
-    private void drawHead(DrawContext context, int head, float drawX, float drawY, float size) {
-        skins.draw(context.getMatrices().peek().getPositionMatrix(), head, drawX, drawY, size,
+    private void drawHead(GuiGraphics context, int head, float drawX, float drawY, float size) {
+        skins.draw(context.pose().last().pose(), head, drawX, drawY, size,
                 applyGlobalAlpha(0xFFFFFFFF));
     }
 
@@ -3350,17 +3350,17 @@ public final class MessengerViewComponent extends AbstractComponent {
         return size * SkinAvatarService.HEAD_CORNER;
     }
 
-    private void drawCentered(DrawContext context, String text, float boxX, float boxY, float boxW,
+    private void drawCentered(GuiGraphics context, String text, float boxX, float boxY, float boxW,
                               float boxH, float size, int color, boolean bold) {
         MsdfFont font = bold ? MsdfFonts.bold() : MsdfFonts.medium();
         drawText(context, text, MenuStyle.centerMsdfTextX(font, text, size, boxX, boxW),
                 MenuStyle.centerMsdfTextY(size, boxY, boxH), size, color, bold);
     }
 
-    private void drawText(DrawContext context, String text, float textX, float textY, float size,
+    private void drawText(GuiGraphics context, String text, float textX, float textY, float size,
                           int color, boolean bold) {
         MsdfRenderer.renderText(bold ? MsdfFonts.bold() : MsdfFonts.medium(), text, size,
-                applyGlobalAlpha(color), context.getMatrices().peek().getPositionMatrix(), textX, textY, 0.0F);
+                applyGlobalAlpha(color), context.pose().last().pose(), textX, textY, 0.0F);
     }
 
     private static boolean inside(double mouseX, double mouseY, float boxX, float boxY, float boxW, float boxH) {

@@ -1,23 +1,23 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.Entity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.LightType;
 import vorga.phazeclient.implement.features.modules.other.StreamerMode;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /**
  * Render side of {@link BetterF3}. Stateless except for the rolling
@@ -58,27 +58,27 @@ public final class BetterF3Renderer {
     private BetterF3Renderer() {
     }
 
-    public static void render(DrawContext context) {
+    public static void render(GuiGraphics context) {
         BetterF3 module = BetterF3.getInstance();
         if (module == null || !module.isEnabled()) return;
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null || mc.world == null) return;
-        if (mc.textRenderer == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.level == null) return;
+        if (mc.font == null) return;
 
         // Always sample FPS - keeps the buffer warm even when the
         // FPS row is hidden, so toggling Show FPS doesn't briefly
         // draw an empty graph.
-        sampleFps(mc.getCurrentFps());
+        sampleFps(mc.getFps());
 
-        ClientPlayerEntity player = mc.player;
-        BlockPos pos = player.getBlockPos();
+        LocalPlayer player = mc.player;
+        BlockPos pos = player.blockPosition();
         boolean colorize = module.colorCoding.isValue();
         boolean shadow = module.textShadow.isValue();
 
         List<List<Segment>> rows = new ArrayList<>();
 
         if (module.showFps.isValue()) {
-            int fps = mc.getCurrentFps();
+            int fps = mc.getFps();
             rows.add(line("FPS", String.valueOf(fps),
                     colorize ? colorForFps(fps) : VALUE_DEFAULT));
         }
@@ -115,33 +115,33 @@ public final class BetterF3Renderer {
                 rows.add(line("Facing",
                     facingFor(player) + " ("
                             + String.format("yaw=%.1f, pitch=%.1f",
-                                    normalizedYaw(player.getYaw()), player.getPitch()) + ")",
+                                    normalizedYaw(player.getYRot()), player.getXRot()) + ")",
                     VALUE_DEFAULT));
         }
         if (module.showBiome.isValue()) {
-            String biome = mc.world.getBiome(pos).getKey()
-                    .map(k -> k.getValue().toString())
+            String biome = mc.level.getBiome(pos).unwrapKey()
+                    .map(k -> k.location().toString())
                     .orElse("unknown");
             rows.add(line("Biome", biome, VALUE_DEFAULT));
         }
         if (module.showLight.isValue()) {
-            int block = mc.world.getLightLevel(LightType.BLOCK, pos);
-            int sky = mc.world.getLightLevel(LightType.SKY, pos);
+            int block = mc.level.getBrightness(LightLayer.BLOCK, pos);
+            int sky = mc.level.getBrightness(LightLayer.SKY, pos);
             rows.add(line("Light", "block=" + block + ", sky=" + sky, VALUE_DEFAULT));
         }
         if (module.showDimension.isValue()) {
             rows.add(line("Dimension",
-                    mc.world.getRegistryKey().getValue().toString(),
+                    mc.level.dimension().location().toString(),
                     VALUE_DEFAULT));
         }
         if (module.showServer.isValue()) {
             String brand = "Singleplayer";
-            if (mc.getNetworkHandler() != null && mc.getCurrentServerEntry() != null) {
-                brand = mc.getCurrentServerEntry().address;
+            if (mc.getConnection() != null && mc.getCurrentServer() != null) {
+                brand = mc.getCurrentServer().ip;
             }
             int ping = -1;
-            if (mc.getNetworkHandler() != null && mc.player != null) {
-                var entry = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+            if (mc.getConnection() != null && mc.player != null) {
+                var entry = mc.getConnection().getPlayerInfo(mc.player.getUUID());
                 if (entry != null) ping = entry.getLatency();
             }
             // Ping value gets tier coloring like FPS (lower is
@@ -181,15 +181,15 @@ public final class BetterF3Renderer {
                     + System.getProperty("os.arch"), VALUE_DEFAULT));
         }
         if (module.showTargeted.isValue()) {
-            HitResult target = mc.crosshairTarget;
+            HitResult target = mc.hitResult;
             if (target instanceof BlockHitResult bhr && bhr.getType() == HitResult.Type.BLOCK) {
                 BlockPos bp = bhr.getBlockPos();
-                String id = mc.world.getBlockState(bp).getBlock().getName().getString();
+                String id = mc.level.getBlockState(bp).getBlock().getName().getString();
                 rows.add(line("Block",
                         id + " @ " + bp.getX() + " " + bp.getY() + " " + bp.getZ(),
                         VALUE_DEFAULT));
             } else if (target instanceof EntityHitResult ehr) {
-                Text n = ehr.getEntity().getDisplayName();
+                Component n = ehr.getEntity().getDisplayName();
                 rows.add(line("Entity", n == null ? "?" : n.getString(), VALUE_DEFAULT));
             }
         }
@@ -200,11 +200,11 @@ public final class BetterF3Renderer {
         int lineHeight = module.compactMode.isValue() ? 9 : 10;
         int x = 4;
         int y = 4;
-        int bgColor = mc.options.getTextBackgroundColor(0.5F);
+        int bgColor = mc.options.getBackgroundColor(0.5F);
 
         for (List<Segment> row : rows) {
             int rowWidth = 0;
-            for (Segment s : row) rowWidth += mc.textRenderer.getWidth(s.text);
+            for (Segment s : row) rowWidth += mc.font.width(s.text);
             // Vanilla-style backdrop spans the full row width plus
             // a 1 px outer pad on each side; height matches the
             // text-baseline + ascender that drawText produces.
@@ -212,11 +212,11 @@ public final class BetterF3Renderer {
             int sx = x;
             for (Segment s : row) {
                 if (shadow) {
-                    context.drawTextWithShadow(mc.textRenderer, s.text, sx, y, s.color);
+                    context.drawString(mc.font, s.text, sx, y, s.color);
                 } else {
-                    context.drawText(mc.textRenderer, s.text, sx, y, s.color, false);
+                    context.drawString(mc.font, s.text, sx, y, s.color, false);
                 }
-                sx += mc.textRenderer.getWidth(s.text);
+                sx += mc.font.width(s.text);
             }
             y += lineHeight;
         }
@@ -266,7 +266,7 @@ public final class BetterF3Renderer {
 
     /** Cardinal direction string for the player's yaw. */
     private static String facingFor(Entity entity) {
-        float yaw = normalizedYaw(entity.getYaw());
+        float yaw = normalizedYaw(entity.getYRot());
         if (yaw >= 315 || yaw < 45) return "South (+Z)";
         if (yaw < 135) return "West (-X)";
         if (yaw < 225) return "North (-Z)";
@@ -275,7 +275,7 @@ public final class BetterF3Renderer {
 
     /** Match vanilla F3's signed yaw display range. */
     private static float normalizedYaw(float yaw) {
-        return MathHelper.wrapDegrees(yaw);
+        return Mth.wrapDegrees(yaw);
     }
 
     /** FPS tier color: green &gt;= 60, yellow 30..59, red &lt; 30. */
@@ -304,7 +304,7 @@ public final class BetterF3Renderer {
      * One colored span of text in a row. Used to compose multi-color
      * rows (e.g. {@code "Pos: " <red> "x" "/" <green> "y"} in the
      * coords line) without breaking the row into multiple lines.
-     * The {@link Formatting} import isn't needed since we handle
+     * The {@link ChatFormatting} import isn't needed since we handle
      * raw ARGB ints directly via {@code drawText}'s color arg.
      */
     private record Segment(String text, int color) {

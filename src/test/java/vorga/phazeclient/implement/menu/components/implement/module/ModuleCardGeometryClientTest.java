@@ -1,12 +1,12 @@
 package vorga.phazeclient.implement.menu.components.implement.module;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -31,7 +31,7 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
     @Override
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
-        SavedState saved = context.computeOnClient(client -> new SavedState(client.currentScreen,
+        SavedState saved = context.computeOnClient(client -> new SavedState(client.screen,
                 MenuScreen.INSTANCE.getModuleDetailComponent().getModule(),
                 MenuScreen.INSTANCE.getModuleDetailComponent().scroll,
                 MenuScreen.INSTANCE.getModuleDetailComponent().smoothedScroll,
@@ -92,7 +92,7 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
             // No card/strip pixels may escape into the next grid row. The outline
             // softness can occupy a one-pixel fringe, so leave a two-pixel guard.
             for (float dx : new float[]{-2, row.width / 2, row.width + 2}) {
-                int pixel = pixels.getColorArgb(pixel(row.x + dx), pixel(row.y + row.getComponentHeight() + 3));
+                int pixel = pixels.getPixel(pixel(row.x + dx), pixel(row.y + row.getComponentHeight() + 3));
                 check((pixel & 0xFFFFFF) == 0, card.name + ": card does not spill into the following row");
             }
         }
@@ -185,7 +185,7 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
     private static int pixel(float coordinate) { return (int) Math.floor(coordinate * PIXEL_SCALE); }
 
     private static void color(NativeImage pixels, float x, float y, int expected, Card card, String message) {
-        int actual = pixels.getColorArgb(pixel(x), pixel(y));
+        int actual = pixels.getPixel(pixel(x), pixel(y));
         // The fixture is rendered through the menu's scaled matrix and the
         // batched rectangle shader, so exact RGB varies with the sampled
         // fractional edge. Geometry/input assertions below own the exact
@@ -272,18 +272,18 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
                 new Card("No lower rows", false, false, false, 98, 5));
         private boolean batched;
 
-        private FixtureScreen() { super(Text.literal("Module card geometry fixture")); }
+        private FixtureScreen() { super(Component.literal("Module card geometry fixture")); }
 
         @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
             context.fill(0, 0, width, height, 0xFF000000);
-            context.draw();
+            context.flush();
             float[] shaderColor = RenderSystem.getShaderColor().clone();
-            context.getMatrices().push();
+            context.pose().pushPose();
             try {
                 RenderSystem.setShaderColor(1, 1, 1, 1);
-                float scale = (float) (PIXEL_SCALE / client.getWindow().getScaleFactor());
-                context.getMatrices().scale(scale, scale, 1);
+                float scale = (float) (PIXEL_SCALE / minecraft.getWindow().getGuiScale());
+                context.pose().scale(scale, scale, 1);
                 if (batched) {
                     BatchedRectangle.beginScope();
                     check(BatchedRectangle.isBatching(), "batched card shader is available");
@@ -302,7 +302,7 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
                     if (batched) BatchedRectangle.endScope();
                 }
             } finally {
-                context.getMatrices().pop();
+                context.pose().popPose();
                 RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
             }
         }

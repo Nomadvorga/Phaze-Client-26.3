@@ -2,11 +2,11 @@ package vorga.phazeclient.implement.features.modules.hud;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.ActionResult;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 
@@ -47,17 +47,17 @@ public class KillStreakHud extends RectHudModule {
         registered = true;
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-            if (world.isClient() && isEnabled() && entity instanceof LivingEntity living) {
+            if (world.isClientSide() && isEnabled() && entity instanceof LivingEntity living) {
                 pendingTarget = living;
                 lastHitTime = System.currentTimeMillis();
             }
-            return ActionResult.PASS;
+            return InteractionResult.PASS;
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (!isEnabled() || client.player == null) return;
 
-            if (client.player.isDead() || client.player.getHealth() <= 0.0f) {
+            if (client.player.isDeadOrDying() || client.player.getHealth() <= 0.0f) {
                 streak = 0;
                 pendingTarget = null;
                 return;
@@ -66,8 +66,8 @@ public class KillStreakHud extends RectHudModule {
             if (pendingTarget != null) {
                 if (System.currentTimeMillis() - lastHitTime > 2500) {
                     pendingTarget = null;
-                } else if (pendingTarget.isDead() || pendingTarget.getHealth() <= 0.0f) {
-                    if (!playersOnly.isValue() || pendingTarget instanceof PlayerEntity) {
+                } else if (pendingTarget.isDeadOrDying() || pendingTarget.getHealth() <= 0.0f) {
+                    if (!playersOnly.isValue() || pendingTarget instanceof Player) {
                         streak++;
                     }
                     pendingTarget = null;
@@ -76,13 +76,13 @@ public class KillStreakHud extends RectHudModule {
         });
     }
 
-    public void render(DrawContext context) {
+    public void render(GuiGraphics context) {
         if (!isEnabled()) return;
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || (client.options != null && client.options.hudHidden)) return;
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || (client.options != null && client.options.hideGui)) return;
 
         String textStr = "Streak: " + streak;
-        int textWidth = client.textRenderer.getWidth(textStr);
+        int textWidth = client.font.width(textStr);
         int pad = 4;
         int width = textWidth + pad * 2;
         int height = 14;
@@ -95,6 +95,6 @@ public class KillStreakHud extends RectHudModule {
             context.fill(x, y, x + width, y + height, bg);
         }
 
-        context.drawText(client.textRenderer, textStr, x + pad, y + 3, 0xFFFFFFFF, textShadow.isValue());
+        context.drawString(client.font, textStr, x + pad, y + 3, 0xFFFFFFFF, textShadow.isValue());
     }
 }

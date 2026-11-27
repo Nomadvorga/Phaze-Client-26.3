@@ -12,9 +12,10 @@ import vorga.phazeclient.implement.menu.components.implement.other.SettingCompon
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group.GroupWindow;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group.WorldColorGroupWindow;
-import net.minecraft.client.gui.DrawContext;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
+
+import net.minecraft.client.gui.GuiGraphics;
 
 public class GroupComponent extends AbstractSettingComponent {
     private final CheckComponent checkComponent = new CheckComponent();
@@ -29,7 +30,7 @@ public class GroupComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         var labelFont = GuiFonts.getSize(14, INTER_BOLD);
 
@@ -52,7 +53,7 @@ public class GroupComponent extends AbstractSettingComponent {
         float activeProgress = (isGroupWindowOpen() || (setting.isCheckbox() && setting.isValue())) ? 1.0f : 0.0f;
 
         if (!worldColorStyle) {
-            resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.getMatrices());
+            resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.pose());
         }
         renderSettingCard(context, activeProgress, hoverProgress);
 
@@ -60,7 +61,7 @@ public class GroupComponent extends AbstractSettingComponent {
         String text = label.singleLine(setting.getLocalizedName());
         float labelRight = worldColorStyle ? x + width - openButtonWidth - 17.0F
                 : x + width - (setting.isCheckbox() ? 46.0F : 25.0F);
-        label.render(context.getMatrices(), labelFont, text, textX, centeredTextY(labelFont, text),
+        label.render(context.pose(), labelFont, text, textX, centeredTextY(labelFont, text),
                 labelRight, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
 

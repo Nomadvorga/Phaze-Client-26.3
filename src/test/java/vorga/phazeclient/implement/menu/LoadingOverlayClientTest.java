@@ -1,13 +1,13 @@
 package vorga.phazeclient.implement.menu;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.SplashOverlay;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.resource.ResourceReload;
 import net.minecraft.util.Util;
+import net.minecraft.client.gui.screens.LoadingOverlay;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.server.packs.resources.ReloadInstance;
 import vorga.phazeclient.implement.menu.loading.BootstrapLoadingRenderer;
 
 import java.io.IOException;
@@ -24,15 +24,15 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
-        Screen saved = context.computeOnClient(client -> client.currentScreen);
+        Screen saved = context.computeOnClient(client -> client.screen);
         TestReload reload = new TestReload();
         AtomicInteger callbacks = new AtomicInteger();
-        SplashOverlay overlay = context.computeOnClient(client -> {
+        LoadingOverlay overlay = context.computeOnClient(client -> {
             verifyGlState();
             // Reinitialize programs and atlases with progress ZERO and a reload
             // that cannot complete. No font/shader readiness threshold can pass.
             BootstrapLoadingRenderer.close();
-            SplashOverlay result = new SplashOverlay(client, reload, failure -> {
+            LoadingOverlay result = new LoadingOverlay(client, reload, failure -> {
                 check(failure.isEmpty(), "successful reload callback");
                 callbacks.incrementAndGet();
             }, false);
@@ -56,9 +56,9 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
             screenshot(context, "loading-full-rounded", 1);
             context.runOnClient(client -> {
                 reload.complete = true;
-                client.getOverlay().render(new net.minecraft.client.gui.DrawContext(client,
-                        client.getBufferBuilders().getEntityVertexConsumers()), 0, 0, 0);
-                field(overlay, "reloadCompleteTime", Util.getMeasuringTimeMs() - 1000L);
+                client.getOverlay().render(new net.minecraft.client.gui.GuiGraphics(client,
+                        client.renderBuffers().bufferSource()), 0, 0, 0);
+                field(overlay, "reloadCompleteTime", Util.getMillis() - 1000L);
             });
             context.waitFor(client -> client.getOverlay() == null);
             check(callbacks.get() == 1, "completion callback fires exactly once and overlay closes");
@@ -79,13 +79,13 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
         try (var input = Files.newInputStream(screenshot); NativeImage pixels = NativeImage.read(input)) {
             int w = pixels.getWidth(), h = pixels.getHeight();
             for (int[] corner : new int[][]{{2, 2}, {w - 3, 2}, {2, h - 3}, {w - 3, h - 3}}) {
-                near(pixels.getColorArgb(corner[0], corner[1]), 0x4F9D76, 2, "opaque green background");
+                near(pixels.getPixel(corner[0], corner[1]), 0x4F9D76, 2, "opaque green background");
             }
             int whiteLogo = 0, minX = w, maxX = 0;
             int upper = 0, lower = 0;
             for (int y = (int) (h * 0.2F); y < h * 0.7F; y++) {
                 for (int x = 0; x < w; x++) {
-                    if (white(pixels.getColorArgb(x, y))) {
+                    if (white(pixels.getPixel(x, y))) {
                         whiteLogo++;
                         if (y < h * 0.48F) upper++; else lower++;
                         minX = Math.min(minX, x);
@@ -101,15 +101,15 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
             float top = Math.min(h - barHeight, h * 0.82F);
             int cy = (int) (top + barHeight / 2);
             if (progress == 0) {
-                check(!white(pixels.getColorArgb(w / 2, cy)), "empty progress has no fabricated fill");
+                check(!white(pixels.getPixel(w / 2, cy)), "empty progress has no fabricated fill");
             } else {
                 int filledMiddle = (int) (left + barWidth * progress / 2);
-                check(white(pixels.getColorArgb(filledMiddle, cy)), "white shader fill");
-                int corner = pixels.getColorArgb((int) Math.ceil(left), (int) Math.ceil(top));
-                int center = pixels.getColorArgb(filledMiddle, cy);
+                check(white(pixels.getPixel(filledMiddle, cy)), "white shader fill");
+                int corner = pixels.getPixel((int) Math.ceil(left), (int) Math.ceil(top));
+                int center = pixels.getPixel(filledMiddle, cy);
                 check(((corner >>> 16) & 255) + 30 < ((center >>> 16) & 255), "rounded shader clips corner, not a rectangle");
                 if (progress < 1) {
-                    check(!white(pixels.getColorArgb((int) (left + barWidth * 0.75F), cy)), "half progress leaves unfilled track");
+                    check(!white(pixels.getPixel((int) (left + barWidth * 0.75F), cy)), "half progress leaves unfilled track");
                 }
             }
             System.out.println("Loading overlay screenshot: " + screenshot);
@@ -144,16 +144,16 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
             TestReload failed = new TestReload();
             failed.failure = new IllegalStateException("Expected loading regression failure");
             failed.complete = true;
-            SplashOverlay replacement = new SplashOverlay(client, new TestReload(), ignored -> {}, true);
+            LoadingOverlay replacement = new LoadingOverlay(client, new TestReload(), ignored -> {}, true);
             AtomicInteger errors = new AtomicInteger();
-            SplashOverlay original = new SplashOverlay(client, failed, failure -> {
+            LoadingOverlay original = new LoadingOverlay(client, failed, failure -> {
                 check(failure.orElseThrow() == failed.failure, "reload exception delivered to recovery callback");
                 errors.incrementAndGet();
                 client.setOverlay(replacement);
             }, false);
             client.setOverlay(original);
-            original.render(new net.minecraft.client.gui.DrawContext(client,
-                    client.getBufferBuilders().getEntityVertexConsumers()), 0, 0, 0);
+            original.render(new net.minecraft.client.gui.GuiGraphics(client,
+                    client.renderBuffers().bufferSource()), 0, 0, 0);
             check(errors.get() == 1, "failure callback fires once");
             check(client.getOverlay() == replacement, "recovery overlay is not cleared by old reload");
             client.setOverlay(null);
@@ -170,9 +170,9 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
         }
     }
 
-    private static void field(SplashOverlay overlay, String name, Object value) {
+    private static void field(LoadingOverlay overlay, String name, Object value) {
         try {
-            Field field = SplashOverlay.class.getDeclaredField(name);
+            Field field = LoadingOverlay.class.getDeclaredField(name);
             field.setAccessible(true);
             field.set(overlay, value);
         } catch (ReflectiveOperationException e) {
@@ -184,13 +184,13 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
         if (!condition) throw new AssertionError(message);
     }
 
-    private static final class TestReload implements ResourceReload {
+    private static final class TestReload implements ReloadInstance {
         private volatile float progress;
         private volatile boolean complete;
         private RuntimeException failure;
-        @Override public CompletableFuture<?> whenComplete() { return new CompletableFuture<>(); }
-        @Override public float getProgress() { return progress; }
-        @Override public boolean isComplete() { return complete; }
-        @Override public void throwException() { if (failure != null) throw failure; }
+        @Override public CompletableFuture<?> done() { return new CompletableFuture<>(); }
+        @Override public float getActualProgress() { return progress; }
+        @Override public boolean isDone() { return complete; }
+        @Override public void checkExceptions() { if (failure != null) throw failure; }
     }
 }

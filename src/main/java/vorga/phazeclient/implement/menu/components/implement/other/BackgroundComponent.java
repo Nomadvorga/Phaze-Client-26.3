@@ -2,11 +2,10 @@ package vorga.phazeclient.implement.menu.components.implement.other;
 
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -27,7 +26,7 @@ import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.SettingLabel;
 import vorga.phazeclient.implement.config.ConfigManager;
 import vorga.phazeclient.core.Main;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +34,7 @@ import java.util.Map;
 @Setter
 @Accessors(chain = true)
 public class BackgroundComponent extends AbstractComponent {
-    private static final Identifier CONFIG_CROSS_ICON = Identifier.ofVanilla("textures/cross.png");
+    private static final Identifier CONFIG_CROSS_ICON = Identifier.withDefaultNamespace("textures/cross.png");
     private static final float TAB_TEXT_SIZE = 6.9F;
     private static final float FOOTER_TEXT_SIZE = 5.5F;
     private static final float CONFIG_TEXT_SIZE = 6.0F;
@@ -70,12 +69,12 @@ public class BackgroundComponent extends AbstractComponent {
     private double smoothedConfigScroll;
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         // Apply the language selection from Theme each frame so a
         // mid-session locale flip repaints in the new strings without
         // a restart.
         Theme.getInstance().syncLanguage();
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
         // Sidebar is hidden while the CONFIGS view is active so the
         // configs list spans the full width of the menu's content
         // pane. Keep the same border / background panels otherwise so
@@ -120,7 +119,7 @@ public class BackgroundComponent extends AbstractComponent {
         }
     }
 
-    private void renderHeader(DrawContext context, int mouseX, int mouseY) {
+    private void renderHeader(GuiGraphics context, int mouseX, int mouseY) {
         String[] labels = {"MODS", "SETTINGS", "COSMETICS", "CONFIGS", "CHAT"};
         boolean settingsActive = isSettingsTabActive();
         boolean cosmeticsActive = isCosmeticsTabActive();
@@ -162,12 +161,12 @@ public class BackgroundComponent extends AbstractComponent {
         return MsdfFonts.bold().getWidth(topTabText(label), TAB_TEXT_SIZE) + TOP_TAB_HORIZONTAL_PADDING;
     }
 
-    public void renderPageTransitionMask(DrawContext context, float alpha) {
+    public void renderPageTransitionMask(GuiGraphics context, float alpha) {
         if (alpha <= 0.001F) {
             return;
         }
 
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
         float contentY = y + HEADER_HEIGHT + 1.0F;
         float contentHeight = height - HEADER_HEIGHT - 2.0F;
         boolean fullWidthPage = MenuScreen.INSTANCE.isConfigsViewOpen()
@@ -196,8 +195,8 @@ public class BackgroundComponent extends AbstractComponent {
                 .build());
     }
 
-    private float drawTopTab(DrawContext context, int mouseX, int mouseY, float tabX, String label, boolean active) {
-        MatrixStack matrix = context.getMatrices();
+    private float drawTopTab(GuiGraphics context, int mouseX, int mouseY, float tabX, String label, boolean active) {
+        PoseStack matrix = context.pose();
         String displayLabel = topTabText(label);
         float tabWidth = getTopTabWidth(label);
         float tabY = y + (HEADER_HEIGHT - TOP_TAB_HEIGHT) / 2.0F;
@@ -233,7 +232,7 @@ public class BackgroundComponent extends AbstractComponent {
                 displayLabel,
                 TAB_TEXT_SIZE,
                 applyGlobalAlpha(tabText),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), displayLabel, TAB_TEXT_SIZE, tabX, tabWidth),
                 MenuStyle.centerMsdfTextY(TAB_TEXT_SIZE, tabY, TOP_TAB_HEIGHT),
                 0.0F
@@ -245,8 +244,8 @@ public class BackgroundComponent extends AbstractComponent {
         return id;
     }
 
-    private void renderNewConfigButton(DrawContext context, int mouseX, int mouseY) {
-        MatrixStack matrix = context.getMatrices();
+    private void renderNewConfigButton(GuiGraphics context, int mouseX, int mouseY) {
+        PoseStack matrix = context.pose();
         float buttonX = x + 4.0F;
         float buttonY = y + HEADER_HEIGHT + 7.0F;
         float buttonWidth = SIDEBAR_WIDTH - 8.0F;
@@ -265,15 +264,15 @@ public class BackgroundComponent extends AbstractComponent {
                 label,
                 FOOTER_TEXT_SIZE,
                 MenuStyle.mix(MenuStyle.TEXT_MUTED, MenuStyle.TEXT_PRIMARY, 0.55F + hoverProgress * 0.45F),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), label, FOOTER_TEXT_SIZE, buttonX, buttonWidth),
                 MenuStyle.centerMsdfTextY(FOOTER_TEXT_SIZE, buttonY, FOOTER_BUTTON_HEIGHT),
                 0.0F
         );
     }
 
-    private void renderConfigs(DrawContext context, int mouseX, int mouseY) {
-        MatrixStack matrix = context.getMatrices();
+    private void renderConfigs(GuiGraphics context, int mouseX, int mouseY) {
+        PoseStack matrix = context.pose();
         String[] configs = configManager.getConfigList();
         float rowX = configRowX();
         float rowWidth = configRowWidth();
@@ -296,7 +295,7 @@ public class BackgroundComponent extends AbstractComponent {
 
         String currentConfig = configManager.getCurrentConfigName();
         Main.getInstance().getScissorManager().push(
-                matrix.peek().getPositionMatrix(), rowX, viewportY, rowWidth, viewportHeight
+                matrix.last().pose(), rowX, viewportY, rowWidth, viewportHeight
         );
         for (int i = 0; i < configs.length; i++) {
             String config = configs[i];
@@ -370,7 +369,7 @@ public class BackgroundComponent extends AbstractComponent {
                         editingText + "_",
                         CONFIG_TEXT_SIZE,
                         applyGlobalAlpha(MenuStyle.TEXT_PRIMARY),
-                        context.getMatrices().peek().getPositionMatrix(),
+                        context.pose().last().pose(),
                         rowX + CONFIG_TEXT_PADDING,
                         MenuStyle.centerMsdfTextY(CONFIG_TEXT_SIZE, rowY, CONFIG_ROW_HEIGHT),
                         0.0F
@@ -380,8 +379,8 @@ public class BackgroundComponent extends AbstractComponent {
         Main.getInstance().getScissorManager().pop();
     }
 
-    private void renderSidebarFooter(DrawContext context, int mouseX, int mouseY) {
-        MatrixStack matrix = context.getMatrices();
+    private void renderSidebarFooter(GuiGraphics context, int mouseX, int mouseY) {
+        PoseStack matrix = context.pose();
         float footerX = x + 4;
         float footerWidth = SIDEBAR_WIDTH - 8;
         float buttonGap = 4.0F;
@@ -405,7 +404,7 @@ public class BackgroundComponent extends AbstractComponent {
                 newConfigLabel,
                 FOOTER_TEXT_SIZE,
                 applyGlobalAlpha(MenuStyle.mix(MenuStyle.TEXT_MUTED, MenuStyle.TEXT_PRIMARY, 0.55F + newConfigHoverProgress * 0.45F)),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), newConfigLabel, FOOTER_TEXT_SIZE, footerX, footerWidth),
                 MenuStyle.centerMsdfTextY(FOOTER_TEXT_SIZE, newConfigY, FOOTER_BUTTON_HEIGHT),
                 0.0F
@@ -430,7 +429,7 @@ public class BackgroundComponent extends AbstractComponent {
                 editLabel,
                 FOOTER_TEXT_SIZE,
                 applyGlobalAlpha(MenuStyle.mix(MenuStyle.TEXT_PRIMARY, MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, 1.0F), editHoverProgress)),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), editLabel, FOOTER_TEXT_SIZE, footerX, footerWidth),
                 MenuStyle.centerMsdfTextY(FOOTER_TEXT_SIZE, editHudY, FOOTER_BUTTON_HEIGHT),
                 0.0F
@@ -472,8 +471,8 @@ public class BackgroundComponent extends AbstractComponent {
         float editHudY = footerStartY() - 5.0F;
         if (MathUtil.isHovered(mouseX, mouseY, footerX, editHudY, footerWidth, FOOTER_BUTTON_HEIGHT)) {
             playButtonClickSound();
-            MinecraftClient client = MinecraftClient.getInstance();
-            if (client != null && client.player != null && client.world != null) {
+            Minecraft client = Minecraft.getInstance();
+            if (client != null && client.player != null && client.level != null) {
                 client.setScreen(new ChatScreen(""));
             }
             return true;
@@ -769,8 +768,8 @@ public class BackgroundComponent extends AbstractComponent {
      * CONFIGS tab. Hover animates a soft outline glow so the hit
      * target reads even when there's no label text in the chip.
      */
-    private void drawImportPlus(DrawContext context, int mouseX, int mouseY, float tabX) {
-        MatrixStack matrix = context.getMatrices();
+    private void drawImportPlus(GuiGraphics context, int mouseX, int mouseY, float tabX) {
+        PoseStack matrix = context.pose();
         float tabY = y + (HEADER_HEIGHT - TOP_TAB_HEIGHT) / 2.0F;
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, tabX, tabY, TOP_TAB_HEIGHT, TOP_TAB_HEIGHT);
         if (hovered) {
@@ -815,7 +814,7 @@ public class BackgroundComponent extends AbstractComponent {
         float iconSize = TOP_TAB_HEIGHT * 0.50F;
         float chipCx = tabX + TOP_TAB_HEIGHT * 0.5F;
         float chipCy = tabY + TOP_TAB_HEIGHT * 0.5F;
-        matrix.push();
+        matrix.pushPose();
         // Translate-pivot-translate pattern: anchor the rotation at
         // the chip centre. Image internally rotates +90° around
         // its rect's (x+width, y) corner; combined with the matrix
@@ -826,7 +825,7 @@ public class BackgroundComponent extends AbstractComponent {
         // 90° internal rotation around (x+width, y) it covers the
         // chip-centred area.
         matrix.translate(chipCx, chipCy, 0.0F);
-        matrix.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(45.0F));
+        matrix.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(45.0F));
         matrix.translate(-chipCx, -chipCy, 0.0F);
         image.setTexture("phaze:textures/menu/cross.png")
                 .render(ShapeProperties.create(matrix,
@@ -834,10 +833,10 @@ public class BackgroundComponent extends AbstractComponent {
                         iconSize, iconSize)
                         .color(applyGlobalAlpha(iconColor))
                         .build());
-        matrix.pop();
+        matrix.popPose();
     }
 
-    private void renderConfigCross(MatrixStack matrix, float x, float y, float size, int color) {
+    private void renderConfigCross(PoseStack matrix, float x, float y, float size, int color) {
         // Keep the legacy icon quad bounds and tint, but sample the shared
         // MSDF atlas. In the menu render scope this appends one deferred quad
         // to the existing batch; there is intentionally no raster fallback.

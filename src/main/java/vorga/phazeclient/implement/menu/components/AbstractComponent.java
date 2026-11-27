@@ -1,12 +1,12 @@
 package vorga.phazeclient.implement.menu.components;
 
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import vorga.phazeclient.api.system.font.FontRenderer;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.trait.ResizableMovable;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvents;
 
 public abstract class AbstractComponent implements Component, QuickImports, ResizableMovable {
     public float x, y, width, height;
@@ -90,12 +90,12 @@ public abstract class AbstractComponent implements Component, QuickImports, Resi
     }
 
     protected void playButtonClickSound() {
-        net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+        net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
         if (client == null || client.getSoundManager() == null) {
             return;
         }
 
-        client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
     }
 
     protected int applyGlobalAlpha(int color) {

@@ -1,10 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.util.Identifier;
 import org.joml.Vector3f;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.util.*;
+import net.minecraft.resources.Identifier;
 
 /**
  * Clean-room 3D skin layer voxelizer.
@@ -76,13 +75,13 @@ public final class ThreeDSkinsVoxelizer {
         if (source != null) return bakeSource(source);
 
         try {
-            net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
             // Texture ownership belongs to the client thread. Never close its image.
-            if (client == null || !client.isOnThread()) return null;
+            if (client == null || !client.isSameThread()) return null;
             if (client != null && client.getTextureManager() != null) {
                 var tex = client.getTextureManager().getTexture(skinId);
-                if (tex instanceof net.minecraft.client.texture.NativeImageBackedTexture nibt && nibt.getImage() != null) {
-                    bake(skinId, nibt.getImage());
+                if (tex instanceof net.minecraft.client.renderer.texture.DynamicTexture nibt && nibt.getPixels() != null) {
+                    bake(skinId, nibt.getPixels());
                     source = SOURCES.get(skinId);
                     if (source != null) return bakeSource(source);
                 }
@@ -96,11 +95,11 @@ public final class ThreeDSkinsVoxelizer {
         trim(RETRIES);
 
         try {
-            net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
             if (client != null && client.getResourceManager() != null) {
                 var res = client.getResourceManager().getResource(skinId);
                 if (res.isPresent()) {
-                    try (var is = res.get().getInputStream();
+                    try (var is = res.get().open();
                          NativeImage img = NativeImage.read(is)) {
                         bake(skinId, img);
                         source = SOURCES.get(skinId);
@@ -122,7 +121,7 @@ public final class ThreeDSkinsVoxelizer {
             boolean[] solid = new boolean[64 * 64];
             for (int v = 0; v < 64; v++) {
                 for (int u = 0; u < 64; u++) {
-                    solid[v * 64 + u] = ((image.getColorArgb(u, v) >>> 24) & 0xFF) >= 15;
+                    solid[v * 64 + u] = ((image.getPixel(u, v) >>> 24) & 0xFF) >= 15;
                 }
             }
             SOURCES.put(id, new SkinSource(solid));

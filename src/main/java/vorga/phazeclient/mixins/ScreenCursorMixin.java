@@ -1,7 +1,7 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -75,12 +75,12 @@ public abstract class ScreenCursorMixin {
      * always paired.
      */
     @Inject(method = "renderWithTooltip", at = @At("HEAD"))
-    private void phaze$cursorBeginFrame(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$cursorBeginFrame(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         CursorManager.beginFrame();
     }
 
     @Inject(method = "renderWithTooltip", at = @At("TAIL"))
-    private void phaze$cursorEndFrame(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$cursorEndFrame(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         CursorManager.endFrame(Animations.getInstance().isDynamicCursorEnabled());
     }
 

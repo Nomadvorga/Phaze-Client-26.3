@@ -1,17 +1,17 @@
 package vorga.phazeclient.api.system.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -66,12 +66,12 @@ public final class Render3DUtil {
      * matching the convention {@link #drawBox} uses for its filled
      * faces.
      */
-    public static void drawBoxFill(MatrixStack matrices,
+    public static void drawBoxFill(PoseStack matrices,
                                    float x1, float y1, float z1,
                                    float x2, float y2, float z2,
                                    int color,
                                    float fillAlphaScale) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -90,40 +90,40 @@ public final class Render3DUtil {
         // lines, vanilla outline, etc.) aren't biased.
         RenderSystem.polygonOffset(-1.0F, -1.0F);
         RenderSystem.enablePolygonOffset();
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_COLOR);
 
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         // bottom
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
         // top
-        buffer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
         // north
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
         // south
-        buffer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
         // west
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
         // east
-        buffer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        buffer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.disablePolygonOffset();
         RenderSystem.depthMask(true);
@@ -137,13 +137,13 @@ public final class Render3DUtil {
      * {@code fillAlphaScale} of the supplied colour's alpha so
      * the outline reads on top.
      */
-    public static void drawBox(MatrixStack matrices,
+    public static void drawBox(PoseStack matrices,
                                float x1, float y1, float z1,
                                float x2, float y2, float z2,
                                int color,
                                float fillAlphaScale,
                                float lineWidth) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -157,44 +157,44 @@ public final class Render3DUtil {
         RenderSystem.depthMask(false);
 
         // Filled faces.
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         // bottom
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
         // top
-        buffer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
         // north
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
         // south
-        buffer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
         // west
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
         // east
-        buffer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        buffer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         // Outline lines.
-        RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_LINES);
+        RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
         RenderSystem.lineWidth(Math.max(1.0F, lineWidth));
-        buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+        buffer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
         // bottom edges
         line(matrix, buffer, x1, y1, z1, x2, y1, z1, r, g, b, a);
         line(matrix, buffer, x2, y1, z1, x2, y1, z2, r, g, b, a);
@@ -210,7 +210,7 @@ public final class Render3DUtil {
         line(matrix, buffer, x2, y1, z1, x2, y2, z1, r, g, b, a);
         line(matrix, buffer, x2, y1, z2, x2, y2, z2, r, g, b, a);
         line(matrix, buffer, x1, y1, z2, x1, y2, z2, r, g, b, a);
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableCull();
@@ -219,12 +219,12 @@ public final class Render3DUtil {
 
     /** Append six faces using the same local matrix as the outline.
      * The box is entity-local, or already camera-relative for world helpers. */
-    public static void vertexBoxFill(MatrixStack matrices,
+    public static void vertexBoxFill(PoseStack matrices,
                                      VertexConsumer consumer,
-                                     Box box,
+                                     AABB box,
                                      int color,
                                      float fillAlphaScale) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -237,35 +237,35 @@ public final class Render3DUtil {
         float y2 = (float) box.maxY;
         float z2 = (float) box.maxZ;
 
-        consumer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        consumer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
 
-        consumer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
-        consumer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
 
-        consumer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        consumer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
 
-        consumer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        consumer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
 
-        consumer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        consumer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
-        consumer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
-        consumer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
 
-        consumer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        consumer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        consumer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
     }
 
     /**
@@ -273,13 +273,13 @@ public final class Render3DUtil {
      * Depth test can be disabled so the fill stays readable even
      * when entity geometry sits inside the hitbox volume.
      */
-    public static void drawSolidBox(MatrixStack matrices,
+    public static void drawSolidBox(PoseStack matrices,
                                     float x1, float y1, float z1,
                                     float x2, float y2, float z2,
                                     int color,
                                     float fillAlphaScale,
                                     boolean depthTest) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -296,39 +296,39 @@ public final class Render3DUtil {
         }
         RenderSystem.depthMask(false);
 
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         // bottom
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
         // top
-        buffer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
         // north
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
         // south
-        buffer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
         // west
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y1, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x1, y2, z1).color(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y1, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x1, y2, z1).setColor(r, g, b, fillA);
         // east
-        buffer.vertex(matrix, x2, y1, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z1).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, fillA);
-        buffer.vertex(matrix, x2, y1, z2).color(r, g, b, fillA);
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        buffer.addVertex(matrix, x2, y1, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z1).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, fillA);
+        buffer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, fillA);
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableDepthTest();
@@ -348,7 +348,7 @@ public final class Render3DUtil {
      * z-fighting against itself or imprinting into the depth buffer
      * (which would mess with later transparent draws).
      */
-    public static void drawSphereSolid(MatrixStack matrices,
+    public static void drawSphereSolid(PoseStack matrices,
                                        float cx, float cy, float cz,
                                        float radius,
                                        int color,
@@ -375,13 +375,13 @@ public final class Render3DUtil {
      * billboard, world-space ring) composite correctly without
      * z-fighting.
      */
-    public static void drawSphereSolid(MatrixStack matrices,
+    public static void drawSphereSolid(PoseStack matrices,
                                        float cx, float cy, float cz,
                                        float radius,
                                        int color,
                                        int stacks, int segments,
                                        boolean depthTest) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -401,11 +401,11 @@ public final class Render3DUtil {
             RenderSystem.disableDepthTest();
         }
         RenderSystem.depthMask(false);
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_COLOR);
 
         CircleLut circle = circleLut(segments);
         SphereLatitudeLut latitudes = sphereLatitudeLut(stacks);
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (int i = 0; i < latitudes.stacks; i++) {
             float y1 = latitudes.sin[i] * radius;
             float y2 = latitudes.sin[i + 1] * radius;
@@ -429,15 +429,15 @@ public final class Render3DUtil {
                 // surface normal at the equator: this winding gives
                 // the +radial outward direction, which is what
                 // {@code GL_BACK} culling expects to KEEP.
-                buffer.vertex(matrix, x11, cy + y1, z11).color(r, g, b, a);
-                buffer.vertex(matrix, x21, cy + y2, z21).color(r, g, b, a);
-                buffer.vertex(matrix, x22, cy + y2, z22).color(r, g, b, a);
-                buffer.vertex(matrix, x12, cy + y1, z12).color(r, g, b, a);
+                buffer.addVertex(matrix, x11, cy + y1, z11).setColor(r, g, b, a);
+                buffer.addVertex(matrix, x21, cy + y2, z21).setColor(r, g, b, a);
+                buffer.addVertex(matrix, x22, cy + y2, z22).setColor(r, g, b, a);
+                buffer.addVertex(matrix, x12, cy + y1, z12).setColor(r, g, b, a);
             }
         }
-        net.minecraft.client.render.BuiltBuffer built = buffer.endNullable();
+        com.mojang.blaze3d.vertex.MeshData built = buffer.build();
         if (built != null) {
-            BufferRenderer.drawWithGlobalProgram(built);
+            BufferUploader.drawWithShader(built);
         }
 
         RenderSystem.depthMask(true);
@@ -460,7 +460,7 @@ public final class Render3DUtil {
      * Depth-test is off so the halo paints over the entity model
      * the marker is anchored to.
      */
-    public static void drawBillboard(MatrixStack matrices, net.minecraft.util.Identifier texture,
+    public static void drawBillboard(PoseStack matrices, net.minecraft.resources.Identifier texture,
                                      float cx, float cy, float cz,
                                      float radius, int color) {
         drawBillboard(matrices, texture, cx, cy, cz, radius, color, false);
@@ -475,14 +475,14 @@ public final class Render3DUtil {
      * overload keeps depth-test off (always-on-top) for backward
      * compatibility with the FT helper feet circles.
      */
-    public static void drawBillboard(MatrixStack matrices, net.minecraft.util.Identifier texture,
+    public static void drawBillboard(PoseStack matrices, net.minecraft.resources.Identifier texture,
                                      float cx, float cy, float cz,
                                      float radius, int color, boolean depthTest) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.gameRenderer == null || client.gameRenderer.getCamera() == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.gameRenderer == null || client.gameRenderer.getMainCamera() == null) {
             return;
         }
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -491,10 +491,10 @@ public final class Render3DUtil {
         // Camera basis vectors. {@code right = camera_right} and
         // {@code up = camera_up} both unit-length so the quad stays
         // square regardless of camera pitch / yaw.
-        var camera = client.gameRenderer.getCamera();
+        var camera = client.gameRenderer.getMainCamera();
         Vector3f rightV = BILLBOARD_RIGHT;
         Vector3f upV = BILLBOARD_UP;
-        org.joml.Quaternionf rotation = camera.getRotation();
+        org.joml.Quaternionf rotation = camera.rotation();
         rotation.transform(1.0F, 0.0F, 0.0F, rightV);
         rotation.transform(0.0F, 1.0F, 0.0F, upV);
 
@@ -503,8 +503,8 @@ public final class Render3DUtil {
 
         com.mojang.blaze3d.systems.RenderSystem.enableBlend();
         com.mojang.blaze3d.systems.RenderSystem.blendFunc(
-                com.mojang.blaze3d.platform.GlStateManager.SrcFactor.SRC_ALPHA,
-                com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE
+                com.mojang.blaze3d.platform.GlStateManager.SourceFactor.SRC_ALPHA,
+                com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE
         );
         com.mojang.blaze3d.systems.RenderSystem.disableCull();
         if (depthTest) {
@@ -514,21 +514,21 @@ public final class Render3DUtil {
         }
         com.mojang.blaze3d.systems.RenderSystem.depthMask(false);
         com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, texture);
-        com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.gl.ShaderProgramKeys.POSITION_TEX_COLOR);
+        com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.renderer.CoreShaders.POSITION_TEX_COLOR);
 
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         // Triangle-fan quad with the camera-aligned right/up basis.
         // Texture UVs map the bloom_soft png onto the full quad so
         // the soft falloff at the texture's edges produces the halo
         // gradient.
-        buffer.vertex(matrix, cx - rx - ux, cy - ry - uy, cz - rz - uz).texture(0.0F, 1.0F).color(r, g, b, a);
-        buffer.vertex(matrix, cx + rx - ux, cy + ry - uy, cz + rz - uz).texture(1.0F, 1.0F).color(r, g, b, a);
-        buffer.vertex(matrix, cx + rx + ux, cy + ry + uy, cz + rz + uz).texture(1.0F, 0.0F).color(r, g, b, a);
-        buffer.vertex(matrix, cx - rx + ux, cy - ry + uy, cz - rz + uz).texture(0.0F, 0.0F).color(r, g, b, a);
+        buffer.addVertex(matrix, cx - rx - ux, cy - ry - uy, cz - rz - uz).setUv(0.0F, 1.0F).setColor(r, g, b, a);
+        buffer.addVertex(matrix, cx + rx - ux, cy + ry - uy, cz + rz - uz).setUv(1.0F, 1.0F).setColor(r, g, b, a);
+        buffer.addVertex(matrix, cx + rx + ux, cy + ry + uy, cz + rz + uz).setUv(1.0F, 0.0F).setColor(r, g, b, a);
+        buffer.addVertex(matrix, cx - rx + ux, cy - ry + uy, cz - rz + uz).setUv(0.0F, 0.0F).setColor(r, g, b, a);
 
-        net.minecraft.client.render.BuiltBuffer built = buffer.endNullable();
+        com.mojang.blaze3d.vertex.MeshData built = buffer.build();
         if (built != null) {
-            BufferRenderer.drawWithGlobalProgram(built);
+            BufferUploader.drawWithShader(built);
         }
 
         com.mojang.blaze3d.systems.RenderSystem.depthMask(true);
@@ -544,8 +544,8 @@ public final class Render3DUtil {
         matrix.transformDirection(LINE_TANGENT.set(x2 - x1, y2 - y1, z2 - z1));
         if (LINE_TANGENT.lengthSquared() < 1.0E-14F) return;
         LINE_TANGENT.normalize();
-        buffer.vertex(matrix, x1, y1, z1).color(r, g, b, a).normal(LINE_TANGENT.x, LINE_TANGENT.y, LINE_TANGENT.z);
-        buffer.vertex(matrix, x2, y2, z2).color(r, g, b, a).normal(LINE_TANGENT.x, LINE_TANGENT.y, LINE_TANGENT.z);
+        buffer.addVertex(matrix, x1, y1, z1).setColor(r, g, b, a).setNormal(LINE_TANGENT.x, LINE_TANGENT.y, LINE_TANGENT.z);
+        buffer.addVertex(matrix, x2, y2, z2).setColor(r, g, b, a).setNormal(LINE_TANGENT.x, LINE_TANGENT.y, LINE_TANGENT.z);
     }
 
     /**
@@ -565,12 +565,12 @@ public final class Render3DUtil {
      * 0.10..0.40. {@code segments} controls smoothness; 64-96 is
      * plenty for radii under 15 blocks.
      */
-    public static void drawThickFlatRing(MatrixStack matrices,
+    public static void drawThickFlatRing(PoseStack matrices,
                                          float centerX, float centerY, float centerZ,
                                          float radius, float thickness,
                                          int color, int segments,
                                          boolean depthTest) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -587,10 +587,10 @@ public final class Render3DUtil {
             RenderSystem.disableDepthTest();
         }
         RenderSystem.depthMask(false);
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_COLOR);
 
         CircleLut circle = circleLut(segments);
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (int i = 0; i < circle.segments; i++) {
             float c1 = circle.cos[i], s1 = circle.sin[i];
             float c2 = circle.cos[i + 1], s2 = circle.sin[i + 1];
@@ -601,12 +601,12 @@ public final class Render3DUtil {
             float ox2 = centerX + c2 * outer, oz2 = centerZ + s2 * outer;
 
             // Quad: inner1 -> inner2 -> outer2 -> outer1 (CCW from above)
-            buffer.vertex(matrix, ix1, centerY, iz1).color(r, g, b, a);
-            buffer.vertex(matrix, ix2, centerY, iz2).color(r, g, b, a);
-            buffer.vertex(matrix, ox2, centerY, oz2).color(r, g, b, a);
-            buffer.vertex(matrix, ox1, centerY, oz1).color(r, g, b, a);
+            buffer.addVertex(matrix, ix1, centerY, iz1).setColor(r, g, b, a);
+            buffer.addVertex(matrix, ix2, centerY, iz2).setColor(r, g, b, a);
+            buffer.addVertex(matrix, ox2, centerY, oz2).setColor(r, g, b, a);
+            buffer.addVertex(matrix, ox1, centerY, oz1).setColor(r, g, b, a);
         }
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableDepthTest();
@@ -626,13 +626,13 @@ public final class Render3DUtil {
      * vertices vs the centre vertex - the GPU interpolates linearly,
      * so the disc smoothly fades to transparent at its border.
      */
-    public static void drawFlatGlowDisc(MatrixStack matrices,
+    public static void drawFlatGlowDisc(PoseStack matrices,
                                         float centerX, float centerY, float centerZ,
                                         float radius,
                                         int centerColor, int rimColor,
                                         int segments,
                                         boolean depthTest) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float ca = ((centerColor >>> 24) & 0xFF) / 255.0F;
         float cr = ((centerColor >>> 16) & 0xFF) / 255.0F;
         float cg = ((centerColor >>> 8) & 0xFF) / 255.0F;
@@ -646,8 +646,8 @@ public final class Render3DUtil {
         // Additive blending so the disc reads as a soft glow on top
         // of the world rather than a flat tinted overlay.
         RenderSystem.blendFunc(
-                com.mojang.blaze3d.platform.GlStateManager.SrcFactor.SRC_ALPHA,
-                com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE
+                com.mojang.blaze3d.platform.GlStateManager.SourceFactor.SRC_ALPHA,
+                com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE
         );
         RenderSystem.disableCull();
         if (depthTest) {
@@ -656,21 +656,21 @@ public final class Render3DUtil {
             RenderSystem.disableDepthTest();
         }
         RenderSystem.depthMask(false);
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_COLOR);
 
         CircleLut circle = circleLut(segments);
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
         for (int i = 0; i < circle.segments; i++) {
             float x1 = centerX + circle.cos[i] * radius;
             float z1 = centerZ + circle.sin[i] * radius;
             float x2 = centerX + circle.cos[i + 1] * radius;
             float z2 = centerZ + circle.sin[i + 1] * radius;
 
-            buffer.vertex(matrix, centerX, centerY, centerZ).color(cr, cg, cb, ca);
-            buffer.vertex(matrix, x1, centerY, z1).color(rr, rg, rb, ra);
-            buffer.vertex(matrix, x2, centerY, z2).color(rr, rg, rb, ra);
+            buffer.addVertex(matrix, centerX, centerY, centerZ).setColor(cr, cg, cb, ca);
+            buffer.addVertex(matrix, x1, centerY, z1).setColor(rr, rg, rb, ra);
+            buffer.addVertex(matrix, x2, centerY, z2).setColor(rr, rg, rb, ra);
         }
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableDepthTest();
@@ -685,7 +685,7 @@ public final class Render3DUtil {
      * {@code centerY} sits at the bottom and {@code centerY + height}
      * at the top.
      */
-    public static void drawCylinderOutline(MatrixStack matrices,
+    public static void drawCylinderOutline(PoseStack matrices,
                                            float centerX, float centerY, float centerZ,
                                            float radius, float height,
                                            int color, float lineWidth, int segments) {
@@ -699,12 +699,12 @@ public final class Render3DUtil {
      * Predictions impact-ring so it doesn't get hidden behind the
      * entity it's anchoring.
      */
-    public static void drawCylinderOutline(MatrixStack matrices,
+    public static void drawCylinderOutline(PoseStack matrices,
                                            float centerX, float centerY, float centerZ,
                                            float radius, float height,
                                            int color, float lineWidth, int segments,
                                            boolean depthTest) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -719,11 +719,11 @@ public final class Render3DUtil {
             RenderSystem.disableDepthTest();
         }
         RenderSystem.depthMask(false);
-        RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_LINES);
+        RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
         RenderSystem.lineWidth(Math.max(1.0F, lineWidth));
 
         CircleLut circle = circleLut(segments);
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
         float topY = centerY + height;
         for (int i = 0; i < circle.segments; i++) {
             float x1 = centerX + circle.cos[i] * radius;
@@ -733,7 +733,7 @@ public final class Render3DUtil {
             line(matrix, buffer, x1, centerY, z1, x2, centerY, z2, r, g, b, a);
             line(matrix, buffer, x1, topY, z1, x2, topY, z2, r, g, b, a);
         }
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableDepthTest();
@@ -755,13 +755,13 @@ public final class Render3DUtil {
      * which keeps the ring perfectly co-planar with the surface
      * regardless of orientation.
      */
-    public static void drawCircleOnFace(MatrixStack matrices,
+    public static void drawCircleOnFace(PoseStack matrices,
                                         float centerX, float centerY, float centerZ,
                                         float nx, float ny, float nz,
                                         float radius,
                                         int color, float lineWidth, int segments,
                                         boolean depthTest) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -797,11 +797,11 @@ public final class Render3DUtil {
             RenderSystem.disableDepthTest();
         }
         RenderSystem.depthMask(false);
-        RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_LINES);
+        RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
         RenderSystem.lineWidth(Math.max(1.0F, lineWidth));
 
         CircleLut circle = circleLut(segments);
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
         for (int i = 0; i < circle.segments; i++) {
             float c1 = circle.cos[i], s1 = circle.sin[i];
             float c2 = circle.cos[i + 1], s2 = circle.sin[i + 1];
@@ -814,7 +814,7 @@ public final class Render3DUtil {
             float p2z = centerZ + (uz * c2 + vz * s2) * radius;
             line(matrix, buffer, p1x, p1y, p1z, p2x, p2y, p2z, r, g, b, a);
         }
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableDepthTest();
@@ -835,13 +835,13 @@ public final class Render3DUtil {
      * thickness slider produces a visible difference and depth-test
      * can stay on (line primitives can't reliably depth-occlude).
      */
-    public static void drawThickRingOnFace(MatrixStack matrices,
+    public static void drawThickRingOnFace(PoseStack matrices,
                                            float centerX, float centerY, float centerZ,
                                            float nx, float ny, float nz,
                                            float radius, float thickness,
                                            int color, int segments,
                                            boolean depthTest) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -877,10 +877,10 @@ public final class Render3DUtil {
             RenderSystem.disableDepthTest();
         }
         RenderSystem.depthMask(false);
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_COLOR);
 
         CircleLut circle = circleLut(segments);
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (int i = 0; i < circle.segments; i++) {
             float c1 = circle.cos[i], s1 = circle.sin[i];
             float c2 = circle.cos[i + 1], s2 = circle.sin[i + 1];
@@ -898,12 +898,12 @@ public final class Render3DUtil {
             float oy2 = centerY + (uy * c2 + vy * s2) * outer;
             float oz2 = centerZ + (uz * c2 + vz * s2) * outer;
 
-            buffer.vertex(matrix, ix1, iy1, iz1).color(r, g, b, a);
-            buffer.vertex(matrix, ix2, iy2, iz2).color(r, g, b, a);
-            buffer.vertex(matrix, ox2, oy2, oz2).color(r, g, b, a);
-            buffer.vertex(matrix, ox1, oy1, oz1).color(r, g, b, a);
+            buffer.addVertex(matrix, ix1, iy1, iz1).setColor(r, g, b, a);
+            buffer.addVertex(matrix, ix2, iy2, iz2).setColor(r, g, b, a);
+            buffer.addVertex(matrix, ox2, oy2, oz2).setColor(r, g, b, a);
+            buffer.addVertex(matrix, ox1, oy1, oz1).setColor(r, g, b, a);
         }
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableDepthTest();
@@ -916,8 +916,8 @@ public final class Render3DUtil {
      * BufferBuilder. Used by the Predictions trajectory pass which
      * batches every projectile arc into a single draw.
      */
-    public static void vertexLine(MatrixStack matrices, VertexConsumer buffer,
-                                  Vec3d start, Vec3d end,
+    public static void vertexLine(PoseStack matrices, VertexConsumer buffer,
+                                  Vec3 start, Vec3 end,
                                   int startColor, int endColor) {
         vertexLine(matrices, buffer,
                 start.x, start.y, start.z,
@@ -925,11 +925,11 @@ public final class Render3DUtil {
                 startColor, endColor);
     }
 
-    public static void vertexLine(MatrixStack matrices, VertexConsumer buffer,
+    public static void vertexLine(PoseStack matrices, VertexConsumer buffer,
                                   double startX, double startY, double startZ,
                                   double endX, double endY, double endZ,
                                   int startColor, int endColor) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a1 = ((startColor >>> 24) & 0xFF) / 255.0F;
         float r1 = ((startColor >>> 16) & 0xFF) / 255.0F;
         float g1 = ((startColor >>> 8) & 0xFF) / 255.0F;
@@ -942,15 +942,15 @@ public final class Render3DUtil {
         double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (!Double.isFinite(length) || length < 1.0E-7) return;
         float nx = (float) (dx / length), ny = (float) (dy / length), nz = (float) (dz / length);
-        buffer.vertex(matrix, (float) startX, (float) startY, (float) startZ)
-                .color(r1, g1, b1, a1).normal(matrices.peek(), nx, ny, nz);
-        buffer.vertex(matrix, (float) endX, (float) endY, (float) endZ)
-                .color(r2, g2, b2, a2).normal(matrices.peek(), nx, ny, nz);
+        buffer.addVertex(matrix, (float) startX, (float) startY, (float) startZ)
+                .setColor(r1, g1, b1, a1).setNormal(matrices.last(), nx, ny, nz);
+        buffer.addVertex(matrix, (float) endX, (float) endY, (float) endZ)
+                .setColor(r2, g2, b2, a2).setNormal(matrices.last(), nx, ny, nz);
     }
 
     /** Convenience: same colour at both ends. */
-    public static void vertexLine(MatrixStack matrices, VertexConsumer buffer,
-                                  Vec3d start, Vec3d end, int color) {
+    public static void vertexLine(PoseStack matrices, VertexConsumer buffer,
+                                  Vec3 start, Vec3 end, int color) {
         vertexLine(matrices, buffer, start, end, color, color);
     }
 
@@ -959,13 +959,13 @@ public final class Render3DUtil {
      * camera subtraction internally). Used by ad-hoc callers that
      * don't sit inside a pushed camera-relative frame.
      */
-    public static void drawLineWorld(MatrixStack matrices, Vec3d start, Vec3d end, int color, float lineWidth) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.gameRenderer == null || client.gameRenderer.getCamera() == null) {
+    public static void drawLineWorld(PoseStack matrices, Vec3 start, Vec3 end, int color, float lineWidth) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.gameRenderer == null || client.gameRenderer.getMainCamera() == null) {
             return;
         }
-        Vec3d camera = client.gameRenderer.getCamera().getPos();
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float gC = ((color >>> 8) & 0xFF) / 255.0F;
@@ -976,13 +976,13 @@ public final class Render3DUtil {
         RenderSystem.disableCull();
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(false);
-        RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_LINES);
+        RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
         RenderSystem.lineWidth(Math.max(1.0F, lineWidth));
 
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
         vertexLine(matrices, buffer, start.x - camera.x, start.y - camera.y, start.z - camera.z,
                 end.x - camera.x, end.y - camera.y, end.z - camera.z, color, color);
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableCull();
@@ -1002,14 +1002,14 @@ public final class Render3DUtil {
      * @param lineWidth GL line width in pixels
      * @param depthTest true to occlude behind world geometry
      */
-    public static void drawPolyline(MatrixStack matrices,
-                                    java.util.List<Vec3d> points,
+    public static void drawPolyline(PoseStack matrices,
+                                    java.util.List<Vec3> points,
                                     int color, float lineWidth, boolean depthTest) {
         drawPolylineOffset(matrices, points, 0.0, 0.0, 0.0, color, lineWidth, depthTest);
     }
 
-    public static void drawPolylineOffset(MatrixStack matrices,
-                                          java.util.List<Vec3d> points,
+    public static void drawPolylineOffset(PoseStack matrices,
+                                          java.util.List<Vec3> points,
                                           double offsetX, double offsetY, double offsetZ,
                                           int color, float lineWidth, boolean depthTest) {
         if (!hasRenderablePolylineSegment(points)) return;
@@ -1017,10 +1017,10 @@ public final class Render3DUtil {
         // build vertices in a local origin near the path, not in absolute
         // world coordinates. This avoids float precision loss around
         // millions of blocks.
-        Vec3d origin = points.get(0);
-        matrices.push();
+        Vec3 origin = points.get(0);
+        matrices.pushPose();
         matrices.translate(origin.x + offsetX, origin.y + offsetY, origin.z + offsetZ);
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -1035,24 +1035,24 @@ public final class Render3DUtil {
             RenderSystem.disableDepthTest();
         }
         RenderSystem.depthMask(false);
-        RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_LINES);
+        RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
         RenderSystem.lineWidth(Math.max(1.0F, lineWidth));
 
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
         for (int i = 0; i < points.size() - 1; i++) {
-            Vec3d start = points.get(i);
-            Vec3d end = points.get(i + 1);
+            Vec3 start = points.get(i);
+            Vec3 end = points.get(i + 1);
             if (!isRenderablePolylineSegment(start, end)) continue;
             vertexLine(matrices, buffer, start.x - origin.x, start.y - origin.y, start.z - origin.z,
                     end.x - origin.x, end.y - origin.y, end.z - origin.z, color, color);
         }
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableCull();
         RenderSystem.enableDepthTest();
         RenderSystem.disableBlend();
-        matrices.pop();
+        matrices.popPose();
     }
 
     /**
@@ -1081,16 +1081,16 @@ public final class Render3DUtil {
      * @param depthTest    {@code true} to occlude behind world
      *                     geometry.
      */
-    public static void drawPolylineFaded(MatrixStack matrices,
-                                         java.util.List<Vec3d> points,
+    public static void drawPolylineFaded(PoseStack matrices,
+                                         java.util.List<Vec3> points,
                                          int color, float lineWidth,
                                          float fadeDistance,
                                          boolean depthTest) {
         drawPolylineFadedOffset(matrices, points, 0.0, 0.0, 0.0, color, lineWidth, fadeDistance, depthTest);
     }
 
-    public static void drawPolylineFadedOffset(MatrixStack matrices,
-                                               java.util.List<Vec3d> points,
+    public static void drawPolylineFadedOffset(PoseStack matrices,
+                                               java.util.List<Vec3> points,
                                                double offsetX, double offsetY, double offsetZ,
                                                int color, float lineWidth,
                                                float fadeDistance,
@@ -1100,10 +1100,10 @@ public final class Render3DUtil {
             drawPolylineOffset(matrices, points, offsetX, offsetY, offsetZ, color, lineWidth, depthTest);
             return;
         }
-        Vec3d origin = points.get(0);
-        matrices.push();
+        Vec3 origin = points.get(0);
+        matrices.pushPose();
         matrices.translate(origin.x + offsetX, origin.y + offsetY, origin.z + offsetZ);
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         float maxA = ((color >>> 24) & 0xFF) / 255.0F;
         float r = ((color >>> 16) & 0xFF) / 255.0F;
         float g = ((color >>> 8) & 0xFF) / 255.0F;
@@ -1118,10 +1118,10 @@ public final class Render3DUtil {
             RenderSystem.disableDepthTest();
         }
         RenderSystem.depthMask(false);
-        RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_LINES);
+        RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
         RenderSystem.lineWidth(Math.max(1.0F, lineWidth));
 
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
 
         // Walk the polyline, accumulating arc length. Within the
         // fade band the alpha ramps linearly from 0 (at length 0)
@@ -1130,8 +1130,8 @@ public final class Render3DUtil {
         // reads as smooth.
         double accLen = 0.0;
         for (int i = 0; i < points.size() - 1; i++) {
-            Vec3d start = points.get(i);
-            Vec3d end = points.get(i + 1);
+            Vec3 start = points.get(i);
+            Vec3 end = points.get(i + 1);
             if (!isRenderablePolylineSegment(start, end)) continue;
             double sx = start.x - origin.x;
             double sy = start.y - origin.y;
@@ -1161,29 +1161,29 @@ public final class Render3DUtil {
                 double my = sy + dy * t;
                 double mz = sz + dz * t;
                 // First half: ramp up to full alpha at the boundary.
-                buffer.vertex(matrix, (float) sx, (float) sy, (float) sz).color(r, g, b, startAlpha).normal(matrices.peek(), nx, ny, nz);
-                buffer.vertex(matrix, (float) mx, (float) my, (float) mz).color(r, g, b, maxA).normal(matrices.peek(), nx, ny, nz);
+                buffer.addVertex(matrix, (float) sx, (float) sy, (float) sz).setColor(r, g, b, startAlpha).setNormal(matrices.last(), nx, ny, nz);
+                buffer.addVertex(matrix, (float) mx, (float) my, (float) mz).setColor(r, g, b, maxA).setNormal(matrices.last(), nx, ny, nz);
                 // Second half: full alpha across the rest.
-                buffer.vertex(matrix, (float) mx, (float) my, (float) mz).color(r, g, b, maxA).normal(matrices.peek(), nx, ny, nz);
-                buffer.vertex(matrix, (float) ex, (float) ey, (float) ez).color(r, g, b, maxA).normal(matrices.peek(), nx, ny, nz);
+                buffer.addVertex(matrix, (float) mx, (float) my, (float) mz).setColor(r, g, b, maxA).setNormal(matrices.last(), nx, ny, nz);
+                buffer.addVertex(matrix, (float) ex, (float) ey, (float) ez).setColor(r, g, b, maxA).setNormal(matrices.last(), nx, ny, nz);
             } else {
-                buffer.vertex(matrix, (float) sx, (float) sy, (float) sz).color(r, g, b, startAlpha).normal(matrices.peek(), nx, ny, nz);
-                buffer.vertex(matrix, (float) ex, (float) ey, (float) ez).color(r, g, b, endAlpha).normal(matrices.peek(), nx, ny, nz);
+                buffer.addVertex(matrix, (float) sx, (float) sy, (float) sz).setColor(r, g, b, startAlpha).setNormal(matrices.last(), nx, ny, nz);
+                buffer.addVertex(matrix, (float) ex, (float) ey, (float) ez).setColor(r, g, b, endAlpha).setNormal(matrices.last(), nx, ny, nz);
             }
 
             accLen = endLen;
         }
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
 
         RenderSystem.depthMask(true);
         RenderSystem.enableCull();
         RenderSystem.enableDepthTest();
         RenderSystem.disableBlend();
-        matrices.pop();
+        matrices.popPose();
     }
 
     /** Prevents Tessellator#end from receiving an empty line buffer. */
-    private static boolean hasRenderablePolylineSegment(java.util.List<Vec3d> points) {
+    private static boolean hasRenderablePolylineSegment(java.util.List<Vec3> points) {
         if (points == null || points.size() < 2) return false;
         for (int i = 0; i < points.size() - 1; i++) {
             if (isRenderablePolylineSegment(points.get(i), points.get(i + 1))) {
@@ -1193,7 +1193,7 @@ public final class Render3DUtil {
         return false;
     }
 
-    private static boolean isRenderablePolylineSegment(Vec3d start, Vec3d end) {
+    private static boolean isRenderablePolylineSegment(Vec3 start, Vec3 end) {
         if (start == null || end == null) return false;
         double dx = end.x - start.x;
         double dy = end.y - start.y;

@@ -2,9 +2,8 @@ package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.setting.implement.TextSetting;
 import vorga.phazeclient.api.system.font.FontRenderer;
@@ -16,6 +15,8 @@ import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.menu.MenuStyle;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
+
+import com.mojang.blaze3d.vertex.PoseStack;
 
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class TextComponent extends AbstractSettingComponent {
@@ -47,7 +48,7 @@ public class TextComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         // Drop focus if a different TextComponent has been clicked
@@ -65,7 +66,7 @@ public class TextComponent extends AbstractSettingComponent {
         boolean isModified = setting.isModified();
         float textOffset = animatedTextOffset(isModified);
 
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
         FontRenderer font = GuiFonts.getSize(12);
 
         height = ROW_HEIGHT;
@@ -98,7 +99,7 @@ public class TextComponent extends AbstractSettingComponent {
 
         float textX = x + 10 + textOffset;
         String labelText = label.singleLine(setting.getLocalizedName());
-        label.render(context.getMatrices(), labelFont, labelText, textX, centeredTextY(labelFont, labelText),
+        label.render(context.pose(), labelFont, labelText, textX, centeredTextY(labelFont, labelText),
                 rectX - 8.0F, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
 
@@ -133,7 +134,7 @@ public class TextComponent extends AbstractSettingComponent {
         // intersection guarantees the input box never escapes the
         // already-clipped panel band.
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
-        scissorManager.push(matrix.peek().getPositionMatrix(),
+        scissorManager.push(matrix.last().pose(),
                 rectX + 1, rectY + 1, rectWidth - 2, rectHeight - 2);
 
         if (typing && selectionStart != -1 && selectionEnd != -1 && selectionStart != selectionEnd) {
@@ -156,11 +157,11 @@ public class TextComponent extends AbstractSettingComponent {
             }
         }
 
-        font.drawString(context.getMatrices(), text, rectX + 3 - xOffset, inputTextY,
+        font.drawString(context.pose(), text, rectX + 3 - xOffset, inputTextY,
                 MenuStyle.withAlpha(typing ? MenuStyle.TEXT_PRIMARY : MenuStyle.TEXT_MUTED, currentAlpha));
 
         if (!typing && text.isEmpty()) {
-            font.drawString(context.getMatrices(), text = setting.getText(), rectX + 3, inputTextY, mutedText());
+            font.drawString(context.pose(), text = setting.getText(), rectX + 3, inputTextY, mutedText());
         }
 
         long currentTime = System.currentTimeMillis();
@@ -173,7 +174,7 @@ public class TextComponent extends AbstractSettingComponent {
                     .build());
         }
 
-        context.draw();
+        context.flush();
         scissorManager.pop();
     }
 
@@ -286,7 +287,7 @@ public class TextComponent extends AbstractSettingComponent {
 
 
     private void pasteFromClipboard() {
-        String clipboardText = GLFW.glfwGetClipboardString(window().getHandle());
+        String clipboardText = GLFW.glfwGetClipboardString(window().getWindow());
         if (clipboardText != null) {
             replaceText(cursorPosition, cursorPosition, clipboardText);
         }
@@ -295,7 +296,7 @@ public class TextComponent extends AbstractSettingComponent {
 
     private void copyToClipboard() {
         if (hasSelection()) {
-            GLFW.glfwSetClipboardString(window().getHandle(), getSelectedText());
+            GLFW.glfwSetClipboardString(window().getWindow(), getSelectedText());
         }
     }
 

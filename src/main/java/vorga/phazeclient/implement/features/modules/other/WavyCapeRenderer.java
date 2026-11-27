@@ -1,17 +1,17 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
@@ -45,18 +45,18 @@ public final class WavyCapeRenderer {
 
     /** Renders a cape as a continuous 16-segment cloth volume. */
     public static void renderWavyCape(
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             Identifier texture,
             int light,
-            PlayerEntityRenderState state
+            AvatarRenderState state
     ) {
         WaveCapes module = WaveCapes.getInstance();
         if (module == null || !module.isEnabled()) return;
-        if (state.invisible || !state.capeVisible) return;
+        if (state.isInvisible || !state.showCape) return;
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.world == null) return;
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null) return;
 
         long now = System.currentTimeMillis();
         if (now - lastPurge > 10000) {
@@ -66,9 +66,9 @@ public final class WavyCapeRenderer {
             }
         }
 
-        Entity entity = client.world.getEntityById(state.id);
-        boolean underwater = entity != null && entity.isSubmergedInWater();
-        float delta = client.getRenderTickCounter().getTickDelta(false);
+        Entity entity = client.level.getEntity(state.id);
+        boolean underwater = entity != null && entity.isUnderWater();
+        float delta = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
         // Physics 3D is the only cape simulation path. There is no Smooth
         // fallback or mode selector in the clean-room implementation.
@@ -79,11 +79,11 @@ public final class WavyCapeRenderer {
         float strafeDelta = 0.0f;
 
         if (entity != null) {
-            float yawRad = (float) Math.toRadians(-entity.getYaw());
-            float dx = (float) (entity.getX() - entity.lastRenderX);
-            float dy = (float) (entity.getY() - entity.lastRenderY);
-            float dz = (float) (entity.getZ() - entity.lastRenderZ);
-            strafeDelta = MathHelper.cos(yawRad) * dx - MathHelper.sin(yawRad) * dz;
+            float yawRad = (float) Math.toRadians(-entity.getYRot());
+            float dx = (float) (entity.getX() - entity.xOld);
+            float dy = (float) (entity.getY() - entity.yOld);
+            float dz = (float) (entity.getZ() - entity.zOld);
+            strafeDelta = Mth.cos(yawRad) * dx - Mth.sin(yawRad) * dz;
             // Falling produces a much larger apparent cape kick than jumping
             // because the anchor moves down while the cloth still has upward
             // inertia. Keep only a small part of that vertical impulse so the
@@ -92,7 +92,7 @@ public final class WavyCapeRenderer {
             forwardDelta = (float) Math.sqrt(dx * dx + dz * dz) * 10.0f;
         }
 
-        long simulationTick = entity != null ? entity.age : client.world.getTime();
+        long simulationTick = entity != null ? entity.tickCount : client.level.getGameTime();
         sim.updateForTick(
                 simulationTick,
                 forwardDelta,
@@ -101,13 +101,13 @@ public final class WavyCapeRenderer {
                 module.gravity.getValue(),
                 module.heightMultiplier.getValue(),
                 module.strafeMultiplier.getValue(),
-                state.sneaking,
+                state.isDiscrete,
                 underwater
         );
 
         // Compute independent pose matrix for each segment.
         for (int part = 0; part < PART_COUNT; part++) {
-            matrices.push();
+            matrices.pushPose();
             matrices.translate(0.0D, 0.0D, 0.125D);
 
             float firstX = sim.getLerpX(0, delta);
@@ -120,21 +120,21 @@ public final class WavyCapeRenderer {
 
             float naturalWind = calculateNaturalWind(part, underwater, module);
 
-            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(6.0f + naturalWind));
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0f));
+            matrices.mulPose(Axis.XP.rotationDegrees(6.0f + naturalWind));
+            matrices.mulPose(Axis.YP.rotationDegrees(180.0f));
 
             matrices.translate(-z / PART_COUNT, y / PART_COUNT, x / PART_COUNT);
             matrices.translate(0.0f, 0.48f / 16.0f, -0.48f / 16.0f);
             matrices.translate(0.0f, part * 1.0f / PART_COUNT, 0.0f);
-            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-partRotation));
+            matrices.mulPose(Axis.XP.rotationDegrees(-partRotation));
             matrices.translate(0.0f, -part * 1.0f / PART_COUNT, 0.0f);
             matrices.translate(0.0f, -0.48f / 16.0f, 0.48f / 16.0f);
 
-            POSITION_MATRICES[part].set(matrices.peek().getPositionMatrix());
-            matrices.pop();
+            POSITION_MATRICES[part].set(matrices.last().pose());
+            matrices.popPose();
         }
 
-        VertexConsumer consumer = vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture));
+        VertexConsumer consumer = vertexConsumers.getBuffer(RenderType.entityCutoutNoCull(texture));
         drawSmoothMesh(consumer, light, CAPE_DEPTH);
     }
 
@@ -264,10 +264,10 @@ public final class WavyCapeRenderer {
             nz = -nz;
         }
 
-        consumer.vertex(matA, ax, ay, az).color(0xFFFFFFFF).texture(au, av).overlay(OverlayTexture.DEFAULT_UV).light(light).normal(nx, ny, nz);
-        consumer.vertex(matB, bx, by, bz).color(0xFFFFFFFF).texture(bu, bv).overlay(OverlayTexture.DEFAULT_UV).light(light).normal(nx, ny, nz);
-        consumer.vertex(matC, cx, cy, cz).color(0xFFFFFFFF).texture(cu, cv).overlay(OverlayTexture.DEFAULT_UV).light(light).normal(nx, ny, nz);
-        consumer.vertex(matD, dx, dy, dz).color(0xFFFFFFFF).texture(du, dv).overlay(OverlayTexture.DEFAULT_UV).light(light).normal(nx, ny, nz);
+        consumer.addVertex(matA, ax, ay, az).setColor(0xFFFFFFFF).setUv(au, av).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(nx, ny, nz);
+        consumer.addVertex(matB, bx, by, bz).setColor(0xFFFFFFFF).setUv(bu, bv).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(nx, ny, nz);
+        consumer.addVertex(matC, cx, cy, cz).setColor(0xFFFFFFFF).setUv(cu, cv).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(nx, ny, nz);
+        consumer.addVertex(matD, dx, dy, dz).setColor(0xFFFFFFFF).setUv(du, dv).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(nx, ny, nz);
     }
 
     /**

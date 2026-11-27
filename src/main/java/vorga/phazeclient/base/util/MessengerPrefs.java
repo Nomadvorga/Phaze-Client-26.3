@@ -2,7 +2,6 @@ package vorga.phazeclient.base.util;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.client.MinecraftClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.Minecraft;
 
 /**
  * Messenger choices that never leave this computer: toast switches, teammate
@@ -186,8 +186,8 @@ public final class MessengerPrefs {
     }
 
     private static Path file() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        Path runDir = client != null ? client.runDirectory.toPath() : Path.of(".");
+        Minecraft client = Minecraft.getInstance();
+        Path runDir = client != null ? client.gameDirectory.toPath() : Path.of(".");
         return runDir.resolve("Phaze").resolve("files").resolve("messenger.json");
     }
 }

@@ -30,7 +30,7 @@
  */
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.world.entity.player.Player;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -133,7 +133,7 @@ public final class HitRange extends Module {
      * thread and only written on the client thread, and the render path
      * runs strictly after the tick path.
      */
-    private PlayerEntity nearest;
+    private Player nearest;
 
     private HitRange() {
         super("hit_range", "Hit Range", ModuleCategory.OTHER);
@@ -202,11 +202,11 @@ public final class HitRange extends Module {
         };
     }
 
-    public PlayerEntity getNearest() {
+    public Player getNearest() {
         return nearest;
     }
 
-    public void setNearest(PlayerEntity nearest) {
+    public void setNearest(Player nearest) {
         this.nearest = nearest;
     }
 

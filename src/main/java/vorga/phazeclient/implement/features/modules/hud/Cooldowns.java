@@ -10,11 +10,11 @@ import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
  * whose item is currently on use-cooldown.
  *
  * <h3>What "cooldown" means here</h3>
- * Vanilla's {@link net.minecraft.entity.player.ItemCooldownManager}
+ * Vanilla's {@link net.minecraft.world.item.ItemCooldowns}
  * is the canonical source: every entry keyed by a group identifier
  * carries {@code startTick} and {@code endTick} ints relative to the
  * manager's local {@code tick} field. The "progress" exposed via
- * {@link net.minecraft.entity.player.ItemCooldownManager#getCooldownProgress}
+ * {@link net.minecraft.world.item.ItemCooldowns#getCooldownPercent}
  * is {@code (endTick - currentTick) / (endTick - startTick)} clamped
  * to {@code [0..1]} - it ramps from 1.0 the instant a cooldown is
  * applied to 0.0 the instant it expires. The mixin
@@ -98,7 +98,7 @@ public final class Cooldowns extends Module {
     }
 
     /**
-     * Maps {@link net.minecraft.entity.player.ItemCooldownManager#getCooldownProgress}
+     * Maps {@link net.minecraft.world.item.ItemCooldowns#getCooldownPercent}
      * (a 1.0 -&gt; 0.0 ramp from "just started" to "expiring") onto
      * the user-requested colour palette. Returns
      * {@code 0xFFFFFFFF} when {@link #colorByCooldown} is off so the

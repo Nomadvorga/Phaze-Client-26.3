@@ -7,7 +7,6 @@
 
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.util.Identifier;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;

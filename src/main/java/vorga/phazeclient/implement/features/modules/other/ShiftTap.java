@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.*;
@@ -53,7 +53,7 @@ public final class ShiftTap extends Module {
     }
 
     public void onTick() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         
         if (!isEnabled()) {
             stopShiftTap();
@@ -71,7 +71,7 @@ public final class ShiftTap extends Module {
     }
 
     public void triggerShiftTap() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         
         if (!isEnabled() || mc.player == null || !isWorldSupported()) {
             return;
@@ -79,19 +79,19 @@ public final class ShiftTap extends Module {
 
         shiftTapEndTime = System.currentTimeMillis() + sneakDuration.getInt();
         if (!moduleControllingSneak) {
-            mc.options.sneakKey.setPressed(true);
+            mc.options.keyShift.setDown(true);
             moduleControllingSneak = true;
         }
     }
 
     public void stopShiftTap() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         
         if (!moduleControllingSneak) {
             return;
         }
 
-        mc.options.sneakKey.setPressed(false);
+        mc.options.keyShift.setDown(false);
         moduleControllingSneak = false;
         shiftTapEndTime = 0L;
     }

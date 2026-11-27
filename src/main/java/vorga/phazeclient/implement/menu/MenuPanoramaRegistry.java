@@ -1,17 +1,16 @@
 package vorga.phazeclient.implement.menu;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.client.texture.TextureManager;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
 import vorga.phazeclient.mixins.NativeImageGetColorInvoker;
 import vorga.phazeclient.mixins.NativeImageSetColorInvoker;
 
 import java.io.IOException;
 import java.io.InputStream;
+import com.mojang.blaze3d.platform.NativeImage;
 import java.io.ByteArrayInputStream;
 import java.io.OutputStream;
 import java.net.URI;
@@ -311,7 +310,7 @@ public final class MenuPanoramaRegistry {
      */
     public static synchronized void reload() {
         ensureDirectoryExists();
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
 
         List<Path> archives = listArchives();
         Map<String, CustomPanoramaDescriptor> next = new LinkedHashMap<>();
@@ -378,7 +377,7 @@ public final class MenuPanoramaRegistry {
             return false;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         panorama.close(client);
         try {
             boolean deleted = Files.deleteIfExists(panorama.archivePath);
@@ -402,7 +401,7 @@ public final class MenuPanoramaRegistry {
 
     public static synchronized void onResourcesReloaded() {
         if (!loaded) return;
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         for (CustomPanoramaDescriptor panorama : CUSTOM_PANORAMAS.values()) {
             panorama.reloadClientTextures(client);
         }
@@ -569,7 +568,7 @@ public final class MenuPanoramaRegistry {
                             try { Files.deleteIfExists(p); } catch (IOException ignored) { }
                         });
             }
-            image.writeTo(cacheFile);
+            image.writeToFile(cacheFile);
         } catch (Throwable t) {
             // A cache that cannot be written is a performance problem,
             // never a correctness one - the caller already has the
@@ -643,8 +642,8 @@ public final class MenuPanoramaRegistry {
         private final Identifier[] faceTextureIds;
 
         private MenuPanoramaRenderer renderer;
-        private NativeImageBackedTexture previewTexture;
-        private NativeImageBackedTexture[] faceTextures;
+        private DynamicTexture previewTexture;
+        private DynamicTexture[] faceTextures;
         private int previewTextureSize;
         private boolean facesLoaded;
         /** Size+mtime when this was loaded; lets a rescan skip it. */
@@ -664,12 +663,12 @@ public final class MenuPanoramaRegistry {
             this.faceTextureIds = faceTextureIds;
         }
 
-        static CustomPanoramaDescriptor load(Path archivePath, MinecraftClient client) throws IOException {
+        static CustomPanoramaDescriptor load(Path archivePath, Minecraft client) throws IOException {
             String archiveName = archivePath.getFileName().toString();
             String displayName = stripZipExtension(archiveName);
             String textureToken = sanitizeTextureToken(displayName) + "_" + Integer.toHexString(archiveName.toLowerCase(Locale.ROOT).hashCode());
-            Identifier cubeMapBase = Identifier.of("phaze", "dynamic/panoramas/" + textureToken + "/panorama");
-            Identifier previewTextureId = Identifier.of("phaze", "dynamic/panoramas/" + textureToken + "/preview");
+            Identifier cubeMapBase = Identifier.fromNamespaceAndPath("phaze", "dynamic/panoramas/" + textureToken + "/panorama");
+            Identifier previewTextureId = Identifier.fromNamespaceAndPath("phaze", "dynamic/panoramas/" + textureToken + "/preview");
             Identifier[] faceTextureIds = new Identifier[6];
             for (int i = 0; i < 6; i++) {
                 faceTextureIds[i] = cubeMapBase.withPath(cubeMapBase.getPath() + "_" + i + ".png");
@@ -721,7 +720,7 @@ public final class MenuPanoramaRegistry {
         @Override
         public MenuPanoramaRenderer getRenderer() {
             if (renderer == null) {
-                ensureFaceTexturesLoaded(MinecraftClient.getInstance());
+                ensureFaceTexturesLoaded(Minecraft.getInstance());
                 renderer = new MenuPanoramaRenderer(cubeMapBase);
             }
             return renderer;
@@ -737,7 +736,7 @@ public final class MenuPanoramaRegistry {
             return previewTexture != null;
         }
 
-        void reloadClientTextures(MinecraftClient client) {
+        void reloadClientTextures(Minecraft client) {
             boolean reloadFaces = facesLoaded || renderer != null;
             close(client);
             loadPreviewTexture(client);
@@ -746,12 +745,12 @@ public final class MenuPanoramaRegistry {
             }
         }
 
-        void close(MinecraftClient client) {
+        void close(Minecraft client) {
             TextureManager textureManager = client != null ? client.getTextureManager() : null;
             if (textureManager != null) {
-                textureManager.destroyTexture(previewTextureId);
+                textureManager.release(previewTextureId);
                 for (Identifier faceTextureId : faceTextureIds) {
-                    textureManager.destroyTexture(faceTextureId);
+                    textureManager.release(faceTextureId);
                 }
             }
             if (previewTexture != null) {
@@ -759,7 +758,7 @@ public final class MenuPanoramaRegistry {
                 previewTexture = null;
             }
             if (faceTextures != null) {
-                for (NativeImageBackedTexture faceTexture : faceTextures) {
+                for (DynamicTexture faceTexture : faceTextures) {
                     if (faceTexture != null) {
                         faceTexture.close();
                     }
@@ -780,7 +779,7 @@ public final class MenuPanoramaRegistry {
             }
         }
 
-        private void loadPreviewTexture(MinecraftClient client) {
+        private void loadPreviewTexture(Minecraft client) {
             if (client == null || client.getTextureManager() == null) {
                 previewTextureSize = 256;
                 return;
@@ -795,8 +794,8 @@ public final class MenuPanoramaRegistry {
             NativeImage cached = readCachedPreview(cacheFile);
             if (cached != null) {
                 previewTextureSize = Math.max(1, cached.getWidth());
-                previewTexture = new NativeImageBackedTexture(cached);
-                client.getTextureManager().registerTexture(previewTextureId, previewTexture);
+                previewTexture = new DynamicTexture(cached);
+                client.getTextureManager().register(previewTextureId, previewTexture);
                 return;
             }
 
@@ -822,8 +821,8 @@ public final class MenuPanoramaRegistry {
                     // the texture, so the next launch skips all of this.
                     writeCachedPreview(cacheFile, preview, token);
                     previewTextureSize = Math.max(1, preview.getWidth());
-                    previewTexture = new NativeImageBackedTexture(preview);
-                    client.getTextureManager().registerTexture(previewTextureId, previewTexture);
+                    previewTexture = new DynamicTexture(preview);
+                    client.getTextureManager().register(previewTextureId, previewTexture);
                 }
             } catch (Throwable t) {
                 previewTextureSize = 256;
@@ -831,13 +830,13 @@ public final class MenuPanoramaRegistry {
             }
         }
 
-        private void ensureFaceTexturesLoaded(MinecraftClient client) {
+        private void ensureFaceTexturesLoaded(Minecraft client) {
             if (facesLoaded || client == null || client.getTextureManager() == null) {
                 return;
             }
 
             try (ZipFile zip = new ZipFile(archivePath.toFile())) {
-                NativeImageBackedTexture[] loadedTextures = new NativeImageBackedTexture[6];
+                DynamicTexture[] loadedTextures = new DynamicTexture[6];
                 for (int i = 0; i < 6; i++) {
                     ZipEntry faceEntry = findEntryIgnoreCase(zip, "panorama_" + i + ".png");
                     if (faceEntry == null) {
@@ -845,15 +844,15 @@ public final class MenuPanoramaRegistry {
                     }
                     try (InputStream input = zip.getInputStream(faceEntry)) {
                         NativeImage face = NativeImage.read(input);
-                        loadedTextures[i] = new NativeImageBackedTexture(face);
-                        client.getTextureManager().registerTexture(faceTextureIds[i], loadedTextures[i]);
+                        loadedTextures[i] = new DynamicTexture(face);
+                        client.getTextureManager().register(faceTextureIds[i], loadedTextures[i]);
                     }
                 }
                 faceTextures = loadedTextures;
                 facesLoaded = true;
             } catch (Throwable t) {
                 if (faceTextures != null) {
-                    for (NativeImageBackedTexture faceTexture : faceTextures) {
+                    for (DynamicTexture faceTexture : faceTextures) {
                         if (faceTexture != null) {
                             faceTexture.close();
                         }
@@ -863,7 +862,7 @@ public final class MenuPanoramaRegistry {
                 TextureManager textureManager = client.getTextureManager();
                 if (textureManager != null) {
                     for (Identifier faceTextureId : faceTextureIds) {
-                        textureManager.destroyTexture(faceTextureId);
+                        textureManager.release(faceTextureId);
                     }
                 }
                 System.err.println("[Phaze] failed to load panorama faces " + archivePath.getFileName() + ": " + t);
@@ -882,7 +881,7 @@ public final class MenuPanoramaRegistry {
         private final AtomicBoolean previewLoading = new AtomicBoolean(false);
         private final AtomicLong downloadedBytes = new AtomicLong();
         private volatile long totalBytes = -1L;
-        private NativeImageBackedTexture previewTexture;
+        private DynamicTexture previewTexture;
 
         private RemotePanoramaDescriptor(String id, String displayName, String archiveName, String downloadUrl, String previewUrl) {
             this.id = id;
@@ -890,7 +889,7 @@ public final class MenuPanoramaRegistry {
             this.archiveName = archiveName;
             this.downloadUri = URI.create(downloadUrl);
             this.previewUri = URI.create(previewUrl);
-            this.previewTextureId = Identifier.of("phaze", "dynamic/remote-panoramas/" + sanitizeTextureToken(id) + "/preview");
+            this.previewTextureId = Identifier.fromNamespaceAndPath("phaze", "dynamic/remote-panoramas/" + sanitizeTextureToken(id) + "/preview");
         }
 
         @Override public String getId() { return id; }
@@ -913,7 +912,7 @@ public final class MenuPanoramaRegistry {
         }
 
         private void ensurePreview() {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             if (previewTexture != null || client == null || !previewLoading.compareAndSet(false, true)) return;
 
             Path cacheFile = previewCacheFile(sanitizeTextureToken(id), 0L);
@@ -958,12 +957,12 @@ public final class MenuPanoramaRegistry {
             });
         }
 
-        private void installPreview(MinecraftClient client, NativeImage image) {
+        private void installPreview(Minecraft client, NativeImage image) {
             client.execute(() -> {
                 try {
                     if (previewTexture == null) {
-                        previewTexture = new NativeImageBackedTexture(image);
-                        client.getTextureManager().registerTexture(previewTextureId, previewTexture);
+                        previewTexture = new DynamicTexture(image);
+                        client.getTextureManager().register(previewTextureId, previewTexture);
                     } else {
                         image.close();
                     }
@@ -1028,7 +1027,7 @@ public final class MenuPanoramaRegistry {
         }
 
         private void selectDownloaded() {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             if (client == null) return;
             client.execute(() -> {
                 reload();

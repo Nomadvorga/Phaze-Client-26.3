@@ -2,16 +2,15 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,10 +30,10 @@ public final class LowHealthClientTest implements FabricClientGameTest {
         SavedState saved = context.computeOnClient(client -> new SavedState(
                 Theme.getInstance().language.getSelected(), Lang.getActive(),
                 LowHealthWarning.getInstance().heartbeatSound.isValue(),
-                client.getWindow().getWidth(), client.getWindow().getHeight()));
+                client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight()));
         try {
             context.runOnClient(client -> {
-                check(client.player == null && client.world == null, "vignette fixture runs without a player or health state");
+                check(client.player == null && client.level == null, "vignette fixture runs without a player or health state");
                 LowHealthSettingsChecks.main(new String[0]);
                 client.setScreen(new VignetteScreen());
             });
@@ -77,18 +76,18 @@ public final class LowHealthClientTest implements FabricClientGameTest {
 
     private static void resize(ClientGameTestContext context, int width, int height) {
         context.getInput().resizeWindow(width, height);
-        context.waitFor(client -> client.getWindow().getWidth() == width && client.getWindow().getHeight() == height);
+        context.waitFor(client -> client.getWindow().getScreenWidth() == width && client.getWindow().getScreenHeight() == height);
         context.waitTicks(4);
     }
 
     private static int[] capture(ClientGameTestContext context, String name, int tint) throws IOException {
         context.runOnClient(client -> {
-            check(client.currentScreen instanceof VignetteScreen, "isolated vignette screen remains open after resize");
-            ((VignetteScreen) client.currentScreen).tint = tint;
+            check(client.screen instanceof VignetteScreen, "isolated vignette screen remains open after resize");
+            ((VignetteScreen) client.screen).tint = tint;
         });
         context.waitTicks(3);
         int[] framebuffer = context.computeOnClient(client -> new int[]{
-                client.getWindow().getFramebufferWidth(), client.getWindow().getFramebufferHeight()});
+                client.getWindow().getWidth(), client.getWindow().getHeight()});
         Path screenshot = context.takeScreenshot(name);
         System.out.println("Low health vignette screenshot: " + screenshot);
         try (var input = Files.newInputStream(screenshot); NativeImage image = NativeImage.read(input)) {
@@ -97,7 +96,7 @@ public final class LowHealthClientTest implements FabricClientGameTest {
             check(image.getWidth() >= 854 && image.getHeight() >= 480, name + ": fixture has the requested minimum resolution");
             for (double x : new double[]{0.45, 0.5, 0.55}) {
                 for (double y : new double[]{0.45, 0.5, 0.55}) {
-                    int pixel = image.getColorArgb((int) (x * (image.getWidth() - 1)), (int) (y * (image.getHeight() - 1)));
+                    int pixel = image.getPixel((int) (x * (image.getWidth() - 1)), (int) (y * (image.getHeight() - 1)));
                     check(channel(pixel, 16) >= 252 && channel(pixel, 8) >= 252 && channel(pixel, 0) >= 252,
                             name + ": transparent center leaves the white background unchanged");
                 }
@@ -107,7 +106,7 @@ public final class LowHealthClientTest implements FabricClientGameTest {
             // Also cover off-axis pixels/corners, where a black mask or bad tint can hide.
             for (int y = 0; y <= 12; y++) {
                 for (int x = 0; x <= 12; x++) {
-                    checkTint(image.getColorArgb(x * (image.getWidth() - 1) / 12,
+                    checkTint(image.getPixel(x * (image.getWidth() - 1) / 12,
                             y * (image.getHeight() - 1) / 12), tint, name + ": grid " + x + "," + y);
                 }
             }
@@ -116,8 +115,8 @@ public final class LowHealthClientTest implements FabricClientGameTest {
                 double distance = i / 64.0;
                 int x = (int) Math.round((image.getWidth() - 1) * (0.5 + distance * 0.5));
                 int y = (int) Math.round((image.getHeight() - 1) * (0.5 + distance * 0.5));
-                int horizontal = alphaByte(image.getColorArgb(x, image.getHeight() / 2));
-                int vertical = alphaByte(image.getColorArgb(image.getWidth() / 2, y));
+                int horizontal = alphaByte(image.getPixel(x, image.getHeight() / 2));
+                int vertical = alphaByte(image.getPixel(image.getWidth() / 2, y));
                 check(Math.abs(horizontal - vertical) <= 10, name + ": gradient scales evenly on both axes at " + distance);
                 profile[i] = horizontal;
             }
@@ -136,9 +135,9 @@ public final class LowHealthClientTest implements FabricClientGameTest {
         for (int offset = 0; offset <= middle; offset++) {
             int low = middle - offset;
             int high = length - 1 - low;
-            int lowPixel = image.getColorArgb(horizontal ? low : image.getWidth() / 2,
+            int lowPixel = image.getPixel(horizontal ? low : image.getWidth() / 2,
                     horizontal ? image.getHeight() / 2 : low);
-            int highPixel = image.getColorArgb(horizontal ? high : image.getWidth() / 2,
+            int highPixel = image.getPixel(horizontal ? high : image.getWidth() / 2,
                     horizontal ? image.getHeight() / 2 : high);
             String position = name + ": " + axis + " offset " + offset;
             checkTint(lowPixel, tint, position);
@@ -288,17 +287,17 @@ public final class LowHealthClientTest implements FabricClientGameTest {
         private int tint = BLUE;
 
         private VignetteScreen() {
-            super(Text.literal("Low health vignette regression fixture"));
+            super(Component.literal("Low health vignette regression fixture"));
         }
 
         @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-            context.fill(0, 0, context.getScaledWindowWidth(), context.getScaledWindowHeight(), 0xFFFFFFFF);
+        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+            context.fill(0, 0, context.guiWidth(), context.guiHeight(), 0xFFFFFFFF);
             LowHealthWarning.drawVignette(context, tint, OPACITY);
         }
 
         @Override
-        public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
             // Deliberately no panorama, blur, widgets or world behind the white reference.
         }
     }

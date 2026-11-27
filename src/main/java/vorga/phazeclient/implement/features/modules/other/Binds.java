@@ -1,8 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -12,6 +9,9 @@ import vorga.phazeclient.api.feature.module.setting.implement.TextSetting;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 /**
  * Custom keybinds for canned chat messages and slash commands. Each
@@ -130,8 +130,8 @@ public final class Binds extends Module {
         if (key == GLFW.GLFW_KEY_UNKNOWN) {
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null || mc.getNetworkHandler() == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.getConnection() == null) {
             return;
         }
         // Don't fire while the user is in any GUI (chat, inventory,
@@ -139,7 +139,7 @@ public final class Binds extends Module {
         // player is typing in chat would interrupt their draft and
         // is the most common "why did my bind misbehave" footgun
         // for macro mods that don't gate this.
-        if (mc.currentScreen != null) {
+        if (mc.screen != null) {
             return;
         }
         for (BindSlot slot : slots) {
@@ -177,7 +177,7 @@ public final class Binds extends Module {
          * command channel. Requires {@code mc.getNetworkHandler() != null}
          * and {@code mc.player != null} (caller verifies).
          */
-        void fire(MinecraftClient mc) {
+        void fire(Minecraft mc) {
             String payload = text.getText();
             if (payload == null) {
                 return;
@@ -190,10 +190,10 @@ public final class Binds extends Module {
                 if (payload.startsWith("/")) {
                     String command = payload.substring(1).trim();
                     if (!command.isEmpty()) {
-                        mc.getNetworkHandler().sendChatCommand(command);
+                        mc.getConnection().sendCommand(command);
                     }
                 } else {
-                    mc.getNetworkHandler().sendChatMessage(payload);
+                    mc.getConnection().sendChat(payload);
                 }
             } catch (Throwable t) {
                 // Defensive: a malformed payload (control codes,
@@ -201,9 +201,9 @@ public final class Binds extends Module {
                 // client. Log to chat so the user sees why their
                 // bind didn't fire instead of silent failure.
                 if (mc.player != null) {
-                    mc.player.sendMessage(
-                            Text.literal("[Phaze Binds] failed: " + t.getMessage())
-                                    .formatted(Formatting.RED),
+                    mc.player.displayClientMessage(
+                            Component.literal("[Phaze Binds] failed: " + t.getMessage())
+                                    .withStyle(ChatFormatting.RED),
                             false
                     );
                 }

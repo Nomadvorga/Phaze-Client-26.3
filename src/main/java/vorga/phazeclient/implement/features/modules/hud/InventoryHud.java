@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
@@ -72,7 +72,7 @@ public final class InventoryHud extends RectHudModule {
 
     /**
      * Per-tick snapshot of the 27 main-inventory slots (indices
-     * 9..35 in {@link PlayerInventory#main}) plus per-slot
+     * 9..35 in {@link Inventory#items}) plus per-slot
      * "needs overlay" flags. The HUD render path reads from this
      * array every frame instead of poking the live inventory and
      * re-evaluating cooldown / damage state on every redraw.
@@ -89,7 +89,7 @@ public final class InventoryHud extends RectHudModule {
      * (bottom-right). Mirrors {@code drawInventoryHud}'s row-major
      * iteration. Stacks are kept by identity reference - we only
      * read {@link ItemStack#isEmpty()} / {@link ItemStack#getCount()} /
-     * {@link net.minecraft.client.gui.DrawContext#drawItem} from
+     * {@link net.minecraft.client.gui.GuiGraphics#renderItem} from
      * them, all of which tolerate concurrent reads against the same
      * instance.
      *
@@ -101,7 +101,7 @@ public final class InventoryHud extends RectHudModule {
     private static final ItemStack[] SNAPSHOT = new ItemStack[27];
     private static final boolean[] OVERLAY_FLAGS = new boolean[27];
     /** Last known tick timestamp the snapshot was refreshed at. Compared
-     *  against {@link MinecraftClient#getTicks()} so we only walk the
+     *  against {@link Minecraft#getTicks()} so we only walk the
      *  inventory once per server tick instead of once per render frame. */
     private static int lastSnapshotTick = Integer.MIN_VALUE;
 
@@ -111,19 +111,19 @@ public final class InventoryHud extends RectHudModule {
      * the last refresh. Cheap to call every frame: the early-return
      * is a single int compare on the fast path.
      */
-    public static void refreshSnapshotIfStale(MinecraftClient mc) {
+    public static void refreshSnapshotIfStale(Minecraft mc) {
         if (mc == null || mc.player == null) {
             return;
         }
-        int tick = mc.inGameHud != null ? mc.inGameHud.getTicks() : 0;
+        int tick = mc.gui != null ? mc.gui.getGuiTicks() : 0;
         if (tick == lastSnapshotTick) {
             return;
         }
         lastSnapshotTick = tick;
-        ClientPlayerEntity player = mc.player;
-        PlayerInventory inv = player.getInventory();
+        LocalPlayer player = mc.player;
+        Inventory inv = player.getInventory();
         for (int i = 0; i < 27; i++) {
-            ItemStack stack = inv.main.get(9 + i);
+            ItemStack stack = inv.items.get(9 + i);
             SNAPSHOT[i] = stack;
             OVERLAY_FLAGS[i] = computeOverlayFlag(stack, mc, player);
         }
@@ -141,11 +141,11 @@ public final class InventoryHud extends RectHudModule {
         return OVERLAY_FLAGS;
     }
 
-    private static boolean computeOverlayFlag(ItemStack stack, MinecraftClient mc, ClientPlayerEntity player) {
+    private static boolean computeOverlayFlag(ItemStack stack, Minecraft mc, LocalPlayer player) {
         if (stack == null || stack.isEmpty()) return false;
         if (stack.getCount() != 1) return true;
-        if (stack.isItemBarVisible()) return true;
-        return player.getItemCooldownManager().getCooldownProgress(stack, 0.0F) > 0.0F;
+        if (stack.isBarVisible()) return true;
+        return player.getCooldowns().getCooldownPercent(stack, 0.0F) > 0.0F;
     }
 
     @Override

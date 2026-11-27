@@ -1,10 +1,10 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.ChunkPos;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -33,8 +33,8 @@ public final class ChunkAnimatorChecks {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
-        SharedConstants.createGameVersion();
-        Bootstrap.initialize();
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
         integrationContract();
         Harness harness = new Harness();
         timing(harness);
@@ -190,7 +190,7 @@ public final class ChunkAnimatorChecks {
                 Region region = new Region(128, height, -128);
                 int[] slots = {0};
                 near(harness.fallback(region, slots), 8, "Iris fallback starts at Distance");
-                long key = ChunkSectionPos.asLong(8, height >> 4, -8);
+                long key = SectionPos.asLong(8, height >> 4, -8);
                 now = START + 300;
                 near(harness.fallback(region, new int[]{0, 1, 2, 3}), 4, "new drawable sections do not restart a fallback region");
                 check(harness.regions.get(key) == START, "fallback region retains its initial timestamp");
@@ -366,7 +366,7 @@ public final class ChunkAnimatorChecks {
         void enabled(boolean enabled) throws Exception { typeClass.getField("state").setBoolean(subject, enabled); }
 
         long freshColumn(Region region, int x, int z) {
-            long key = ChunkPos.toLong((region.originX >> 4) + x, (region.originZ >> 4) + z);
+            long key = ChunkPos.asLong((region.originX >> 4) + x, (region.originZ >> 4) + z);
             pending.add(key);
             return key;
         }

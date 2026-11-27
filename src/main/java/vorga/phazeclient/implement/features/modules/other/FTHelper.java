@@ -1,14 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.projectile.thrown.SnowballEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -21,6 +12,15 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * FunTime helper - per-ability item-name detector with rendering
@@ -292,19 +292,19 @@ public final class FTHelper extends Module {
         if (!isEnabled()) {
             return HighlightType.NONE;
         }
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) {
             return HighlightType.NONE;
         }
 
-        ItemStack mainHand = client.player.getMainHandStack();
+        ItemStack mainHand = client.player.getMainHandItem();
         if (mainHand == null || mainHand.isEmpty()) {
             return HighlightType.NONE;
         }
 
         // Fast-path: check if held item matches ANY of the target ability items first
         // to avoid allocating name strings on every non-ability item (swords, picks, blocks, etc.)
-        net.minecraft.item.Item item = mainHand.getItem();
+        net.minecraft.world.item.Item item = mainHand.getItem();
         if (item != Items.NETHERITE_SCRAP
                 && item != Items.ENDER_EYE
                 && item != Items.SUGAR
@@ -315,7 +315,7 @@ public final class FTHelper extends Module {
             return HighlightType.NONE;
         }
 
-        String itemName = mainHand.getName().getString().toLowerCase();
+        String itemName = mainHand.getHoverName().getString().toLowerCase();
 
         if (trapkaEnabled.isValue() && item == Items.NETHERITE_SCRAP) {
             // Dragon trapka FIRST: its name ("драконья трапка")
@@ -371,8 +371,8 @@ public final class FTHelper extends Module {
      */
     public BlockPos getPlayerPos() {
         if (!isEnabled()) return null;
-        MinecraftClient client = MinecraftClient.getInstance();
-        return client != null && client.player != null ? client.player.getBlockPos() : null;
+        Minecraft client = Minecraft.getInstance();
+        return client != null && client.player != null ? client.player.blockPosition() : null;
     }
 
     /**
@@ -383,9 +383,9 @@ public final class FTHelper extends Module {
      */
     public BlockPos getTargetBlockPos() {
         if (!isEnabled()) return null;
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) return null;
-        if (client.crosshairTarget instanceof BlockHitResult blockHit) {
+        if (client.hitResult instanceof BlockHitResult blockHit) {
             return blockHit.getBlockPos();
         }
         return null;
@@ -398,10 +398,10 @@ public final class FTHelper extends Module {
      */
     public Direction getTargetBlockSide() {
         if (!isEnabled()) return null;
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) return null;
-        if (client.crosshairTarget instanceof BlockHitResult blockHit) {
-            return blockHit.getSide();
+        if (client.hitResult instanceof BlockHitResult blockHit) {
+            return blockHit.getDirection();
         }
         return null;
     }
@@ -414,8 +414,8 @@ public final class FTHelper extends Module {
      */
     public float getPlayerPitch() {
         if (!isEnabled()) return 0.0F;
-        MinecraftClient client = MinecraftClient.getInstance();
-        return client != null && client.player != null ? client.player.getPitch() : 0.0F;
+        Minecraft client = Minecraft.getInstance();
+        return client != null && client.player != null ? client.player.getXRot() : 0.0F;
     }
 
     // ---- Snowball tracking (formerly SnowballTracker module) -----------
@@ -437,7 +437,7 @@ public final class FTHelper extends Module {
      * the worst case is a one-frame stale list which is invisible
      * to the user.
      */
-    public void trackSnowball(SnowballEntity snowball) {
+    public void trackSnowball(Snowball snowball) {
         if (!isEnabled() || !snezhokZamorozkaEnabled.isValue() || snowball == null) {
             return;
         }
@@ -466,7 +466,7 @@ public final class FTHelper extends Module {
             // long-flying projectile doesn't grow the list
             // unbounded - 200 ticks @ 20 tps is 10 seconds, more
             // than enough for any thrown snowball arc.
-            t.appendTrailPoint(t.snowball.getPos());
+            t.appendTrailPoint(t.snowball.position());
         }
     }
 
@@ -483,42 +483,42 @@ public final class FTHelper extends Module {
 
     /** Lightweight wrapper around a tracked snowball entity. */
     public static final class TrackedSnowball {
-        public final SnowballEntity snowball;
+        public final Snowball snowball;
         /** Recorded flight path (camera-space-agnostic, raw world coords). */
-        private final List<Vec3d> trail = new ArrayList<>();
+        private final List<Vec3> trail = new ArrayList<>();
 
-        TrackedSnowball(SnowballEntity snowball) {
+        TrackedSnowball(Snowball snowball) {
             this.snowball = snowball;
             if (snowball != null) {
-                trail.add(snowball.getPos());
+                trail.add(snowball.position());
             }
         }
 
-        public Vec3d getPosition() {
-            return snowball.getPos();
+        public Vec3 getPosition() {
+            return snowball.position();
         }
 
         /** Entity position interpolated for the current render frame. */
-        public Vec3d getRenderPosition(float tickDelta) {
-            return new Vec3d(
-                    MathHelper.lerp(tickDelta, snowball.lastRenderX, snowball.getX()),
-                    MathHelper.lerp(tickDelta, snowball.lastRenderY, snowball.getY()),
-                    MathHelper.lerp(tickDelta, snowball.lastRenderZ, snowball.getZ())
+        public Vec3 getRenderPosition(float tickDelta) {
+            return new Vec3(
+                    Mth.lerp(tickDelta, snowball.xOld, snowball.getX()),
+                    Mth.lerp(tickDelta, snowball.yOld, snowball.getY()),
+                    Mth.lerp(tickDelta, snowball.zOld, snowball.getZ())
             );
         }
 
         public BlockPos getBlockPos() {
-            return snowball.getBlockPos();
+            return snowball.blockPosition();
         }
 
         /** Append a new flight-path point with cap and dedup. */
-        void appendTrailPoint(Vec3d pos) {
+        void appendTrailPoint(Vec3 pos) {
             if (pos == null) return;
             // Skip near-duplicate consecutive points so a stationary
             // snowball doesn't bloat the trail list.
             if (!trail.isEmpty()) {
-                Vec3d last = trail.get(trail.size() - 1);
-                if (last.squaredDistanceTo(pos) < 1e-4) return;
+                Vec3 last = trail.get(trail.size() - 1);
+                if (last.distanceToSqr(pos) < 1e-4) return;
             }
             trail.add(pos);
             if (trail.size() > 200) {
@@ -527,7 +527,7 @@ public final class FTHelper extends Module {
         }
 
         /** Read-only view of the recorded flight path. */
-        public List<Vec3d> getTrail() {
+        public List<Vec3> getTrail() {
             return trail;
         }
     }

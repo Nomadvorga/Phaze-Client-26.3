@@ -1,9 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group;
 
 import lombok.Getter;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.SettingComponentAdder;
@@ -21,7 +20,7 @@ import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -45,9 +44,9 @@ public final class WorldColorGroupWindow extends AbstractWindow {
     }
 
     @Override
-    protected void drawWindow(DrawContext context, int mouseX, int mouseY, float delta) {
-        MatrixStack matrices = context.getMatrices();
-        Matrix4f positionMatrix = matrices.peek().getPositionMatrix();
+    protected void drawWindow(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        PoseStack matrices = context.pose();
+        Matrix4f positionMatrix = matrices.last().pose();
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
 
         renderWindowBlur(matrices);
@@ -89,7 +88,7 @@ public final class WorldColorGroupWindow extends AbstractWindow {
 
         float contentY = (float) (y + CONTENT_TOP + smoothedScroll);
         if (clip) {
-            scissorManager.push(matrices.peek().getPositionMatrix(), x + 4.0F, y + CONTENT_TOP - 2.0F, width - 8.0F, viewportHeight + 2.0F);
+            scissorManager.push(matrices.last().pose(), x + 4.0F, y + CONTENT_TOP - 2.0F, width - 8.0F, viewportHeight + 2.0F);
         }
 
         float offset = 0.0F;
@@ -118,8 +117,8 @@ public final class WorldColorGroupWindow extends AbstractWindow {
         }
 
         float maxScroll = Math.max(0.0F, totalHeight - viewportHeight);
-        scroll = MathHelper.clamp(scroll, -maxScroll, 0);
-        smoothedScroll = MathHelper.lerp(0.1F, smoothedScroll, scroll);
+        scroll = Mth.clamp(scroll, -maxScroll, 0);
+        smoothedScroll = Mth.lerp(0.1F, smoothedScroll, scroll);
     }
 
     @Override
@@ -202,7 +201,7 @@ public final class WorldColorGroupWindow extends AbstractWindow {
         return total;
     }
 
-    private void renderWindowBlur(MatrixStack matrices) {
+    private void renderWindowBlur(PoseStack matrices) {
         float blurRadius = Theme.getInstance().getMenuBlurRadius();
         if (blurRadius <= 0.0F) {
             return;

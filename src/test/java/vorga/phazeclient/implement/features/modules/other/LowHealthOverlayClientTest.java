@@ -3,24 +3,23 @@ package vorga.phazeclient.implement.features.modules.other;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.gui.screen.world.WorldCreator;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.scoreboard.ScoreboardDisplaySlot;
-import net.minecraft.text.Text;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.GameMode;
-import net.minecraft.world.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.scores.DisplaySlot;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.implement.config.ConfigManager;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,7 +36,7 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
         context.waitFor(client -> client.getOverlay() == null);
         SavedState saved = context.computeOnClient(client -> {
             requireIsolatedRun(client);
-            check(client.world == null && client.player == null, "fixture starts without an existing world");
+            check(client.level == null && client.player == null, "fixture starts without an existing world");
             return SavedState.capture(client);
         });
         TestSingleplayerContext world = null;
@@ -55,26 +54,26 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
                 warning.pulseSpeed.setValue(1);
                 warning.color.setColor(RED);
                 client.options.pauseOnLostFocus = false;
-                client.options.hudHidden = false;
-                client.options.getGuiScale().setValue(2);
-                if (client.inGameHud.getDebugHud().shouldShowDebugHud()) client.inGameHud.getDebugHud().toggleDebugHud();
+                client.options.hideGui = false;
+                client.options.guiScale().set(2);
+                if (client.gui.getDebugOverlay().showDebugScreen()) client.gui.getDebugOverlay().toggleOverlay();
                 LowHealthOverlayProbe.reset();
             });
             context.getInput().resizeWindow(854, 480);
             world = context.worldBuilder().adjustSettings(creator -> {
-                creator.setWorldName("Phaze Low HP overlay integration");
-                creator.setGameMode(WorldCreator.Mode.SURVIVAL);
+                creator.setName("Phaze Low HP overlay integration");
+                creator.setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
                 creator.setDifficulty(Difficulty.NORMAL);
-                creator.setCheatsEnabled(true);
-                creator.getGameRules().get(GameRules.NATURAL_REGENERATION).set(false, null);
+                creator.setAllowCommands(true);
+                creator.getGameRules().getRule(GameRules.RULE_NATURAL_REGENERATION).set(false, null);
             }).create();
             save = world.getWorldSave().getSaveDirectory();
-            Path run = context.computeOnClient(client -> client.runDirectory.toPath().toRealPath());
+            Path run = context.computeOnClient(client -> client.gameDirectory.toPath().toRealPath());
             check(save.toRealPath().startsWith(run.resolve("saves")), "test world belongs to the isolated runner");
             world.getClientWorld().waitForChunksRender();
-            context.waitFor(client -> client.player != null && client.world != null && client.getOverlay() == null);
+            context.waitFor(client -> client.player != null && client.level != null && client.getOverlay() == null);
             context.runOnClient(client -> client.setScreen(null));
-            setPlayer(context, world, GameMode.SURVIVAL, 4);
+            setPlayer(context, world, GameType.SURVIVAL, 4);
             context.runOnClient(client -> {
                 LowHealthWarning.getInstance().setStateSilent(true);
                 check(LowHealthWarning.getInstance().isEnabled(), "warning really enabled in singleplayer");
@@ -85,26 +84,26 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
             world.getServer().runCommand("scoreboard players set VisibleRow " + OBJECTIVE + " 7");
             world.getServer().runCommand("scoreboard objectives setdisplay sidebar " + OBJECTIVE);
             context.waitFor(client -> {
-                var objective = client.world.getScoreboard().getObjectiveForSlot(ScoreboardDisplaySlot.SIDEBAR);
+                var objective = client.level.getScoreboard().getDisplayObjective(DisplaySlot.SIDEBAR);
                 return objective != null && objective.getName().equals(OBJECTIVE)
-                        && !client.world.getScoreboard().getScoreboardEntries(objective).isEmpty();
+                        && !client.level.getScoreboard().listPlayerScores(objective).isEmpty();
             });
             sample(context, "scoreboard", true, false, true, null, false);
             context.getInput().pressKey(GLFW.GLFW_KEY_F3);
-            context.waitFor(client -> client.inGameHud.getDebugHud().shouldShowDebugHud());
+            context.waitFor(client -> client.gui.getDebugOverlay().showDebugScreen());
             sample(context, "f3-and-scoreboard", true, true, true, null, false);
             context.getInput().pressKey(GLFW.GLFW_KEY_F3);
-            context.waitFor(client -> !client.inGameHud.getDebugHud().shouldShowDebugHud());
+            context.waitFor(client -> !client.gui.getDebugOverlay().showDebugScreen());
 
             // Use the actual inventory key and real handler/player, not a surrogate screen.
-            context.getInput().pressKey(options -> options.inventoryKey);
+            context.getInput().pressKey(options -> options.keyInventory);
             context.waitForScreen(InventoryScreen.class);
-            context.runOnClient(client -> check(((InventoryScreen) client.currentScreen).getScreenHandler()
-                    == client.player.playerScreenHandler, "inventory uses the live player's screen handler"));
+            context.runOnClient(client -> check(((InventoryScreen) client.screen).getMenu()
+                    == client.player.inventoryMenu, "inventory uses the live player's screen handler"));
             sample(context, "inventory", true, false, true, InventoryScreen.class, false);
             context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
             context.waitForScreen(null);
-            context.getInput().pressKey(options -> options.chatKey);
+            context.getInput().pressKey(options -> options.keyChat);
             context.waitForScreen(ChatScreen.class);
             sample(context, "chat", true, false, true, ChatScreen.class, false);
 
@@ -123,15 +122,15 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
             });
             sample(context, "disabled", false, false, true, WhiteReferenceScreen.class, true);
             context.runOnClient(client -> LowHealthWarning.getInstance().setStateSilent(true));
-            setPlayer(context, world, GameMode.SURVIVAL, 7); // Just above the threshold.
+            setPlayer(context, world, GameType.SURVIVAL, 7); // Just above the threshold.
             sample(context, "healthy", false, false, true, WhiteReferenceScreen.class, true);
-            setPlayer(context, world, GameMode.SURVIVAL, 6); // Inclusive boundary.
+            setPlayer(context, world, GameType.SURVIVAL, 6); // Inclusive boundary.
             sample(context, "at-threshold", true, false, true, WhiteReferenceScreen.class, true);
-            setPlayer(context, world, GameMode.CREATIVE, 4);
+            setPlayer(context, world, GameType.CREATIVE, 4);
             sample(context, "creative", false, false, true, WhiteReferenceScreen.class, true);
-            setPlayer(context, world, GameMode.SPECTATOR, 4);
+            setPlayer(context, world, GameType.SPECTATOR, 4);
             sample(context, "spectator", false, false, true, WhiteReferenceScreen.class, true);
-            setPlayer(context, world, GameMode.SURVIVAL, 4);
+            setPlayer(context, world, GameType.SURVIVAL, 4);
             sample(context, "survival-reactivated", true, false, true, WhiteReferenceScreen.class, true);
         } catch (IOException e) {
             throw new RuntimeException("Could not inspect isolated overlay world/screenshot", e);
@@ -153,20 +152,20 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
                 }
             }
         }
-        context.runOnClient(client -> check(client.world == null && client.player == null, "test world disconnected"));
+        context.runOnClient(client -> check(client.level == null && client.player == null, "test world disconnected"));
         System.out.println("Low health real-world overlay integration PASSED");
     }
 
-    private static void setPlayer(ClientGameTestContext context, TestSingleplayerContext world, GameMode mode, float hp) {
+    private static void setPlayer(ClientGameTestContext context, TestSingleplayerContext world, GameType mode, float hp) {
         world.getServer().runOnServer(server -> {
-            check(server.getPlayerManager().getPlayerList().size() == 1, "one isolated server player");
-            var player = server.getPlayerManager().getPlayerList().getFirst();
-            player.changeGameMode(mode);
+            check(server.getPlayerList().getPlayers().size() == 1, "one isolated server player");
+            var player = server.getPlayerList().getPlayers().getFirst();
+            player.setGameMode(mode);
             player.setHealth(hp);
         });
-        context.waitFor(client -> client.interactionManager.getCurrentGameMode() == mode
-                && client.player.getHealth() == hp && client.player.isCreative() == (mode == GameMode.CREATIVE)
-                && client.player.isSpectator() == (mode == GameMode.SPECTATOR));
+        context.waitFor(client -> client.gameMode.getPlayerMode() == mode
+                && client.player.getHealth() == hp && client.player.isCreative() == (mode == GameType.CREATIVE)
+                && client.player.isSpectator() == (mode == GameType.SPECTATOR));
     }
 
     private static void sample(ClientGameTestContext context, String name, boolean active, boolean debug,
@@ -176,7 +175,7 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
             LowHealthOverlayProbe.start();
             // The screenshot API also invokes the real GameRenderer. Explicit rendering avoids
             // relying on waitTicks producing frames (the gametest runner can run ticks headlessly).
-            for (int i = 0; i < 5; i++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
+            for (int i = 0; i < 5; i++) client.gameRenderer.render(DeltaTracker.ZERO, true);
         });
         Path screenshot = context.takeScreenshot("low-health-overlay-" + name);
         context.runOnClient(client -> LowHealthOverlayProbe.verify(name, active, debug, scoreboard, screen));
@@ -187,7 +186,7 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
                 check(image.getWidth() >= 854 && image.getHeight() >= 480, name + ": full-size framebuffer");
                 for (double x : new double[]{0.02, 0.98}) {
                     for (double y : new double[]{0.02, 0.98}) {
-                        int pixel = image.getColorArgb((int) (x * (image.getWidth() - 1)), (int) (y * (image.getHeight() - 1)));
+                        int pixel = image.getPixel((int) (x * (image.getWidth() - 1)), (int) (y * (image.getHeight() - 1)));
                         int red = channel(pixel, 16), green = channel(pixel, 8), blue = channel(pixel, 0);
                         check(red >= 250 && Math.abs(green - blue) <= 3, name + ": pure red composites normally over neutral white UI");
                         if (active) {
@@ -199,7 +198,7 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
                         }
                     }
                 }
-                int center = image.getColorArgb(image.getWidth() / 2, image.getHeight() / 2);
+                int center = image.getPixel(image.getWidth() / 2, image.getHeight() / 2);
                 check(channel(center, 16) >= 250 && channel(center, 8) >= 250 && channel(center, 0) >= 250,
                         name + ": transparent center preserves white UI");
             }
@@ -208,9 +207,9 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
 
     private static int channel(int pixel, int shift) { return (pixel >>> shift) & 255; }
 
-    private static void requireIsolatedRun(MinecraftClient client) {
+    private static void requireIsolatedRun(Minecraft client) {
         try {
-            Path run = client.runDirectory.toPath().toRealPath();
+            Path run = client.gameDirectory.toPath().toRealPath();
             check(System.getProperty("fabric.client.gametest") != null
                             && run.endsWith(Path.of("build", "pack-preview-client-test")),
                     "overlay tests require the build/pack-preview-client-test gametest runner");
@@ -223,7 +222,7 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
 
     private static void deleteFixtureWorld(ClientGameTestContext context, Path save) {
         try {
-            Path run = context.computeOnClient(client -> client.runDirectory.toPath().toRealPath());
+            Path run = context.computeOnClient(client -> client.gameDirectory.toPath().toRealPath());
             Path real = save.toRealPath();
             check(real.startsWith(run.resolve("saves")) && !real.equals(run.resolve("saves")), "delete only this fixture save");
             try (var paths = Files.walk(real)) {
@@ -254,16 +253,16 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
     private record SavedState(boolean enabled, boolean heartbeat, int color, float threshold, float pulseSpeed,
                               int width, int height, int guiScale, boolean hudHidden, boolean pauseOnLostFocus,
                               boolean debug, Screen screen, Consumer<Setting> settingListener, Consumer<Module> moduleListener) {
-        static SavedState capture(MinecraftClient client) {
+        static SavedState capture(Minecraft client) {
             var warning = LowHealthWarning.getInstance();
             return new SavedState(warning.state, warning.heartbeatSound.isValue(), warning.color.getColor(),
-                    warning.threshold.getValue(), warning.pulseSpeed.getValue(), client.getWindow().getWidth(),
-                    client.getWindow().getHeight(), client.options.getGuiScale().getValue(), client.options.hudHidden,
-                    client.options.pauseOnLostFocus, client.inGameHud.getDebugHud().shouldShowDebugHud(), client.currentScreen,
+                    warning.threshold.getValue(), warning.pulseSpeed.getValue(), client.getWindow().getScreenWidth(),
+                    client.getWindow().getScreenHeight(), client.options.guiScale().get(), client.options.hideGui,
+                    client.options.pauseOnLostFocus, client.gui.getDebugOverlay().showDebugScreen(), client.screen,
                     savedListener(Setting.class, "globalChangeListener"), savedListener(Module.class, "globalStateChangeListener"));
         }
 
-        void restore(MinecraftClient client) {
+        void restore(Minecraft client) {
             try {
                 var warning = LowHealthWarning.getInstance();
                 warning.stopHeartbeat();
@@ -272,10 +271,10 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
                 warning.threshold.setValue(threshold);
                 warning.pulseSpeed.setValue(pulseSpeed);
                 warning.setStateSilent(enabled);
-                client.options.getGuiScale().setValue(guiScale);
-                client.options.hudHidden = hudHidden;
+                client.options.guiScale().set(guiScale);
+                client.options.hideGui = hudHidden;
                 client.options.pauseOnLostFocus = pauseOnLostFocus;
-                if (client.inGameHud.getDebugHud().shouldShowDebugHud() != debug) client.inGameHud.getDebugHud().toggleDebugHud();
+                if (client.gui.getDebugOverlay().showDebugScreen() != debug) client.gui.getDebugOverlay().toggleOverlay();
                 client.setScreen(screen);
             } finally {
                 Setting.setGlobalChangeListener(settingListener);
@@ -285,21 +284,21 @@ public final class LowHealthOverlayClientTest implements FabricClientGameTest {
     }
 
     private static final class WhiteReferenceScreen extends Screen {
-        WhiteReferenceScreen() { super(Text.literal("Low HP overlay white UI compositing reference")); }
+        WhiteReferenceScreen() { super(Component.literal("Low HP overlay white UI compositing reference")); }
 
         @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
             // A deliberately higher-depth GUI surface catches use of the depth-tested GUI layer.
-            context.getMatrices().push();
-            context.getMatrices().translate(0, 0, 400);
+            context.pose().pushPose();
+            context.pose().translate(0, 0, 400);
             context.fill(0, 0, width, height, 0xFFFFFFFF);
-            context.getMatrices().pop();
+            context.pose().popPose();
         }
 
         @Override
-        public boolean shouldPause() { return false; }
+        public boolean isPauseScreen() { return false; }
 
         @Override
-        public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {}
+        public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {}
     }
 }

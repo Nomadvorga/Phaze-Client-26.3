@@ -1,11 +1,11 @@
 package vorga.phazeclient.implement.hud.vanilla;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.PlayerListHud;
-import net.minecraft.scoreboard.Scoreboard;
-import net.minecraft.scoreboard.ScoreboardDisplaySlot;
-import net.minecraft.scoreboard.ScoreboardObjective;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerTabOverlay;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.Scoreboard;
 import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
 import vorga.phazeclient.implement.features.modules.hud.TabEditor;
 import vorga.phazeclient.implement.features.modules.other.Animations;
@@ -16,7 +16,7 @@ public final class TabListSlide {
 
     private TabListSlide() {}
 
-    public static void tick(MinecraftClient client) {
+    public static void tick(Minecraft client) {
         Animations module = Animations.getInstance();
         if (module == null || !module.isTabSlideEnabled()) {
             tabWasOpenedThisCycle = false;
@@ -26,7 +26,7 @@ public final class TabListSlide {
             tabWasOpenedThisCycle = false;
             return;
         }
-        if (client.options.hudHidden) {
+        if (client.options.hideGui) {
             module.snapTabClosed();
             tabWasOpenedThisCycle = false;
             return;
@@ -40,13 +40,13 @@ public final class TabListSlide {
         }
     }
 
-    public static void renderClosing(MinecraftClient client, PlayerListHud playerListHud, DrawContext context) {
+    public static void renderClosing(Minecraft client, PlayerTabOverlay playerListHud, GuiGraphics context) {
         Animations module = Animations.getInstance();
         if (module == null || !module.isTabSlideEnabled()) {
             tabWasOpenedThisCycle = false;
             return;
         }
-        if (client == null || client.options == null || client.options.hudHidden) {
+        if (client == null || client.options == null || client.options.hideGui) {
             tabWasOpenedThisCycle = false;
             return;
         }
@@ -68,21 +68,21 @@ public final class TabListSlide {
         // first player-list capture yet, preserve the original full-render
         // close path as a correctness fallback.
         playerListHud.setVisible(true);
-        Scoreboard scoreboard = client.world == null ? null : client.world.getScoreboard();
-        ScoreboardObjective objective = scoreboard == null ? null
-                : scoreboard.getObjectiveForSlot(ScoreboardDisplaySlot.LIST);
-        playerListHud.render(context, context.getScaledWindowWidth(), scoreboard, objective);
+        Scoreboard scoreboard = client.level == null ? null : client.level.getScoreboard();
+        Objective objective = scoreboard == null ? null
+                : scoreboard.getDisplayObjective(DisplaySlot.LIST);
+        playerListHud.render(context, context.guiWidth(), scoreboard, objective);
         playerListHud.setVisible(false);
     }
 
-    private static boolean vanillaTabListWouldRender(MinecraftClient client) {
+    private static boolean vanillaTabListWouldRender(Minecraft client) {
         if (client.player == null) return false;
-        if (!client.isInSingleplayer()) return true;
-        if (client.player.networkHandler != null
-                && client.player.networkHandler.getListedPlayerListEntries().size() > 1) return true;
-        if (client.world != null) {
-            Scoreboard scoreboard = client.world.getScoreboard();
-            return scoreboard != null && scoreboard.getObjectiveForSlot(ScoreboardDisplaySlot.LIST) != null;
+        if (!client.isLocalServer()) return true;
+        if (client.player.connection != null
+                && client.player.connection.getListedOnlinePlayers().size() > 1) return true;
+        if (client.level != null) {
+            Scoreboard scoreboard = client.level.getScoreboard();
+            return scoreboard != null && scoreboard.getDisplayObjective(DisplaySlot.LIST) != null;
         }
         return false;
     }

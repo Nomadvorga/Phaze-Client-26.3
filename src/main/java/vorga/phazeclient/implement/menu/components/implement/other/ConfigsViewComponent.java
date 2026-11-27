@@ -1,8 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -17,7 +14,7 @@ import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -25,6 +22,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
 
 /**
  * "CONFIGS" tab content. The sidebar is hidden by {@code MenuScreen}
@@ -59,11 +58,11 @@ public class ConfigsViewComponent extends AbstractComponent {
     /** MSDF glyphs for the config cards. All five are baked from their
      *  original 24x24 SVG sources, so the atlas hands back the real
      *  proportions instead of a re-traced PNG approximation. */
-    private static final Identifier ICON_TIME = Identifier.of("phaze", "textures/configs/time.png");
-    private static final Identifier ICON_FILE = Identifier.of("phaze", "textures/configs/file.png");
-    private static final Identifier ICON_FILE_IMPORT = Identifier.of("phaze", "textures/configs/file_import.png");
-    private static final Identifier ICON_SIZE = Identifier.of("phaze", "textures/configs/size.png");
-    private static final Identifier ICON_CLOUD = Identifier.of("phaze", "textures/configs/cloud.png");
+    private static final Identifier ICON_TIME = Identifier.fromNamespaceAndPath("phaze", "textures/configs/time.png");
+    private static final Identifier ICON_FILE = Identifier.fromNamespaceAndPath("phaze", "textures/configs/file.png");
+    private static final Identifier ICON_FILE_IMPORT = Identifier.fromNamespaceAndPath("phaze", "textures/configs/file_import.png");
+    private static final Identifier ICON_SIZE = Identifier.fromNamespaceAndPath("phaze", "textures/configs/size.png");
+    private static final Identifier ICON_CLOUD = Identifier.fromNamespaceAndPath("phaze", "textures/configs/cloud.png");
     /** Square inline action buttons (rename / share / delete), each with
      *  its own rounded-square plate so they read as three keys instead
      *  of one grouped strip. Hover-anim per (config, kind). */
@@ -209,7 +208,7 @@ public class ConfigsViewComponent extends AbstractComponent {
     /* ============================================================ */
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         if (!open && openAnim.getOutputFloat() <= 0.001F) return;
         // Combine the menu's open/close fade (globalAlpha, set by
         // MenuScreen each frame) with our own configs-view open/close
@@ -235,10 +234,10 @@ public class ConfigsViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderRows(DrawContext context, int mouseX, int mouseY,
+    private void renderRows(GuiGraphics context, int mouseX, int mouseY,
                             float listX, float listY, float listW, float listBottom,
                             float fadeAlpha) {
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
         ConfigManager mgr = ConfigManager.getInstance();
         String[] names = mgr.getConfigList();
 
@@ -279,7 +278,7 @@ public class ConfigsViewComponent extends AbstractComponent {
         context.disableScissor();
     }
 
-    private void renderCard(MatrixStack matrix, int mouseX, int mouseY,
+    private void renderCard(PoseStack matrix, int mouseX, int mouseY,
                             float cardX, float cardY, float cardW,
                             String name, float fadeAlpha) {
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, cardX, cardY, cardW, CARD_HEIGHT);
@@ -332,7 +331,7 @@ public class ConfigsViewComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), fitLabel(name, nameMaxW), NAME_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, fadeAlpha),
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 textX,
                 nameY,
                 0.0F
@@ -362,7 +361,7 @@ public class ConfigsViewComponent extends AbstractComponent {
      * humanised). Every chip is an MSDF glyph followed by a label, and
      * the label is vertically centred on its glyph.
      */
-    private void renderRowMeta(MatrixStack matrix, float cardX, float textX, float metaCenterY,
+    private void renderRowMeta(PoseStack matrix, float cardX, float textX, float metaCenterY,
                                float cardW, String configName, boolean imported, float fadeAlpha) {
         int metaColor = MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, fadeAlpha * 0.95F);
         String sizeLabel = sizeCache.getOrDefault(configName, "—");
@@ -397,7 +396,7 @@ public class ConfigsViewComponent extends AbstractComponent {
 
     /** Renders one icon+label chip with both centred on {@code centerY}
      *  and returns the x coordinate immediately after the label. */
-    private static float renderMetaChip(MatrixStack matrix, float startX, float centerY,
+    private static float renderMetaChip(PoseStack matrix, float startX, float centerY,
                                         Identifier icon, String label,
                                         int color, float iconSize) {
         // Ink-fitted: the visible shape (not the padded atlas cell) fills
@@ -411,7 +410,7 @@ public class ConfigsViewComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), label, META_SIZE,
                 color,
-                matrix.peek().getPositionMatrix(),
+                matrix.last().pose(),
                 labelX, labelY, 0.0F
         );
         return labelX + MsdfFonts.bold().getWidth(label, META_SIZE);
@@ -506,7 +505,7 @@ public class ConfigsViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderActionButtons(MatrixStack matrix, int mouseX, int mouseY,
+    private void renderActionButtons(PoseStack matrix, int mouseX, int mouseY,
                                      float cardX, float cardY, float cardW,
                                      String configName, float fadeAlpha) {
         ActionKind[] kinds = ActionKind.values();
@@ -521,7 +520,7 @@ public class ConfigsViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderActionButton(MatrixStack matrix, int mouseX, int mouseY,
+    private void renderActionButton(PoseStack matrix, int mouseX, int mouseY,
                                     float btnX, float btnY, String configName,
                                     ActionKind kind, float fadeAlpha) {
         boolean hover = MathUtil.isHovered(mouseX, mouseY, btnX, btnY, ACTION_BUTTON_SIZE, ACTION_BUTTON_SIZE);
@@ -774,8 +773,8 @@ public class ConfigsViewComponent extends AbstractComponent {
             return closing && fade.getOutputFloat() <= 0.001F;
         }
 
-        void render(DrawContext context, int mouseX, int mouseY, float menuFadeAlpha) {
-            MatrixStack matrix = context.getMatrices();
+        void render(GuiGraphics context, int mouseX, int mouseY, float menuFadeAlpha) {
+            PoseStack matrix = context.pose();
             float a = fade.getOutputFloat() * menuFadeAlpha;
             if (a <= 0.001F) return;
 
@@ -825,7 +824,7 @@ public class ConfigsViewComponent extends AbstractComponent {
                 MsdfRenderer.renderText(
                         MsdfFonts.bold(), Lang.t(ITEMS[i]), TEXT_SIZE,
                         MenuStyle.withAlpha(textColor, a),
-                        matrix.peek().getPositionMatrix(),
+                        matrix.last().pose(),
                         popupX + 10.0F,
                         MenuStyle.centerMsdfTextY(TEXT_SIZE, iy, ITEM_H),
                         0.0F

@@ -1,8 +1,13 @@
 package vorga.phazeclient.implement.menu;
 
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import lombok.Getter;
 import lombok.Setter;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -27,11 +32,6 @@ import vorga.phazeclient.implement.menu.components.implement.other.SearchCompone
 import vorga.phazeclient.implement.menu.components.implement.settings.TextComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.multiselect.MultiSelectComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.select.SelectComponent;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.util.Window;
-import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -101,7 +101,7 @@ public class MenuScreen extends Screen implements QuickImports {
     private final Animation verticalGuideAnimation = new DecelerateAnimation().setMs(150).setValue(1);
 
     public MenuScreen() {
-        super(Text.of("MenuScreen"));
+        super(Component.nullToEmpty("MenuScreen"));
         initialize();
     }
 
@@ -129,18 +129,18 @@ public class MenuScreen extends Screen implements QuickImports {
 
     @Override
     public void tick() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (menuDragging && client != null && client.getWindow() != null
-                && GLFW.glfwGetMouseButton(client.getWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
+                && GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
             menuDragging = false;
         }
-        close();
+        onClose();
         components.forEach(AbstractComponent::tick);
         super.tick();
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateOverlayMetrics();
         Theme.getInstance().applyMenuTheme();
         updateTopTabTransition();
@@ -168,14 +168,14 @@ public class MenuScreen extends Screen implements QuickImports {
         categoryContainerComponent.position(categoryX, y + CATEGORY_ROW_Y);
         searchComponent.position(searchX, y + CATEGORY_ROW_Y);
 
-        context.getMatrices().push();
+        context.pose().pushPose();
         float guiScale = vorga.phazeclient.implement.menu.MenuUiSettings.getInstance().getGuiScale();
         float menuCenterX = x + width / 2.0F;
         float menuCenterY = y + height / 2.0F;
-        context.getMatrices().translate(menuCenterX, menuCenterY, 0.0F);
-        context.getMatrices().scale(guiScale, guiScale, 1.0F);
-        context.getMatrices().translate(-menuCenterX, -menuCenterY, 0.0F);
-        context.getMatrices().scale(overlayRenderScale, overlayRenderScale, 1.0F);
+        context.pose().translate(menuCenterX, menuCenterY, 0.0F);
+        context.pose().scale(guiScale, guiScale, 1.0F);
+        context.pose().translate(-menuCenterX, -menuCenterY, 0.0F);
+        context.pose().scale(overlayRenderScale, overlayRenderScale, 1.0F);
         float scaleAnimation = getScaleAnimation();
         float alphaAnimation = getAlphaAnimation();
 
@@ -196,8 +196,8 @@ public class MenuScreen extends Screen implements QuickImports {
         vorga.phazeclient.api.system.shape.batched.BatchedRectangle.beginScope();
         try {
             // Inside the scope, so the backdrop joins its GL state boundary instead of snapshotting its own.
-            MathUtil.scale(context.getMatrices(), x + (float) width / 2, y + (float) height / 2, scaleAnimation, () -> renderGuiRegionBlur(context));
-            MathUtil.scale(context.getMatrices(), x + (float) width / 2, y + (float) height / 2, scaleAnimation, () -> {
+            MathUtil.scale(context.pose(), x + (float) width / 2, y + (float) height / 2, scaleAnimation, () -> renderGuiRegionBlur(context));
+            MathUtil.scale(context.pose(), x + (float) width / 2, y + (float) height / 2, scaleAnimation, () -> {
                 boolean moduleDetailOpen = moduleDetailComponent.isOpen();
                 boolean configsViewOpen = configsView.isActive();
                 boolean cosmeticsViewOpen = cosmeticsView.isOpen();
@@ -248,17 +248,17 @@ public class MenuScreen extends Screen implements QuickImports {
         } finally {
             vorga.phazeclient.api.system.shape.batched.BatchedRectangle.endScope();
         }
-        context.getMatrices().pop();
+        context.pose().popPose();
         renderCenterGuides(context, mouseX, mouseY);
     }
 
-    private void renderGuiRegionBlur(DrawContext context) {
+    private void renderGuiRegionBlur(GuiGraphics context) {
         float blurRadius = Theme.getInstance().getMenuBlurRadius() * getScaleAnimation();
         if (blurRadius <= 0.0F) {
             return;
         }
 
-        Blur.INSTANCE.renderGaussian(ShapeProperties.create(context.getMatrices(), x, y, width, height)
+        Blur.INSTANCE.renderGaussian(ShapeProperties.create(context.pose(), x, y, width, height)
                 .round(8.0F)
                 .softness(1.2F)
                 .quality(blurRadius * 2.0F)
@@ -266,10 +266,10 @@ public class MenuScreen extends Screen implements QuickImports {
                 .build());
     }
 
-    private void renderCenterGuides(DrawContext context, int mouseX, int mouseY) {
-        Window currentWindow = MinecraftClient.getInstance().getWindow();
-        int windowWidth = currentWindow != null ? currentWindow.getScaledWidth() : getOverlayViewportWidth();
-        int windowHeight = currentWindow != null ? currentWindow.getScaledHeight() : getOverlayViewportHeight();
+    private void renderCenterGuides(GuiGraphics context, int mouseX, int mouseY) {
+        Window currentWindow = Minecraft.getInstance().getWindow();
+        int windowWidth = currentWindow != null ? currentWindow.getGuiScaledWidth() : getOverlayViewportWidth();
+        int windowHeight = currentWindow != null ? currentWindow.getGuiScaledHeight() : getOverlayViewportHeight();
         int radius = 3;
 
         boolean nearHorizontalCenter = false;
@@ -292,9 +292,9 @@ public class MenuScreen extends Screen implements QuickImports {
         }
 
         RenderSystem.disableScissor();
-        context.getMatrices().push();
+        context.pose().pushPose();
         // Above item/entity depth used inside the menu, still inside the GUI clip range.
-        context.getMatrices().translate(0.0F, 0.0F, 5000.0F);
+        context.pose().translate(0.0F, 0.0F, 5000.0F);
         if (horizontalAlpha > 0.0F) {
             drawGuideLine(context, windowWidth / 2, 0, 1, windowHeight, horizontalAlpha);
         }
@@ -302,20 +302,20 @@ public class MenuScreen extends Screen implements QuickImports {
         if (verticalAlpha > 0.0F) {
             drawGuideLine(context, 0, windowHeight / 2, windowWidth, 1, verticalAlpha);
         }
-        context.getMatrices().pop();
-        context.draw();
+        context.pose().popPose();
+        context.flush();
     }
 
-    protected void renderDarkening(DrawContext context) {
+    protected void renderMenuBackground(GuiGraphics context) {
     }
 
-    protected void renderDarkening(DrawContext context, int x, int y, int width, int height) {
+    protected void renderMenuBackground(GuiGraphics context, int x, int y, int width, int height) {
     }
 
-    protected void applyBlur() {
+    protected void renderBlurredBackground() {
     }
 
-    private void drawGuideLine(DrawContext context, float x, float y, float width, float height, float alpha) {
+    private void drawGuideLine(GuiGraphics context, float x, float y, float width, float height, float alpha) {
         context.fill((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(x + width), (int) Math.ceil(y + height), ColorUtil.getText(alpha));
     }
 
@@ -339,7 +339,7 @@ public class MenuScreen extends Screen implements QuickImports {
         category = ModuleCategory.ALL;
         Theme.getInstance().applyMenuTheme();
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client != null) {
             client.setScreen(this);
         }
@@ -955,12 +955,12 @@ public class MenuScreen extends Screen implements QuickImports {
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         if (animation.isFinished(BACKWARDS)) {
             SelectComponent.closeAllDropdowns();
             MultiSelectComponent.closeAllDropdowns();
@@ -976,12 +976,12 @@ public class MenuScreen extends Screen implements QuickImports {
                 category = searchComponent.getPreviousCategory();
             }
             windowManager.clear();
-            super.close();
+            super.onClose();
         }
     }
 
     private void updateOverlayMetrics() {
-        Window currentWindow = MinecraftClient.getInstance().getWindow();
+        Window currentWindow = Minecraft.getInstance().getWindow();
         if (currentWindow == null) {
             overlayScaleFactor = PREFERRED_OVERLAY_SCALE;
             overlayRenderScale = 1.0F;
@@ -990,27 +990,27 @@ public class MenuScreen extends Screen implements QuickImports {
             return;
         }
 
-        int framebufferWidth = Math.max(1, currentWindow.getFramebufferWidth());
-        int framebufferHeight = Math.max(1, currentWindow.getFramebufferHeight());
+        int framebufferWidth = Math.max(1, currentWindow.getWidth());
+        int framebufferHeight = Math.max(1, currentWindow.getHeight());
 
         double maxScaleByWidth = framebufferWidth / (double) (MIN_WIDTH + SCREEN_MARGIN);
         double maxScaleByHeight = framebufferHeight / (double) (MIN_HEIGHT + SCREEN_MARGIN);
         double safePreferredScale = Math.min(PREFERRED_OVERLAY_SCALE, Math.min(maxScaleByWidth, maxScaleByHeight));
 
         overlayScaleFactor = Math.max(MIN_OVERLAY_SCALE, safePreferredScale);
-        overlayRenderScale = (float) (overlayScaleFactor / currentWindow.getScaleFactor());
+        overlayRenderScale = (float) (overlayScaleFactor / currentWindow.getGuiScale());
         overlayViewportWidth = Math.max(1, (int) Math.floor(framebufferWidth / overlayScaleFactor));
         overlayViewportHeight = Math.max(1, (int) Math.floor(framebufferHeight / overlayScaleFactor));
     }
 
     public int getOverlayViewportWidth() {
-        Window currentWindow = MinecraftClient.getInstance().getWindow();
-        return overlayViewportWidth > 0 ? overlayViewportWidth : currentWindow != null ? currentWindow.getScaledWidth() : DEFAULT_WIDTH;
+        Window currentWindow = Minecraft.getInstance().getWindow();
+        return overlayViewportWidth > 0 ? overlayViewportWidth : currentWindow != null ? currentWindow.getGuiScaledWidth() : DEFAULT_WIDTH;
     }
 
     public int getOverlayViewportHeight() {
-        Window currentWindow = MinecraftClient.getInstance().getWindow();
-        return overlayViewportHeight > 0 ? overlayViewportHeight : currentWindow != null ? currentWindow.getScaledHeight() : DEFAULT_HEIGHT;
+        Window currentWindow = Minecraft.getInstance().getWindow();
+        return overlayViewportHeight > 0 ? overlayViewportHeight : currentWindow != null ? currentWindow.getGuiScaledHeight() : DEFAULT_HEIGHT;
     }
 
     public int clampOverlayX(double value, float elementWidth) {

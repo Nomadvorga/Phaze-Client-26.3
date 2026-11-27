@@ -1,21 +1,14 @@
 package vorga.phazeclient.implement.waypoints;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.BufferAllocator;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import vorga.phazeclient.base.util.MessengerPrefs;
@@ -31,6 +24,13 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Draws every world marker in one late overlay pass: saved waypoints, chat
@@ -76,13 +76,13 @@ public final class WaypointRenderer {
      * unlike the text shaders it discards only fully transparent pixels, so text fades exactly
      * like its frame. BufferBuilder skips the light element the font also writes.
      */
-    private static final Map<Identifier, BufferAllocator> TEXT_ALLOCATORS = new HashMap<>();
+    private static final Map<Identifier, ByteBufferBuilder> TEXT_ALLOCATORS = new HashMap<>();
     private static final Map<Identifier, BufferBuilder> TEXT_BUILDERS = new LinkedHashMap<>();
-    private static final VertexConsumerProvider TEXT = layer -> {
+    private static final MultiBufferSource TEXT = layer -> {
         Identifier texture = textureOf(layer);
         return TEXT_BUILDERS.computeIfAbsent(texture, key -> new BufferBuilder(
-                TEXT_ALLOCATORS.computeIfAbsent(key, ignored -> new BufferAllocator(2048)),
-                VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR));
+                TEXT_ALLOCATORS.computeIfAbsent(key, ignored -> new ByteBufferBuilder(2048)),
+                VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR));
     };
 
     private static final List<Mark> POOL = new ArrayList<>();
@@ -113,16 +113,16 @@ public final class WaypointRenderer {
         float labelWidth;
     }
 
-    public static void render(MatrixStack matrices, Vec3d camera) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.world == null || camera == null) return;
+    public static void render(PoseStack matrices, Vec3 camera) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || client.level == null || camera == null) return;
         String dimension = ChatWorld.dimension();
         if (dimension == null) return;
         count = 0;
         collect(client, dimension);
         if (count == 0) return;
 
-        double limit = Math.max(64.0D, client.gameRenderer.getViewDistance());
+        double limit = Math.max(64.0D, client.gameRenderer.getRenderDistance());
         double px = client.player.getX(), py = client.player.getY(), pz = client.player.getZ();
         for (int index = 0; index < count; index++) {
             Mark mark = order[index];
@@ -149,7 +149,7 @@ public final class WaypointRenderer {
             drawBeamsAndFills(client, camera);
             drawOutlines();
             // F1 hides the labels with the rest of the HUD; beams and blocks belong to the world.
-            if (!client.options.hudHidden) {
+            if (!client.options.hideGui) {
                 drawLabels(client, matrices);
                 drawText();
             }
@@ -162,7 +162,7 @@ public final class WaypointRenderer {
 
     /* ---- gathering ---------------------------------------------------- */
 
-    private static void collect(MinecraftClient client, String dimension) {
+    private static void collect(Minecraft client, String dimension) {
         Waypoints module = Waypoints.getInstance();
         if (module.isEnabled()) {
             String world = WaypointStore.currentWorldKey();
@@ -286,13 +286,13 @@ public final class WaypointRenderer {
 
     /* ---- geometry ----------------------------------------------------- */
 
-    private static void drawBeamsAndFills(MinecraftClient client, Vec3d camera) {
-        double top = client.world.getTopYInclusive() + 1.0D;
+    private static void drawBeamsAndFills(Minecraft client, Vec3 camera) {
+        double top = client.level.getMaxY() + 1.0D;
         BufferBuilder buffer = null;
         for (int index = 0; index < count; index++) {
             Mark mark = order[index];
             if (!mark.beam || mark.fade <= 0.0F || mark.y >= top) continue;
-            if (buffer == null) buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+            if (buffer == null) buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             double s = mark.scale;
             double bx = mark.rx * s, bz = mark.rz * s;
             double horizontal = Math.sqrt(bx * bx + bz * bz);
@@ -310,15 +310,15 @@ public final class WaypointRenderer {
             float y0 = (float) ((mark.y - camera.y) * s);
             float y1 = (float) ((top - camera.y) * s);
             int argb = withAlpha(mark.color, BEAM_ALPHA * mark.fade);
-            buffer.vertex((float) (bx - sx), y0, (float) (bz - sz)).color(argb);
-            buffer.vertex((float) (bx + sx), y0, (float) (bz + sz)).color(argb);
-            buffer.vertex((float) (bx + sx), y1, (float) (bz + sz)).color(argb);
-            buffer.vertex((float) (bx - sx), y1, (float) (bz - sz)).color(argb);
+            buffer.addVertex((float) (bx - sx), y0, (float) (bz - sz)).setColor(argb);
+            buffer.addVertex((float) (bx + sx), y0, (float) (bz + sz)).setColor(argb);
+            buffer.addVertex((float) (bx + sx), y1, (float) (bz + sz)).setColor(argb);
+            buffer.addVertex((float) (bx - sx), y1, (float) (bz - sz)).setColor(argb);
         }
         for (int index = 0; index < count; index++) {
             Mark mark = order[index];
             if (!mark.highlight || mark.scale < 1.0D) continue;
-            if (buffer == null) buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+            if (buffer == null) buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             box(buffer, mark, withAlpha(mark.color, FILL_ALPHA));
         }
         draw(buffer, false);
@@ -338,10 +338,10 @@ public final class WaypointRenderer {
 
     private static void quad(BufferBuilder buffer, float ax, float ay, float az, float bx, float by, float bz,
                              float cx, float cy, float cz, float dx, float dy, float dz, int argb) {
-        buffer.vertex(ax, ay, az).color(argb);
-        buffer.vertex(bx, by, bz).color(argb);
-        buffer.vertex(cx, cy, cz).color(argb);
-        buffer.vertex(dx, dy, dz).color(argb);
+        buffer.addVertex(ax, ay, az).setColor(argb);
+        buffer.addVertex(bx, by, bz).setColor(argb);
+        buffer.addVertex(cx, cy, cz).setColor(argb);
+        buffer.addVertex(dx, dy, dz).setColor(argb);
     }
 
     private static void drawOutlines() {
@@ -349,7 +349,7 @@ public final class WaypointRenderer {
         for (int index = 0; index < count; index++) {
             Mark mark = order[index];
             if (!mark.highlight || mark.scale < 1.0D) continue;
-            if (buffer == null) buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+            if (buffer == null) buffer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
             float x1 = (float) (mark.rx - 0.5D - HIGHLIGHT_GROW), x2 = (float) (mark.rx + 0.5D + HIGHLIGHT_GROW);
             float y1 = (float) (mark.ry - 0.5D - HIGHLIGHT_GROW), y2 = (float) (mark.ry + 0.5D + HIGHLIGHT_GROW);
             float z1 = (float) (mark.rz - 0.5D - HIGHLIGHT_GROW), z2 = (float) (mark.rz + 0.5D + HIGHLIGHT_GROW);
@@ -374,33 +374,33 @@ public final class WaypointRenderer {
 
     private static void edge(BufferBuilder buffer, float ax, float ay, float az, float bx, float by, float bz,
                              float nx, float ny, float nz, int argb) {
-        buffer.vertex(ax, ay, az).color(argb).normal(nx, ny, nz);
-        buffer.vertex(bx, by, bz).color(argb).normal(nx, ny, nz);
+        buffer.addVertex(ax, ay, az).setColor(argb).setNormal(nx, ny, nz);
+        buffer.addVertex(bx, by, bz).setColor(argb).setNormal(nx, ny, nz);
     }
 
-    private static void drawLabels(MinecraftClient client, MatrixStack matrices) {
-        TextRenderer font = client.textRenderer;
-        Quaternionf rotation = client.gameRenderer.getCamera().getRotation();
+    private static void drawLabels(Minecraft client, PoseStack matrices) {
+        Font font = client.font;
+        Quaternionf rotation = client.gameRenderer.getMainCamera().rotation();
         BufferBuilder buffer = null;
         for (int index = 0; index < count; index++) {
             Mark mark = order[index];
             if (mark.fade <= 0.0F || !updateLabel(mark, font)) continue;
-            if (buffer == null) buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+            if (buffer == null) buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             double s = mark.scale;
             double ax = mark.rx * s, ay = (mark.ry + 0.5D) * s, az = mark.rz * s;
             float distance = (float) Math.sqrt(ax * ax + ay * ay + az * az);
             float scale = LABEL_SCALE * Math.max(LABEL_NEAR_DISTANCE, distance);
 
-            matrices.push();
+            matrices.pushPose();
             matrices.translate(ax, ay, az);
-            matrices.multiply(rotation);
+            matrices.mulPose(rotation);
             matrices.scale(scale, -scale, scale);
-            Matrix4f matrix = matrices.peek().getPositionMatrix();
+            Matrix4f matrix = matrices.last().pose();
 
             float textX = -mark.labelWidth / 2.0F;
-            float textY = -(font.fontHeight + LABEL_LIFT);
+            float textY = -(font.lineHeight + LABEL_LIFT);
             float left = textX - LABEL_PAD_X, right = -textX + LABEL_PAD_X - 1.0F;
-            float upper = textY - LABEL_PAD_Y, lower = textY + font.fontHeight - 1.0F + LABEL_PAD_Y;
+            float upper = textY - LABEL_PAD_Y, lower = textY + font.lineHeight - 1.0F + LABEL_PAD_Y;
             float fade = mark.fade;
             int border = withAlpha(mark.color, fade);
             int background = withAlpha(LABEL_BACKGROUND, ((LABEL_BACKGROUND >>> 24) / 255.0F) * fade);
@@ -411,16 +411,16 @@ public final class WaypointRenderer {
             rect(buffer, matrix, right - LABEL_BORDER, upper + LABEL_BORDER, right, lower - LABEL_BORDER, border);
             int textAlpha = Math.round(255.0F * fade);
             if (textAlpha >= MIN_TEXT_ALPHA) {
-                font.draw(mark.label, textX, textY, (textAlpha << 24) | 0xFFFFFF, false, matrix,
-                        TEXT, TextRenderer.TextLayerType.SEE_THROUGH, 0, 0xF000F0);
+                font.drawInBatch(mark.label, textX, textY, (textAlpha << 24) | 0xFFFFFF, false, matrix,
+                        TEXT, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
             }
-            matrices.pop();
+            matrices.popPose();
         }
         draw(buffer, false);
     }
 
     /** "name [17m]", "name", "[17m]" or nothing; rebuilt only when what it shows changes. */
-    private static boolean updateLabel(Mark mark, TextRenderer font) {
+    private static boolean updateLabel(Mark mark, Font font) {
         boolean text = mark.text && !mark.name.isEmpty();
         if (!text && !mark.distance) return false;
         int meters = (int) mark.meters;
@@ -428,7 +428,7 @@ public final class WaypointRenderer {
                 || mark.labelDistance != mark.distance || !mark.name.equals(mark.labelName)) {
             String distance = "[" + meters + "m]";
             mark.label = text && mark.distance ? mark.name + " " + distance : text ? mark.name : distance;
-            mark.labelWidth = font.getWidth(mark.label);
+            mark.labelWidth = font.width(mark.label);
             mark.labelMeters = meters;
             mark.labelText = text;
             mark.labelDistance = mark.distance;
@@ -438,24 +438,24 @@ public final class WaypointRenderer {
     }
 
     private static void rect(BufferBuilder buffer, Matrix4f matrix, float x1, float y1, float x2, float y2, int argb) {
-        buffer.vertex(matrix, x1, y1, 0.0F).color(argb);
-        buffer.vertex(matrix, x1, y2, 0.0F).color(argb);
-        buffer.vertex(matrix, x2, y2, 0.0F).color(argb);
-        buffer.vertex(matrix, x2, y1, 0.0F).color(argb);
+        buffer.addVertex(matrix, x1, y1, 0.0F).setColor(argb);
+        buffer.addVertex(matrix, x1, y2, 0.0F).setColor(argb);
+        buffer.addVertex(matrix, x2, y2, 0.0F).setColor(argb);
+        buffer.addVertex(matrix, x2, y1, 0.0F).setColor(argb);
     }
 
     private static void drawText() {
         if (TEXT_BUILDERS.isEmpty()) return;
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
         for (Map.Entry<Identifier, BufferBuilder> entry : TEXT_BUILDERS.entrySet()) {
-            BuiltBuffer built = entry.getValue().endNullable();
+            MeshData built = entry.getValue().build();
             if (built == null) continue;
             if (entry.getKey() == null) {
                 built.close();
                 continue;
             }
             RenderSystem.setShaderTexture(0, entry.getKey());
-            BufferRenderer.drawWithGlobalProgram(built);
+            BufferUploader.drawWithShader(built);
         }
         TEXT_BUILDERS.clear();
     }
@@ -464,18 +464,18 @@ public final class WaypointRenderer {
     private static void discardText() {
         for (BufferBuilder builder : TEXT_BUILDERS.values()) {
             try {
-                BuiltBuffer built = builder.endNullable();
+                MeshData built = builder.build();
                 if (built != null) built.close();
             } catch (RuntimeException ignored) {
             }
         }
         TEXT_BUILDERS.clear();
-        for (BufferAllocator allocator : TEXT_ALLOCATORS.values()) allocator.clear();
+        for (ByteBufferBuilder allocator : TEXT_ALLOCATORS.values()) allocator.clear();
     }
 
-    private static Identifier textureOf(RenderLayer layer) {
+    private static Identifier textureOf(RenderType layer) {
         try {
-            RenderLayer.MultiPhaseParameters phases = ((OverlayLayerAccessor) layer).phaze$getPhases();
+            RenderType.CompositeState phases = ((OverlayLayerAccessor) layer).phaze$getPhases();
             return ((OverlayTextureAccessor) ((OverlayLayerParametersAccessor) (Object) phases).phaze$getTexture())
                     .phaze$getId().orElse(null);
         } catch (RuntimeException notMultiPhase) {
@@ -485,10 +485,10 @@ public final class WaypointRenderer {
 
     private static void draw(BufferBuilder buffer, boolean lines) {
         if (buffer == null) return;
-        BuiltBuffer built = buffer.endNullable();
+        MeshData built = buffer.build();
         if (built == null) return;
-        RenderSystem.setShader(lines ? ShaderProgramKeys.RENDERTYPE_LINES : ShaderProgramKeys.POSITION_COLOR);
-        BufferRenderer.drawWithGlobalProgram(built);
+        RenderSystem.setShader(lines ? CoreShaders.RENDERTYPE_LINES : CoreShaders.POSITION_COLOR);
+        BufferUploader.drawWithShader(built);
     }
 
     private static int withAlpha(int color, float alpha) {

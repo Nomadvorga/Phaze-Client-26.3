@@ -2,10 +2,9 @@ package vorga.phazeclient.api.system.hud;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.*;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.VertexFormats;
-
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -85,16 +84,16 @@ public final class HudRenderSafetyChecks {
 
     private static void incompleteVertices() {
         for (boolean batch : new boolean[]{false, true}) {
-            BufferBuilder broken = batch ? Render2DBuffers.beginBatch(VertexFormats.POSITION_COLOR)
-                    : Render2DBuffers.begin(VertexFormats.POSITION_COLOR);
-            broken.vertex(-123, -456, -789); // Deliberately omit COLOR; endNullable would throw.
+            BufferBuilder broken = batch ? Render2DBuffers.beginBatch(DefaultVertexFormat.POSITION_COLOR)
+                    : Render2DBuffers.begin(DefaultVertexFormat.POSITION_COLOR);
+            broken.addVertex(-123, -456, -789); // Deliberately omit COLOR; endNullable would throw.
             if (batch) Render2DBuffers.discardBatch(); else Render2DBuffers.discardImmediate();
-            BufferBuilder clean = batch ? Render2DBuffers.beginBatch(VertexFormats.POSITION)
-                    : Render2DBuffers.begin(VertexFormats.POSITION);
-            clean.vertex(21, 22, 0); clean.vertex(21, 23, 0); clean.vertex(24, 23, 0); clean.vertex(24, 22, 0);
-            try (BuiltBuffer built = clean.end()) {
-                check(built.getDrawParameters().vertexCount() == 4, "new draw has only its own vertices");
-                check(built.getBuffer().getFloat(0) == 21, "discard rewinds incomplete, un-ended allocator bytes");
+            BufferBuilder clean = batch ? Render2DBuffers.beginBatch(DefaultVertexFormat.POSITION)
+                    : Render2DBuffers.begin(DefaultVertexFormat.POSITION);
+            clean.addVertex(21, 22, 0); clean.addVertex(21, 23, 0); clean.addVertex(24, 23, 0); clean.addVertex(24, 22, 0);
+            try (MeshData built = clean.buildOrThrow()) {
+                check(built.drawState().vertexCount() == 4, "new draw has only its own vertices");
+                check(built.vertexBuffer().getFloat(0) == 21, "discard rewinds incomplete, un-ended allocator bytes");
             }
         }
         Render2DBuffers.cleanup();

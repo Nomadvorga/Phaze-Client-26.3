@@ -1,6 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import lombok.Getter;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -13,10 +15,7 @@ import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.MenuUiSettings;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.MathHelper;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
@@ -78,7 +77,7 @@ public class ValueComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         boolean isModified = setting.isModified();
@@ -90,7 +89,7 @@ public class ValueComponent extends AbstractSettingComponent {
         label.setAnimatedTextInset(animatedTextOffset);
         float resetIconAlpha = resetIconAnimation.getOutputFloat();
 
-        MatrixStack matrices = context.getMatrices();
+        PoseStack matrices = context.pose();
 
         height = ROW_HEIGHT;
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
@@ -134,7 +133,7 @@ public class ValueComponent extends AbstractSettingComponent {
                 value,
                 VALUE_TEXT_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, currentAlpha),
-                matrices.peek().getPositionMatrix(),
+                matrices.last().pose(),
                 valueX,
                 centerY - VALUE_TEXT_SIZE / 2 + 0.5F,
                 0.0F
@@ -194,9 +193,9 @@ public class ValueComponent extends AbstractSettingComponent {
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
-    private float renderSlider(int mouseX, MatrixStack matrix, float sliderStartX, float sliderY, float sliderWidth) {
+    private float renderSlider(int mouseX, PoseStack matrix, float sliderStartX, float sliderY, float sliderWidth) {
         float percentValue = sliderWidth * (setting.getValue() - setting.getMin()) / (setting.getMax() - setting.getMin());
-        float difference = MathHelper.clamp(mouseX - sliderStartX, 0, sliderWidth);
+        float difference = Mth.clamp(mouseX - sliderStartX, 0, sliderWidth);
 
         if (!wasVisible && setting.isVisible()) {
             animation = percentValue;
@@ -212,13 +211,13 @@ public class ValueComponent extends AbstractSettingComponent {
         rectangle.render(ShapeProperties.create(matrix, sliderStartX, sliderY - TRACK_HEIGHT / 2, sliderWidth, TRACK_HEIGHT)
                 .round(1).color(bgColor).build());
 
-        float fillWidth = MathHelper.clamp((float) animation, 0, sliderWidth);
+        float fillWidth = Mth.clamp((float) animation, 0, sliderWidth);
         if (fillWidth > 0) {
             rectangle.render(ShapeProperties.create(matrix, sliderStartX, sliderY - TRACK_HEIGHT / 2, fillWidth, TRACK_HEIGHT)
                     .round(1).color(sliderColor).build());
         }
 
-        float thumbX = MathHelper.clamp((float) (sliderStartX + animation), sliderStartX, sliderStartX + sliderWidth);
+        float thumbX = Mth.clamp((float) (sliderStartX + animation), sliderStartX, sliderStartX + sliderWidth);
         // One SDF rect for the whole thumb: fill = sliderColor for
         // the inner disc, outline = thumbBgColor as the 1 px ring.
         // Visually identical to the previous (outer thumbBgColor

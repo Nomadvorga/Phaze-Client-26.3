@@ -1,15 +1,15 @@
 package vorga.phazeclient.api.system.hud;
 
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gl.SimpleFramebuffer;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL14C;
@@ -27,13 +27,13 @@ public final class RenderSafetyClientTest implements FabricClientGameTest {
         context.runOnClient(client -> {
             HudRenderLifecycle.cleanup();
             try (Render2DState original = Render2DState.capture()) {
-                SimpleFramebuffer draw = new SimpleFramebuffer(48, 48, true);
-                SimpleFramebuffer read = new SimpleFramebuffer(32, 32, true);
+                TextureTarget draw = new TextureTarget(48, 48, true);
+                TextureTarget read = new TextureTarget(32, 32, true);
                 HudBuffer nested = new HudBuffer();
                 HudBuffer grandchild = new HudBuffer();
                 try {
-                    GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, draw.fbo);
-                    GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, read.fbo);
+                    GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, draw.frameBufferId);
+                    GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, read.frameBufferId);
                     RenderSystem.viewport(3, 4, 25, 26);
                     RenderSystem.enableScissor(5, 6, 9, 10);
                     GlStateManager._colorMask(false, true, false, true);
@@ -50,8 +50,8 @@ public final class RenderSafetyClientTest implements FabricClientGameTest {
                     try (HudCapture capture = BatchedHudBuffer.INSTANCE.openCapture()) {
                         check(capture != null, "capture ready");
                         check(BatchedHudBuffer.INSTANCE.getActiveCaptureFramebuffer() != null, "batch redirect active");
-                        check(client.getFramebuffer() == HudBuffer.getActiveCaptureFramebuffer(), "client getter redirects to the batch");
-                        check(HudBuffer.getRealMainFramebuffer() != client.getFramebuffer(), "clean blur source is separate from capture pixels");
+                        check(client.getMainRenderTarget() == HudBuffer.getActiveCaptureFramebuffer(), "client getter redirects to the batch");
+                        check(HudBuffer.getRealMainFramebuffer() != client.getMainRenderTarget(), "clean blur source is separate from capture pixels");
                         check(!GL11C.glIsEnabled(GL11C.GL_SCISSOR_TEST), "full clear ignores old scissor");
                         throw injected;
                     } catch (RuntimeException failure) {
@@ -65,29 +65,29 @@ public final class RenderSafetyClientTest implements FabricClientGameTest {
                     try (HudCapture batch = BatchedHudBuffer.INSTANCE.openCapture()) {
                         check(batch != null, "second capture ready after failure");
                         int parent = HudBuffer.activeCaptureTarget;
-                        var parentFramebuffer = client.getFramebuffer();
+                        var parentFramebuffer = client.getMainRenderTarget();
                         float parentHeight = BatchedRectangle.getRenderTargetFbHeight();
                         Snapshot parentState = Snapshot.read();
                         try (HudCapture child = nested.openCapture()) {
                             check(child != null, "nested capture ready");
                             check(HudBuffer.activeCaptureTarget != parent, "child owns its target");
                             check(BatchedHudBuffer.INSTANCE.getActiveCaptureFramebuffer() == null, "unrelated per-HUD target cannot redirect to global batch FBO");
-                            var childFramebuffer = client.getFramebuffer();
+                            var childFramebuffer = client.getMainRenderTarget();
                             check(childFramebuffer == HudBuffer.getActiveCaptureFramebuffer() && childFramebuffer != parentFramebuffer,
                                     "client getter follows the child instead of rebinding main or batch");
                             try (HudCapture inner = grandchild.openCapture()) {
-                                check(inner != null && client.getFramebuffer() != childFramebuffer, "third level redirects to the innermost target");
+                                check(inner != null && client.getMainRenderTarget() != childFramebuffer, "third level redirects to the innermost target");
                                 throw injected;
                             } catch (RuntimeException failure) {
                                 check(failure == injected, "nested capture preserves the original exception");
                             }
-                            check(client.getFramebuffer() == childFramebuffer, "grandchild abort restores the child framebuffer reference");
+                            check(client.getMainRenderTarget() == childFramebuffer, "grandchild abort restores the child framebuffer reference");
                             check(!grandchild.hasContent(), "failed grandchild is not published");
                             child.commit();
                         }
                         parentState.assertCurrent("nested close");
                         check(HudBuffer.activeCaptureTarget == parent, "nested close restores parent redirect");
-                        check(client.getFramebuffer() == parentFramebuffer, "nested close restores the parent client getter");
+                        check(client.getMainRenderTarget() == parentFramebuffer, "nested close restores the parent client getter");
                         check(BatchedRectangle.getRenderTargetFbHeight() == parentHeight, "nested close restores parent height");
                         batch.commit();
                     }
@@ -107,9 +107,9 @@ public final class RenderSafetyClientTest implements FabricClientGameTest {
                     }
                     check(!BatchedRectangle.isBatching(), "batch scope unwound");
                     expected.assertCurrent("batch scope");
-                    BufferBuilder builder = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION);
-                    builder.vertex(0, 0, 0); builder.vertex(0, 1, 0); builder.vertex(1, 1, 0); builder.vertex(1, 0, 0);
-                    try (BuiltBuffer built = builder.end()) { check(built.getDrawParameters().vertexCount() == 4, "tessellator usable after capture failure"); }
+                    BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+                    builder.addVertex(0, 0, 0); builder.addVertex(0, 1, 0); builder.addVertex(1, 1, 0); builder.addVertex(1, 0, 0);
+                    try (MeshData built = builder.buildOrThrow()) { check(built.drawState().vertexCount() == 4, "tessellator usable after capture failure"); }
 
                     HudRenderLifecycle.cleanup();
                     // Shutdown/reload can interrupt an unfinished child. Disposal must unwind it first.
@@ -131,8 +131,8 @@ public final class RenderSafetyClientTest implements FabricClientGameTest {
                     grandchild.cleanup();
                     BatchedHudBuffer.INSTANCE.cleanup();
                     BatchedRectangle.restoreRenderTargetFbHeight(-1);
-                    draw.delete();
-                    read.delete();
+                    draw.destroyBuffers();
+                    read.destroyBuffers();
                 }
             }
         });

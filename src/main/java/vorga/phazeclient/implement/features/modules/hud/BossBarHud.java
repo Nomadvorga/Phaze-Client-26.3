@@ -2,14 +2,6 @@ package vorga.phazeclient.implement.features.modules.hud;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.ClientBossBar;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.text.StringVisitable;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -18,11 +10,19 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 
 import java.util.Arrays;
 import java.util.Collection;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.LerpingBossEvent;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.util.Mth;
 
 /** Edits the vanilla boss-bar renderer instead of replacing its draw path. */
 public final class BossBarHud extends RectHudModule {
     private static final BossBarHud INSTANCE = new BossBarHud();
-    public static final Text PREVIEW_NAME = Text.literal("Boss Bar");
+    public static final Component PREVIEW_NAME = Component.literal("Boss Bar");
     private static final long RAINBOW_CACHE_INTERVAL = 1_000_000_000L / 60;
 
     public final BooleanSetting renderHealth = new BooleanSetting("Render Health", "Show the boss health bar").setValue(true);
@@ -39,7 +39,7 @@ public final class BossBarHud extends RectHudModule {
     public final ValueSetting rainbowSpeed = new ValueSetting("Rainbow Speed", "Speed of the boss bar rainbow cycle")
             .range(0.1F, 1.0F).step(0.05F).setValue(0.5F).visible(() -> colorMode.isSelected("Rainbow"));
 
-    private Text[] measuredNames = new Text[8];
+    private Component[] measuredNames = new Component[8];
     private int[] measuredWidths = new int[8];
     private int baseWidth = 182;
     private int baseHeight = 5;
@@ -104,9 +104,9 @@ public final class BossBarHud extends RectHudModule {
         return activeFillColor;
     }
 
-    public void updateLayout(MinecraftClient client, Collection<ClientBossBar> bars) {
-        int scaledWidth = client.getWindow().getScaledWidth();
-        int scaledHeight = client.getWindow().getScaledHeight();
+    public void updateLayout(Minecraft client, Collection<LerpingBossEvent> bars) {
+        int scaledWidth = client.getWindow().getGuiScaledWidth();
+        int scaledHeight = client.getWindow().getGuiScaledHeight();
         int maxRows = Math.max(1, (scaledHeight / 3 - 12 + 18) / 19);
         int rows = Math.min(Math.max(1, bars.size()), maxRows);
         liveBars = !bars.isEmpty();
@@ -130,7 +130,7 @@ public final class BossBarHud extends RectHudModule {
             }
             int index = 0;
             if (liveBars) {
-                for (ClientBossBar bar : bars) {
+                for (LerpingBossEvent bar : bars) {
                     measureName(client, index++, bar.getName());
                     if (index == rows) break;
                 }
@@ -153,19 +153,19 @@ public final class BossBarHud extends RectHudModule {
         }
     }
 
-    private void measureName(MinecraftClient client, int index, Text name) {
+    private void measureName(Minecraft client, int index, Component name) {
         if (measuredNames[index] != name) {
             measuredNames[index] = name;
-            measuredWidths[index] = client.textRenderer.getWidth(name);
+            measuredWidths[index] = client.font.width(name);
         }
         baseWidth = Math.max(baseWidth, (measuredWidths[index] + 3) & ~1);
     }
 
-    public int getNameWidth(TextRenderer renderer, StringVisitable name) {
+    public int getNameWidth(Font renderer, FormattedText name) {
         for (int index = 0; index < layoutRows; index++) {
             if (measuredNames[index] == name) return measuredWidths[index];
         }
-        return renderer.getWidth(name);
+        return renderer.width(name);
     }
 
     public void invalidateNameWidths() {
@@ -173,23 +173,23 @@ public final class BossBarHud extends RectHudModule {
         layoutDirty = true;
     }
 
-    public void applyTransform(DrawContext context) {
+    public void applyTransform(GuiGraphics context) {
         float guiScale = guiScale();
-        context.getMatrices().translate(getHudX() / guiScale, getHudY() / guiScale, 0.0F);
-        context.getMatrices().scale(getHudScale(), getHudScale(), 1.0F);
-        context.getMatrices().translate(-nativeX, -nativeY, 0.0F);
+        context.pose().translate(getHudX() / guiScale, getHudY() / guiScale, 0.0F);
+        context.pose().scale(getHudScale(), getHudScale(), 1.0F);
+        context.pose().translate(-nativeX, -nativeY, 0.0F);
     }
 
     public void beginFrame(long nowNanos) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         boolean rainbow = isEnabled() && renderHealth.isValue() && colorMode.isSelected("Rainbow")
-                && (liveBars || client != null && client.currentScreen instanceof ChatScreen);
+                && (liveBars || client != null && client.screen instanceof ChatScreen);
         if (rainbow) {
             if (lastHueNanos >= 0) {
                 rainbowHue = advanceRainbowHue(rainbowHue, nowNanos - lastHueNanos, rainbowSpeed.getValue());
             }
             lastHueNanos = nowNanos;
-            activeFillColor = 0xFF000000 | MathHelper.hsvToRgb(rainbowHue, 1.0F, 1.0F);
+            activeFillColor = 0xFF000000 | Mth.hsvToRgb(rainbowHue, 1.0F, 1.0F);
         } else {
             lastHueNanos = -1;
             activeFillColor = fillColor.getColor() | 0xFF000000;
@@ -197,9 +197,9 @@ public final class BossBarHud extends RectHudModule {
     }
 
     static float rainbowCycleSeconds(float speed) {
-        float value = MathHelper.clamp(speed, 0.1F, 1.0F);
-        return value <= 0.5F ? MathHelper.lerp((value - 0.1F) / 0.4F, 20.0F, 5.0F)
-                : MathHelper.lerp((value - 0.5F) / 0.5F, 5.0F, 1.0F);
+        float value = Mth.clamp(speed, 0.1F, 1.0F);
+        return value <= 0.5F ? Mth.lerp((value - 0.1F) / 0.4F, 20.0F, 5.0F)
+                : Mth.lerp((value - 0.5F) / 0.5F, 5.0F, 1.0F);
     }
 
     static float advanceRainbowHue(float hue, long elapsedNanos, float speed) {
@@ -208,12 +208,12 @@ public final class BossBarHud extends RectHudModule {
 
     /** Only Exordium calls this; unchanged Custom bars keep its normal cache. */
     public boolean shouldRefreshExordium(long nowNanos) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         boolean enabled = isEnabled();
         boolean health = renderHealth.isValue();
         boolean text = renderText.isValue();
         boolean rainbow = colorMode.isSelected("Rainbow");
-        boolean chat = client != null && client.currentScreen instanceof ChatScreen;
+        boolean chat = client != null && client.screen instanceof ChatScreen;
         float x = getHudX(), y = getHudY(), scale = getHudScale(), guiScale = guiScale();
         int customColor = fillColor.getColor();
         float speed = rainbowSpeed.getValue();
@@ -277,9 +277,9 @@ public final class BossBarHud extends RectHudModule {
 
     /** Both config formats used the same legacy setting keys. New HUD data wins. */
     public static JsonObject migrateLegacyData(JsonObject source) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        int width = client == null || client.getWindow() == null ? 0 : client.getWindow().getWidth();
-        int height = client == null || client.getWindow() == null ? 0 : client.getWindow().getHeight();
+        Minecraft client = Minecraft.getInstance();
+        int width = client == null || client.getWindow() == null ? 0 : client.getWindow().getScreenWidth();
+        int height = client == null || client.getWindow() == null ? 0 : client.getWindow().getScreenHeight();
         return migrateLegacyData(source, width, height, guiScale());
     }
 
@@ -289,9 +289,9 @@ public final class BossBarHud extends RectHudModule {
         if (!oldSettings.has("Scale") && !oldSettings.has("Y Offset") && !oldSettings.has("Hide Bossbar")) return source;
         JsonObject data = source.deepCopy();
         JsonObject settings = nested ? data.getAsJsonObject("settings") : data;
-        float scale = MathHelper.clamp(legacyNumber(settings.get("Scale"), 1.0F), 0.5F, MAX_HUD_SCALE);
+        float scale = Mth.clamp(legacyNumber(settings.get("Scale"), 1.0F), 0.5F, MAX_HUD_SCALE);
         if (!data.has("hud_scale")) data.addProperty("hud_scale", scale);
-        else scale = MathHelper.clamp(legacyNumber(data.get("hud_scale"), scale), 0.5F, MAX_HUD_SCALE);
+        else scale = Mth.clamp(legacyNumber(data.get("hud_scale"), scale), 0.5F, MAX_HUD_SCALE);
         boolean hasPosition = data.has("hud_x_ratio") || data.has("hud_y_ratio") || data.has("hud_x") || data.has("hud_y")
                 || data.has("hud_ref_w") || data.has("hud_ref_h") || data.has("hud_auto_position");
         if (!hasPosition && width > 0 && height > 0) {
@@ -321,7 +321,7 @@ public final class BossBarHud extends RectHudModule {
     }
 
     private static float guiScale() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        return client == null || client.getWindow() == null ? 1.0F : (float) client.getWindow().getScaleFactor();
+        Minecraft client = Minecraft.getInstance();
+        return client == null || client.getWindow() == null ? 1.0F : (float) client.getWindow().getGuiScale();
     }
 }

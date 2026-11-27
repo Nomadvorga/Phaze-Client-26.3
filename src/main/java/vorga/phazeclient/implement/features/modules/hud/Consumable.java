@@ -1,9 +1,5 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.MultiSelectSetting;
@@ -14,6 +10,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * Phaze port of the Soup-Better {@code Consumable} HUD module.
@@ -134,7 +134,7 @@ public final class Consumable extends RectHudModule {
      * stack, mirroring how {@code renderRectHud} scales its text.
      */
     public Layout computeLayout(boolean chatEditing) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         List<IconEntry> entries = new ArrayList<>();
         int cols;
         int rows;
@@ -218,16 +218,16 @@ public final class Consumable extends RectHudModule {
      * excluded because the tracked item types are all consumables
      * that don't fit into armor. Returns 0 if no player.
      */
-    private static int countItem(MinecraftClient client, Item item) {
+    private static int countItem(Minecraft client, Item item) {
         if (client == null || client.player == null) {
             return 0;
         }
         int sum = 0;
         var inv = client.player.getInventory();
-        int size = inv.size();
+        int size = inv.getContainerSize();
         for (int i = 0; i < size; i++) {
-            ItemStack stack = inv.getStack(i);
-            if (!stack.isEmpty() && stack.isOf(item)) {
+            ItemStack stack = inv.getItem(i);
+            if (!stack.isEmpty() && stack.is(item)) {
                 sum += stack.getCount();
             }
         }

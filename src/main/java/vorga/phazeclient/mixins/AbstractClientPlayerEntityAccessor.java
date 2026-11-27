@@ -1,16 +1,16 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-@Mixin(AbstractClientPlayerEntity.class)
+@Mixin(AbstractClientPlayer.class)
 public interface AbstractClientPlayerEntityAccessor {
 
-    @Accessor("lastVelocity")
-    Vec3d phaze$getLastVelocity();
+    @Accessor("deltaMovementOnPreviousTick")
+    Vec3 phaze$getLastVelocity();
 
-    @Accessor("lastVelocity")
-    void phaze$setLastVelocity(Vec3d velocity);
+    @Accessor("deltaMovementOnPreviousTick")
+    void phaze$setLastVelocity(Vec3 velocity);
 }

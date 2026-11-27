@@ -2,7 +2,7 @@ package vorga.phazeclient.implement.menu;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screens.Screen;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 
 /** Verifies top-tab clicks are routed before an open detail view can consume them. */
@@ -11,7 +11,7 @@ public final class MenuTopTabClientTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
         SavedState saved = context.computeOnClient(client -> new SavedState(
-                client.currentScreen, MenuScreen.INSTANCE.getModuleDetailComponent().getModule(),
+                client.screen, MenuScreen.INSTANCE.getModuleDetailComponent().getModule(),
                 MenuScreen.INSTANCE.isCosmeticsViewOpen()));
         try {
             context.runOnClient(client -> MenuScreen.INSTANCE.openGui());
@@ -61,7 +61,7 @@ public final class MenuTopTabClientTest implements FabricClientGameTest {
                 if (tab.equals(label)) {
                     float logicalX = tabX + tabWidth / 2.0F;
                     float logicalY = menu.y + (34.0F - tabHeight) / 2.0F + tabHeight / 2.0F;
-                    double scale = menu.getOverlayRenderScale() * client.getWindow().getScaleFactor();
+                    double scale = menu.getOverlayRenderScale() * client.getWindow().getGuiScale();
                     return new double[]{(menu.x + menu.width / 2.0F
                             + (logicalX - (menu.x + menu.width / 2.0F))
                             * MenuUiSettings.getInstance().getGuiScale()) * scale,

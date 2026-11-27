@@ -1,11 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Hand;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
@@ -14,6 +8,12 @@ import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.features.modules.hud.RectHudModule;
 
 import java.util.Locale;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * "Трапка" use-cooldown timer.
@@ -85,7 +85,7 @@ public final class TrapTimer extends RectHudModule {
 
     private long timerStartMs = 0L;
     private boolean timerActive = false;
-    private Text activeItemText = Text.empty();
+    private Component activeItemText = Component.empty();
 
     private TrapTimer() {
         super("trap_timer", "Trap Timer", ModuleCategory.UTILITIES, 0.0F, 0.0F, 1.0F);
@@ -136,11 +136,11 @@ public final class TrapTimer extends RectHudModule {
      * arms the timer when both the vanilla item type and the display
      * name match.
      */
-    public void onItemUse(PlayerEntity player, Hand hand) {
+    public void onItemUse(Player player, InteractionHand hand) {
         if (!isEnabled() || player == null || hand == null) {
             return;
         }
-        ItemStack stack = player.getStackInHand(hand);
+        ItemStack stack = player.getItemInHand(hand);
         if (stack == null || stack.isEmpty() || stack.getItem() != Items.NETHERITE_SCRAP) {
             return;
         }
@@ -148,11 +148,11 @@ public final class TrapTimer extends RectHudModule {
         if (needle == null || needle.isEmpty()) {
             return;
         }
-        String itemName = stack.getName().getString().toLowerCase();
+        String itemName = stack.getHoverName().getString().toLowerCase();
         if (!itemName.contains(needle.toLowerCase())) {
             return;
         }
-        startTimer(stack.getName().copy());
+        startTimer(stack.getHoverName().copy());
     }
 
     /**
@@ -168,7 +168,7 @@ public final class TrapTimer extends RectHudModule {
             return;
         }
         timerActive = false;
-        activeItemText = Text.empty();
+        activeItemText = Component.empty();
     }
 
     /** Remaining seconds in tenths-friendly form for the HUD line. */
@@ -195,17 +195,17 @@ public final class TrapTimer extends RectHudModule {
         return timerActive;
     }
 
-    public Text getDisplayText(boolean preview) {
+    public Component getDisplayText(boolean preview) {
         if (!timerActive) {
             if (!preview) {
                 return null;
             }
             String previewSeconds = String.format(Locale.ROOT, "%.1f", getSelectedType().durationMs / 1000.0F);
-            return buildDisplayText(Text.literal(Lang.t("trap_timer.preview_item")), previewSeconds);
+            return buildDisplayText(Component.literal(Lang.t("trap_timer.preview_item")), previewSeconds);
         }
         String seconds = String.format(Locale.ROOT, "%.1f", getRemainingSecondsPrecise());
-        Text itemLabel = activeItemText == null || activeItemText.getString().isBlank()
-                ? Text.literal(Lang.t("trap_timer.preview_item"))
+        Component itemLabel = activeItemText == null || activeItemText.getString().isBlank()
+                ? Component.literal(Lang.t("trap_timer.preview_item"))
                 : activeItemText.copy();
         return buildDisplayText(itemLabel, seconds);
     }
@@ -224,30 +224,30 @@ public final class TrapTimer extends RectHudModule {
         setHudY(Math.max(0.0F, targetCenterY - hudHeight * 0.5F));
     }
 
-    private MutableText buildDisplayText(Text itemName, String seconds) {
-        MutableText line = Text.literal(Lang.t("trap_timer.prefix"))
+    private MutableComponent buildDisplayText(Component itemName, String seconds) {
+        MutableComponent line = Component.literal(Lang.t("trap_timer.prefix"))
                 .append(itemName)
-                .append(Text.literal(Lang.t("trap_timer.middle")))
-                .append(Text.literal(seconds))
-                .append(Text.literal(Lang.t("trap_timer.suffix")));
+                .append(Component.literal(Lang.t("trap_timer.middle")))
+                .append(Component.literal(seconds))
+                .append(Component.literal(Lang.t("trap_timer.suffix")));
         if (!background.isValue() && showBrackets.isValue()) {
-            return Text.literal("[")
+            return Component.literal("[")
                     .append(line)
-                    .append(Text.literal("]"));
+                    .append(Component.literal("]"));
         }
         return line;
     }
 
-    private void startTimer(Text itemName) {
+    private void startTimer(Component itemName) {
         timerStartMs = System.currentTimeMillis();
         timerActive = true;
-        activeItemText = itemName == null ? Text.empty() : itemName.copy();
+        activeItemText = itemName == null ? Component.empty() : itemName.copy();
     }
 
     @Override
     public void deactivate() {
         super.deactivate();
         timerActive = false;
-        activeItemText = Text.empty();
+        activeItemText = Component.empty();
     }
 }

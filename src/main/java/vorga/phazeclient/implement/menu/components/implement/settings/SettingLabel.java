@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.font.FontRenderer;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
@@ -52,7 +52,7 @@ public final class SettingLabel {
         return line;
     }
 
-    public void render(MatrixStack matrices, FontRenderer font, String text, float textX, float textY,
+    public void render(PoseStack matrices, FontRenderer font, String text, float textX, float textY,
                        float right, float top, float height, int color) {
         text = singleLine(text);
         if (font instanceof MsdfGuiFontRenderer gui) {
@@ -65,7 +65,7 @@ public final class SettingLabel {
         }
     }
 
-    public void renderMsdf(MatrixStack matrices, String text, float size, float textX, float textY,
+    public void renderMsdf(PoseStack matrices, String text, float size, float textX, float textY,
                            float right, float top, float height, int color) {
         text = singleLine(text);
         // applyGlyphs adds thickness * .5 * size to each advance; getWidth omits it.
@@ -76,7 +76,7 @@ public final class SettingLabel {
         return MsdfFonts.bold().getWidth(text, size) + Math.max(0, text.length() - 1) * 0.025F * size;
     }
 
-    private void render(MatrixStack matrices, MsdfFont font, String text, float size, float textWidth,
+    private void render(PoseStack matrices, MsdfFont font, String text, float size, float textWidth,
                         float textX, float textY, float right, float top, float height, int color) {
         long now = System.nanoTime();
         state.layout(text, textWidth, right - textX, height, now, animatedTextInset);
@@ -84,7 +84,7 @@ public final class SettingLabel {
         float width = state.getWidth();
         if (width <= 0.0F || height <= 0.0F) return;
         if (!state.isOverflowing()) {
-            MsdfRenderer.renderText(font, text, size, color, matrices.peek().getPositionMatrix(), textX, textY, 0);
+            MsdfRenderer.renderText(font, text, size, color, matrices.last().pose(), textX, textY, 0);
             return;
         }
         float offset = state.offset(now);
@@ -96,7 +96,7 @@ public final class SettingLabel {
         // MsdfRenderer's emergency vanilla fallback queues entity vertices.
         // Drain any earlier fallback while the parent clip is still active.
         if (MsdfRenderer.isUsingFallback()) flushFallback();
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         // First-glyph ink sits slightly left of textX and the scissor rounds to whole pixels.
         // The shader's left fade still hides scrolled text past textX.
         float clipX = textX - LEFT_CLIP_BLEED;
@@ -116,7 +116,7 @@ public final class SettingLabel {
     }
 
     private static void flushFallback() {
-        MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers().draw();
+        Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
     }
 
     public void updateHover(boolean cardHovered) {

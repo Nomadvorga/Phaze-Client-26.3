@@ -5,27 +5,6 @@
  */
 package vorga.phazeclient.mixins;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.Fog;
-import net.minecraft.client.render.FrameGraphBuilder;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.WorldRenderer;
-import net.minecraft.client.render.entity.EntityRenderDispatcher;
-import net.minecraft.client.util.ObjectAllocator;
-import net.minecraft.client.util.Handle;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Final;
@@ -49,15 +28,36 @@ import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 import vorga.phazeclient.implement.hitrange.HitRangeCircleRenderer;
 
 import java.util.List;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.FogParameters;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.util.math.Box;
+import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
+import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
+import com.mojang.blaze3d.resource.ResourceHandle;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 
 /**
- * Consolidated mixin for {@link WorldRenderer}, merging:
+ * Consolidated mixin for {@link LevelRenderer}, merging:
  * <ul>
  *   <li>WeatherChanger ({@code renderWeather} cancel)</li>
  *   <li>MotionBlur (frame-pair matrix capture on {@code render})</li>
@@ -72,7 +72,7 @@ import net.minecraft.util.math.Box;
  * Sodium; merging it here would either disable Phaze's other features
  * under Sodium or fail to apply at all.
  */
-@Mixin(WorldRenderer.class)
+@Mixin(LevelRenderer.class)
 public abstract class WorldRendererMixin {
 
     // ---------------------------------------------------------------
@@ -97,8 +97,8 @@ public abstract class WorldRendererMixin {
     // WeatherChanger: cancel weather render when Clear is forced
     // ---------------------------------------------------------------
 
-    @Inject(method = "renderWeather", at = @At("HEAD"), cancellable = true)
-    private void phaze$cancelWeatherIfClear(FrameGraphBuilder builder, Vec3d cameraPos, float tickDelta, Fog fog, CallbackInfo ci) {
+    @Inject(method = "addWeatherPass", at = @At("HEAD"), cancellable = true)
+    private void phaze$cancelWeatherIfClear(FrameGraphBuilder builder, Vec3 cameraPos, float tickDelta, FogParameters fog, CallbackInfo ci) {
         NoRender noRender = NoRender.getInstance();
         if (noRender != null && noRender.isEnabled() && noRender.rain.isValue()) {
             ci.cancel();
@@ -114,11 +114,11 @@ public abstract class WorldRendererMixin {
     // MotionBlur: capture matrix pair around the render frame
     // ---------------------------------------------------------------
 
-    @Inject(method = "render", at = @At("HEAD"), require = 1)
-    private void phaze$motionBlurSetMatrices(ObjectAllocator allocator, RenderTickCounter tickCounter, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer, Matrix4f positionMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
+    @Inject(method = "renderLevel", at = @At("HEAD"), require = 1)
+    private void phaze$motionBlurSetMatrices(GraphicsResourceAllocator allocator, DeltaTracker tickCounter, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer, Matrix4f positionMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
         WorldOverlayRenderer.beginFrame(positionMatrix, projectionMatrix, camera, tickCounter);
-        MinecraftClient client = MinecraftClient.getInstance();
-        Object currentScreen = client == null ? null : client.currentScreen;
+        Minecraft client = Minecraft.getInstance();
+        Object currentScreen = client == null ? null : client.screen;
         if (currentScreen != phaze$lastScreen) {
             // Opening/closing a Screen can change the camera/FOV and the
             // framebuffer path without rendering a comparable world frame.
@@ -133,10 +133,10 @@ public abstract class WorldRendererMixin {
             phaze$motionHistoryValid = false;
             return;
         }
-        float tickDelta = tickCounter.getTickDelta(true);
+        float tickDelta = tickCounter.getGameTimeDeltaPartialTick(true);
         float fov = ((GameRendererAccessor) gameRenderer).invokeGetFov(camera, tickDelta, true);
-        phaze$currentProjection.set(gameRenderer.getBasicProjectionMatrix(fov));
-        Vec3d cameraPosition = camera.getPos();
+        phaze$currentProjection.set(gameRenderer.getProjectionMatrix(fov));
+        Vec3 cameraPosition = camera.getPosition();
         phaze$currentCameraPos.set(
                 (float) (cameraPosition.x % 30000f),
                 (float) (cameraPosition.y % 30000f),
@@ -156,8 +156,8 @@ public abstract class WorldRendererMixin {
         );
     }
 
-    @Inject(method = "render", at = @At("RETURN"))
-    private void phaze$motionBlurSetOldMatrices(ObjectAllocator allocator, RenderTickCounter tickCounter, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer, Matrix4f positionMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
+    @Inject(method = "renderLevel", at = @At("RETURN"))
+    private void phaze$motionBlurSetOldMatrices(GraphicsResourceAllocator allocator, DeltaTracker tickCounter, boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer, Matrix4f positionMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
         if (!MotionBlur.getInstance().isEnabled()) return;
         phaze$prevModelView.set(positionMatrix);
         phaze$prevProjection.set(phaze$currentProjection);
@@ -170,19 +170,19 @@ public abstract class WorldRendererMixin {
 
     @Inject(method = "renderEntities", at = @At("HEAD"))
     private void phaze$prepareNametagBlurFrame(
-            MatrixStack matrices,
-            VertexConsumerProvider.Immediate immediate,
+            PoseStack matrices,
+            MultiBufferSource.BufferSource immediate,
             Camera camera,
-            RenderTickCounter tickCounter,
+            DeltaTracker tickCounter,
             List<Entity> entities,
             CallbackInfo ci
     ) {
         NametagHud module = NametagHud.getInstance();
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         boolean hidden = client != null
                 && client.options != null
                 && module.hideInF1.isValue()
-                && client.options.hudHidden;
+                && client.options.hideGui;
         boolean capture = !entities.isEmpty()
                 && module.isEnabled()
                 && module.background.isValue()
@@ -193,10 +193,10 @@ public abstract class WorldRendererMixin {
 
     @Inject(method = "renderEntities", at = @At(value = "TAIL"))
     private void phaze$drawHitRangeSelf(
-            MatrixStack matrices,
-            VertexConsumerProvider.Immediate immediate,
+            PoseStack matrices,
+            MultiBufferSource.BufferSource immediate,
             Camera camera,
-            RenderTickCounter tickCounter,
+            DeltaTracker tickCounter,
             List<Entity> entities,
             CallbackInfo ci
     ) {
@@ -205,24 +205,24 @@ public abstract class WorldRendererMixin {
             return;
         }
 
-        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return;
         }
 
-        float tickDelta = tickCounter.getTickDelta(false);
-        double px = MathHelper.lerp(tickDelta, player.lastRenderX, player.getX());
-        double py = MathHelper.lerp(tickDelta, player.lastRenderY, player.getY());
-        double pz = MathHelper.lerp(tickDelta, player.lastRenderZ, player.getZ());
+        float tickDelta = tickCounter.getGameTimeDeltaPartialTick(false);
+        double px = Mth.lerp(tickDelta, player.xOld, player.getX());
+        double py = Mth.lerp(tickDelta, player.yOld, player.getY());
+        double pz = Mth.lerp(tickDelta, player.zOld, player.getZ());
 
-        matrices.push();
+        matrices.pushPose();
         try {
-            Vec3d cameraPos = camera.getPos();
+            Vec3 cameraPos = camera.getPosition();
             matrices.translate(px - cameraPos.x, py - cameraPos.y, pz - cameraPos.z);
             HitRangeCircleRenderer.drawCircle(matrices, px, py, pz, player.getId(),
                     player.getGameProfile().getName(), 0.0F);
         } finally {
-            matrices.pop();
+            matrices.popPose();
         }
     }
 
@@ -232,20 +232,20 @@ public abstract class WorldRendererMixin {
 
     @Redirect(
             method = {
-                    "getEntityOutlinesFramebuffer",
-                    "getTranslucentFramebuffer",
-                    "getEntityFramebuffer",
-                    "getParticlesFramebuffer",
-                    "getWeatherFramebuffer",
-                    "getCloudsFramebuffer"
+                    "entityOutlineTarget",
+                    "getTranslucentTarget",
+                    "getItemEntityTarget",
+                    "getParticlesTarget",
+                    "getWeatherTarget",
+                    "getCloudsTarget"
             },
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/util/Handle;get()Ljava/lang/Object;"
+                    target = "Lcom/mojang/blaze3d/resource/ResourceHandle;get()Ljava/lang/Object;"
             ),
             require = 0
     )
-    private Object phaze$safeFabulousFramebufferHandle(Handle<?> handle) {
+    private Object phaze$safeFabulousFramebufferHandle(ResourceHandle<?> handle) {
         try {
             return handle.get();
         } catch (NullPointerException ignored) {
@@ -260,9 +260,9 @@ public abstract class WorldRendererMixin {
     // BlockOverlay: outline tint + filled face draw
     // ---------------------------------------------------------------
 
-    @ModifyArg(method = "renderTargetBlockOutline",
+    @ModifyArg(method = "renderBlockOutline",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/render/WorldRenderer;drawBlockOutline(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;Lnet/minecraft/entity/Entity;DDDLnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;I)V"),
+                    target = "Lnet/minecraft/client/renderer/LevelRenderer;renderHitOutline(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/entity/Entity;DDDLnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)V"),
             index = 8)
     private int phaze$tintOutline(int original) {
         BlockOverlay module = BlockOverlay.getInstance();
@@ -272,21 +272,21 @@ public abstract class WorldRendererMixin {
         return module.outlineColor.getColor();
     }
 
-    @WrapOperation(method = "renderTargetBlockOutline", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/render/WorldRenderer;drawBlockOutline(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;Lnet/minecraft/entity/Entity;DDDLnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;I)V"), require = 1)
-    private void phaze$bufferBlockOutline(WorldRenderer renderer, MatrixStack matrices, VertexConsumer vanilla,
+    @WrapOperation(method = "renderBlockOutline", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;renderHitOutline(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/entity/Entity;DDDLnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)V"), require = 1)
+    private void phaze$bufferBlockOutline(LevelRenderer renderer, PoseStack matrices, VertexConsumer vanilla,
                                          Entity entity, double x, double y, double z, BlockPos pos, BlockState state,
                                          int color, Operation<Void> original) {
         BlockOverlay module = BlockOverlay.getInstance();
         VertexConsumer output = module != null && module.isEnabled()
-                ? WorldOverlayRenderer.buffer(VertexFormat.DrawMode.LINES, VertexFormats.LINES, 1, true) : vanilla;
+                ? WorldOverlayRenderer.buffer(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL, 1, true) : vanilla;
         original.call(renderer, matrices, output, entity, x, y, z, pos, state, color);
     }
 
-    @Inject(method = "renderTargetBlockOutline", at = @At("HEAD"))
+    @Inject(method = "renderBlockOutline", at = @At("HEAD"))
     private void phaze$drawFill(Camera camera,
-                                VertexConsumerProvider.Immediate vertexConsumers,
-                                MatrixStack matrices,
+                                MultiBufferSource.BufferSource vertexConsumers,
+                                PoseStack matrices,
                                 boolean translucent,
                                 CallbackInfo ci) {
         BlockOverlay module = BlockOverlay.getInstance();
@@ -295,21 +295,21 @@ public abstract class WorldRendererMixin {
 
         if (!translucent) return;
 
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.world == null) return;
-        if (!(mc.crosshairTarget instanceof BlockHitResult bhr)
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null) return;
+        if (!(mc.hitResult instanceof BlockHitResult bhr)
                 || bhr.getType() != HitResult.Type.BLOCK) {
             return;
         }
         BlockPos pos = bhr.getBlockPos();
-        BlockState state = mc.world.getBlockState(pos);
+        BlockState state = mc.level.getBlockState(pos);
         if (state.isAir()) return;
 
-        VoxelShape shape = state.getOutlineShape(mc.world, pos,
-                net.minecraft.block.ShapeContext.of(camera.getFocusedEntity()));
+        VoxelShape shape = state.getShape(mc.level, pos,
+                net.minecraft.world.phys.shapes.CollisionContext.of(camera.getEntity()));
         if (shape.isEmpty()) return;
 
-        Vec3d cameraPos = camera.getPos();
+        Vec3 cameraPos = camera.getPosition();
         int fillColor = module.fillColor.getColor();
         float fillAlphaScale = ((fillColor >>> 24) & 0xFF) / 255.0F;
         int opaqueRgb = 0xFF000000 | (fillColor & 0x00FFFFFF);
@@ -318,10 +318,10 @@ public abstract class WorldRendererMixin {
         // precision, then emit small camera-relative float vertices.
         // Casting absolute world coordinates first breaks the fill far
         // from spawn.
-        shape.forEachBox((minX, minY, minZ, maxX, maxY, maxZ) ->
+        shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) ->
                 Render3DUtil.vertexBoxFill(matrices,
-                        WorldOverlayRenderer.buffer(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR, 1, true),
-                        new Box(pos.getX() + minX - cameraPos.x,
+                        WorldOverlayRenderer.buffer(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR, 1, true),
+                        new AABB(pos.getX() + minX - cameraPos.x,
                                 pos.getY() + minY - cameraPos.y,
                                 pos.getZ() + minZ - cameraPos.z,
                                 pos.getX() + maxX - cameraPos.x,

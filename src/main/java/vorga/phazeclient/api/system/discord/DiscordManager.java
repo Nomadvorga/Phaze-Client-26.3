@@ -96,8 +96,8 @@ public class DiscordManager {
         // so Discord shows the user as idle. Without ClearPresence
         // the previous in-world card lingered with the static large
         // image, which read as "still playing" to other users.
-        net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
-        boolean inWorld = mc != null && mc.world != null && mc.player != null;
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        boolean inWorld = mc != null && mc.level != null && mc.player != null;
         if (rpc.hideInMenus.isValue() && !inWorld) {
             DiscordRPC.INSTANCE.Discord_ClearPresence();
             return;
@@ -109,8 +109,8 @@ public class DiscordManager {
         // back to a sensible default so the card never displays raw
         // {token} placeholders.
         String server;
-        if (mc != null && mc.getCurrentServerEntry() != null) {
-            String addr = mc.getCurrentServerEntry().address;
+        if (mc != null && mc.getCurrentServer() != null) {
+            String addr = mc.getCurrentServer().ip;
             server = rpc.showServerName.isValue()
                     ? (addr != null ? addr : "Multiplayer")
                     : "Multiplayer";
@@ -119,12 +119,12 @@ public class DiscordManager {
         }
 
         String dimension = inWorld
-                ? mc.world.getRegistryKey().getValue().getPath()
+                ? mc.level.dimension().location().getPath()
                 : "menu";
         String player = inWorld ? mc.player.getGameProfile().getName() : "";
         String gamemode = "?";
-        if (inWorld && mc.interactionManager != null && mc.interactionManager.getCurrentGameMode() != null) {
-            gamemode = mc.interactionManager.getCurrentGameMode().getName();
+        if (inWorld && mc.gameMode != null && mc.gameMode.getPlayerMode() != null) {
+            gamemode = mc.gameMode.getPlayerMode().getName();
         }
         String health = inWorld ? String.valueOf((int) mc.player.getHealth()) : "0";
 

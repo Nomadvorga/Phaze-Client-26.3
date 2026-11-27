@@ -1,7 +1,7 @@
 package vorga.phazeclient.mixins;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.render.SkyRendering;
+import net.minecraft.client.renderer.SkyRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -11,7 +11,7 @@ import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 /**
  * Tints the sky-dome by intercepting the
  * {@link RenderSystem#setShaderColor(float, float, float, float)}
- * call inside {@link SkyRendering#renderSky(float, float, float)}.
+ * call inside {@link SkyRenderer#renderSkyDisc(float, float, float)}.
  *
  * <h3>Why a redirect on {@code setShaderColor} (and not on the
  * outer {@code ClientWorld.getSkyColor})</h3>
@@ -28,7 +28,7 @@ import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
  * we do hit, hence the asymmetry the user sees.
  *
  * <p>Hooking {@link RenderSystem#setShaderColor} inside
- * {@link SkyRendering#renderSky} sidesteps all of that: vanilla's
+ * {@link SkyRenderer#renderSkyDisc} sidesteps all of that: vanilla's
  * very first instruction in {@code renderSky(red, green, blue)} is
  * {@code RenderSystem.setShaderColor(red, green, blue, 1.0F)} -
  * we redirect that single call, run the incoming RGB through the
@@ -48,11 +48,11 @@ import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
  * sky-color mixin (1300) so any future mixin-stack reordering still
  * leaves us as the last writer of the dome RGB.
  */
-@Mixin(value = SkyRendering.class, priority = 1500)
+@Mixin(value = SkyRenderer.class, priority = 1500)
 public abstract class WorldRendererSkyDomeTintMixin {
 
     @Redirect(
-            method = "renderSky(FFF)V",
+            method = "renderSkyDisc(FFF)V",
             at = @At(
                     value = "INVOKE",
                     target = "Lcom/mojang/blaze3d/systems/RenderSystem;setShaderColor(FFFF)V",
@@ -67,10 +67,10 @@ public abstract class WorldRendererSkyDomeTintMixin {
 
         SkyCustomizer module = SkyCustomizer.getInstance();
         if (module != null && module.isEnabled()) {
-            net.minecraft.client.MinecraftClient mc = net.minecraft.client.MinecraftClient.getInstance();
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
             float skyBrightness = 0.5F;
-            if (mc != null && mc.world != null) {
-                skyBrightness = mc.world.getSkyBrightness(1.0F);
+            if (mc != null && mc.level != null) {
+                skyBrightness = mc.level.getSkyDarken(1.0F);
             }
             working = module.applyToSky(working, skyBrightness);
         }

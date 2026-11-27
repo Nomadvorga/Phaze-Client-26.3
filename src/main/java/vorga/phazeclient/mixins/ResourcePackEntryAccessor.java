@@ -1,11 +1,11 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.screen.pack.ResourcePackOrganizer;
+import net.minecraft.client.gui.screens.packs.PackSelectionModel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-@Mixin(targets = "net.minecraft.client.gui.screen.pack.PackListWidget$ResourcePackEntry")
+@Mixin(targets = "net.minecraft.client.gui.screens.packs.TransferableSelectionList$PackEntry")
 public interface ResourcePackEntryAccessor {
     @Accessor("pack")
-    ResourcePackOrganizer.Pack phaze$getPack();
+    PackSelectionModel.Entry phaze$getPack();
 }

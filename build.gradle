@@ -1,6 +1,6 @@
 
 plugins {
-    id 'fabric-loom' version '1.11-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'maven-publish'
 }
 
@@ -37,41 +37,28 @@ configurations {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-    // Sodium 0.6.13+mc1.21.4 - compile-only, no runtime bundling.
-    // Pulled in so the optional Sodium-compat mixin
-    // (sodium.DefaultChunkRendererChunkAnimatorMixin) can compile
-    // against Sodium's public renderer classes. At runtime the mixin
-    // is only loaded when FabricLoader reports Sodium as present
-    // (see PhazeMixinPlugin), so users without Sodium are unaffected.
-    modCompileOnly "maven.modrinth:sodium:mc1.21.4-0.6.13-fabric"
-
-    // Iris 1.8.8+mc1.21.4 - compile-only via local jar in
-    // libs-compileonly/. Modrinth's maven version slug for Iris is
-    // unstable across uploads, so the local file is the most
-    // reliable way to satisfy loom's @Mixin(targets = "...") class
-    // existence check at compile time. The jar is NEVER bundled
-    // into the output (compileOnly, not implementation, and the
-    // libImpl bundling fileTree below excludes this directory).
-    // At runtime the iris.* mixin is gated by
-    // FabricLoader.isModLoaded("iris") via PhazeMixinPlugin, so
-    // users without Iris are unaffected.
+    // Sodium and Iris are compile-only: the optional compat mixins need their
+    // classes to compile, nothing is bundled. At runtime those mixins load only
+    // when FabricLoader reports the mod as present (see PhazeMixinPlugin).
+    compileOnly "maven.modrinth:sodium:${project.sodium_version}"
+    compileOnly "maven.modrinth:iris:${project.iris_version}"
     compileOnly fileTree(dir: 'libs-compileonly', include: ['*.jar'])
 
-    compileOnly 'org.projectlombok:lombok:1.18.30'
-    annotationProcessor 'org.projectlombok:lombok:1.18.30'
+    compileOnly 'org.projectlombok:lombok:1.18.42'
+    annotationProcessor 'org.projectlombok:lombok:1.18.42'
 
     libImpl fileTree(dir: 'libs', include: ['*.jar'])
+    libImpl 'io.github.imurx:arboard:1.1.3'
 
     configurations.libImpl.dependencies.each {
         implementation(it)
     }
 
     configurations.modImpl.dependencies.each {
-        modImplementation(it)
+        implementation(it)
         include(it)
     }
 }
@@ -327,7 +314,7 @@ loom {
     }
 }
 
-def targetJavaVersion = 21
+def targetJavaVersion = 25
 tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
     if (targetJavaVersion >= 10 || JavaVersion.current().isJava10Compatible()) {
@@ -346,7 +333,7 @@ java {
 
 jar {
     from("LICENSE") {
-        rename { "${it}_${project.archivesBaseName}"}
+        rename { "${it}_${base.archivesName.get()}"}
     }
     from {
         configurations.libImpl.collect { it.isDirectory() ? it : zipTree(it) }

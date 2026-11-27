@@ -6,7 +6,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
-import net.minecraft.client.MinecraftClient;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
@@ -43,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
 
 public final class ConfigManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -94,7 +94,7 @@ public final class ConfigManager {
     }
 
     private ConfigManager() {
-        this(MinecraftClient.getInstance().runDirectory,
+        this(Minecraft.getInstance().gameDirectory,
                 () -> Main.getInstance().getModuleProvider().getModules());
     }
 
@@ -916,12 +916,12 @@ public final class ConfigManager {
      * and every element lands in the upper-left quadrant.
      */
     private static void writeScreenReference(JsonObject config) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        int width = client.getWindow().getScaledWidth();
-        int height = client.getWindow().getScaledHeight();
+        int width = client.getWindow().getGuiScaledWidth();
+        int height = client.getWindow().getGuiScaledHeight();
         if (width > 0 && height > 0) {
             config.addProperty("screen_w", width);
             config.addProperty("screen_h", height);

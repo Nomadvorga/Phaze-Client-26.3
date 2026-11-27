@@ -3,8 +3,8 @@ package vorga.phazeclient.implement.features.modules.other;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.menu.MenuScreen;
@@ -57,12 +57,12 @@ public final class GlintClientTest implements FabricClientGameTest {
     }
 
     private static float sample() {
-        RenderLayer layer = RenderLayer.getGlint();
-        layer.startDrawing();
+        RenderType layer = RenderType.glint();
+        layer.setupRenderState();
         try {
             return RenderSystem.getTextureMatrix().m31();
         } finally {
-            layer.endDrawing();
+            layer.clearRenderState();
         }
     }
 

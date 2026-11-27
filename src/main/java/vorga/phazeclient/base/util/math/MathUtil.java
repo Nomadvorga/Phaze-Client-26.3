@@ -1,18 +1,18 @@
 package vorga.phazeclient.base.util.math;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.experimental.UtilityClass;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.ColorHelper;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
-import static net.minecraft.util.math.MathHelper.lerp;
+import static net.minecraft.util.Mth.lerp;
 
 @UtilityClass
 public class MathUtil {
@@ -22,39 +22,39 @@ public class MathUtil {
         return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
     }
 
-    public Vec3d closestPointToBox(Box box) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.player == null || client.getRenderTickCounter() == null) {
+    public Vec3 closestPointToBox(AABB box) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.player == null || client.getDeltaTracker() == null) {
             return box.getCenter();
         }
 
-        Vec3d eye = client.player.getCameraPosVec(client.getRenderTickCounter().getTickDelta(true));
-        return new Vec3d(Math.min(Math.max(eye.x, box.minX), box.maxX), Math.min(Math.max(eye.y, box.minY), box.maxY), Math.min(Math.max(eye.z, box.minZ), box.maxZ));
+        Vec3 eye = client.player.getEyePosition(client.getDeltaTracker().getGameTimeDeltaPartialTick(true));
+        return new Vec3(Math.min(Math.max(eye.x, box.minX), box.maxX), Math.min(Math.max(eye.y, box.minY), box.maxY), Math.min(Math.max(eye.z, box.minZ), box.maxZ));
     }
 
-    public void scale(MatrixStack stack, float x, float y, float scale, Runnable data) {
+    public void scale(PoseStack stack, float x, float y, float scale, Runnable data) {
         if (scale != 1) {
             float scale2 = 0.5F + scale / 2;
-            stack.push();
+            stack.pushPose();
             stack.translate(x, y, 0);
             stack.scale(scale2, scale2, 1);
             stack.translate(-x, -y, 0);
             setAlpha(scale, data);
-            stack.pop();
+            stack.popPose();
         } else {
             data.run();
         }
     }
 
-    public void scale(MatrixStack stack, float x, float y, float scaleX, float scaleY, Runnable data) {
+    public void scale(PoseStack stack, float x, float y, float scaleX, float scaleY, Runnable data) {
         float sumScale = scaleX * scaleY;
         if (sumScale != 1) {
-            stack.push();
+            stack.pushPose();
             stack.translate(x, y, 0);
             stack.scale(scaleX, scaleY, 1);
             stack.translate(-x, -y, 0);
             setAlpha(sumScale, data);
-            stack.pop();
+            stack.popPose();
         } else {
             data.run();
         }
@@ -68,7 +68,7 @@ public class MathUtil {
 
     public float textScrolling(float textWidth) {
         int speed = (int) (textWidth * 75);
-        return (float) MathHelper.clamp((System.currentTimeMillis() % speed * Math.PI / speed), 0, 1) * textWidth;
+        return (float) Mth.clamp((System.currentTimeMillis() % speed * Math.PI / speed), 0, 1) * textWidth;
     }
 
     public void setAlpha(float alpha, Runnable data) {
@@ -76,7 +76,7 @@ public class MathUtil {
     }
 
     public void setColor(float red, float green, float blue, float alpha, Runnable data) {
-        RenderSystem.setShaderColor(MathHelper.clamp(red, 0, 1), MathHelper.clamp(green, 0, 1), MathHelper.clamp(blue, 0, 1), MathHelper.clamp(alpha, 0, 1));
+        RenderSystem.setShaderColor(Mth.clamp(red, 0, 1), Mth.clamp(green, 0, 1), Mth.clamp(blue, 0, 1), Mth.clamp(alpha, 0, 1));
         data.run();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
@@ -107,14 +107,14 @@ public class MathUtil {
     }
 
     public int applyOpacity(int color, float opacity) {
-        return ColorHelper.getArgb((int) (getAlpha(color) * opacity / 255), getRed(color), getGreen(color), getBlue(color));
+        return ARGB.color((int) (getAlpha(color) * opacity / 255), getRed(color), getGreen(color), getBlue(color));
     }
 
-    public Vec3d cosSin(int i, int size, double width) {
+    public Vec3 cosSin(int i, int size, double width) {
         int index = Math.min(i, size);
         float cos = (float) (Math.cos(index * MathUtil.PI2 / size) * width);
         float sin = (float) (-Math.sin(index * MathUtil.PI2 / size) * width);
-        return new Vec3d(cos, 0, sin);
+        return new Vec3(cos, 0, sin);
     }
 
     public double absSinAnimation(double input) {
@@ -125,37 +125,37 @@ public class MathUtil {
         return new Vector3d(interpolate(prevPos.x, pos.x), interpolate(prevPos.y, pos.y), interpolate(prevPos.z, pos.z));
     }
 
-    public Vec3d interpolate(Vec3d prevPos, Vec3d pos) {
-        return new Vec3d(interpolate(prevPos.x, pos.x), interpolate(prevPos.y, pos.y), interpolate(prevPos.z, pos.z));
+    public Vec3 interpolate(Vec3 prevPos, Vec3 pos) {
+        return new Vec3(interpolate(prevPos.x, pos.x), interpolate(prevPos.y, pos.y), interpolate(prevPos.z, pos.z));
     }
 
-    public Vec3d interpolate(Entity entity) {
-        if (entity == null) return Vec3d.ZERO;
-        return new Vec3d(interpolate(entity.prevX, entity.getX()), interpolate(entity.prevY, entity.getY()), interpolate(entity.prevZ, entity.getZ()));
+    public Vec3 interpolate(Entity entity) {
+        if (entity == null) return Vec3.ZERO;
+        return new Vec3(interpolate(entity.xo, entity.getX()), interpolate(entity.yo, entity.getY()), interpolate(entity.zo, entity.getZ()));
     }
 
     public float interpolate(float prev, float orig) {
-        RenderTickCounter tickCounter = currentTickCounter();
-        return tickCounter != null ? lerp(tickCounter.getTickDelta(false), prev, orig) : orig;
+        DeltaTracker tickCounter = currentTickCounter();
+        return tickCounter != null ? lerp(tickCounter.getGameTimeDeltaPartialTick(false), prev, orig) : orig;
     }
 
     public double interpolate(double prev, double orig) {
-        RenderTickCounter tickCounter = currentTickCounter();
-        return tickCounter != null ? lerp(tickCounter.getTickDelta(false), prev, orig) : orig;
+        DeltaTracker tickCounter = currentTickCounter();
+        return tickCounter != null ? lerp(tickCounter.getGameTimeDeltaPartialTick(false), prev, orig) : orig;
     }
 
     public float interpolateSmooth(double smooth, float prev, float orig) {
-        RenderTickCounter tickCounter = currentTickCounter();
-        return tickCounter != null ? (float) lerp(tickCounter.getLastDuration() / smooth, prev, orig) : orig;
+        DeltaTracker tickCounter = currentTickCounter();
+        return tickCounter != null ? (float) lerp(tickCounter.getRealtimeDeltaTicks() / smooth, prev, orig) : orig;
     }
 
     public double interpolateSmooth(double smooth, double prev, double orig) {
-        RenderTickCounter tickCounter = currentTickCounter();
-        return tickCounter != null ? lerp(tickCounter.getLastDuration() / smooth, prev, orig) : orig;
+        DeltaTracker tickCounter = currentTickCounter();
+        return tickCounter != null ? lerp(tickCounter.getRealtimeDeltaTicks() / smooth, prev, orig) : orig;
     }
 
-    private RenderTickCounter currentTickCounter() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        return client != null ? client.getRenderTickCounter() : null;
+    private DeltaTracker currentTickCounter() {
+        Minecraft client = Minecraft.getInstance();
+        return client != null ? client.getDeltaTracker() : null;
     }
 }

@@ -1,24 +1,23 @@
 package vorga.phazeclient.implement.hitrange;
 
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.BufferAllocator;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import vorga.phazeclient.implement.features.modules.other.HitRange;
-
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 /** Exact old/new vertex comparison; retains segments, colors, topology and quad sorting. */
 public final class HitRangeGeometryChecks {
@@ -28,39 +27,39 @@ public final class HitRangeGeometryChecks {
         HitRange config = HitRange.getInstance();
         String oldMode = config.renderMode.getSelected();
         float oldSegments = config.circleSegments.getValue(), oldRadius = config.radius.getValue(), oldThickness = config.thickness.getValue();
-        try (BufferAllocator before = new BufferAllocator(65536); BufferAllocator after = new BufferAllocator(65536)) {
+        try (ByteBufferBuilder before = new ByteBufferBuilder(65536); ByteBufferBuilder after = new ByteBufferBuilder(65536)) {
             for (String mode : new String[]{"Line", "Thick", "Filled"}) {
                 config.renderMode.setSelected(mode);
                 MethodHandle emitter = emitter(mode);
-                VertexFormat.DrawMode drawMode = drawMode(mode);
+                VertexFormat.Mode drawMode = drawMode(mode);
                 for (int count : new int[]{3, 60, 180}) {
                     config.circleSegments.setValue(count);
                     for (float[] dimensions : new float[][]{{3, 0.15F}, {0.05F, 2}, {5, 0.01F}}) {
                         config.radius.setValue(dimensions[0]); config.thickness.setValue(dimensions[1]);
                         LegacyGeometry legacy = new LegacyGeometry(config);
                         for (int transform = 0; transform < 3; transform++) {
-                            BufferBuilder original = new BufferBuilder(before, drawMode, VertexFormats.POSITION_COLOR);
-                            BufferBuilder current = new BufferBuilder(after, drawMode, VertexFormats.POSITION_COLOR);
+                            BufferBuilder original = new BufferBuilder(before, drawMode, DefaultVertexFormat.POSITION_COLOR);
+                            BufferBuilder current = new BufferBuilder(after, drawMode, DefaultVertexFormat.POSITION_COLOR);
                             for (int entity = 0; entity < 3; entity++) {
-                                MatrixStack matrices = new MatrixStack();
+                                PoseStack matrices = new PoseStack();
                                 matrices.translate(entity * 50.125 - 14.875, -2.5625, -8.25);
-                                if (transform >= 1) matrices.multiplyPositionMatrix(new Matrix4f().rotateXYZ(0.13F, 1.27F, -0.45F));
+                                if (transform >= 1) matrices.mulPose(new Matrix4f().rotateXYZ(0.13F, 1.27F, -0.45F));
                                 if (transform >= 2) matrices.scale(0.35F, 1.75F, 2.25F);
                                 int color = new int[]{0x004080C0, 0x804080C0, 0xFF123456}[entity];
                                 legacy.emit(mode, matrices, original, 0.125F, color);
                                 emitter.invokeExact(matrices, current, 0.125F, color);
                             }
-                            try (BuiltBuffer a = original.end(); BuiltBuffer b = current.end()) {
-                                check(a.getDrawParameters().equals(b.getDrawParameters()), "unchanged " + mode + " topology/segment count");
-                                var av = a.getBuffer(); var bv = b.getBuffer();
+                            try (MeshData a = original.buildOrThrow(); MeshData b = current.buildOrThrow()) {
+                                check(a.drawState().equals(b.drawState()), "unchanged " + mode + " topology/segment count");
+                                var av = a.vertexBuffer(); var bv = b.vertexBuffer();
                                 check(av.remaining() == bv.remaining(), "unchanged vertex stream size");
                                 for (int offset = 0; offset < av.remaining(); offset++) {
                                     check(av.get(offset) == bv.get(offset), "bit-identical " + mode + " position/color, segments=" + count + ", byte=" + offset);
                                 }
-                                if (drawMode == VertexFormat.DrawMode.QUADS) {
-                                    a.sortQuads(before, com.mojang.blaze3d.systems.VertexSorter.BY_DISTANCE);
-                                    b.sortQuads(after, com.mojang.blaze3d.systems.VertexSorter.BY_DISTANCE);
-                                    var ai = a.getSortedBuffer(); var bi = b.getSortedBuffer();
+                                if (drawMode == VertexFormat.Mode.QUADS) {
+                                    a.sortQuads(before, com.mojang.blaze3d.vertex.VertexSorting.DISTANCE_TO_ORIGIN);
+                                    b.sortQuads(after, com.mojang.blaze3d.vertex.VertexSorting.DISTANCE_TO_ORIGIN);
+                                    var ai = a.indexBuffer(); var bi = b.indexBuffer();
                                     check(ai.remaining() == bi.remaining(), "same transparent quad index count");
                                     for (int offset = 0; offset < ai.remaining(); offset++) check(ai.get(offset) == bi.get(offset), "same transparent quad ordering");
                                 }
@@ -81,20 +80,20 @@ public final class HitRangeGeometryChecks {
 
     static MethodHandle emitter(String mode) throws Exception {
         String methodName = mode.equals("Line") ? "drawCircleLines" : mode.equals("Thick") ? "drawCircleQuad" : "drawCircleTriangles";
-        var method = HitRangeCircleRenderer.class.getDeclaredMethod(methodName, MatrixStack.class, BufferBuilder.class, float.class, int.class);
+        var method = HitRangeCircleRenderer.class.getDeclaredMethod(methodName, PoseStack.class, BufferBuilder.class, float.class, int.class);
         method.setAccessible(true); return MethodHandles.lookup().unreflect(method);
     }
 
-    static VertexFormat.DrawMode drawMode(String mode) {
-        return mode.equals("Line") ? VertexFormat.DrawMode.DEBUG_LINES : mode.equals("Thick") ? VertexFormat.DrawMode.QUADS : VertexFormat.DrawMode.TRIANGLES;
+    static VertexFormat.Mode drawMode(String mode) {
+        return mode.equals("Line") ? VertexFormat.Mode.DEBUG_LINES : mode.equals("Thick") ? VertexFormat.Mode.QUADS : VertexFormat.Mode.TRIANGLES;
     }
 
     private static void distanceParity() {
-        Vec3d player = new Vec3d(30_000_000.125, -64, -30_000_000.125);
+        Vec3 player = new Vec3(30_000_000.125, -64, -30_000_000.125);
         for (double radius : new double[]{0.05, 3, 100, 200}) {
             for (double delta : new double[]{0, radius, radius - 0.0001, radius + 0.0001}) {
-                Vec3d target = player.add(delta, 0, 0);
-                check(target.isInRange(player, radius) == HitRangeCircleRenderer.isInRange(target.x, target.y, target.z,
+                Vec3 target = player.add(delta, 0, 0);
+                check(target.closerThan(player, radius) == HitRangeCircleRenderer.isInRange(target.x, target.y, target.z,
                         player.x, player.y, player.z, radius), "same strict distance boundary at large world coordinates");
             }
         }
@@ -135,29 +134,29 @@ public final class HitRangeGeometryChecks {
             int n = config.circleSegments.getInt();
             float radius = config.radius.getValue();
             for (int i = 0; i < n; i++) {
-                float angle = 2F * MathHelper.PI * ((float) i / n);
+                float angle = 2F * Mth.PI * ((float) i / n);
                 if (config.mode() == HitRange.Mode.THICK) {
                     float thickness = Math.max(0.001F, config.thickness.getValue());
                     float inner = radius - thickness / 2F, outer = inner + thickness;
-                    angles.add(new Angle(inner * MathHelper.sin(angle), inner * MathHelper.cos(angle),
-                            outer * MathHelper.sin(angle), outer * MathHelper.cos(angle)));
-                } else angles.add(new Angle(radius * MathHelper.sin(angle), radius * MathHelper.cos(angle), 0, 0));
+                    angles.add(new Angle(inner * Mth.sin(angle), inner * Mth.cos(angle),
+                            outer * Mth.sin(angle), outer * Mth.cos(angle)));
+                } else angles.add(new Angle(radius * Mth.sin(angle), radius * Mth.cos(angle), 0, 0));
             }
         }
-        void emit(String mode, MatrixStack matrices, BufferBuilder vertices, float y, int color) {
-            Matrix4f matrix = matrices.peek().getPositionMatrix();
+        void emit(String mode, PoseStack matrices, BufferBuilder vertices, float y, int color) {
+            Matrix4f matrix = matrices.last().pose();
             int n = angles.size();
             for (int i = 0; i < n; i++) {
                 Angle a = angles.get(i), b = angles.get((i + 1) % n);
                 if (mode.equals("Thick")) {
-                    vertices.vertex(matrix, a.x, y, a.z).color(color);
-                    vertices.vertex(matrix, a.outerX, y, a.outerZ).color(color);
-                    vertices.vertex(matrix, b.outerX, y, b.outerZ).color(color);
-                    vertices.vertex(matrix, b.x, y, b.z).color(color);
+                    vertices.addVertex(matrix, a.x, y, a.z).setColor(color);
+                    vertices.addVertex(matrix, a.outerX, y, a.outerZ).setColor(color);
+                    vertices.addVertex(matrix, b.outerX, y, b.outerZ).setColor(color);
+                    vertices.addVertex(matrix, b.x, y, b.z).setColor(color);
                 } else {
-                    if (mode.equals("Filled")) vertices.vertex(matrix, 0, y, 0).color(color);
-                    vertices.vertex(matrix, a.x, y, a.z).color(color);
-                    vertices.vertex(matrix, b.x, y, b.z).color(color);
+                    if (mode.equals("Filled")) vertices.addVertex(matrix, 0, y, 0).setColor(color);
+                    vertices.addVertex(matrix, a.x, y, a.z).setColor(color);
+                    vertices.addVertex(matrix, b.x, y, b.z).setColor(color);
                 }
             }
         }

@@ -1,13 +1,12 @@
 package vorga.phazeclient.util.render;
 
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderPhase;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.util.Util;
-
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import java.util.OptionalDouble;
 import java.util.function.Function;
+import net.minecraft.util.Util;
+import net.minecraft.client.renderer.RenderStateShard;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 /**
  * Custom render layers used by Phaze Client.
@@ -16,47 +15,47 @@ import java.util.function.Function;
  */
 public final class PhazeRenderLayers {
 
-    private static final RenderLayer HITBOX_FILL = RenderLayer.of(
+    private static final RenderType HITBOX_FILL = RenderType.create(
             "phaze_hitbox_fill",
-            VertexFormats.POSITION_COLOR,
-            VertexFormat.DrawMode.QUADS,
+            DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS,
             1536,
-            RenderLayer.MultiPhaseParameters.builder()
-                    .program(RenderPhase.POSITION_COLOR_PROGRAM)
-                    .layering(RenderPhase.VIEW_OFFSET_Z_LAYERING)
-                    .transparency(RenderPhase.TRANSLUCENT_TRANSPARENCY)
-                    .target(RenderPhase.ITEM_ENTITY_TARGET)
-                    .writeMaskState(RenderPhase.COLOR_MASK)
-                    .depthTest(RenderPhase.LEQUAL_DEPTH_TEST)
-                    .cull(RenderPhase.DISABLE_CULLING)
-                    .build(false)
+            RenderType.CompositeState.builder()
+                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+                    .setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
+                    .setCullState(RenderStateShard.NO_CULL)
+                    .createCompositeState(false)
     );
 
-    private static final Function<Float, RenderLayer> THICK_LINES = Util.memoize(
-            (Function<Float, RenderLayer>) (width -> RenderLayer.of(
+    private static final Function<Float, RenderType> THICK_LINES = Util.memoize(
+            (Function<Float, RenderType>) (width -> RenderType.create(
                     "phaze_thick_lines_" + width,
-                    VertexFormats.LINES,
-                    VertexFormat.DrawMode.LINES,
+                    DefaultVertexFormat.POSITION_COLOR_NORMAL,
+                    VertexFormat.Mode.LINES,
                     1536,
-                    RenderLayer.MultiPhaseParameters.builder()
-                            .program(RenderPhase.LINES_PROGRAM)
-                            .lineWidth(new RenderPhase.LineWidth(OptionalDouble.of(width)))
-                            .layering(RenderPhase.VIEW_OFFSET_Z_LAYERING)
-                            .transparency(RenderPhase.TRANSLUCENT_TRANSPARENCY)
-                            .target(RenderPhase.ITEM_ENTITY_TARGET)
-                            .writeMaskState(RenderPhase.ALL_MASK)
-                            .cull(RenderPhase.DISABLE_CULLING)
-                            .build(false)
+                    RenderType.CompositeState.builder()
+                            .setShaderState(RenderStateShard.RENDERTYPE_LINES_SHADER)
+                            .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(width)))
+                            .setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
+                            .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                            .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
+                            .setWriteMaskState(RenderStateShard.COLOR_DEPTH_WRITE)
+                            .setCullState(RenderStateShard.NO_CULL)
+                            .createCompositeState(false)
             ))
     );
 
     private PhazeRenderLayers() {}
 
-    public static RenderLayer getHitboxFill() {
+    public static RenderType getHitboxFill() {
         return HITBOX_FILL;
     }
 
-    public static RenderLayer getThickLines(float width) {
+    public static RenderType getThickLines(float width) {
         return THICK_LINES.apply(width);
     }
 }

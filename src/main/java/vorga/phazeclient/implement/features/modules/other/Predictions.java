@@ -1,35 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.entity.Entity;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ChargedProjectilesComponent;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.projectile.PersistentProjectileEntity;
-import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.entity.projectile.TridentEntity;
-import net.minecraft.entity.projectile.thrown.ExperienceBottleEntity;
-import net.minecraft.entity.projectile.thrown.PotionEntity;
-import net.minecraft.entity.projectile.thrown.ThrownEntity;
-import net.minecraft.item.BowItem;
-import net.minecraft.item.CrossbowItem;
-import net.minecraft.item.EggItem;
-import net.minecraft.item.EnderPearlItem;
-import net.minecraft.item.ExperienceBottleItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.item.SnowballItem;
-import net.minecraft.item.ThrowablePotionItem;
-import net.minecraft.item.TridentItem;
-import net.minecraft.predicate.entity.EntityPredicates;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -42,6 +12,36 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ThrowableProjectile;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
+import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.EggItem;
+import net.minecraft.world.item.EnderpearlItem;
+import net.minecraft.world.item.ExperienceBottleItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SnowballItem;
+import net.minecraft.world.item.ThrowablePotionItem;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
  * Trajectory prediction. Computes the impact point of throwables
@@ -51,7 +51,7 @@ import java.util.Map;
  * accessors the world-render mixin draws over.
  *
  * <h3>Why not bundle the renderer here</h3>
- * The renderer needs a {@link net.minecraft.client.util.math.MatrixStack}
+ * The renderer needs a {@link com.mojang.blaze3d.vertex.PoseStack}
  * scoped to the world-render pass. Keeping math in the module and
  * paint in the mixin lets the same prediction reuse different
  * render passes (debug overlay, block highlight, future radar) and
@@ -308,10 +308,10 @@ public final class Predictions extends Module {
     /** True iff the held-hand prediction should be drawn this frame. */
     public boolean shouldPredictHeld() {
         if (!isEnabled() || !predictHeld.isValue()) return false;
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null || mc.world == null) return false;
-        return classifyHeldStack(mc.player.getMainHandStack()) != HeldType.NONE
-                || classifyHeldStack(mc.player.getOffHandStack()) != HeldType.NONE;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.level == null) return false;
+        return classifyHeldStack(mc.player.getMainHandItem()) != HeldType.NONE
+                || classifyHeldStack(mc.player.getOffhandItem()) != HeldType.NONE;
     }
 
     /**
@@ -391,14 +391,14 @@ public final class Predictions extends Module {
     }
 
     /** Vanilla release speed; no ballistic preview for rockets or Riptide. */
-    public double initialVelocityFor(HeldType type, ItemStack stack, MinecraftClient mc) {
+    public double initialVelocityFor(HeldType type, ItemStack stack, Minecraft mc) {
         return switch (type) {
             case SNOWBALL, EGG, ENDER_PEARL -> 1.5;
             case EXPERIENCE_BOTTLE -> (double) 0.7F;
             case SPLASH_POTION -> 0.5;
-            case TRIDENT -> mc.player.getItemUseTime() >= 10
+            case TRIDENT -> mc.player.getTicksUsingItem() >= 10
                     && EnchantmentHelper.getTridentSpinAttackStrength(stack, mc.player) <= 0.0F ? 2.5 : 0.0;
-            case BOW -> ProjectilePhysics.bowSpeed(BowItem.getPullProgress(mc.player.getItemUseTime()));
+            case BOW -> ProjectilePhysics.bowSpeed(BowItem.getPowerForTime(mc.player.getTicksUsingItem()));
             case CROSSBOW -> CrossbowItem.isCharged(stack) && !hasLoadedFirework(stack)
                     ? (double) 3.15F : 0.0;
             case NONE -> 0.0;
@@ -406,24 +406,24 @@ public final class Predictions extends Module {
     }
 
     private static boolean hasLoadedFirework(ItemStack stack) {
-        return stack.getOrDefault(DataComponentTypes.CHARGED_PROJECTILES, ChargedProjectilesComponent.DEFAULT)
-                .getProjectiles().stream().anyMatch(projectile -> projectile.isOf(Items.FIREWORK_ROCKET));
+        return stack.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY)
+                .getItems().stream().anyMatch(projectile -> projectile.is(Items.FIREWORK_ROCKET));
     }
 
     /** Vanilla launch velocity without random spread, including the shooter's movement. */
-    static Vec3d initialMotionFor(HeldType type, float yaw, float pitch, double speed,
-                                  Vec3d playerMovement, boolean onGround) {
+    static Vec3 initialMotionFor(HeldType type, float yaw, float pitch, double speed,
+                                  Vec3 playerMovement, boolean onGround) {
         float yawRad = yaw * ((float) Math.PI / 180.0F);
         float pitchRad = pitch * ((float) Math.PI / 180.0F);
         float roll = switch (type) {
             case EXPERIENCE_BOTTLE, SPLASH_POTION -> -20.0F;
             default -> 0.0F;
         };
-        float cosPitch = MathHelper.cos(pitchRad);
-        float dx = -MathHelper.sin(yawRad) * cosPitch;
-        float dy = -MathHelper.sin((pitch + roll) * ((float) Math.PI / 180.0F));
-        float dz = MathHelper.cos(yawRad) * cosPitch;
-        Vec3d motion = new Vec3d(dx, dy, dz).normalize().multiply(speed);
+        float cosPitch = Mth.cos(pitchRad);
+        float dx = -Mth.sin(yawRad) * cosPitch;
+        float dy = -Mth.sin((pitch + roll) * ((float) Math.PI / 180.0F));
+        float dz = Mth.cos(yawRad) * cosPitch;
+        Vec3 motion = new Vec3(dx, dy, dz).normalize().scale(speed);
         // CrossbowItem.shoot uses the direction-only overload and does not inherit movement.
         return type == HeldType.CROSSBOW ? motion
                 : motion.add(playerMovement.x, onGround ? 0.0 : playerMovement.y, playerMovement.z);
@@ -438,10 +438,10 @@ public final class Predictions extends Module {
         // explosive impact handled by WindChargeEntity). Drawing
         // the standard parabola would lie about where it lands, so
         // skip prediction entirely on a held wind charge.
-        if (item instanceof net.minecraft.item.WindChargeItem) return HeldType.NONE;
+        if (item instanceof net.minecraft.world.item.WindChargeItem) return HeldType.NONE;
         if (item instanceof SnowballItem) return HeldType.SNOWBALL;
         if (item instanceof EggItem) return HeldType.EGG;
-        if (item instanceof EnderPearlItem) return HeldType.ENDER_PEARL;
+        if (item instanceof EnderpearlItem) return HeldType.ENDER_PEARL;
         if (item instanceof ExperienceBottleItem) return HeldType.EXPERIENCE_BOTTLE;
         if (item instanceof ThrowablePotionItem) return HeldType.SPLASH_POTION;
         if (item instanceof TridentItem) return HeldType.TRIDENT;
@@ -465,15 +465,15 @@ public final class Predictions extends Module {
      */
     public boolean hasMultishot(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
-        net.minecraft.component.type.ItemEnchantmentsComponent comp =
-                stack.getOrDefault(net.minecraft.component.DataComponentTypes.ENCHANTMENTS,
-                        net.minecraft.component.type.ItemEnchantmentsComponent.DEFAULT);
+        net.minecraft.world.item.enchantment.ItemEnchantments comp =
+                stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS,
+                        net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
         // Walk the stack's enchantments and check the registry key
         // matches MULTISHOT directly. Avoids the server-only
         // {@code EnchantmentHelper.getProjectileCount} which needs a
         // ServerWorld; iteration works fine on the client.
-        for (var entry : comp.getEnchantments()) {
-            if (entry.matchesKey(net.minecraft.enchantment.Enchantments.MULTISHOT)) {
+        for (var entry : comp.keySet()) {
+            if (entry.is(net.minecraft.world.item.enchantment.Enchantments.MULTISHOT)) {
                 return comp.getLevel(entry) > 0;
             }
         }
@@ -481,17 +481,17 @@ public final class Predictions extends Module {
     }
 
     int loadedCrossbowProjectileCount(ItemStack stack) {
-        return stack.getOrDefault(DataComponentTypes.CHARGED_PROJECTILES, ChargedProjectilesComponent.DEFAULT)
-                .getProjectiles().size();
+        return stack.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY)
+                .getItems().size();
     }
 
     /** Cache held trajectories within one world tick; launch changes invalidate the entry. */
-    TrajectoryResult predictCached(Vec3d startPos, Vec3d startMotion, ProjectilePhysics.Profile profile, Entity owner) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.world == null) return null;
-        long worldTick = mc.world.getTime();
-        if (heldPredictionWorld != mc.world || heldPredictionTick != worldTick) {
-            heldPredictionWorld = mc.world;
+    TrajectoryResult predictCached(Vec3 startPos, Vec3 startMotion, ProjectilePhysics.Profile profile, Entity owner) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null) return null;
+        long worldTick = mc.level.getGameTime();
+        if (heldPredictionWorld != mc.level || heldPredictionTick != worldTick) {
+            heldPredictionWorld = mc.level;
             heldPredictionTick = worldTick;
             heldPredictionCacheCount = 0;
             heldPredictionCacheWriteIndex = 0;
@@ -513,27 +513,27 @@ public final class Predictions extends Module {
     }
 
     private TrajectoryResult predictInto(
-            Vec3d startPos,
-            Vec3d startMotion,
+            Vec3 startPos,
+            Vec3 startMotion,
             ProjectilePhysics.Profile profile,
             Entity owner,
-            ProjectileEntity projectile,
-            List<Vec3d> path
+            Projectile projectile,
+            List<Vec3> path
     ) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.world == null) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null) return null;
         double gravity = projectile == null ? profile.gravity
-                : projectile.hasNoGravity() ? 0.0 : projectile.getFinalGravity();
-        float width = projectile == null ? profile.size : projectile.getWidth();
-        float height = projectile == null ? profile.size : projectile.getHeight();
+                : projectile.isNoGravity() ? 0.0 : projectile.getGravity();
+        float width = projectile == null ? profile.size : projectile.getBbWidth();
+        float height = projectile == null ? profile.size : projectile.getBbHeight();
         HitResult hit = ProjectilePhysics.simulate(startPos, startMotion, profile, gravity, width, height,
-                projectile != null && projectile.isTouchingWater(),
-                new PredictionEnvironment(mc.world, owner, projectile), path, MAX_TICKS,
-                mc.world.getBottomY() - 64.0);
-        net.minecraft.util.math.Direction face = hit instanceof BlockHitResult block
-                ? block.getSide() : net.minecraft.util.math.Direction.UP;
+                projectile != null && projectile.isInWater(),
+                new PredictionEnvironment(mc.level, owner, projectile), path, MAX_TICKS,
+                mc.level.getMinY() - 64.0);
+        net.minecraft.core.Direction face = hit instanceof BlockHitResult block
+                ? block.getDirection() : net.minecraft.core.Direction.UP;
         Entity target = hit instanceof EntityHitResult entityHit ? entityHit.getEntity() : null;
-        return new TrajectoryResult(path, hit.getPos(), hit.getType(), face, target);
+        return new TrajectoryResult(path, hit.getLocation(), hit.getType(), face, target);
     }
 
     /** Read-only world queries; never tick or reposition a real entity while predicting. */
@@ -543,45 +543,45 @@ public final class Predictions extends Module {
         private final PredictionBlockAccess blocks;
         private final ProjectileFluidSampler fluids;
         private final ProjectileEntityQuery<Entity> entities;
-        private final net.minecraft.world.border.WorldBorder border;
+        private final net.minecraft.world.level.border.WorldBorder border;
         private final boolean pushedByFluids;
         private boolean leftOwner;
 
-        PredictionEnvironment(World world, Entity owner, ProjectileEntity projectile) {
+        PredictionEnvironment(Level world, Entity owner, Projectile projectile) {
             this.owner = owner;
-            ownerVehicle = owner == null ? new Entity[0] : owner.getRootVehicle().streamSelfAndPassengers()
-                    .filter(EntityPredicates.CAN_HIT).toArray(Entity[]::new);
-            blocks = new PredictionBlockAccess(world, ShapeContext.of(projectile != null ? projectile : owner));
-            fluids = new ProjectileFluidSampler(world, blocks, world.getDimension().ultrawarm());
+            ownerVehicle = owner == null ? new Entity[0] : owner.getRootVehicle().getSelfAndPassengers()
+                    .filter(EntitySelector.CAN_BE_PICKED).toArray(Entity[]::new);
+            blocks = new PredictionBlockAccess(world, CollisionContext.of(projectile != null ? projectile : owner));
+            fluids = new ProjectileFluidSampler(world, blocks, world.dimensionType().ultraWarm());
             border = world.getWorldBorder();
-            pushedByFluids = projectile == null || projectile.isPushedByFluids();
+            pushedByFluids = projectile == null || projectile.isPushedByFluid();
             leftOwner = owner == null || (projectile != null && hasLeftOwner(
-                    projectile.getBoundingBox(), projectile.getVelocity()));
+                    projectile.getBoundingBox(), projectile.getDeltaMovement()));
             entities = new ProjectileEntityQuery<>(new ProjectileEntityQuery.Source<>() {
-                @Override public List<Entity> collect(Box bounds) {
-                    return world.getOtherEntities(projectile, bounds, Entity::canBeHitByProjectile);
+                @Override public List<Entity> collect(AABB bounds) {
+                    return world.getEntities(projectile, bounds, Entity::canBeHitByProjectile);
                 }
-                @Override public Box bounds(Entity entity) { return entity.getBoundingBox(); }
+                @Override public AABB bounds(Entity entity) { return entity.getBoundingBox(); }
                 @Override public boolean canHit(Entity entity) {
                     return entity.canBeHitByProjectile()
-                            && (leftOwner || owner == null || !owner.isConnectedThroughVehicle(entity));
+                            && (leftOwner || owner == null || !owner.isPassengerOfSameVehicle(entity));
                 }
             });
         }
 
         @Override
-        public BlockHitResult blockCollision(Vec3d start, Vec3d end) {
+        public BlockHitResult blockCollision(Vec3 start, Vec3 end) {
             return blocks.collision(start, end, border);
         }
 
         @Override
-        public HitResult entityCollision(Vec3d start, Vec3d clippedEnd, Box searchBox) {
+        public HitResult entityCollision(Vec3 start, Vec3 clippedEnd, AABB searchBox) {
             var contact = entities.collision(start, clippedEnd, searchBox);
             return contact == null ? null : new EntityHitResult(contact.entity(), contact.position());
         }
 
-        private boolean hasLeftOwner(Box bounds, Vec3d motion) {
-            Box search = bounds.stretch(motion).expand(1.0);
+        private boolean hasLeftOwner(AABB bounds, Vec3 motion) {
+            AABB search = bounds.expandTowards(motion).inflate(1.0);
             for (Entity entity : ownerVehicle) {
                 if (search.intersects(entity.getBoundingBox())) return false;
             }
@@ -589,7 +589,7 @@ public final class Predictions extends Module {
         }
 
         @Override
-        public ProjectilePhysics.FluidMotion fluids(Box bounds, Vec3d motion) {
+        public ProjectilePhysics.FluidMotion fluids(AABB bounds, Vec3 motion) {
             if (!leftOwner) leftOwner = hasLeftOwner(bounds, motion);
             return fluids.sample(bounds, motion, pushedByFluids);
         }
@@ -615,13 +615,13 @@ public final class Predictions extends Module {
 
     /** Network-thread entrypoint. Filters to LOCAL-PLAYER-owned
      *  projectiles only - other players' projectiles are ignored. */
-    public void trackProjectile(ProjectileEntity projectile) {
+    public void trackProjectile(Projectile projectile) {
         if (projectile == null || !isEnabled()) return;
         // Fireworks have player-controlled trajectory while elytra-
         // boosting (the user steers them), so a static spawn-time
         // prediction is meaningless for them. Skip the firework
         // family entirely.
-        if (projectile instanceof net.minecraft.entity.projectile.FireworkRocketEntity) return;
+        if (projectile instanceof net.minecraft.world.entity.projectile.FireworkRocketEntity) return;
         // Wind charges fly on a linear, gravity-less, fast-decaying
         // trajectory handled entirely by WindChargeEntity. Drawing
         // the standard ballistic-parabola trail would mislead the
@@ -629,8 +629,8 @@ public final class Predictions extends Module {
         // tracking them entirely - the held-hand check already
         // refuses to predict from a held wind charge stack, this
         // mirrors the same rule for in-flight entities.
-        if (projectile instanceof net.minecraft.entity.projectile.WindChargeEntity) return;
-        MinecraftClient mc = MinecraftClient.getInstance();
+        if (projectile instanceof net.minecraft.world.entity.projectile.windcharge.WindCharge) return;
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null) return;
         // Only track projectiles WE threw / shot. The local player
         // is the projectile's owner if and only if they're the one
@@ -641,23 +641,23 @@ public final class Predictions extends Module {
         ProjectilePhysics.Profile profile = flightProfile(projectile);
         if (profile == null || isReturning(projectile)) return;
         // Use the actual server-provided launch state, including its random spread.
-        Vec3d startPos = projectile.getPos();
-        Vec3d startMotion = projectile.getVelocity();
+        Vec3 startPos = projectile.position();
+        Vec3 startMotion = projectile.getDeltaMovement();
         TrajectoryResult result = predictInto(startPos, startMotion, profile, owner, projectile, new ArrayList<>(64));
         if (result == null || result.path() == null || result.path().size() < 2) return;
         trails.put(projectile.getId(), new ProjectileTrail(projectile, result));
     }
 
-    private static ProjectilePhysics.Profile flightProfile(ProjectileEntity projectile) {
-        if (projectile instanceof TridentEntity) return ProjectilePhysics.Profile.TRIDENT;
-        if (projectile instanceof PersistentProjectileEntity) return ProjectilePhysics.Profile.ARROW;
-        if (projectile instanceof ExperienceBottleEntity) return ProjectilePhysics.Profile.EXPERIENCE_BOTTLE;
-        if (projectile instanceof PotionEntity) return ProjectilePhysics.Profile.POTION;
-        return projectile instanceof ThrownEntity ? ProjectilePhysics.Profile.THROWN : null;
+    private static ProjectilePhysics.Profile flightProfile(Projectile projectile) {
+        if (projectile instanceof ThrownTrident) return ProjectilePhysics.Profile.TRIDENT;
+        if (projectile instanceof AbstractArrow) return ProjectilePhysics.Profile.ARROW;
+        if (projectile instanceof ThrownExperienceBottle) return ProjectilePhysics.Profile.EXPERIENCE_BOTTLE;
+        if (projectile instanceof AbstractThrownPotion) return ProjectilePhysics.Profile.POTION;
+        return projectile instanceof ThrowableProjectile ? ProjectilePhysics.Profile.THROWN : null;
     }
 
-    private static boolean isReturning(ProjectileEntity projectile) {
-        return projectile instanceof PersistentProjectileEntity persistent && persistent.isNoClip();
+    private static boolean isReturning(Projectile projectile) {
+        return projectile instanceof AbstractArrow persistent && persistent.isNoPhysics();
     }
 
     /** Per-tick: re-predict trajectory from current pos+velocity
@@ -669,7 +669,7 @@ public final class Predictions extends Module {
      *  directly rather than lagging behind an animated position. */
     public void tickTrails() {
         if (trails.isEmpty()) return;
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         Iterator<Map.Entry<Integer, ProjectileTrail>> it = trails.entrySet().iterator();
         while (it.hasNext()) {
             ProjectileTrail t = it.next().getValue();
@@ -685,16 +685,16 @@ public final class Predictions extends Module {
             // are pending despawn. A single velocity-magnitude
             // check covers both cases without needing access to
             // the protected {@code isInGround} flag.
-            Vec3d v = t.entity.getVelocity();
-            if (v.lengthSquared() < 1.0E-4) {
+            Vec3 v = t.entity.getDeltaMovement();
+            if (v.lengthSqr() < 1.0E-4) {
                 it.remove();
                 continue;
             }
             // Re-simulate once per tick from the live entity, not from its held preview.
             Entity owner = t.entity.getOwner();
             if (owner == null && mc != null) owner = mc.player;
-            Vec3d startPos = t.entity.getPos();
-            Vec3d startMotion = v;
+            Vec3 startPos = t.entity.position();
+            Vec3 startMotion = v;
             ProjectilePhysics.Profile profile = flightProfile(t.entity);
             if (profile == null) {
                 it.remove();
@@ -720,7 +720,7 @@ public final class Predictions extends Module {
 
     /** Per-projectile precomputed flight path + impact marker. */
     public static final class ProjectileTrail {
-        public final ProjectileEntity entity;
+        public final Projectile entity;
         /** Latest predicted trajectory; refreshed every tick by
          *  {@link #tickTrails()} so the path tracks the projectile's
          *  actual flight (vanilla random spread at spawn + drag +
@@ -728,10 +728,10 @@ public final class Predictions extends Module {
          *  the simulation each tick. */
         public TrajectoryResult result;
 
-        private final List<Vec3d> simulationPath = new ArrayList<>(64);
-        private final List<Vec3d> remainingPath = new ArrayList<>(64);
+        private final List<Vec3> simulationPath = new ArrayList<>(64);
+        private final List<Vec3> remainingPath = new ArrayList<>(64);
 
-        ProjectileTrail(ProjectileEntity entity, TrajectoryResult result) {
+        ProjectileTrail(Projectile entity, TrajectoryResult result) {
             this.entity = entity;
             if (result != null && result.path() != null) {
                 simulationPath.addAll(result.path());
@@ -748,8 +748,8 @@ public final class Predictions extends Module {
         }
 
         /** Live position of the projectile (camera-frame irrelevant - raw world coords). */
-        public Vec3d getCurrentPos() {
-            return entity != null ? entity.getPos() : null;
+        public Vec3 getCurrentPos() {
+            return entity != null ? entity.position() : null;
         }
 
         /** Returns the slice of the predicted path AHEAD of the
@@ -771,11 +771,11 @@ public final class Predictions extends Module {
          *  start the remaining-path slice from the END of that
          *  segment - so the line goes projectile -&gt; segment-end
          *  -&gt; ... -&gt; impact, with no detour. */
-        public List<Vec3d> getRemainingPath(Vec3d currentPos) {
+        public List<Vec3> getRemainingPath(Vec3 currentPos) {
             if (result == null || result.path() == null) return java.util.Collections.emptyList();
-            List<Vec3d> path = result.path();
+            List<Vec3> path = result.path();
             if (path.size() < 2) return path;
-            Vec3d cur = currentPos != null ? currentPos : getCurrentPos();
+            Vec3 cur = currentPos != null ? currentPos : getCurrentPos();
             if (cur == null) return path;
 
             // Find the closest SEGMENT, not the closest waypoint.
@@ -784,8 +784,8 @@ public final class Predictions extends Module {
             int bestSegIdx = 0;
             double bestDist = Double.MAX_VALUE;
             for (int i = 0; i < path.size() - 1; i++) {
-                Vec3d a = path.get(i);
-                Vec3d b = path.get(i + 1);
+                Vec3 a = path.get(i);
+                Vec3 b = path.get(i + 1);
                 double abX = b.x - a.x;
                 double abY = b.y - a.y;
                 double abZ = b.z - a.z;
@@ -823,31 +823,31 @@ public final class Predictions extends Module {
 
         /** No-arg overload uses the entity's tick-boundary position.
          *  Prefer the lerped overload from the renderer. */
-        public List<Vec3d> getRemainingPath() {
+        public List<Vec3> getRemainingPath() {
             return getRemainingPath(getCurrentPos());
         }
     }
 
     /** Path + first projectile contact (or simulation limit). */
-    public record TrajectoryResult(java.util.List<Vec3d> path, Vec3d impact, HitResult.Type type,
-                                    net.minecraft.util.math.Direction face, Entity entity) {
+    public record TrajectoryResult(java.util.List<Vec3> path, Vec3 impact, HitResult.Type type,
+                                    net.minecraft.core.Direction face, Entity entity) {
     }
 
     private record CachedPrediction(
-            Vec3d startPos,
-            Vec3d startMotion,
+            Vec3 startPos,
+            Vec3 startMotion,
             ProjectilePhysics.Profile profile,
             Entity owner,
             TrajectoryResult result
     ) {
-        private boolean matches(Vec3d start, Vec3d motion, ProjectilePhysics.Profile profile, Entity owner) {
+        private boolean matches(Vec3 start, Vec3 motion, ProjectilePhysics.Profile profile, Entity owner) {
             return same(startPos, start)
                     && same(startMotion, motion)
                     && this.profile == profile
                     && this.owner == owner;
         }
 
-        private static boolean same(Vec3d first, Vec3d second) {
+        private static boolean same(Vec3 first, Vec3 second) {
             return first != null && second != null
                     && Double.doubleToLongBits(first.x) == Double.doubleToLongBits(second.x)
                     && Double.doubleToLongBits(first.y) == Double.doubleToLongBits(second.y)

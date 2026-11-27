@@ -1,16 +1,16 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import lombok.Getter;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
@@ -25,11 +25,11 @@ import vorga.phazeclient.implement.menu.components.implement.window.AbstractWind
 
 import java.awt.*;
 
-import static net.minecraft.util.math.MathHelper.clamp;
+import static net.minecraft.util.Mth.clamp;
 
 @Getter
 public final class SettingColorPickerWindow extends AbstractWindow {
-    private static final Identifier HUE_TEXTURE = Identifier.of("textures/color_picker/hue.png");
+    private static final Identifier HUE_TEXTURE = Identifier.parse("textures/color_picker/hue.png");
 
     public static final float WINDOW_WIDTH = 126.0F;
     public static final float WINDOW_HEIGHT = 123.0F;
@@ -72,9 +72,9 @@ public final class SettingColorPickerWindow extends AbstractWindow {
     }
 
     @Override
-    protected void drawWindow(DrawContext context, int mouseX, int mouseY, float delta) {
-        MatrixStack matrices = context.getMatrices();
-        Matrix4f positionMatrix = matrices.peek().getPositionMatrix();
+    protected void drawWindow(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        PoseStack matrices = context.pose();
+        Matrix4f positionMatrix = matrices.last().pose();
 
         renderWindowBlur(matrices);
 
@@ -245,7 +245,7 @@ public final class SettingColorPickerWindow extends AbstractWindow {
         commitColor();
     }
 
-    private void renderWindowBlur(MatrixStack matrices) {
+    private void renderWindowBlur(PoseStack matrices) {
         float blurRadius = Theme.getInstance().getMenuBlurRadius();
         if (blurRadius <= 0.0F) {
             return;
@@ -286,7 +286,7 @@ public final class SettingColorPickerWindow extends AbstractWindow {
         alpha = ((color >> 24) & 0xFF) / 255.0F;
     }
 
-    private void renderHueStrip(MatrixStack matrices, float x, float y, float width, float height, int outlineColor) {
+    private void renderHueStrip(PoseStack matrices, float x, float y, float width, float height, int outlineColor) {
         float radius = 2.35F;
         rectangle.render(ShapeProperties.create(matrices, x, y, width, height)
                 .round(radius)
@@ -320,7 +320,7 @@ public final class SettingColorPickerWindow extends AbstractWindow {
                 .build());
     }
 
-    private void renderAlphaStrip(MatrixStack matrices, float x, float y, float width, float height, int outlineColor, int opaqueColor) {
+    private void renderAlphaStrip(PoseStack matrices, float x, float y, float width, float height, int outlineColor, int opaqueColor) {
         float radius = 2.35F;
         int whiteBase = MenuStyle.withAlpha(0xFFFFFFFF, globalAlpha);
         rectangle.render(ShapeProperties.create(matrices, x, y, width, height)
@@ -349,21 +349,21 @@ public final class SettingColorPickerWindow extends AbstractWindow {
                 .build());
     }
 
-    private static void renderHorizontalHueTexture(MatrixStack matrices, float x, float y, float width, float height, int color) {
+    private static void renderHorizontalHueTexture(PoseStack matrices, float x, float y, float width, float height, int color) {
         BatchedRectangle.flushIfBatching();
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderTexture(0, HUE_TEXTURE);
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
 
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
-        buffer.vertex(matrix, x, y, 0.0F).texture(0.0F, 0.0F).color(color);
-        buffer.vertex(matrix, x, y + height, 0.0F).texture(0.0F, 1.0F).color(color);
-        buffer.vertex(matrix, x + width, y + height, 0.0F).texture(1.0F, 1.0F).color(color);
-        buffer.vertex(matrix, x + width, y, 0.0F).texture(1.0F, 0.0F).color(color);
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        Matrix4f matrix = matrices.last().pose();
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        buffer.addVertex(matrix, x, y, 0.0F).setUv(0.0F, 0.0F).setColor(color);
+        buffer.addVertex(matrix, x, y + height, 0.0F).setUv(0.0F, 1.0F).setColor(color);
+        buffer.addVertex(matrix, x + width, y + height, 0.0F).setUv(1.0F, 1.0F).setColor(color);
+        buffer.addVertex(matrix, x + width, y, 0.0F).setUv(1.0F, 0.0F).setColor(color);
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
         RenderSystem.disableBlend();
     }
 }

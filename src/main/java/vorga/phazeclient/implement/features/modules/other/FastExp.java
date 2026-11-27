@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -71,19 +71,19 @@ public final class FastExp extends Module {
             return false;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return false;
         }
-        PlayerEntity player = client.player;
+        Player player = client.player;
         if (player == null) {
             return false;
         }
 
-        ItemStack mainHand = player.getMainHandStack();
-        ItemStack offHand = player.getOffHandStack();
-        boolean holding = (mainHand != null && mainHand.isOf(Items.EXPERIENCE_BOTTLE))
-                || (offHand != null && offHand.isOf(Items.EXPERIENCE_BOTTLE));
+        ItemStack mainHand = player.getMainHandItem();
+        ItemStack offHand = player.getOffhandItem();
+        boolean holding = (mainHand != null && mainHand.is(Items.EXPERIENCE_BOTTLE))
+                || (offHand != null && offHand.is(Items.EXPERIENCE_BOTTLE));
         if (!holding) {
             return false;
         }

@@ -3,24 +3,22 @@ package vorga.phazeclient.base.util;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.TextColor;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 
 /**
  * Operator announcements: a short message the server wants in front of
@@ -169,14 +167,14 @@ public final class PhazeAnnouncements {
                 && json.get("chatEnabled").getAsBoolean();
         String chatText = chatEnabled ? optionalString(json, "chatText") : null;
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return;
         }
         client.execute(() -> show(client, id, text, color, sound, chatText));
     }
 
-    private static void show(MinecraftClient client, int id, String text, int color,
+    private static void show(Minecraft client, int id, String text, int color,
                              String sound, String chatText) {
         synchronized (PhazeAnnouncements.class) {
             banners.add(new Banner(id, text, color, System.currentTimeMillis() + BANNER_MS));
@@ -185,7 +183,7 @@ public final class PhazeAnnouncements {
         playSound(client, sound);
 
         if (chatText != null && !chatText.isBlank() && client.player != null) {
-            client.player.sendMessage(buildChatMessage(chatText), false);
+            client.player.displayClientMessage(buildChatMessage(chatText), false);
         }
     }
 
@@ -197,7 +195,7 @@ public final class PhazeAnnouncements {
      * unrecognised is silent rather than falling back to something -
      * a surprise noise is worse than none.
      */
-    private static void playSound(MinecraftClient client, String sound) {
+    private static void playSound(Minecraft client, String sound) {
         if (sound == null || sound.isBlank() || "none".equals(sound)) {
             return;
         }
@@ -206,11 +204,11 @@ public final class PhazeAnnouncements {
         }
 
         SoundEvent event = switch (sound) {
-            case "ping" -> SoundEvents.BLOCK_NOTE_BLOCK_PLING.value();
-            case "levelup" -> SoundEvents.ENTITY_PLAYER_LEVELUP;
-            case "bell" -> SoundEvents.BLOCK_NOTE_BLOCK_BELL.value();
-            case "chime" -> SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME;
-            case "xp" -> SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP;
+            case "ping" -> SoundEvents.NOTE_BLOCK_PLING.value();
+            case "levelup" -> SoundEvents.PLAYER_LEVELUP;
+            case "bell" -> SoundEvents.NOTE_BLOCK_BELL.value();
+            case "chime" -> SoundEvents.AMETHYST_BLOCK_CHIME;
+            case "xp" -> SoundEvents.EXPERIENCE_ORB_PICKUP;
             case "challenge" -> SoundEvents.UI_TOAST_CHALLENGE_COMPLETE;
             case "click" -> SoundEvents.UI_BUTTON_CLICK.value();
             default -> null;
@@ -218,7 +216,7 @@ public final class PhazeAnnouncements {
         if (event == null) {
             return;
         }
-        client.getSoundManager().play(PositionedSoundInstance.master(event, 1.0F, 1.0F));
+        client.getSoundManager().play(SimpleSoundInstance.forUI(event, 1.0F, 1.0F));
     }
 
     /**
@@ -228,24 +226,24 @@ public final class PhazeAnnouncements {
      * - making the whole line clickable would mean a stray click on
      * the message opened a browser.
      */
-    static Text buildChatMessage(String raw) {
-        MutableText result = brandPrefix();
+    static Component buildChatMessage(String raw) {
+        MutableComponent result = brandPrefix();
         Matcher matcher = URL_PATTERN.matcher(raw);
         int cursor = 0;
 
         while (matcher.find()) {
             if (matcher.start() > cursor) {
-                result.append(Text.literal(raw.substring(cursor, matcher.start())));
+                result.append(Component.literal(raw.substring(cursor, matcher.start())));
             }
             String url = matcher.group();
-            result.append(Text.literal(url).setStyle(Style.EMPTY
-                    .withColor(Formatting.AQUA)
-                    .withUnderline(true)
+            result.append(Component.literal(url).setStyle(Style.EMPTY
+                    .withColor(ChatFormatting.AQUA)
+                    .withUnderlined(true)
                     .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))));
             cursor = matcher.end();
         }
         if (cursor < raw.length()) {
-            result.append(Text.literal(raw.substring(cursor)));
+            result.append(Component.literal(raw.substring(cursor)));
         }
         return result;
     }
@@ -259,13 +257,13 @@ public final class PhazeAnnouncements {
      * reason the gradient stops at the brand rather than running
      * through the whole message.
      */
-    private static MutableText brandPrefix() {
+    private static MutableComponent brandPrefix() {
         final String brand = "Phaze Client";
-        MutableText prefix = Text.literal("");
+        MutableComponent prefix = Component.literal("");
 
         for (int i = 0; i < brand.length(); i++) {
             float t = brand.length() == 1 ? 0.0F : i / (float) (brand.length() - 1);
-            prefix.append(Text.literal(String.valueOf(brand.charAt(i)))
+            prefix.append(Component.literal(String.valueOf(brand.charAt(i)))
                     .setStyle(Style.EMPTY
                             .withColor(TextColor.fromRgb(lerpColor(BRAND_FROM, BRAND_TO, t)))
                             .withBold(true)));
@@ -273,8 +271,8 @@ public final class PhazeAnnouncements {
 
         // Separator kept dim so the brand and the message read as two
         // things rather than one long sentence.
-        prefix.append(Text.literal(" · ")
-                .setStyle(Style.EMPTY.withColor(Formatting.DARK_GRAY)));
+        prefix.append(Component.literal(" · ")
+                .setStyle(Style.EMPTY.withColor(ChatFormatting.DARK_GRAY)));
         return prefix;
     }
 

@@ -1,14 +1,14 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Vec3d;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -34,18 +34,18 @@ public final class PredictionsRenderer {
     private PredictionsRenderer() {}
 
     /** Third-person launch anchor. First-person uses the real camera and its smooth eye height. */
-    private static Vec3d lerpedEyePos(MinecraftClient mc, RenderTickCounter tickCounter) {
-        return mc.player.getCameraPosVec(tickCounter.getTickDelta(false));
+    private static Vec3 lerpedEyePos(Minecraft mc, DeltaTracker tickCounter) {
+        return mc.player.getEyePosition(tickCounter.getGameTimeDeltaPartialTick(false));
     }
 
-    public static void render(MatrixStack matrices, Vec3d cameraPos, RenderTickCounter tickCounter) {
+    public static void render(PoseStack matrices, Vec3 cameraPos, DeltaTracker tickCounter) {
         Predictions module = Predictions.getInstance();
         if (module == null || !module.isEnabled()) {
             HELD_LINE_ANCHOR.reset();
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null || mc.world == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.level == null) {
             HELD_LINE_ANCHOR.reset();
             return;
         }
@@ -53,7 +53,7 @@ public final class PredictionsRenderer {
         // Resolve frame inputs once; geometry is appended to reusable independent buffers.
         int accent = module.resolveAccentColor();
         int entityAccent = module.entityColorEnabled.isValue() ? module.resolveEntityHitColor() : accent;
-        float tickDelta = tickCounter.getTickDelta(false);
+        float tickDelta = tickCounter.getGameTimeDeltaPartialTick(false);
         float width = Math.max(1.0F, module.lineWidth.getInt());
         float fadeDistance = module.fadeTrail.isValue() ? module.fadeDistance.getValue() : 0;
         boolean showMarkers = module.showImpactSphere.isValue();
@@ -67,9 +67,9 @@ public final class PredictionsRenderer {
         int haloAlpha = showMarkers && module.showGlow.isValue()
                 ? Math.max(0, Math.min(255, Math.round(110.0F * Math.min(2.0F, strength) * phaze$pulseFactor(module)))) : 0;
         Matrix4f projection = RenderSystem.getProjectionMatrix();
-        CENTER_FORWARD.set(projection).mul(RenderSystem.getModelViewMatrix()).mul(matrices.peek().getPositionMatrix());
-        float focalPixels = Math.max(Math.abs(projection.m00()) * mc.getWindow().getFramebufferWidth(),
-                Math.abs(projection.m11()) * mc.getWindow().getFramebufferHeight()) * 0.5F;
+        CENTER_FORWARD.set(projection).mul(RenderSystem.getModelViewMatrix()).mul(matrices.last().pose());
+        float focalPixels = Math.max(Math.abs(projection.m00()) * mc.getWindow().getWidth(),
+                Math.abs(projection.m11()) * mc.getWindow().getHeight()) * 0.5F;
 
         TRAJECTORIES.clear();
         IMPACT_MARKS.clear();
@@ -93,15 +93,15 @@ public final class PredictionsRenderer {
         entityGrow.setDirection(anyEntity ? Direction.FORWARDS : Direction.BACKWARDS);
         float entityScale = 1.0F + 0.30F * entityGrow.getOutputFloat();
 
-        BATCH.begin(matrices, mc.gameRenderer.getCamera().getRotation(), CENTER_FORWARD, focalPixels, width, sphere);
+        BATCH.begin(matrices, mc.gameRenderer.getMainCamera().rotation(), CENTER_FORWARD, focalPixels, width, sphere);
         try {
             for (var trail : module.getTrails()) {
                 var result = trail.result;
                 if (trail.entity != null) {
-                    Vec3d position = new Vec3d(
-                            net.minecraft.util.math.MathHelper.lerp(tickDelta, trail.entity.lastRenderX, trail.entity.getX()),
-                            net.minecraft.util.math.MathHelper.lerp(tickDelta, trail.entity.lastRenderY, trail.entity.getY()),
-                            net.minecraft.util.math.MathHelper.lerp(tickDelta, trail.entity.lastRenderZ, trail.entity.getZ()));
+                    Vec3 position = new Vec3(
+                            net.minecraft.util.Mth.lerp(tickDelta, trail.entity.xOld, trail.entity.getX()),
+                            net.minecraft.util.Mth.lerp(tickDelta, trail.entity.yOld, trail.entity.getY()),
+                            net.minecraft.util.Mth.lerp(tickDelta, trail.entity.zOld, trail.entity.getZ()));
                     var points = trail.getRemainingPath(position);
                     if (points != null && points.size() >= 2) {
                         if (result != null && result.type() != HitResult.Type.MISS) points.set(points.size() - 1, result.impact());
@@ -133,8 +133,8 @@ public final class PredictionsRenderer {
         }
     }
 
-    private static void appendMarker(Vec3d impact, boolean entity, net.minecraft.util.math.Direction face,
-                                     boolean held, Vec3d camera, boolean sphere, float radius, float yOffset,
+    private static void appendMarker(Vec3 impact, boolean entity, net.minecraft.core.Direction face,
+                                     boolean held, Vec3 camera, boolean sphere, float radius, float yOffset,
                                      float thickness, int accent, int sphereAlpha, float haloScale, int haloAlpha) {
         double x = impact.x - camera.x, y = impact.y - camera.y, z = impact.z - camera.z;
         if (held && entity) {
@@ -146,7 +146,7 @@ public final class PredictionsRenderer {
                 z -= z * shift;
             }
         }
-        float nx = entity ? 0 : face.getOffsetX(), ny = entity ? 1 : face.getOffsetY(), nz = entity ? 0 : face.getOffsetZ();
+        float nx = entity ? 0 : face.getStepX(), ny = entity ? 1 : face.getStepY(), nz = entity ? 0 : face.getStepZ();
         if (!entity) {
             if (sphere) y += yOffset;
             else { x += nx * 0.02F; y += ny * 0.02F; z += nz * 0.02F; }
@@ -169,14 +169,14 @@ public final class PredictionsRenderer {
         }
     }
 
-    private static void collectHeldHand(MinecraftClient mc, Predictions module,
-                                        RenderTickCounter tickCounter,
-                                        MatrixStack matrices, Vec3d cameraPos,
+    private static void collectHeldHand(Minecraft mc, Predictions module,
+                                        DeltaTracker tickCounter,
+                                        PoseStack matrices, Vec3 cameraPos,
                                         java.util.List<HeldPredictionView> out,
                                         java.util.List<ImpactMark> marks) {
-        PlayerEntity p = mc.player;
-        ItemStack main = p.getMainHandStack();
-        ItemStack off = p.getOffHandStack();
+        Player p = mc.player;
+        ItemStack main = p.getMainHandItem();
+        ItemStack off = p.getOffhandItem();
         ItemStack chosen = pickThrowable(module, main, off);
         if (chosen == null) return;
 
@@ -184,40 +184,40 @@ public final class PredictionsRenderer {
         if (type == Predictions.HeldType.BOW || type == Predictions.HeldType.TRIDENT) {
             // These weapons launch only when a sufficiently charged active item is released.
             if (!p.isUsingItem()) return;
-            ItemStack active = p.getActiveItem();
+            ItemStack active = p.getUseItem();
             if (active == null || active.isEmpty()) return;
-            if (!ItemStack.areItemsAndComponentsEqual(active, chosen)) return;
+            if (!ItemStack.isSameItemSameComponents(active, chosen)) return;
         }
         double speed = module.initialVelocityFor(type, chosen, mc);
         if (speed <= 0.0) return;
 
-        float delta = tickCounter.getTickDelta(false);
-        HELD_LAUNCH.update(mc.world, p, type, mc.world.getTime(), p.getYaw(), p.getPitch(),
-                p.getMovement(), p.isOnGround(), speed);
+        float delta = tickCounter.getGameTimeDeltaPartialTick(false);
+        HELD_LAUNCH.update(mc.level, p, type, mc.level.getGameTime(), p.getYRot(), p.getXRot(),
+                p.getKnownMovement(), p.onGround(), speed);
         boolean aiming = HELD_LAUNCH.needsFrameSampling();
-        Vec3d look = p.getRotationVec(1.0F);
+        Vec3 look = p.getViewVector(1.0F);
         // Movement alone costs one simulation per tick/bolt; rendering interpolates cached paths.
-        Vec3d start = ProjectilePhysics.launchPosition(new Vec3d(p.getX(), p.getEyeY(), p.getZ()));
-        boolean firstPerson = mc.options.getPerspective().isFirstPerson();
-        Vec3d visualStart = ProjectilePhysics.launchPosition(firstPerson ? cameraPos : lerpedEyePos(mc, tickCounter));
+        Vec3 start = ProjectilePhysics.launchPosition(new Vec3(p.getX(), p.getEyeY(), p.getZ()));
+        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+        Vec3 visualStart = ProjectilePhysics.launchPosition(firstPerson ? cameraPos : lerpedEyePos(mc, tickCounter));
         if (aiming) {
             // ONE immediate simulation from smoothly sampled launch inputs during mouse input.
             start = visualStart;
             speed = HELD_LAUNCH.speed(delta);
         }
-        Vec3d motion = Predictions.initialMotionFor(type, p.getYaw(), p.getPitch(), speed,
-                aiming ? HELD_LAUNCH.movement(delta) : p.getMovement(), aiming ? false : p.isOnGround());
+        Vec3 motion = Predictions.initialMotionFor(type, p.getYRot(), p.getXRot(), speed,
+                aiming ? HELD_LAUNCH.movement(delta) : p.getKnownMovement(), aiming ? false : p.onGround());
         if (firstPerson) CENTER_INVERSE.set(CENTER_FORWARD).invert();
         ProjectilePhysics.Profile profile = ProjectilePhysics.Profile.forHeld(type);
 
         // Crossbow shots rotate around local up, not world Y; never replace the ballistic arc.
         int boltCount = type == Predictions.HeldType.CROSSBOW ? module.loadedCrossbowProjectileCount(chosen) : 1;
         if (boltCount > 1) {
-            Vec3d up = p.getOppositeRotationVector(1.0F);
+            Vec3 up = p.getUpVector(1.0F);
             float spread = module.hasMultishot(chosen) ? 10.0F : 0.0F;
             for (int bolt = 0; bolt < boltCount; bolt++) {
                 float angle = ProjectilePhysics.crossbowAngle(bolt, boltCount, spread);
-                Vec3d fanMotion = ProjectilePhysics.crossbowMotion(look, up, angle, speed);
+                Vec3 fanMotion = ProjectilePhysics.crossbowMotion(look, up, angle, speed);
                 Predictions.TrajectoryResult r = module.predictCached(start, fanMotion, profile, p);
                 if (r == null || r.path() == null || r.path().size() < 2) continue;
                 collectHeldView(mc, type, bolt, boltCount, angle, r, tickCounter, aiming, firstPerson, visualStart,
@@ -227,7 +227,7 @@ public final class PredictionsRenderer {
         }
 
         if (type == Predictions.HeldType.CROSSBOW) {
-            motion = ProjectilePhysics.crossbowMotion(look, p.getOppositeRotationVector(1.0F), 0.0F, speed);
+            motion = ProjectilePhysics.crossbowMotion(look, p.getUpVector(1.0F), 0.0F, speed);
         }
         Predictions.TrajectoryResult result = module.predictCached(start, motion, profile, p);
         if (result == null || result.path() == null || result.path().size() < 2) return;
@@ -235,49 +235,49 @@ public final class PredictionsRenderer {
                 matrices, cameraPos, out, marks);
     }
 
-    private static void collectHeldView(MinecraftClient mc, Predictions.HeldType type, int bolt, int boltCount,
-                                        float angle, Predictions.TrajectoryResult result, RenderTickCounter tickCounter,
-                                        boolean immediate, boolean firstPerson, Vec3d visualStart,
-                                        MatrixStack matrices, Vec3d cameraPos, java.util.List<HeldPredictionView> out,
+    private static void collectHeldView(Minecraft mc, Predictions.HeldType type, int bolt, int boltCount,
+                                        float angle, Predictions.TrajectoryResult result, DeltaTracker tickCounter,
+                                        boolean immediate, boolean firstPerson, Vec3 visualStart,
+                                        PoseStack matrices, Vec3 cameraPos, java.util.List<HeldPredictionView> out,
                                         java.util.List<ImpactMark> marks) {
         while (HELD_VIEWS.size() <= bolt) HELD_VIEWS.add(new HeldPredictionView());
         HeldPredictionView view = HELD_VIEWS.get(bolt);
         if (!immediate && (HELD_LAUNCH.isSamplingSurface()
-                || view.needsSurfaceSampling(mc.world, mc.player, type, mc.world.getTime(), result))) {
+                || view.needsSurfaceSampling(mc.level, mc.player, type, mc.level.getGameTime(), result))) {
             // Stairs/ledges cannot be blended between collision planes without inventing an impact.
             HELD_LAUNCH.sampleSurfaceTransition();
             immediate = true;
-            float delta = tickCounter.getTickDelta(false);
+            float delta = tickCounter.getGameTimeDeltaPartialTick(false);
             double speed = HELD_LAUNCH.speed(delta);
-            Vec3d motion = type == Predictions.HeldType.CROSSBOW
-                    ? ProjectilePhysics.crossbowMotion(mc.player.getRotationVec(1), mc.player.getOppositeRotationVector(1), angle, speed)
-                    : Predictions.initialMotionFor(type, mc.player.getYaw(), mc.player.getPitch(), speed,
+            Vec3 motion = type == Predictions.HeldType.CROSSBOW
+                    ? ProjectilePhysics.crossbowMotion(mc.player.getViewVector(1), mc.player.getUpVector(1), angle, speed)
+                    : Predictions.initialMotionFor(type, mc.player.getYRot(), mc.player.getXRot(), speed,
                             HELD_LAUNCH.movement(delta), false);
             Predictions.TrajectoryResult sampled = Predictions.getInstance().predictCached(visualStart, motion,
                     ProjectilePhysics.Profile.forHeld(type), mc.player);
             if (sampled != null && sampled.path() != null && sampled.path().size() >= 2) result = sampled;
         }
-        view.update(mc.world, mc.player, type, boltCount, angle, mc.world.getTime(),
-                mc.player.getYaw(), mc.player.getPitch(), result);
+        view.update(mc.level, mc.player, type, boltCount, angle, mc.level.getGameTime(),
+                mc.player.getYRot(), mc.player.getXRot(), result);
         if (immediate) view.useImmediateResult();
-        view.prepare(tickCounter.getTickDelta(false));
+        view.prepare(tickCounter.getGameTimeDeltaPartialTick(false));
         if (!firstPerson) {
             HELD_LINE_ANCHOR.reset();
             view.setWorldLaunchOrigin(visualStart);
         } else {
-            Vec3d lineOrigin;
+            Vec3 lineOrigin;
             if (out.isEmpty()) {
                 // Turning alone must not drag the origin; share a fixed-depth movement sample across the fan.
-                float delta = tickCounter.getTickDelta(false);
+                float delta = tickCounter.getGameTimeDeltaPartialTick(false);
                 double speed = HELD_LAUNCH.speed(delta);
-                Vec3d movement = HELD_LAUNCH.movement(delta);
-                Vec3d aimMotion = type == Predictions.HeldType.CROSSBOW
-                        ? ProjectilePhysics.crossbowMotion(mc.player.getRotationVec(1), mc.player.getOppositeRotationVector(1), 0, speed)
-                        : Predictions.initialMotionFor(type, mc.player.getYaw(), mc.player.getPitch(), speed,
-                                Vec3d.ZERO, false);
-                lineOrigin = HELD_LINE_ANCHOR.updateForLaunch(mc.world, mc.player, type, mc.world.getTime(), System.nanoTime(),
+                Vec3 movement = HELD_LAUNCH.movement(delta);
+                Vec3 aimMotion = type == Predictions.HeldType.CROSSBOW
+                        ? ProjectilePhysics.crossbowMotion(mc.player.getViewVector(1), mc.player.getUpVector(1), 0, speed)
+                        : Predictions.initialMotionFor(type, mc.player.getYRot(), mc.player.getXRot(), speed,
+                                Vec3.ZERO, false);
+                lineOrigin = HELD_LINE_ANCHOR.updateForLaunch(mc.level, mc.player, type, mc.level.getGameTime(), System.nanoTime(),
                         RenderSystem.getProjectionMatrix(), RenderSystem.getModelViewMatrix(),
-                        matrices.peek().getPositionMatrix(), CENTER_INVERSE,
+                        matrices.last().pose(), CENTER_INVERSE,
                         cameraPos, visualStart, aimMotion, movement, ProjectilePhysics.Profile.forHeld(type));
             } else {
                 lineOrigin = HELD_LINE_ANCHOR.origin();
@@ -307,5 +307,5 @@ public final class PredictionsRenderer {
     }
 
     /** Physical hit position and face, used only for marker placement. */
-    private record ImpactMark(Vec3d pos, boolean entity, net.minecraft.util.math.Direction face, Entity entityRef) {}
+    private record ImpactMark(Vec3 pos, boolean entity, net.minecraft.core.Direction face, Entity entityRef) {}
 }

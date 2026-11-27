@@ -1,19 +1,9 @@
 package vorga.phazeclient.implement.cosmetics;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.RotationAxis;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.implement.features.modules.client.Theme;
@@ -22,6 +12,16 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.stream.ImageInputStream;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import org.w3c.dom.Node;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -57,17 +57,17 @@ public final class CosmeticsRenderer {
 
     private CosmeticsRenderer() { }
 
-    public static void renderLocalPlayer(MatrixStack matrices, VertexConsumerProvider consumers,
-                                         PlayerEntityRenderState state, int light,
-                                         MatrixStack.Entry stableLightingEntry) {
+    public static void renderLocalPlayer(PoseStack matrices, MultiBufferSource consumers,
+                                         AvatarRenderState state, int light,
+                                         PoseStack.Pose stableLightingEntry) {
         CosmeticsState settings = CosmeticsState.getInstance();
         String previewSelection = PREVIEW_SELECTION.get();
         boolean preview = previewSelection != null;
-        MinecraftClient client = MinecraftClient.getInstance();
-        ClientPlayerEntity self = client.player;
-        if (self == null || client.world == null) return;
-        Entity renderedEntity = client.world.getEntityById(state.id);
-        if (!(renderedEntity instanceof PlayerEntity player)) return;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer self = client.player;
+        if (self == null || client.level == null) return;
+        Entity renderedEntity = client.level.getEntity(state.id);
+        if (!(renderedEntity instanceof Player player)) return;
         boolean localPlayer = player.getId() == self.getId();
         if (preview) {
             if (!localPlayer || CosmeticsState.isCape(previewSelection)
@@ -78,7 +78,7 @@ public final class CosmeticsRenderer {
             );
             return;
         } else if (localPlayer) {
-            if (client.options.getPerspective().isFirstPerson()) return;
+            if (client.options.getCameraType().isFirstPerson()) return;
             if (settings.isWingEquipped()) {
                 renderBodySelection(
                         matrices, consumers, state, light, stableLightingEntry,
@@ -96,14 +96,14 @@ public final class CosmeticsRenderer {
                 return;
             }
             CosmeticsSyncService sync = CosmeticsSyncService.getInstance();
-            String wing = sync.wingSelectionFor(player.getUuid());
+            String wing = sync.wingSelectionFor(player.getUUID());
             if (wing != null) {
                 renderBodySelection(
                         matrices, consumers, state, light, stableLightingEntry,
                         player, wing, false
                 );
             }
-            String pet = sync.petSelectionFor(player.getUuid());
+            String pet = sync.petSelectionFor(player.getUUID());
             if (pet != null) {
                 renderBodySelection(
                         matrices, consumers, state, light, stableLightingEntry,
@@ -113,17 +113,17 @@ public final class CosmeticsRenderer {
         }
     }
 
-    public static void renderHeadCosmetic(MatrixStack matrices, VertexConsumerProvider consumers,
-                                          PlayerEntityRenderState state, int light,
-                                          MatrixStack.Entry stableLightingEntry) {
+    public static void renderHeadCosmetic(PoseStack matrices, MultiBufferSource consumers,
+                                          AvatarRenderState state, int light,
+                                          PoseStack.Pose stableLightingEntry) {
         CosmeticsState settings = CosmeticsState.getInstance();
         String previewSelection = PREVIEW_SELECTION.get();
         boolean preview = previewSelection != null;
-        MinecraftClient client = MinecraftClient.getInstance();
-        ClientPlayerEntity self = client.player;
-        if (self == null || client.world == null) return;
-        Entity renderedEntity = client.world.getEntityById(state.id);
-        if (!(renderedEntity instanceof PlayerEntity player)) return;
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer self = client.player;
+        if (self == null || client.level == null) return;
+        Entity renderedEntity = client.level.getEntity(state.id);
+        if (!(renderedEntity instanceof Player player)) return;
         boolean localPlayer = player.getId() == self.getId();
         String selection;
         if (preview) {
@@ -131,14 +131,14 @@ public final class CosmeticsRenderer {
             selection = previewSelection;
         } else if (localPlayer) {
             if (!settings.isHatEquipped()
-                    || client.options.getPerspective().isFirstPerson()) return;
+                    || client.options.getCameraType().isFirstPerson()) return;
             selection = settings.getSelectedHat();
         } else {
             if (!Theme.getInstance().renderOtherPlayerCosmetics.isValue()) {
                 return;
             }
             selection = CosmeticsSyncService.getInstance()
-                    .hatSelectionFor(player.getUuid());
+                    .hatSelectionFor(player.getUUID());
             if (selection == null) return;
         }
         renderHeadSelection(
@@ -147,12 +147,12 @@ public final class CosmeticsRenderer {
     }
 
     private static void renderBodySelection(
-            MatrixStack matrices,
-            VertexConsumerProvider consumers,
-            PlayerEntityRenderState state,
+            PoseStack matrices,
+            MultiBufferSource consumers,
+            AvatarRenderState state,
             int light,
-            MatrixStack.Entry stableLightingEntry,
-            PlayerEntity player,
+            PoseStack.Pose stableLightingEntry,
+            Player player,
             String selection,
             boolean preview
     ) {
@@ -162,7 +162,7 @@ public final class CosmeticsRenderer {
         BlockbenchWingModel model = model(selection);
         if (model == null) return;
 
-        matrices.push();
+        matrices.pushPose();
         if (CosmeticsState.isPet(selection)) {
             CosmeticsPhysics.CompanionPose companion =
                     CosmeticsPhysics.getInstance().sampleCompanion(
@@ -189,7 +189,7 @@ public final class CosmeticsRenderer {
                     matrices, consumers, light, STATIC_POSE,
                     false, false, stableLightingEntry
             );
-            matrices.pop();
+            matrices.popPose();
             return;
         }
 
@@ -240,14 +240,14 @@ public final class CosmeticsRenderer {
                 matrices, consumers, light, physics,
                 true, false, stableLightingEntry
         );
-        matrices.pop();
+        matrices.popPose();
     }
 
     private static void renderHeadSelection(
-            MatrixStack matrices,
-            VertexConsumerProvider consumers,
+            PoseStack matrices,
+            MultiBufferSource consumers,
             int light,
-            MatrixStack.Entry stableLightingEntry,
+            PoseStack.Pose stableLightingEntry,
             String selection
     ) {
         if (selection == null || CosmeticsState.NONE.equalsIgnoreCase(selection)
@@ -267,7 +267,7 @@ public final class CosmeticsRenderer {
         } else {
             scale = 1.0F;
         }
-        matrices.push();
+        matrices.pushPose();
         if (lowerSelection.contains("ice hat")) {
             // Keep the brim just clear of the vanilla head surface so the two
             // coplanar faces do not flicker (z-fighting).
@@ -286,7 +286,7 @@ public final class CosmeticsRenderer {
                 matrices, consumers, light, STATIC_POSE,
                 false, false, stableLightingEntry
         );
-        matrices.pop();
+        matrices.popPose();
     }
 
     private static float petScale(String selection) {
@@ -350,7 +350,7 @@ public final class CosmeticsRenderer {
      * Draws only the imported cosmetic model in GUI space. No player entity,
      * feature renderer or physics participates in this path.
      */
-    public static boolean renderCatalogModel(DrawContext context, String selection,
+    public static boolean renderCatalogModel(GuiGraphics context, String selection,
                                              float x, float y, float width, float height,
                                              float alpha) {
         if (CosmeticsState.isCape(selection)) {
@@ -366,8 +366,8 @@ public final class CosmeticsRenderer {
                     | 0x00FFFFFF;
             // The HD file is a 4x standard 64x32 cape. Draw the outer
             // 10x16 face (logical UV 1,1) from its real 256x128 pixels.
-            context.drawTexture(
-                    RenderLayer::getGuiTextured,
+            context.blit(
+                    RenderType::guiTextured,
                     texture,
                     drawX, drawY,
                     4.0F, 4.0F,
@@ -385,9 +385,9 @@ public final class CosmeticsRenderer {
     }
 
     public static void beginCatalogModelBatch(float alpha) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) return;
-        client.getBufferBuilders().getEntityVertexConsumers().draw();
+        client.renderBuffers().bufferSource().endBatch();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.enableDepthTest();
@@ -401,11 +401,11 @@ public final class CosmeticsRenderer {
      * Queues one wing-only catalog thumbnail. The caller owns a matching
      * begin/end pair so every visible card can share one entity-buffer flush.
      */
-    public static boolean renderCatalogWingBatched(DrawContext context, String selection,
+    public static boolean renderCatalogWingBatched(GuiGraphics context, String selection,
                                                    float x, float y, float width, float height) {
         if (CosmeticsState.isCape(selection)) return false;
         BlockbenchWingModel model = model(selection);
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (model == null || client == null || width <= 1.0F || height <= 1.0F) {
             return false;
         }
@@ -418,19 +418,19 @@ public final class CosmeticsRenderer {
                 height * 0.84F / bounds.height()
         );
 
-        MatrixStack matrices = context.getMatrices();
-        VertexConsumerProvider.Immediate consumers =
-                client.getBufferBuilders().getEntityVertexConsumers();
+        PoseStack matrices = context.pose();
+        MultiBufferSource.BufferSource consumers =
+                client.renderBuffers().bufferSource();
 
-        matrices.push();
+        matrices.pushPose();
         matrices.translate(x + width * 0.5F, y + height * 0.5F, 260.0F);
         matrices.scale(scale, -scale, scale);
         if (frontIsXAxis) {
             // A flat YZ-authored cosmetic is viewed along X.
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(90.0F));
+            matrices.mulPose(Axis.YP.rotationDegrees(90.0F));
         } else {
             // Standard Blockbench front: camera looks at the model's Z face.
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0F));
+            matrices.mulPose(Axis.YP.rotationDegrees(180.0F));
         }
         String lowerSelection = selection.toLowerCase(
                 java.util.Locale.ROOT
@@ -438,31 +438,31 @@ public final class CosmeticsRenderer {
         if (lowerSelection.contains("ally")
                 || lowerSelection.contains("birb")) {
             // Three-quarter view keeps the face readable in a static card.
-            matrices.multiply(
-                    RotationAxis.POSITIVE_Y.rotationDegrees(45.0F)
+            matrices.mulPose(
+                    Axis.YP.rotationDegrees(45.0F)
             );
         } else if (lowerSelection.contains("turtle")) {
-            matrices.multiply(
-                    RotationAxis.POSITIVE_Y.rotationDegrees(180.0F)
+            matrices.mulPose(
+                    Axis.YP.rotationDegrees(180.0F)
             );
         }
         if (CosmeticsState.isWing(selection)
                 && !CosmeticsState.WIMGS.equalsIgnoreCase(selection)
                 && !CosmeticsState.FLUFFY_WINGS.equalsIgnoreCase(selection)) {
-            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(180.0F));
+            matrices.mulPose(Axis.ZP.rotationDegrees(180.0F));
         }
         matrices.translate(-bounds.centerX(), -bounds.centerY(), -bounds.centerZ());
         if (!model.renderCatalogBuffers(matrices)) {
-            model.renderCatalog(matrices, consumers, 0x00F000F0, matrices.peek());
+            model.renderCatalog(matrices, consumers, 0x00F000F0, matrices.last());
         }
-        matrices.pop();
+        matrices.popPose();
         return true;
     }
 
     public static void endCatalogModelBatch() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client != null) {
-            client.getBufferBuilders().getEntityVertexConsumers().draw();
+            client.renderBuffers().bufferSource().endBatch();
         }
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.disableDepthTest();
@@ -478,18 +478,18 @@ public final class CosmeticsRenderer {
      * wings and the native cape feature so local previews and remote sync use
      * exactly the same selection rules.
      */
-    public static String capeSelectionFor(PlayerEntityRenderState state) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.player == null || client.world == null || state == null) {
+    public static String capeSelectionFor(AvatarRenderState state) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.player == null || client.level == null || state == null) {
             return null;
         }
-        Entity renderedEntity = client.world.getEntityById(state.id);
-        if (!(renderedEntity instanceof PlayerEntity player)) return null;
+        Entity renderedEntity = client.level.getEntity(state.id);
+        if (!(renderedEntity instanceof Player player)) return null;
         return capeSelectionFor(player);
     }
 
-    public static String capeSelectionFor(PlayerEntity player) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public static String capeSelectionFor(Player player) {
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null || player == null) return null;
         boolean localPlayer = player.getId() == client.player.getId();
         String preview = PREVIEW_SELECTION.get();
@@ -503,7 +503,7 @@ public final class CosmeticsRenderer {
         if (!Theme.getInstance().renderOtherPlayerCosmetics.isValue()) {
             return null;
         }
-        return CosmeticsSyncService.getInstance().capeSelectionFor(player.getUuid());
+        return CosmeticsSyncService.getInstance().capeSelectionFor(player.getUUID());
     }
 
     public static synchronized Identifier capeTexture(String selection) {
@@ -537,7 +537,7 @@ public final class CosmeticsRenderer {
                 return cached.textureAt(now, animated);
             }
 
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             if (client == null) return null;
             if (cached != null) {
                 cached.destroy(client);
@@ -555,7 +555,7 @@ public final class CosmeticsRenderer {
     }
 
     private static List<CapeFrame> loadCapeFrames(
-            MinecraftClient client, Path file, String textureToken
+            Minecraft client, Path file, String textureToken
     ) throws Exception {
         List<DecodedCapeFrame> decoded = isGif(file)
                 ? readGifFrames(file)
@@ -565,21 +565,21 @@ public final class CosmeticsRenderer {
 
     /** GL upload half of cape loading; the decode half can run off-thread. */
     private static List<CapeFrame> registerCapeFrames(
-            MinecraftClient client, String textureToken, List<DecodedCapeFrame> decoded
+            Minecraft client, String textureToken, List<DecodedCapeFrame> decoded
     ) {
         List<CapeFrame> frames = new ArrayList<>(decoded.size());
         try {
             for (int index = 0; index < decoded.size(); index++) {
                 DecodedCapeFrame frame = decoded.get(index);
-                Identifier id = Identifier.of("phaze", "dynamic/capes/" + textureToken + "/" + index);
-                client.getTextureManager().destroyTexture(id);
-                client.getTextureManager().registerTexture(id, new NativeImageBackedTexture(frame.image()));
+                Identifier id = Identifier.fromNamespaceAndPath("phaze", "dynamic/capes/" + textureToken + "/" + index);
+                client.getTextureManager().release(id);
+                client.getTextureManager().register(id, new DynamicTexture(frame.image()));
                 frames.add(new CapeFrame(id, frame.durationNanos()));
             }
             return frames;
         } catch (Throwable error) {
             for (CapeFrame frame : frames) {
-                client.getTextureManager().destroyTexture(frame.id());
+                client.getTextureManager().release(frame.id());
             }
             for (int index = frames.size(); index < decoded.size(); index++) {
                 decoded.get(index).image().close();
@@ -866,7 +866,7 @@ public final class CosmeticsRenderer {
      * freshly opened page never spikes a single frame.
      */
     public static synchronized int uploadPrewarmed(int budget) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || budget <= 0) return 0;
         int uploaded = 0;
         for (ModelKey key : List.copyOf(PREWARMED_MODELS.keySet())) {
@@ -965,9 +965,9 @@ public final class CosmeticsRenderer {
             return frames.get(frames.size() - 1).id();
         }
 
-        private void destroy(MinecraftClient client) {
+        private void destroy(Minecraft client) {
             for (CapeFrame frame : frames) {
-                client.getTextureManager().destroyTexture(frame.id());
+                client.getTextureManager().release(frame.id());
             }
         }
 

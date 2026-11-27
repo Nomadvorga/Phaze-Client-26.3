@@ -6,15 +6,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.PlayerListHud;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -31,22 +22,31 @@ import vorga.phazeclient.implement.features.modules.other.NickHider;
 
 import java.util.Collection;
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerTabOverlay;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 
-@Mixin(PlayerListHud.class)
+@Mixin(PlayerTabOverlay.class)
 public class PlayerListHudMixin {
     @Unique
     private boolean phaze$tabTransformPushed = false;
     @Unique
-    private List<PlayerListEntry> phaze$rowEntries;
+    private List<PlayerInfo> phaze$rowEntries;
     @Unique
     private int phaze$rowIndex;
 
-    @Inject(method = "collectPlayerEntries", at = @At("RETURN"), cancellable = true)
-    private void phaze$moveSelfToTop(CallbackInfoReturnable<List<PlayerListEntry>> cir) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        Collection<PlayerListEntry> listed = client.player == null ? null
-                : client.player.networkHandler.getListedPlayerListEntries();
-        List<PlayerListEntry> shown = TabEditor.getInstance().moveSelfFirst(cir.getReturnValue(), listed);
+    @Inject(method = "getPlayerInfos", at = @At("RETURN"), cancellable = true)
+    private void phaze$moveSelfToTop(CallbackInfoReturnable<List<PlayerInfo>> cir) {
+        Minecraft client = Minecraft.getInstance();
+        Collection<PlayerInfo> listed = client.player == null ? null
+                : client.player.connection.getListedOnlinePlayers();
+        List<PlayerInfo> shown = TabEditor.getInstance().moveSelfFirst(cir.getReturnValue(), listed);
         phaze$rowEntries = shown;
         if (shown != cir.getReturnValue()) {
             cir.setReturnValue(shown);
@@ -55,25 +55,25 @@ public class PlayerListHudMixin {
 
     @ModifyExpressionValue(
             method = "render",
-            at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/hud/PlayerListHud;header:Lnet/minecraft/text/Text;", opcode = Opcodes.GETFIELD)
+            at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;header:Lnet/minecraft/network/chat/Component;", opcode = Opcodes.GETFIELD)
     )
-    private Text phaze$disableHeader(Text header) {
+    private Component phaze$disableHeader(Component header) {
         return TabEditor.getInstance().hidesHeader() ? null : header;
     }
 
     @ModifyExpressionValue(
             method = "render",
-            at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/hud/PlayerListHud;footer:Lnet/minecraft/text/Text;", opcode = Opcodes.GETFIELD)
+            at = @At(value = "FIELD", target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;footer:Lnet/minecraft/network/chat/Component;", opcode = Opcodes.GETFIELD)
     )
-    private Text phaze$disableFooter(Text footer) {
+    private Component phaze$disableFooter(Component footer) {
         return TabEditor.getInstance().hidesFooter() ? null : footer;
     }
 
     @ModifyExpressionValue(
             method = "render",
             at = {
-                    @At(value = "INVOKE", target = "Lnet/minecraft/client/MinecraftClient;isInSingleplayer()Z"),
-                    @At(value = "INVOKE", target = "Lnet/minecraft/network/ClientConnection;isEncrypted()Z")
+                    @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;isLocalServer()Z"),
+                    @At(value = "INVOKE", target = "Lnet/minecraft/network/Connection;isEncrypted()Z")
             }
     )
     private boolean phaze$playerHeads(boolean original) {
@@ -82,8 +82,8 @@ public class PlayerListHudMixin {
 
     @ModifyExpressionValue(method = "render", at = @At(value = "CONSTANT", args = "intValue=13"))
     private int phaze$pingSlotWidth(int original) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        return TabEditor.getInstance().pingSlotWidth(original, client.textRenderer);
+        Minecraft client = Minecraft.getInstance();
+        return TabEditor.getInstance().pingSlotWidth(original, client.font);
     }
 
     // Vanilla fills the header, the list and the footer with this constant, in that order.
@@ -105,17 +105,17 @@ public class PlayerListHudMixin {
     /** The third fill is the per-row strip; rows are drawn in list order, one fill each. */
     @WrapOperation(
             method = "render",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V", ordinal = 2)
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;fill(IIIII)V", ordinal = 2)
     )
-    private void phaze$rowColor(DrawContext context, int x1, int y1, int x2, int y2, int color, Operation<Void> operation) {
+    private void phaze$rowColor(GuiGraphics context, int x1, int y1, int x2, int y2, int color, Operation<Void> operation) {
         int row = phaze$rowIndex++;
-        List<PlayerListEntry> entries = phaze$rowEntries;
-        PlayerListEntry entry = entries != null && row < entries.size() ? entries.get(row) : null;
+        List<PlayerInfo> entries = phaze$rowEntries;
+        PlayerInfo entry = entries != null && row < entries.size() ? entries.get(row) : null;
         operation.call(context, x1, y1, x2, y2, TabEditor.getInstance().rowColor(color, entry));
     }
 
-    @Inject(method = "renderLatencyIcon", at = @At("HEAD"), cancellable = true)
-    private void phaze$renderPingAsNumber(DrawContext context, int width, int x, int y, PlayerListEntry entry, CallbackInfo ci) {
+    @Inject(method = "renderPingIcon", at = @At("HEAD"), cancellable = true)
+    private void phaze$renderPingAsNumber(GuiGraphics context, int width, int x, int y, PlayerInfo entry, CallbackInfo ci) {
         TabEditor editor = TabEditor.getInstance();
         if (!editor.isEnabled()) {
             return;
@@ -126,14 +126,14 @@ public class PlayerListHudMixin {
             return;
         }
 
-        TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
+        Font renderer = Minecraft.getInstance().font;
         String text = String.valueOf(ping);
-        int textWidth = renderer.getWidth(text);
+        int textWidth = renderer.width(text);
         int textX = x + width - textWidth - 1;
         ExordiumAnimationBridge.recordTabElement(
                 context, textX - 1.0F, y - 1.0F, textX + textWidth + 1.0F, y + 10.0F
         );
-        context.drawText(renderer, text, textX, y, phaze$applyTabAlpha(editor.pingTextColor(ping)),
+        context.drawString(renderer, text, textX, y, phaze$applyTabAlpha(editor.pingTextColor(ping)),
                 editor.pingNumberShadow.isValue());
     }
 
@@ -151,9 +151,9 @@ public class PlayerListHudMixin {
      * matrix.
      */
     @Inject(method = "render", at = @At("HEAD"))
-    private void phaze$resetTabAnimationState(DrawContext context, int scaledWindowWidth,
-                                              net.minecraft.scoreboard.Scoreboard scoreboard,
-                                              net.minecraft.scoreboard.ScoreboardObjective objective,
+    private void phaze$resetTabAnimationState(GuiGraphics context, int scaledWindowWidth,
+                                              net.minecraft.world.scores.Scoreboard scoreboard,
+                                              net.minecraft.world.scores.Objective objective,
                                               CallbackInfo ci) {
         phaze$tabTransformPushed = false;
         phaze$rowIndex = 0;
@@ -165,17 +165,17 @@ public class PlayerListHudMixin {
             method = "render",
             at = @At(
                     value = "FIELD",
-                    target = "Lnet/minecraft/client/gui/hud/PlayerListHud;header:Lnet/minecraft/text/Text;",
+                    target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;header:Lnet/minecraft/network/chat/Component;",
                     opcode = Opcodes.GETFIELD,
                     ordinal = 0
             ),
             locals = LocalCapture.CAPTURE_FAILHARD
     )
-    private void phaze$pushTabSlide(DrawContext context, int scaledWindowWidth,
-                                    net.minecraft.scoreboard.Scoreboard scoreboard,
-                                    net.minecraft.scoreboard.ScoreboardObjective objective,
+    private void phaze$pushTabSlide(GuiGraphics context, int scaledWindowWidth,
+                                    net.minecraft.world.scores.Scoreboard scoreboard,
+                                    net.minecraft.world.scores.Objective objective,
                                     CallbackInfo ci,
-                                    List<PlayerListEntry> entries,
+                                    List<PlayerInfo> entries,
                                     List<?> scoreEntries,
                                     int emptyWidth,
                                     int maxNameWidth,
@@ -204,14 +204,14 @@ public class PlayerListHudMixin {
             return;
         }
 
-        context.draw();
-        context.getMatrices().push();
+        context.flush();
+        context.pose().pushPose();
         phaze$tabTransformPushed = true;
 
         if (module.isTabSlideStyle()) {
             float offsetY = module.currentTabSlideOffset();
             if (offsetY != 0.0F) {
-                context.getMatrices().translate(0.0F, offsetY, 0.0F);
+                context.pose().translate(0.0F, offsetY, 0.0F);
             }
             return;
         }
@@ -226,22 +226,22 @@ public class PlayerListHudMixin {
         float pivotY = module.isTabSlideScaleStyle()
                 ? top
                 : top + rowsPerColumn * 9.0F * 0.5F;
-        context.getMatrices().translate(pivotX, pivotY, 0.0F);
-        context.getMatrices().scale(scale, scale, 1.0F);
-        context.getMatrices().translate(-pivotX, -pivotY, 0.0F);
+        context.pose().translate(pivotX, pivotY, 0.0F);
+        context.pose().scale(scale, scale, 1.0F);
+        context.pose().translate(-pivotX, -pivotY, 0.0F);
     }
 
     @Inject(method = "render", at = @At("RETURN"))
-    private void phaze$popTabSlide(DrawContext context, int scaledWindowWidth,
-                                   net.minecraft.scoreboard.Scoreboard scoreboard,
-                                   net.minecraft.scoreboard.ScoreboardObjective objective,
+    private void phaze$popTabSlide(GuiGraphics context, int scaledWindowWidth,
+                                   net.minecraft.world.scores.Scoreboard scoreboard,
+                                   net.minecraft.world.scores.Objective objective,
                                    CallbackInfo ci) {
         Animations module = Animations.getInstance();
         if (module == null || !module.isTabSlideEnabled() || !phaze$tabTransformPushed) {
             return;
         }
-        context.draw();
-        context.getMatrices().pop();
+        context.flush();
+        context.pose().popPose();
         phaze$tabTransformPushed = false;
     }
 
@@ -249,8 +249,8 @@ public class PlayerListHudMixin {
      * Every tab-name edit in one chain: a cancellable RETURN inject that sets a value returns
      * on the spot and skips the injects after it. The badge goes last so its slot opens the line.
      */
-    @ModifyReturnValue(method = "getPlayerName", at = @At("RETURN"))
-    private Text phaze$editTabName(Text name, PlayerListEntry entry) {
+    @ModifyReturnValue(method = "getNameForDisplay", at = @At("RETURN"))
+    private Component phaze$editTabName(Component name, PlayerInfo entry) {
         if (name == null || entry == null) {
             return name;
         }
@@ -269,10 +269,10 @@ public class PlayerListHudMixin {
     }
 
     @Unique
-    private static Text phaze$colorTeammate(PlayerListEntry entry, Text name) {
+    private static Component phaze$colorTeammate(PlayerInfo entry, Component name) {
         if (name == null || vorga.phazeclient.base.util.MessengerService.getInstance().getTeammates().isEmpty()) return name;
         if (!vorga.phazeclient.implement.messenger.ChatWorld.isTeammate(entry.getProfile().getName())) return name;
-        MutableText styled = name.copy();
+        MutableComponent styled = name.copy();
         styled.setStyle(styled.getStyle().withColor(vorga.phazeclient.implement.messenger.ChatWorld.TEAMMATE_COLOR));
         return styled;
     }
@@ -281,12 +281,12 @@ public class PlayerListHudMixin {
             method = "render",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V"
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;fill(IIIII)V"
             ),
             require = 0
     )
     private void phaze$fadeTabFill(
-            DrawContext context,
+            GuiGraphics context,
             int x1,
             int y1,
             int x2,
@@ -306,12 +306,12 @@ public class PlayerListHudMixin {
             method = "render",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/PlayerSkinDrawer;draw(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/util/Identifier;IIIZZI)V"
+                    target = "Lnet/minecraft/client/gui/components/PlayerFaceRenderer;draw(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/resources/Identifier;IIIZZI)V"
             ),
             require = 0
     )
     private void phaze$fadeTabPlayerHead(
-            DrawContext context,
+            GuiGraphics context,
             Identifier texture,
             int x,
             int y,
@@ -333,26 +333,26 @@ public class PlayerListHudMixin {
             method = "render",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III)I"
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)I"
             ),
             require = 0
     )
     private int phaze$drawTabBadge(
-            DrawContext context,
-            TextRenderer renderer,
-            Text text,
+            GuiGraphics context,
+            Font renderer,
+            Component text,
             int x,
             int y,
             int color,
             Operation<Integer> operation,
-            @Local PlayerListEntry entry
+            @Local PlayerInfo entry
     ) {
         ExordiumAnimationBridge.recordTabElement(
-                context, x - 3.0F, y - 3.0F, x + renderer.getWidth(text) + 1.0F, y + 10.0F
+                context, x - 3.0F, y - 3.0F, x + renderer.width(text) + 1.0F, y + 10.0F
         );
         int fadedColor = phaze$applyTabAlpha(color);
         if (entry != null && PhazeBadgeUtil.isPhazeUser(entry.getProfile().getName())) {
-            context.draw();
+            context.flush();
             boolean codeBadge = PhazeBadgeUtil.isCodeBadgeUser(entry.getProfile().getName());
             PhazeBadgeUtil.drawGuiBadge(
                     context, x, y, PhazeBadgeUtil.TAB_BADGE_SIZE,
@@ -360,7 +360,7 @@ public class PlayerListHudMixin {
             );
         }
         if (!TabEditor.getInstance().drawsNameShadow()) {
-            return context.drawText(renderer, text, x, y, fadedColor, false);
+            return context.drawString(renderer, text, x, y, fadedColor, false);
         }
         return operation.call(context, renderer, text, x, y, fadedColor);
     }
@@ -369,35 +369,35 @@ public class PlayerListHudMixin {
             method = "render",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/OrderedText;III)I"
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;III)I"
             ),
             require = 0
     )
     private int phaze$fadeTabOrderedText(
-            DrawContext context,
-            TextRenderer renderer,
-            OrderedText text,
+            GuiGraphics context,
+            Font renderer,
+            FormattedCharSequence text,
             int x,
             int y,
             int color,
             Operation<Integer> operation
     ) {
         ExordiumAnimationBridge.recordTabElement(
-                context, x - 1.0F, y - 1.0F, x + renderer.getWidth(text) + 1.0F, y + 10.0F
+                context, x - 1.0F, y - 1.0F, x + renderer.width(text) + 1.0F, y + 10.0F
         );
         return operation.call(context, renderer, text, x, y, phaze$applyTabAlpha(color));
     }
 
     @WrapOperation(
-            method = {"renderScoreboardObjective", "renderLatencyIcon"},
+            method = {"renderTablistScore", "renderPingIcon"},
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Ljava/util/function/Function;Lnet/minecraft/util/Identifier;IIII)V"
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Ljava/util/function/Function;Lnet/minecraft/resources/Identifier;IIII)V"
             ),
             require = 0
     )
     private void phaze$fadeTabGuiTexture(
-            DrawContext context,
+            GuiGraphics context,
             java.util.function.Function<?, ?> layerFactory,
             Identifier texture,
             int x,
@@ -413,38 +413,38 @@ public class PlayerListHudMixin {
     }
 
     @WrapOperation(
-            method = "renderScoreboardObjective",
+            method = "renderTablistScore",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;III)I"
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)I"
             ),
             require = 0
     )
     private int phaze$fadeTabScoreText(
-            DrawContext context,
-            TextRenderer renderer,
-            Text text,
+            GuiGraphics context,
+            Font renderer,
+            Component text,
             int x,
             int y,
             int color,
             Operation<Integer> operation
     ) {
         ExordiumAnimationBridge.recordTabElement(
-                context, x - 1.0F, y - 1.0F, x + renderer.getWidth(text) + 1.0F, y + 10.0F
+                context, x - 1.0F, y - 1.0F, x + renderer.width(text) + 1.0F, y + 10.0F
         );
         return operation.call(context, renderer, text, x, y, phaze$applyTabAlpha(color));
     }
 
-    private static boolean phaze$needsExtraNickHiderPadding(PlayerListEntry entry) {
+    private static boolean phaze$needsExtraNickHiderPadding(PlayerInfo entry) {
         NickHider hider = NickHider.getInstance();
         if (hider == null || !hider.isEnabled()) {
             return false;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         return client != null
                 && client.player != null
-                && entry.getProfile().getId().equals(client.player.getUuid());
+                && entry.getProfile().getId().equals(client.player.getUUID());
     }
 
     @Unique
@@ -479,7 +479,7 @@ public class PlayerListHudMixin {
     }
 
     @Unique
-    private static void phaze$withTabTextureAlpha(DrawContext context, Runnable draw) {
+    private static void phaze$withTabTextureAlpha(GuiGraphics context, Runnable draw) {
         if (ExordiumAnimationBridge.isCapturingPlayerList()) {
             draw.run();
             return;
@@ -496,12 +496,12 @@ public class PlayerListHudMixin {
             return;
         }
 
-        context.draw();
+        context.flush();
         RenderSystem.enableBlend();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alphaMultiplier);
         try {
             draw.run();
-            context.draw();
+            context.flush();
         } finally {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         }

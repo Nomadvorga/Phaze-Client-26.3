@@ -1,34 +1,33 @@
 package vorga.phazeclient.implement.menu;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.CubeMapRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.texture.TextureManager;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.ColorHelper;
-
 import java.util.stream.IntStream;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.CubeMap;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 
 public final class MenuPanoramaRenderer {
-    private static final Identifier OVERLAY_TEXTURE = Identifier.ofVanilla("textures/gui/title/background/panorama_overlay.png");
+    private static final Identifier OVERLAY_TEXTURE = Identifier.withDefaultNamespace("textures/gui/title/background/panorama_overlay.png");
     private static volatile int resourceGeneration = 0;
 
-    private final CubeMapRenderer cubeMap;
+    private final CubeMap cubeMap;
     private final Identifier[] faceTextures;
     private long lastFrameTimeNs = -1L;
     private int preparedResourceGeneration = Integer.MIN_VALUE;
     private float pitch;
 
     public MenuPanoramaRenderer(Identifier cubeMapBase) {
-        this.cubeMap = new CubeMapRenderer(cubeMapBase);
+        this.cubeMap = new CubeMap(cubeMapBase);
         this.faceTextures = IntStream.range(0, 6)
                 .mapToObj(face -> cubeMapBase.withPath(cubeMapBase.getPath() + "_" + face + ".png"))
                 .toArray(Identifier[]::new);
     }
 
-    public void render(DrawContext context, int width, int height, float alpha) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public void render(GuiGraphics context, int width, int height, float alpha) {
+        Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return;
         }
@@ -43,11 +42,11 @@ public final class MenuPanoramaRenderer {
         float speedMultiplier = (float) (MenuUiSettings.getInstance().getPanoramaSpeed() / 1000.0D);
         this.pitch = wrapOnce(this.pitch + dtSeconds * 72.0F * speedMultiplier, 360.0F);
 
-        context.draw();
-        this.cubeMap.draw(client, 10.0F, -this.pitch, alpha);
-        context.draw();
-        context.drawTexture(
-                RenderLayer::getGuiTextured,
+        context.flush();
+        this.cubeMap.render(client, 10.0F, -this.pitch, alpha);
+        context.flush();
+        context.blit(
+                RenderType::guiTextured,
                 OVERLAY_TEXTURE,
                 0,
                 0,
@@ -59,7 +58,7 @@ public final class MenuPanoramaRenderer {
                 128,
                 16,
                 128,
-                ColorHelper.getWhite(alpha)
+                ARGB.white(alpha)
         );
     }
 
@@ -71,7 +70,7 @@ public final class MenuPanoramaRenderer {
         resourceGeneration++;
     }
 
-    public void prepareTextures(MinecraftClient client) {
+    public void prepareTextures(Minecraft client) {
         if (client == null) {
             return;
         }

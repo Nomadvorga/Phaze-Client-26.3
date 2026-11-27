@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.phys.Vec3;
 
 /** Tick-sampled launch inputs for immediate mouse aim without tick-stepped movement. */
 final class HeldLaunchState {
@@ -10,12 +10,12 @@ final class HeldLaunchState {
     private long lastAimTick = Long.MIN_VALUE;
     private long lastSurfaceTick = Long.MIN_VALUE;
     private float yaw, pitch;
-    private Vec3d previousMovement = Vec3d.ZERO, movement = Vec3d.ZERO;
+    private Vec3 previousMovement = Vec3.ZERO, movement = Vec3.ZERO;
     private double previousSpeed, speed;
 
     void update(Object world, Object owner, Predictions.HeldType type, long tick, float yaw, float pitch,
-                Vec3d movement, boolean onGround, double speed) {
-        Vec3d inherited = onGround ? new Vec3d(movement.x, 0, movement.z) : movement;
+                Vec3 movement, boolean onGround, double speed) {
+        Vec3 inherited = onGround ? new Vec3(movement.x, 0, movement.z) : movement;
         boolean reset = this.world != world || this.owner != owner || this.type != type
                 || (this.tick != tick && this.tick + 1 != tick);
         if (reset) {
@@ -54,7 +54,7 @@ final class HeldLaunchState {
 
     void sampleSurfaceTransition() { lastSurfaceTick = tick; }
 
-    Vec3d movement(float tickDelta) {
+    Vec3 movement(float tickDelta) {
         return previousMovement.lerp(movement, Math.max(0, Math.min(1, tickDelta)));
     }
 

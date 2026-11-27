@@ -7,9 +7,9 @@
 
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -167,12 +167,12 @@ public abstract class GameRendererZoomMixin {
     }
 
     @Inject(method = "render", at = @At("RETURN"))
-    private void onRender(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+    private void onRender(DeltaTracker tickCounter, boolean tick, CallbackInfo ci) {
         // Smooth transition handled in injectZoom
     }
 
     @Unique
     private static float zoom$frameStep(float animationSpeed) {
-        return MinecraftClient.getInstance().getRenderTickCounter().getLastFrameDuration() * animationSpeed;
+        return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks() * animationSpeed;
     }
 }

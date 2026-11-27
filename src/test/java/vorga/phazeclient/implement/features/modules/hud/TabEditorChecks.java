@@ -1,13 +1,13 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 
 /** Headless checks of the Tab Editor's settings layout, defaults and name styling. */
 public final class TabEditorChecks {
@@ -80,8 +80,8 @@ public final class TabEditorChecks {
     }
 
     private static void names() {
-        Text name = Text.literal("[VIP] ").formatted(Formatting.GOLD).append(Text.literal("Nick").formatted(Formatting.GRAY));
-        Text colored = TabEditor.recolor(name, "nick", 0xFF0000);
+        Component name = Component.literal("[VIP] ").withStyle(ChatFormatting.GOLD).append(Component.literal("Nick").withStyle(ChatFormatting.GRAY));
+        Component colored = TabEditor.recolor(name, "nick", 0xFF0000);
         List<String> parts = new ArrayList<>();
         List<Style> styles = new ArrayList<>();
         colored.visit((style, part) -> {
@@ -92,9 +92,9 @@ public final class TabEditorChecks {
         expect(colored.getString().equals("[VIP] Nick"), "text unchanged");
         int prefix = parts.indexOf("[VIP] ");
         int nick = parts.indexOf("Nick");
-        expect(prefix >= 0 && styles.get(prefix).getColor().getRgb() == 0xFFAA00, "prefix keeps the server colour");
-        expect(nick >= 0 && styles.get(nick).getColor().getRgb() == 0xFF0000, "only the nickname is recoloured");
-        expect(TabEditor.recolor(Text.literal("Hidden"), "nick", 0xFF0000).getStyle().getColor().getRgb() == 0xFF0000,
+        expect(prefix >= 0 && styles.get(prefix).getColor().getValue() == 0xFFAA00, "prefix keeps the server colour");
+        expect(nick >= 0 && styles.get(nick).getColor().getValue() == 0xFF0000, "only the nickname is recoloured");
+        expect(TabEditor.recolor(Component.literal("Hidden"), "nick", 0xFF0000).getStyle().getColor().getValue() == 0xFF0000,
                 "unknown layout colours the whole name");
         expect(TabEditor.containsWord("[A] Nick | 5", "nick") && !TabEditor.containsWord("[A] Nick_2", "nick")
                 && !TabEditor.containsWord("Nickname", "nick"), "nickname matches whole words only");

@@ -1,18 +1,18 @@
 package vorga.phazeclient.api.system.font.msdf;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gl.GlUniform;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.util.BufferAllocator;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.CompiledShaderProgram;
+import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -35,7 +35,7 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
-        Screen saved = context.computeOnClient(client -> client.currentScreen);
+        Screen saved = context.computeOnClient(client -> client.screen);
         Fixture fixture = context.computeOnClient(client -> new Fixture());
         try {
             context.runOnClient(client -> client.setScreen(fixture));
@@ -52,15 +52,15 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
         private boolean finished;
         private Throwable failure;
 
-        private Fixture() { super(Text.literal("MSDF text state and recovery fixture")); }
+        private Fixture() { super(Component.literal("MSDF text state and recovery fixture")); }
 
         @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
             if (finished) return;
-            context.draw();
+            context.flush();
             try (TextRenderState outer = new TextRenderState(true)) {
                 MsdfFont font = MsdfFonts.medium();
-                Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
+                Matrix4f matrix = context.pose().last().pose();
                 check(!MsdfRenderer.isUsingFallback(), "fixture requires the real shader initially");
                 for (boolean blend : new boolean[]{false, true}) {
                     for (boolean cull : new boolean[]{false, true}) {
@@ -93,10 +93,10 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
 
     @SuppressWarnings("unchecked")
     private static void earlyFailure(MsdfFont font, Matrix4f matrix) throws Exception {
-        ShaderProgram shader = RenderSystem.setShader(MsdfRenderer.MSDF_FONT_SHADER_KEY);
+        CompiledShaderProgram shader = RenderSystem.setShader(MsdfRenderer.MSDF_FONT_SHADER_KEY);
         check(shader != null, "MSDF shader is loaded");
-        Map<String, GlUniform> uniforms = (Map<String, GlUniform>) field(ShaderProgram.class, "uniformsByName").get(shader);
-        GlUniform range = uniforms.remove("Range");
+        Map<String, Uniform> uniforms = (Map<String, Uniform>) field(CompiledShaderProgram.class, "uniformsByName").get(shader);
+        Uniform range = uniforms.remove("Range");
         check(range != null, "fixture removed an existing required uniform");
         try {
             seed(font, false, false);
@@ -141,9 +141,9 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
             MsdfRenderer.renderText(font, "AB", 9, -1, matrix, 20, 100, 0);
             check(MsdfRenderer.isUsingFallback(), "partial glyph failure selects fallback");
             check(before.equals(State.capture()), "partial glyph failure/fallback restores all incoming state");
-            BufferAllocator allocator = (BufferAllocator) field(MsdfRenderer.class, "glyphAllocator").get(null);
-            check(field(BufferAllocator.class, "offset").getInt(allocator) == 0, "unfinished glyph allocation was fully returned");
-            check(field(BufferAllocator.class, "refCount").getInt(allocator) == 0, "no BuiltBuffer references leaked");
+            ByteBufferBuilder allocator = (ByteBufferBuilder) field(MsdfRenderer.class, "glyphAllocator").get(null);
+            check(field(ByteBufferBuilder.class, "offset").getInt(allocator) == 0, "unfinished glyph allocation was fully returned");
+            check(field(ByteBufferBuilder.class, "refCount").getInt(allocator) == 0, "no BuiltBuffer references leaked");
         } finally {
             glyphField.set(font, original);
             System.arraycopy(directOriginal, 0, direct, 0, direct.length);
@@ -163,7 +163,7 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
         RenderSystem.depthMask(false);
         RenderSystem.depthFunc(GL11.GL_GEQUAL);
         RenderSystem.colorMask(true, false, true, false);
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
+        RenderSystem.setShader(CoreShaders.POSITION_COLOR);
         RenderSystem.setShaderColor(0.25F, 0.5F, 0.75F, 0.6F);
         RenderSystem.setShaderTexture(0, font.getTextureId());
         RenderSystem.setShaderTexture(2, font.getTextureId());
@@ -174,7 +174,7 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
         GlStateManager._activeTexture(GL13.GL_TEXTURE1);
     }
 
-    private record State(ShaderProgram shader, List<Integer> gl, List<Float> color) {
+    private record State(CompiledShaderProgram shader, List<Integer> gl, List<Float> color) {
         private static State capture() {
             List<Integer> values = new ArrayList<>();
             for (int flag : new int[]{GL11.GL_BLEND, GL11.GL_CULL_FACE, GL11.GL_DEPTH_TEST, GL11.GL_SCISSOR_TEST}) {

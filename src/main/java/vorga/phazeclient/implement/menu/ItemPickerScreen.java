@@ -1,13 +1,5 @@
 package vorga.phazeclient.implement.menu;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
 import vorga.phazeclient.api.feature.module.setting.implement.ItemPickerSetting;
 import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.FontRenderer;
@@ -19,6 +11,15 @@ import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 
 public final class ItemPickerScreen extends Screen implements QuickImports {
     private static final int SLOT_SIZE = 20;
@@ -42,13 +43,13 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
     private float panelHeight;
 
     public ItemPickerScreen(Screen parent, ItemPickerSetting targetSetting) {
-        super(Text.of(Lang.translate("Choose Highlight Item")));
+        super(Component.nullToEmpty(Lang.translate("Choose Highlight Item")));
         this.parent = parent;
         this.targetSetting = targetSetting;
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         Theme.getInstance().applyMenuTheme();
         renderBackground(context, mouseX, mouseY, delta);
 
@@ -62,7 +63,7 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
 
         context.fill(0, 0, width, height, MenuStyle.detailScrim(0.92F));
 
-        rectangle.render(ShapeProperties.create(context.getMatrices(), panelX, panelY, panelWidth, panelHeight)
+        rectangle.render(ShapeProperties.create(context.pose(), panelX, panelY, panelWidth, panelHeight)
                 .round(7.0F)
                 .thickness(1.2F)
                 .outlineColor(MenuStyle.withAlpha(MenuStyle.BORDER_LIGHT, 0.92F))
@@ -75,17 +76,17 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
         float textX = panelX + PANEL_PADDING - 7.0F;
         int headerTitleColor = MenuStyle.mix(MenuStyle.TEXT_PRIMARY, 0xFFFFFFFF, 0.55F);
         int headerSubtitleColor = MenuStyle.mix(MenuStyle.TEXT_MUTED, 0xFFFFFFFF, 0.40F);
-        titleFont.drawString(context.getMatrices(), Lang.translate("Choose Highlight Item"), textX, panelY + 11.0F, headerTitleColor);
+        titleFont.drawString(context.pose(), Lang.translate("Choose Highlight Item"), textX, panelY + 11.0F, headerTitleColor);
         subtitleFont.drawString(
-                context.getMatrices(),
+                context.pose(),
                 Lang.translate("Click any inventory item to add it to Item Highlighter"),
                 textX,
                 panelY + 25.0F,
                 headerSubtitleColor
         );
 
-        PlayerInventory inventory = MinecraftClient.getInstance().player != null
-                ? MinecraftClient.getInstance().player.getInventory()
+        Inventory inventory = Minecraft.getInstance().player != null
+                ? Minecraft.getInstance().player.getInventory()
                 : null;
 
         float gridX = panelX + PANEL_PADDING;
@@ -96,17 +97,17 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
             FontRenderer emptyFont = GuiFonts.getSize(12, INTER_BOLD);
             String line1 = Lang.translate("Join a world to choose an item");
             String line2 = Lang.translate("Click outside or press Esc to go back");
-            emptyFont.drawString(context.getMatrices(), line1, panelX + (panelWidth - emptyFont.getStringWidth(line1)) / 2.0F, panelY + panelHeight / 2.0F - 10.0F, MenuStyle.TEXT_PRIMARY);
-            subtitleFont.drawString(context.getMatrices(), line2, panelX + (panelWidth - subtitleFont.getStringWidth(line2)) / 2.0F, panelY + panelHeight / 2.0F + 4.0F, MenuStyle.TEXT_MUTED);
+            emptyFont.drawString(context.pose(), line1, panelX + (panelWidth - emptyFont.getStringWidth(line1)) / 2.0F, panelY + panelHeight / 2.0F - 10.0F, MenuStyle.TEXT_PRIMARY);
+            subtitleFont.drawString(context.pose(), line2, panelX + (panelWidth - subtitleFont.getStringWidth(line2)) / 2.0F, panelY + panelHeight / 2.0F + 4.0F, MenuStyle.TEXT_MUTED);
             return;
         }
 
         renderInventoryRows(context, mouseX, mouseY, inventory, gridX, storageY, 9, 27, true);
         renderInventoryRows(context, mouseX, mouseY, inventory, gridX, hotbarY, 0, 9, false);
-        context.draw();
+        context.flush();
 
         float footerY = panelY + panelHeight - FOOTER_HEIGHT;
-        rectangle.render(ShapeProperties.create(context.getMatrices(), panelX + 1.0F, footerY, panelWidth - 2.0F, FOOTER_HEIGHT - 1.0F)
+        rectangle.render(ShapeProperties.create(context.pose(), panelX + 1.0F, footerY, panelWidth - 2.0F, FOOTER_HEIGHT - 1.0F)
                 .round(6.0F)
                 .thickness(1.0F)
                 .outlineColor(MenuStyle.withAlpha(MenuStyle.BORDER, 0.55F))
@@ -116,7 +117,7 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
         String footerTitle;
         String footerSubtitle;
         if (hoveredSlot != null && !hoveredSlot.stack.isEmpty()) {
-            footerTitle = hoveredSlot.stack.getName().getString();
+            footerTitle = hoveredSlot.stack.getHoverName().getString();
             footerSubtitle = hoveredSlot.stack.getCount() > 1
                     ? hoveredSlot.stack.getCount() + "x"
                     : Lang.translate("Click to choose item");
@@ -130,17 +131,17 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
 
         titleFont = GuiFonts.getSize(12, INTER_BOLD);
         subtitleFont = GuiFonts.getSize(10);
-        titleFont.drawString(context.getMatrices(), trimToWidth(titleFont, footerTitle, panelWidth - PANEL_PADDING * 2.0F), textX, footerY + 6.0F, MenuStyle.TEXT_PRIMARY);
-        subtitleFont.drawString(context.getMatrices(), trimToWidth(subtitleFont, footerSubtitle, panelWidth - PANEL_PADDING * 2.0F), textX, footerY + 16.0F, MenuStyle.TEXT_MUTED);
+        titleFont.drawString(context.pose(), trimToWidth(titleFont, footerTitle, panelWidth - PANEL_PADDING * 2.0F), textX, footerY + 6.0F, MenuStyle.TEXT_PRIMARY);
+        subtitleFont.drawString(context.pose(), trimToWidth(subtitleFont, footerSubtitle, panelWidth - PANEL_PADDING * 2.0F), textX, footerY + 16.0F, MenuStyle.TEXT_MUTED);
     }
 
-    private void renderInventoryRows(DrawContext context, int mouseX, int mouseY, PlayerInventory inventory, float startX, float startY, int startIndex, int slotCount, boolean storage) {
+    private void renderInventoryRows(GuiGraphics context, int mouseX, int mouseY, Inventory inventory, float startX, float startY, int startIndex, int slotCount, boolean storage) {
         int rows = storage ? STORAGE_ROWS : HOTBAR_ROWS;
 
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < GRID_COLUMNS; column++) {
                 int slotIndex = startIndex + row * GRID_COLUMNS + column;
-                ItemStack stack = inventory.main.get(slotIndex);
+                ItemStack stack = inventory.items.get(slotIndex);
                 float slotX = startX + column * SLOT_SIZE;
                 float slotY = startY + row * SLOT_SIZE;
                 boolean hovered = MathUtil.isHovered(mouseX, mouseY, slotX, slotY, SLOT_SIZE - 1.0F, SLOT_SIZE - 1.0F);
@@ -151,7 +152,7 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
                 int slotBackground = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.settingSurface(false), MenuStyle.settingSurface(true), selected ? 0.42F : hoverAmount * 0.14F), 0.96F);
                 int slotOutline = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.BORDER, targetSetting.getAccentColor() | 0xFF000000, selected ? 0.85F : hoverAmount * 0.18F), 0.92F);
 
-                rectangle.render(ShapeProperties.create(context.getMatrices(), slotX, slotY, SLOT_SIZE - 1.0F, SLOT_SIZE - 1.0F)
+                rectangle.render(ShapeProperties.create(context.pose(), slotX, slotY, SLOT_SIZE - 1.0F, SLOT_SIZE - 1.0F)
                         .round(4.0F)
                         .thickness(1.05F)
                         .outlineColor(slotOutline)
@@ -159,17 +160,17 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
                         .build());
 
                 if (selectable) {
-                    context.drawItem(stack, Math.round(slotX + 1.0F), Math.round(slotY + 1.0F));
+                    context.renderItem(stack, Math.round(slotX + 1.0F), Math.round(slotY + 1.0F));
                     // Keep vanilla durability/cooldown geometry; suppress its bitmap count label.
-                    context.drawStackOverlay(MinecraftClient.getInstance().textRenderer, stack,
+                    context.renderItemDecorations(Minecraft.getInstance().font, stack,
                             Math.round(slotX + 1.0F), Math.round(slotY + 1.0F), "");
                     if (stack.getCount() > 1) {
-                        context.draw();
+                        context.flush();
                         var countFont = GuiFonts.getSize(16);
                         String count = Integer.toString(stack.getCount());
                         float countX = slotX + 18.0F - countFont.getStringWidth(count);
-                        countFont.drawString(context.getMatrices(), count, countX + 0.6F, slotY + 11.6F, 0xFF202020);
-                        countFont.drawString(context.getMatrices(), count, countX, slotY + 11.0F, 0xFFFFFFFF);
+                        countFont.drawString(context.pose(), count, countX + 0.6F, slotY + 11.6F, 0xFF202020);
+                        countFont.drawString(context.pose(), count, countX, slotY + 11.0F, 0xFFFFFFFF);
                     }
                 }
 
@@ -189,14 +190,14 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
 
         if (!MathUtil.isHovered(mouseX, mouseY, panelX, panelY, panelWidth, panelHeight)) {
             playClick();
-            close();
+            onClose();
             return true;
         }
 
         if (hoveredSlot != null && hoveredSlot.stack != null && !hoveredSlot.stack.isEmpty()) {
             targetSetting.selectFromStack(hoveredSlot.stack);
             playClick();
-            close();
+            onClose();
             return true;
         }
 
@@ -204,25 +205,25 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
     }
 
     @Override
-    public void close() {
-        if (client != null) {
-            client.setScreen(parent);
+    public void onClose() {
+        if (minecraft != null) {
+            minecraft.setScreen(parent);
         }
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
     @Override
-    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
     }
 
     private void playClick() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client != null && client.getSoundManager() != null) {
-            client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
         }
     }
 

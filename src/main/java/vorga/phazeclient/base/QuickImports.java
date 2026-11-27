@@ -1,9 +1,9 @@
 package vorga.phazeclient.base;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.util.Window;
-import net.minecraft.client.render.RenderTickCounter;
+import com.mojang.blaze3d.platform.Window;
+import com.mojang.blaze3d.vertex.Tesselator;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.draw.DrawEngineImpl;
 import vorga.phazeclient.api.system.shape.implement.*;
 import vorga.phazeclient.implement.menu.components.implement.window.WindowManager;
@@ -17,12 +17,12 @@ public interface QuickImports {
     Image image = new Image();
     WindowManager windowManager = WindowManager.INSTANCE;
 
-    default MinecraftClient client() {
-        return MinecraftClient.getInstance();
+    default Minecraft client() {
+        return Minecraft.getInstance();
     }
 
     default Window getWindow() {
-        MinecraftClient client = client();
+        Minecraft client = client();
         return client != null ? client.getWindow() : null;
     }
 
@@ -30,12 +30,12 @@ public interface QuickImports {
         return getWindow();
     }
 
-    default RenderTickCounter tickCounter() {
-        MinecraftClient client = client();
-        return client != null ? client.getRenderTickCounter() : null;
+    default DeltaTracker tickCounter() {
+        Minecraft client = client();
+        return client != null ? client.getDeltaTracker() : null;
     }
 
-    default Tessellator tessellator() {
-        return Tessellator.getInstance();
+    default Tesselator tessellator() {
+        return Tesselator.getInstance();
     }
 }

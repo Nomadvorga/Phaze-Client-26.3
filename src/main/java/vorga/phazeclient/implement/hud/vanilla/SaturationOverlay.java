@@ -1,10 +1,10 @@
 package vorga.phazeclient.implement.hud.vanilla;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
 import vorga.phazeclient.helpers.ColorHelper;
 import vorga.phazeclient.helpers.TextureHelper;
 import vorga.phazeclient.implement.features.modules.other.Saturation;
@@ -18,31 +18,31 @@ public final class SaturationOverlay {
 
     private SaturationOverlay() {}
 
-    public static void renderStatusBars(DrawContext context) {
+    public static void renderStatusBars(GuiGraphics context) {
         if (!Saturation.getInstance().isEnabled()) return;
-        MinecraftClient mc = MinecraftClient.getInstance();
-        PlayerEntity player = mc.player;
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
         if (player == null) return;
 
-        float saturationLevel = player.getHungerManager().getSaturationLevel();
+        float saturationLevel = player.getFoodData().getSaturationLevel();
         if (saturationLevel <= 0) return;
 
-        int right = context.getScaledWindowWidth() / 2 + 91;
-        int top = context.getScaledWindowHeight() - 39;
+        int right = context.guiWidth() / 2 + 91;
+        int top = context.guiHeight() - 39;
         drawSaturation(context, saturationLevel, 0, 1.0F, right, top);
     }
 
-    public static void beforeAirBubbles(DrawContext context) {
+    public static void beforeAirBubbles(GuiGraphics context) {
         if (shouldLiftBubbles()) {
-            context.getMatrices().push();
-            context.getMatrices().translate(0.0F, -BUBBLE_LIFT_PX, 0.0F);
+            context.pose().pushPose();
+            context.pose().translate(0.0F, -BUBBLE_LIFT_PX, 0.0F);
             bubblesLifted = true;
         }
     }
 
-    public static void afterAirBubbles(DrawContext context) {
+    public static void afterAirBubbles(GuiGraphics context) {
         if (bubblesLifted) {
-            context.getMatrices().pop();
+            context.pose().popPose();
             bubblesLifted = false;
         }
     }
@@ -53,7 +53,7 @@ public final class SaturationOverlay {
         return "Second Hunger Bar".equals(sat.style.getSelected());
     }
 
-    private static void drawSaturation(DrawContext context, float saturationLevel, float saturationGained, float alpha, int right, int top) {
+    private static void drawSaturation(GuiGraphics context, float saturationLevel, float saturationGained, float alpha, int right, int top) {
         if (saturationLevel + saturationGained < 0) return;
         int alphaColor = ColorHelper.argbFromRGBA(1.0F, 1.0F, 1.0F, alpha);
         float modifiedSaturation = Math.max(0, Math.min(saturationLevel + saturationGained, 20));
@@ -77,14 +77,14 @@ public final class SaturationOverlay {
                     foodTexture = TextureHelper.FOOD_HALF_TEXTURE;
                 }
                 if (foodTexture == null) continue;
-                context.drawGuiTexture(RenderLayer::getGuiTextured, TextureHelper.FOOD_EMPTY_TEXTURE, x, saturationTop, ICON_SIZE, ICON_SIZE);
-                context.drawGuiTexture(RenderLayer::getGuiTextured, foodTexture, x, saturationTop, ICON_SIZE, ICON_SIZE);
+                context.blitSprite(RenderType::guiTextured, TextureHelper.FOOD_EMPTY_TEXTURE, x, saturationTop, ICON_SIZE, ICON_SIZE);
+                context.blitSprite(RenderType::guiTextured, foodTexture, x, saturationTop, ICON_SIZE, ICON_SIZE);
             } else {
                 int u = 0;
                 if (effectiveSaturationOfBar >= 1) u = 3 * ICON_SIZE;
                 else if (effectiveSaturationOfBar > .5) u = 2 * ICON_SIZE;
                 else if (effectiveSaturationOfBar > .25) u = ICON_SIZE;
-                context.drawTexture(RenderLayer::getGuiTextured, TextureHelper.MOD_ICONS, x, top, u, 0, ICON_SIZE, ICON_SIZE, 256, 256, alphaColor);
+                context.blit(RenderType::guiTextured, TextureHelper.MOD_ICONS, x, top, u, 0, ICON_SIZE, ICON_SIZE, 256, 256, alphaColor);
             }
         }
     }

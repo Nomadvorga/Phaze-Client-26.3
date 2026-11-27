@@ -1,18 +1,18 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.render.VertexRendering;
-import net.minecraft.client.render.entity.EntityRenderDispatcher;
-import net.minecraft.client.render.entity.EntityRenderer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.math.Box;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.ShapeRenderer;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -37,14 +37,14 @@ public class EntityRenderDispatcherMixin {
     }
 
     @Redirect(
-            method = "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/client/render/entity/EntityRenderer;)V",
+            method = "render(Lnet/minecraft/world/entity/Entity;DDDFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/renderer/entity/EntityRenderer;)V",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/render/entity/EntityRenderDispatcher;renderHitbox(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumer;Lnet/minecraft/entity/Entity;FFFF)V"
+                    target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;renderHitbox(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/entity/Entity;FFFF)V"
             )
     )
     private <E extends Entity> void phaze$redirectHitboxRender(
-            MatrixStack matrices,
+            PoseStack matrices,
             VertexConsumer vertices,
             Entity entity,
             float tickDelta,
@@ -56,8 +56,8 @@ public class EntityRenderDispatcherMixin {
             double y,
             double z,
             float renderTickDelta,
-            MatrixStack renderMatrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack renderMatrices,
+            MultiBufferSource vertexConsumers,
             int light,
             EntityRenderer<? super E, ?> renderer
     ) {
@@ -80,34 +80,34 @@ public class EntityRenderDispatcherMixin {
 
         // The dispatcher already translated by the interpolated camera-relative
         // position. Keep this box entity-local; the late pass supplies the view.
-        Box box = entity.getBoundingBox().offset(-entity.getX(), -entity.getY(), -entity.getZ());
+        AABB box = entity.getBoundingBox().move(-entity.getX(), -entity.getY(), -entity.getZ());
 
         float thickness = Math.max(1.0f, module.outlineThickness.getValue());
         if (module.isFillEnabled()) {
-            BufferBuilder fillConsumer = WorldOverlayRenderer.buffer(VertexFormat.DrawMode.QUADS,
-                    VertexFormats.POSITION_COLOR, 1, true);
+            BufferBuilder fillConsumer = WorldOverlayRenderer.buffer(VertexFormat.Mode.QUADS,
+                    DefaultVertexFormat.POSITION_COLOR, 1, true);
             Render3DUtil.vertexBoxFill(matrices, fillConsumer, box, colorInt, module.getFillOpacity());
         }
 
-        BufferBuilder lineConsumer = WorldOverlayRenderer.buffer(VertexFormat.DrawMode.LINES,
-                VertexFormats.LINES, thickness, true);
-        VertexRendering.drawBox(matrices, lineConsumer, box, r, g, b, a);
+        BufferBuilder lineConsumer = WorldOverlayRenderer.buffer(VertexFormat.Mode.LINES,
+                DefaultVertexFormat.POSITION_COLOR_NORMAL, thickness, true);
+        ShapeRenderer.renderLineBox(matrices, lineConsumer, box, r, g, b, a);
 
         if (module.showLookLine.isValue()) {
-            VertexRendering.drawVector(
+            ShapeRenderer.renderVector(
                     matrices,
                     lineConsumer,
-                    new Vector3f(0.0f, entity.getStandingEyeHeight(), 0.0f),
-                    entity.getRotationVec(tickDelta).multiply(2.0),
+                    new Vector3f(0.0f, entity.getEyeHeight(), 0.0f),
+                    entity.getViewVector(tickDelta).scale(2.0),
                     -16776961
             );
         }
     }
 
     private static boolean phaze$isCrosshairTarget(Entity entity) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) return false;
-        if (mc.crosshairTarget instanceof EntityHitResult ehr) {
+        if (mc.hitResult instanceof EntityHitResult ehr) {
             return ehr.getEntity() == entity;
         }
         return false;
@@ -115,7 +115,7 @@ public class EntityRenderDispatcherMixin {
 
     @Invoker("renderHitbox")
     private static void phaze$invokeVanillaRenderHitbox(
-            MatrixStack matrices,
+            PoseStack matrices,
             VertexConsumer vertices,
             Entity entity,
             float tickDelta,

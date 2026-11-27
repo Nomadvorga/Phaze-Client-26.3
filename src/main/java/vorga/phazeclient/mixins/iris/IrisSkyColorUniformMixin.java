@@ -1,8 +1,8 @@
 package vorga.phazeclient.mixins.iris;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.world.ClientWorld;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -58,9 +58,9 @@ public abstract class IrisSkyColorUniformMixin {
         if (vanilla == null) {
             return vanilla;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) return vanilla;
-        ClientWorld world = mc.world;
+        ClientLevel world = mc.level;
         if (world == null) return vanilla;
 
         int r = clamp255((int) Math.round(vanilla.x * 255.0));
@@ -71,7 +71,7 @@ public abstract class IrisSkyColorUniformMixin {
         int working = incoming;
         SkyCustomizer module = SkyCustomizer.getInstance();
         if (module != null && module.isEnabled()) {
-            float brightness = world.getSkyBrightness(1.0F);
+            float brightness = world.getSkyDarken(1.0F);
             working = module.applyToSky(incoming, brightness);
         }
 

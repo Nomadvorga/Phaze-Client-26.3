@@ -1,17 +1,17 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.*;
 import vorga.phazeclient.base.util.ServerUtil;
 
 import java.util.concurrent.CountDownLatch;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public final class AutoSwap extends Module {
     private static final AutoSwap INSTANCE = new AutoSwap();
@@ -80,9 +80,9 @@ public final class AutoSwap extends Module {
             return;
         }
         if (!ServerUtil.isAutoSwapSupported()) {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             if (client.player != null) {
-                client.player.sendMessage(Text.literal("§cAutoSwap is not supported on this server!"), true);
+                client.player.displayClientMessage(Component.literal("§cAutoSwap is not supported on this server!"), true);
             }
             return;
         }
@@ -95,20 +95,20 @@ public final class AutoSwap extends Module {
 
     /** AutoSwap hotkeys are gameplay-only; never consume chat or GUI input. */
     public boolean canActivateInGame() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        return client.player != null && client.world != null && client.currentScreen == null;
+        Minecraft client = Minecraft.getInstance();
+        return client.player != null && client.level != null && client.screen == null;
     }
 
     /**
      * Start swap sequence
      */
     private void startSwapSequence(SwapTarget target) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.interactionManager == null || isSwapping) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || client.gameMode == null || isSwapping) {
             return;
         }
 
-        if (target.slotId < 0 || target.slotId >= client.player.playerScreenHandler.slots.size()) {
+        if (target.slotId < 0 || target.slotId >= client.player.inventoryMenu.slots.size()) {
             return;
         }
 
@@ -127,15 +127,15 @@ public final class AutoSwap extends Module {
      * Perform the actual swap
      */
     private void performSwap(int targetSlot, String itemName) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.interactionManager == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || client.gameMode == null) {
             finishSwap();
             return;
         }
 
-        int syncId = client.player.playerScreenHandler.syncId;
+        int syncId = client.player.inventoryMenu.containerId;
         int offhandSlot = 45;
-        boolean hasOffhandItem = !client.player.getInventory().offHand.get(0).isEmpty();
+        boolean hasOffhandItem = !client.player.getInventory().offhand.get(0).isEmpty();
 
         Thread worker = new Thread(() -> {
             runSwapClick(client, syncId, targetSlot);
@@ -161,9 +161,9 @@ public final class AutoSwap extends Module {
      * Finish swap and close inventory
      */
     private void finishSwap() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player != null) {
-            client.player.closeHandledScreen();
+            client.player.closeContainer();
         }
         client.setScreen(null);
         isSwapping = false;
@@ -173,7 +173,7 @@ public final class AutoSwap extends Module {
      * Show swap message in action bar
      */
     private void showSwapMessage(String itemName) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null || itemName == null || itemName.isEmpty()) {
             return;
         }
@@ -182,11 +182,11 @@ public final class AutoSwap extends Module {
         ItemStack foundStack = findItemStackByName(itemName);
         if (foundStack != null && !foundStack.isEmpty()) {
             // Use the item's display name which includes colors and formatting
-            Text swapMessage = Text.literal("Swap to ").append(foundStack.getName());
-            client.player.sendMessage(swapMessage, true);
+            Component swapMessage = Component.literal("Swap to ").append(foundStack.getHoverName());
+            client.player.displayClientMessage(swapMessage, true);
         } else {
             // Fallback to plain text if item not found
-            client.player.sendMessage(Text.literal("Swap to " + itemName), true);
+            client.player.displayClientMessage(Component.literal("Swap to " + itemName), true);
         }
     }
     
@@ -194,20 +194,20 @@ public final class AutoSwap extends Module {
      * Find item stack by name in inventory
      */
     private ItemStack findItemStackByName(String itemName) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) return null;
 
         var inventory = client.player.getInventory();
-        for (int i = 0; i < inventory.main.size(); i++) {
-            ItemStack stack = inventory.main.get(i);
-            if (!stack.isEmpty() && stack.getName().getString().equals(itemName)) {
+        for (int i = 0; i < inventory.items.size(); i++) {
+            ItemStack stack = inventory.items.get(i);
+            if (!stack.isEmpty() && stack.getHoverName().getString().equals(itemName)) {
                 return stack;
             }
         }
         
         // Check offhand
-        ItemStack offhand = inventory.offHand.get(0);
-        if (!offhand.isEmpty() && offhand.getName().getString().equals(itemName)) {
+        ItemStack offhand = inventory.offhand.get(0);
+        if (!offhand.isEmpty() && offhand.getHoverName().getString().equals(itemName)) {
             return offhand;
         }
         
@@ -218,11 +218,11 @@ public final class AutoSwap extends Module {
      * Find next available target with rules
      */
     private SwapTarget findNextAvailableTargetWithRules() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) return null;
 
-        ItemStack offhandStack = client.player.getInventory().offHand.get(0);
-        String currentOffhandItem = offhandStack.isEmpty() ? null : offhandStack.getName().getString();
+        ItemStack offhandStack = client.player.getInventory().offhand.get(0);
+        String currentOffhandItem = offhandStack.isEmpty() ? null : offhandStack.getHoverName().getString();
 
         return applySwapRules(currentOffhandItem);
     }
@@ -316,14 +316,14 @@ public final class AutoSwap extends Module {
      * Find totem in inventory
      */
     private SwapTarget findTotemTarget() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) return null;
 
         var inventory = client.player.getInventory();
-        for (int i = 0; i < inventory.main.size(); i++) {
-            ItemStack stack = inventory.main.get(i);
-            if (!stack.isEmpty() && stack.isOf(Items.TOTEM_OF_UNDYING)) {
-                return new SwapTarget(stack.getName().getString(), i < 9 ? i + 36 : i);
+        for (int i = 0; i < inventory.items.size(); i++) {
+            ItemStack stack = inventory.items.get(i);
+            if (!stack.isEmpty() && stack.is(Items.TOTEM_OF_UNDYING)) {
+                return new SwapTarget(stack.getHoverName().getString(), i < 9 ? i + 36 : i);
             }
         }
         return null;
@@ -333,14 +333,14 @@ public final class AutoSwap extends Module {
      * Find item containing search text
      */
     private SwapTarget findItemContaining(String searchText) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) return null;
 
         var inventory = client.player.getInventory();
-        for (int i = 0; i < inventory.main.size(); i++) {
-            ItemStack stack = inventory.main.get(i);
+        for (int i = 0; i < inventory.items.size(); i++) {
+            ItemStack stack = inventory.items.get(i);
             if (!stack.isEmpty()) {
-                String stackName = stack.getName().getString();
+                String stackName = stack.getHoverName().getString();
                 if (stackName.toLowerCase().contains(searchText)) {
                     return new SwapTarget(stackName, i < 9 ? i + 36 : i);
                 }
@@ -362,13 +362,13 @@ public final class AutoSwap extends Module {
      * Find item slot by exact name
      */
     private int findItemSlotByName(String itemName) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) return -1;
 
         var inventory = client.player.getInventory();
-        for (int i = 0; i < inventory.main.size(); i++) {
-            ItemStack stack = inventory.main.get(i);
-            if (!stack.isEmpty() && stack.getName().getString().equals(itemName)) {
+        for (int i = 0; i < inventory.items.size(); i++) {
+            ItemStack stack = inventory.items.get(i);
+            if (!stack.isEmpty() && stack.getHoverName().getString().equals(itemName)) {
                 return i < 9 ? i + 36 : i;
             }
         }
@@ -378,14 +378,14 @@ public final class AutoSwap extends Module {
     /**
      * Run swap click on main thread
      */
-    private void runSwapClick(MinecraftClient client, int syncId, int slotId) {
+    private void runSwapClick(Minecraft client, int syncId, int slotId) {
         CountDownLatch latch = new CountDownLatch(1);
         client.execute(() -> {
             try {
-                if (client.player == null || client.interactionManager == null) {
+                if (client.player == null || client.gameMode == null) {
                     return;
                 }
-                client.interactionManager.clickSlot(syncId, slotId, 0, SlotActionType.PICKUP, client.player);
+                client.gameMode.handleInventoryMouseClick(syncId, slotId, 0, ContainerInput.PICKUP, client.player);
             } finally {
                 latch.countDown();
             }

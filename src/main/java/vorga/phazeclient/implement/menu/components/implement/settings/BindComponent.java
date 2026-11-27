@@ -1,7 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
@@ -11,6 +9,9 @@ import vorga.phazeclient.base.util.other.StringUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphics;
 
 public class BindComponent extends AbstractSettingComponent {
     private final BindSetting setting;
@@ -23,7 +24,7 @@ public class BindComponent extends AbstractSettingComponent {
 
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         var bindFont = GuiFonts.getSize(13, INTER_BOLD);
         var labelFont = GuiFonts.getSize(14, INTER_BOLD);
@@ -31,7 +32,7 @@ public class BindComponent extends AbstractSettingComponent {
         boolean isModified = setting.isModified();
         float textOffset = animatedTextOffset(isModified);
 
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
         height = ROW_HEIGHT;
 
         String bindName = StringUtil.getBindName(setting.getKey());

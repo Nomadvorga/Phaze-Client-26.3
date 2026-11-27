@@ -1,21 +1,21 @@
 package vorga.phazeclient.api.system.font.msdf;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.CompiledShaderProgram;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.ShaderDefines;
+import net.minecraft.client.renderer.ShaderProgram;
+import net.minecraft.resources.Identifier;
 import com.mojang.blaze3d.platform.GlStateManager;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gl.Defines;
-import net.minecraft.client.gl.GlUniform;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gl.ShaderProgramKey;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.BufferAllocator;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.shaders.Uniform;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL13;
 import org.slf4j.Logger;
@@ -25,15 +25,15 @@ import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
 
 public final class MsdfRenderer {
-    private static final MinecraftClient MC = MinecraftClient.getInstance();
+    private static final Minecraft MC = Minecraft.getInstance();
     private static final Logger LOGGER = LoggerFactory.getLogger("PhazeMsdfText");
     private static Throwable lastFailure;
-    private static BufferAllocator glyphAllocator;
+    private static ByteBufferBuilder glyphAllocator;
 
-    public static final ShaderProgramKey MSDF_FONT_SHADER_KEY = new ShaderProgramKey(
-            Identifier.of("phaze", "core/msdf_font"),
-            VertexFormats.POSITION_TEXTURE_COLOR,
-            Defines.EMPTY
+    public static final ShaderProgram MSDF_FONT_SHADER_KEY = new ShaderProgram(
+            Identifier.fromNamespaceAndPath("phaze", "core/msdf_font"),
+            DefaultVertexFormat.POSITION_TEX_COLOR,
+            ShaderDefines.EMPTY
     );
 
     private MsdfRenderer() {
@@ -123,23 +123,23 @@ public final class MsdfRenderer {
             GlStateManager._activeTexture(GL13.GL_TEXTURE0);
             RenderSystem.setShaderTexture(0, font.getTextureId());
 
-            ShaderProgram shader = RenderSystem.setShader(MSDF_FONT_SHADER_KEY);
+            CompiledShaderProgram shader = RenderSystem.setShader(MSDF_FONT_SHADER_KEY);
             if (shader == null) throw new IllegalStateException("Missing MSDF shader: " + MSDF_FONT_SHADER_KEY);
             uniform(shader, "Range").set(font.getAtlas().range());
             uniform(shader, "Thickness").set(thickness);
             uniform(shader, "Smoothness").set(smoothness);
             uniform(shader, "Outline").set(0);
             uniform(shader, "OutlineThickness").set(0.0F);
-            uniform(shader, "OutlineColor").set(0.0F, 0.0F, 0.0F, 0.0F);
+            uniform(shader, "OutlineColor").setMat2x2(0.0F, 0.0F, 0.0F, 0.0F);
             uniform(shader, "EnableFadeout").set(0);
             uniform(shader, "FadeoutStart").set(0.0F);
             uniform(shader, "FadeoutEnd").set(1.0F);
             uniform(shader, "MaxWidth").set(0.0F);
             uniform(shader, "TextPosX").set(x);
             uniform(shader, "LabelFadeEnabled").set(fadeWidth > 0 ? 1 : 0);
-            uniform(shader, "LabelFadeBounds").set(left, right, fadeWidth, 0.0F);
+            uniform(shader, "LabelFadeBounds").setMat2x2(left, right, fadeWidth, 0.0F);
             uniform(shader, "LabelFadeStrength").set(leftStrength, rightStrength);
-            uniform(shader, "ColorModulator").set(1.0F, 1.0F, 1.0F, 1.0F);
+            uniform(shader, "ColorModulator").setMat2x2(1.0F, 1.0F, 1.0F, 1.0F);
 
             drawGlyphs(font, text, size, thickness, color, matrix, x, y, z);
         } catch (Exception failure) {
@@ -167,8 +167,8 @@ public final class MsdfRenderer {
         }
     }
 
-    private static GlUniform uniform(ShaderProgram shader, String name) {
-        GlUniform uniform = shader.getUniform(name);
+    private static Uniform uniform(CompiledShaderProgram shader, String name) {
+        Uniform uniform = shader.getUniform(name);
         if (uniform == null) throw new IllegalStateException("MSDF shader is missing uniform: " + name);
         return uniform;
     }
@@ -176,16 +176,16 @@ public final class MsdfRenderer {
     private static void drawGlyphs(MsdfFont font, String text, float size, float thickness, int color,
                                    Matrix4f matrix, float x, float y, float z) {
         // Owned allocator: a partial/failed glyph never poisons Minecraft's shared tessellator.
-        if (glyphAllocator == null) glyphAllocator = new BufferAllocator(4096);
+        if (glyphAllocator == null) glyphAllocator = new ByteBufferBuilder(4096);
         try {
-            BufferBuilder builder = new BufferBuilder(glyphAllocator, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+            BufferBuilder builder = new BufferBuilder(glyphAllocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             font.applyGlyphs(matrix, builder, text, size, thickness * 0.5F * size, 0.0F, x - MsdfTextMetrics.PEN_OFFSET_X, y + size * MsdfTextMetrics.BASELINE_EM, z, color);
-            try (BuiltBuffer builtBuffer = builder.endNullable()) {
-                if (builtBuffer != null) BufferRenderer.drawWithGlobalProgram(builtBuffer);
+            try (MeshData builtBuffer = builder.build()) {
+                if (builtBuffer != null) BufferUploader.drawWithShader(builtBuffer);
             }
         } finally {
             // endNullable may itself throw on an incomplete vertex. Drain the raw allocation too.
-            try (var unused = glyphAllocator.getAllocated()) {
+            try (var unused = glyphAllocator.build()) {
                 // Closing returns even unfinished vertex bytes to the allocator.
             }
             glyphAllocator.clear();
@@ -194,19 +194,19 @@ public final class MsdfRenderer {
 
     private static void fallback(MsdfFont font, String text, float size, float thickness, int color,
                                  Matrix4f matrix, float x, float y, float z) {
-        TextRenderer textRenderer = MC.textRenderer;
+        Font textRenderer = MC.font;
         if (textRenderer == null) return;
-        float scaleY = MsdfTextMetrics.fallbackScaleY(size, textRenderer.fontHeight);
+        float scaleY = MsdfTextMetrics.fallbackScaleY(size, textRenderer.lineHeight);
         float targetWidth = font == null ? 0 : font.getRenderedWidth(text, size, thickness);
-        float scaleX = MsdfTextMetrics.fallbackScaleX(targetWidth, textRenderer.getWidth(text), scaleY);
+        float scaleX = MsdfTextMetrics.fallbackScaleX(targetWidth, textRenderer.width(text), scaleY);
         Matrix4f scaled = new Matrix4f(matrix).translate(x, y, z).scale(scaleX, scaleY, 1);
-        try (TextRenderState state = new TextRenderState(true); BufferAllocator allocator = new BufferAllocator(4096)) {
+        try (TextRenderState state = new TextRenderState(true); ByteBufferBuilder allocator = new ByteBufferBuilder(4096)) {
             // Vanilla upgrades vertex alpha 1..3 to opaque. Use the shader multiplier instead.
             RenderSystem.setShaderColor(1, 1, 1, (color >>> 24) / 255.0F);
             // Private provider preserves draw order without flushing unrelated vanilla/HUD consumers.
-            VertexConsumerProvider.Immediate consumers = VertexConsumerProvider.immediate(allocator);
-            textRenderer.draw(text, 0, 0, color | 0xFF000000, false, scaled, consumers, TextRenderer.TextLayerType.NORMAL, 0, 15728880);
-            consumers.draw();
+            MultiBufferSource.BufferSource consumers = MultiBufferSource.immediate(allocator);
+            textRenderer.drawInBatch(text, 0, 0, color | 0xFF000000, false, scaled, consumers, Font.DisplayMode.NORMAL, 0, 15728880);
+            consumers.endBatch();
         }
     }
 }

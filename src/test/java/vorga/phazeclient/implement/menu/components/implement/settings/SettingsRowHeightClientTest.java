@@ -2,8 +2,8 @@ package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.item.Items;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -30,10 +30,10 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
-        SavedState saved = context.computeOnClient(client -> new SavedState(client.currentScreen,
+        SavedState saved = context.computeOnClient(client -> new SavedState(client.screen,
                 MenuScreen.INSTANCE.getModuleDetailComponent().getModule(),
                 new ArrayList<>(WindowManager.INSTANCE.getWindows()),
-                client.mouse.getX(), client.mouse.getY(),
+                client.mouseHandler.xpos(), client.mouseHandler.ypos(),
                 (Integer) field(TextComponent.class, "ACTIVE_TEXT_COMPONENT_ID", null),
                 MenuScreen.INSTANCE.category,
                 field(MenuScreen.class, "activeTopTab", MenuScreen.INSTANCE),
@@ -343,7 +343,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             check(row.mouseClicked(toggle.x + CheckComponent.getToggleWidth() / 2, centerY(row), 0),
                     "ItemPicker toggle handles the center click");
             check(!fixture.item.isEnabled(), "ItemPicker toggle changes enabled state without opening a screen");
-            check(client.currentScreen == MenuScreen.INSTANCE, "toggle preserves the menu screen");
+            check(client.screen == MenuScreen.INSTANCE, "toggle preserves the menu screen");
             check(row.mouseClicked(row.x + row.width - 16, centerY(row) - 5.75, 0),
                     "ItemPicker color swatch top edge opens its popup");
         });
@@ -365,9 +365,9 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             check(!fixture.fixedItem.isEnabled(), "fixed ItemPicker row toggles instead of opening a screen");
             AbstractSettingComponent row = component(fixture.item);
             check(row.mouseClicked(row.x + 45, centerY(row), 0), "custom ItemPicker row opens item selection");
-            check(client.currentScreen instanceof ItemPickerScreen, "custom ItemPicker opens the real selection screen");
-            client.currentScreen.close();
-            check(client.currentScreen == MenuScreen.INSTANCE, "closing item selection restores its parent menu");
+            check(client.screen instanceof ItemPickerScreen, "custom ItemPicker opens the real selection screen");
+            client.screen.onClose();
+            check(client.screen == MenuScreen.INSTANCE, "closing item selection restores its parent menu");
         });
         context.waitTicks(8);
     }

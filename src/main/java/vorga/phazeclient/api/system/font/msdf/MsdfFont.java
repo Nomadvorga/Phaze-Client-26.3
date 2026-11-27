@@ -1,22 +1,22 @@
 package vorga.phazeclient.api.system.font.msdf;
 
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.ints.Int2FloatMap;
 import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.texture.AbstractTexture;
-import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.resources.Identifier;
 
 public final class MsdfFont {
-    private static final MinecraftClient MC = MinecraftClient.getInstance();
+    private static final Minecraft MC = Minecraft.getInstance();
 
     private final AbstractTexture texture;
     private final FontData.AtlasData atlas;
@@ -102,7 +102,7 @@ public final class MsdfFont {
     }
 
     public int getTextureId() {
-        return texture.getGlId();
+        return texture.getId();
     }
 
     /** Resource reloads keep this wrapper but recreate/reset the GL atlas. */
@@ -253,12 +253,12 @@ public final class MsdfFont {
         private Identifier atlasIdentifier;
 
         public Builder data(String fileName) {
-            this.dataIdentifier = Identifier.of("minecraft", "msdf/" + fileName + ".json");
+            this.dataIdentifier = Identifier.fromNamespaceAndPath("minecraft", "msdf/" + fileName + ".json");
             return this;
         }
 
         public Builder atlas(String fileName) {
-            this.atlasIdentifier = Identifier.of("minecraft", "msdf/" + fileName + ".png");
+            this.atlasIdentifier = Identifier.fromNamespaceAndPath("minecraft", "msdf/" + fileName + ".png");
             return this;
         }
 

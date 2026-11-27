@@ -1,20 +1,20 @@
 package vorga.phazeclient.implement.menu;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
-import net.minecraft.client.gui.screen.option.OptionsScreen;
-import net.minecraft.client.realms.gui.screen.RealmsMainScreen;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.client.gui.screen.world.SelectWorldScreen;
-import net.minecraft.client.util.Window;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.realmsclient.RealmsMainScreen;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
@@ -47,22 +47,22 @@ public class MainMenuScreen extends TitleScreen {
     private static final int DEFAULT_OVERLAY_HEIGHT = 300;
     private static final String FOOTER_LEFT_TEXT = "Phaze Client 1.21.4 (v1.2)";
     private static final String FOOTER_RIGHT_TEXT = "Not affiliated with Mojang or Microsoft. Do not distribute!";
-    private static final Identifier ICON_SINGLE = Identifier.of("phaze", "textures/menu/user.png");
-    private static final Identifier ICON_MULTI = Identifier.of("phaze", "textures/menu/users.png");
-    private static final Identifier ICON_TAB = Identifier.of("phaze", "textures/menu/tab.png");
-    private static final Identifier ICON_SETTINGS = Identifier.of("phaze", "textures/menu/settings.png");
-    private static final Identifier ICON_CUBE = Identifier.of("phaze", "textures/menu/cube.png");
-    private static final Identifier ICON_EXTERNAL = Identifier.of("phaze", "textures/menu/arrow_external_bold.png");
-    private static final Identifier ICON_LOGOUT = Identifier.of("phaze", "textures/menu/logout.png");
-    private static final Identifier ICON_REALMS = Identifier.of("phaze", "textures/menu/gem_alt_filled.png");
-    private static final Identifier ICON_FLASHBACK = Identifier.of("phaze", "textures/menu/flashback.png");
-    private static final Identifier ICON_REPLAY_MOD = Identifier.of("phaze", "textures/menu/replay_mod.png");
-    private static final Identifier ICON_ACCOUNT_SWITCHER = Identifier.of("phaze", "textures/menu/account_switcher.png");
-    private static final Identifier ICON_PAINTBRUSH = Identifier.of("phaze", "textures/menu/paintbrush.png");
-    private static final Identifier ICON_VANILLA_MAIN_MENU = Identifier.of("phaze", "textures/menu/vanilla_main_menu.png");
-    private static final Identifier ICON_CROSS = Identifier.of("phaze", "textures/menu/cross.png");
-    private static final Identifier ICON_DOWNLOAD = Identifier.of("phaze", "textures/menu/arrow_download.png");
-    private static final Identifier ICON_RESET = Identifier.ofVanilla("textures/reset.png");
+    private static final Identifier ICON_SINGLE = Identifier.fromNamespaceAndPath("phaze", "textures/menu/user.png");
+    private static final Identifier ICON_MULTI = Identifier.fromNamespaceAndPath("phaze", "textures/menu/users.png");
+    private static final Identifier ICON_TAB = Identifier.fromNamespaceAndPath("phaze", "textures/menu/tab.png");
+    private static final Identifier ICON_SETTINGS = Identifier.fromNamespaceAndPath("phaze", "textures/menu/settings.png");
+    private static final Identifier ICON_CUBE = Identifier.fromNamespaceAndPath("phaze", "textures/menu/cube.png");
+    private static final Identifier ICON_EXTERNAL = Identifier.fromNamespaceAndPath("phaze", "textures/menu/arrow_external_bold.png");
+    private static final Identifier ICON_LOGOUT = Identifier.fromNamespaceAndPath("phaze", "textures/menu/logout.png");
+    private static final Identifier ICON_REALMS = Identifier.fromNamespaceAndPath("phaze", "textures/menu/gem_alt_filled.png");
+    private static final Identifier ICON_FLASHBACK = Identifier.fromNamespaceAndPath("phaze", "textures/menu/flashback.png");
+    private static final Identifier ICON_REPLAY_MOD = Identifier.fromNamespaceAndPath("phaze", "textures/menu/replay_mod.png");
+    private static final Identifier ICON_ACCOUNT_SWITCHER = Identifier.fromNamespaceAndPath("phaze", "textures/menu/account_switcher.png");
+    private static final Identifier ICON_PAINTBRUSH = Identifier.fromNamespaceAndPath("phaze", "textures/menu/paintbrush.png");
+    private static final Identifier ICON_VANILLA_MAIN_MENU = Identifier.fromNamespaceAndPath("phaze", "textures/menu/vanilla_main_menu.png");
+    private static final Identifier ICON_CROSS = Identifier.fromNamespaceAndPath("phaze", "textures/menu/cross.png");
+    private static final Identifier ICON_DOWNLOAD = Identifier.fromNamespaceAndPath("phaze", "textures/menu/arrow_download.png");
+    private static final Identifier ICON_RESET = Identifier.withDefaultNamespace("textures/reset.png");
     /** MSDF text sits on a baseline at y + 0.7 em and its caps/ascenders reach ~0.70 em above it. */
     private static final float MSDF_CAP_HEIGHT = 0.70F;
     /** One spacing unit for every edge and block gap inside the theme modals. */
@@ -143,7 +143,7 @@ public class MainMenuScreen extends TitleScreen {
     private final Map<String, Float> themeCardDownloadProgressAnims = new HashMap<>();
     private final Map<String, Float> themeSettingsPresetHoverAnims = new HashMap<>();
     private final Map<String, SettingLabel> themeCardNameLabels = new HashMap<>();
-    private DrawContext themeCardClipContext;
+    private GuiGraphics themeCardClipContext;
     private float themeCardClipX;
     private float themeCardClipY;
     private float themeCardClipW;
@@ -185,11 +185,11 @@ public class MainMenuScreen extends TitleScreen {
     protected void init() {
         Theme.getInstance().syncLanguage();
         updateOverlayMetrics();
-        clearChildren();
+        clearWidgets();
         syncDisplayedPanoramaName();
         lastMenuLocale = Lang.getActive();
-        if (this.client != null) {
-            MenuUiSettings.getInstance().getSelectedPanoramaPreset().getRenderer().prepareTextures(this.client);
+        if (this.minecraft != null) {
+            MenuUiSettings.getInstance().getSelectedPanoramaPreset().getRenderer().prepareTextures(this.minecraft);
             UiMsdfIconAtlas.warmup();
         }
         float scale = phaze$menuScale();
@@ -202,17 +202,17 @@ public class MainMenuScreen extends TitleScreen {
         int x = overlayW / 2 - width / 2;
         int y = overlayH / 2 - Math.round(72.0F * scale);
 
-        singleplayerButton = new MainMenuButtonWidget(x, y, width, height, Text.literal(Lang.translate("Singleplayer")), ICON_SINGLE,
-                b -> this.client.setScreen(new SelectWorldScreen(this)));
-        addDrawableChild(singleplayerButton);
+        singleplayerButton = new MainMenuButtonWidget(x, y, width, height, Component.literal(Lang.translate("Singleplayer")), ICON_SINGLE,
+                b -> this.minecraft.setScreen(new SelectWorldScreen(this)));
+        addRenderableWidget(singleplayerButton);
         y += height + gap;
-        multiplayerButton = new MainMenuButtonWidget(x, y, width, height, Text.literal(Lang.translate("Multiplayer")), ICON_MULTI,
-                b -> this.client.setScreen(new MultiplayerScreen(this)));
-        addDrawableChild(multiplayerButton);
+        multiplayerButton = new MainMenuButtonWidget(x, y, width, height, Component.literal(Lang.translate("Multiplayer")), ICON_MULTI,
+                b -> this.minecraft.setScreen(new JoinMultiplayerScreen(this)));
+        addRenderableWidget(multiplayerButton);
         y += height + gap;
-        quitButton = new MainMenuButtonWidget(x, y, width, height, Text.literal(Lang.translate("Quit")), ICON_LOGOUT, true,
-                b -> this.client.scheduleStop());
-        addDrawableChild(quitButton);
+        quitButton = new MainMenuButtonWidget(x, y, width, height, Component.literal(Lang.translate("Quit")), ICON_LOGOUT, true,
+                b -> this.minecraft.stop());
+        addRenderableWidget(quitButton);
 
         int size = Math.max(12, Math.round(30.0F * scale * sizeMul));
         int by = overlayH - Math.round(50.0F * scale);
@@ -235,12 +235,12 @@ public class MainMenuScreen extends TitleScreen {
                 by,
                 size,
                 size,
-                Text.literal(""),
+                Component.literal(""),
                 ICON_SETTINGS,
                 1.7F,
-                b -> this.client.setScreen(new OptionsScreen(this, this.client.options))
+                b -> this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options))
         );
-        addDrawableChild(settingsButton);
+        addRenderableWidget(settingsButton);
         currentDockX += dockStep;
 
         realmsButton = new MainMenuButtonWidget(
@@ -248,47 +248,47 @@ public class MainMenuScreen extends TitleScreen {
                 by,
                 size,
                 size,
-                Text.literal(""),
+                Component.literal(""),
                 ICON_REALMS,
                 1.7F,
                 b -> openRealms()
         );
-        addDrawableChild(realmsButton);
+        addRenderableWidget(realmsButton);
         currentDockX += dockStep;
 
         flashbackButton = null;
         if (flashbackLoaded) {
             flashbackButton = new MainMenuButtonWidget(
-                    currentDockX, by, size, size, Text.literal(""), ICON_FLASHBACK, 1.7F, b -> openFlashbackReplays()
+                    currentDockX, by, size, size, Component.literal(""), ICON_FLASHBACK, 1.7F, b -> openFlashbackReplays()
             );
-            addDrawableChild(flashbackButton);
+            addRenderableWidget(flashbackButton);
             currentDockX += dockStep;
         }
 
         replayModButton = null;
         if (replayModLoaded) {
             replayModButton = new MainMenuButtonWidget(
-                    currentDockX, by, size, size, Text.literal(""), ICON_REPLAY_MOD, 1.7F, b -> openReplayModViewer()
+                    currentDockX, by, size, size, Component.literal(""), ICON_REPLAY_MOD, 1.7F, b -> openReplayModViewer()
             );
-            addDrawableChild(replayModButton);
+            addRenderableWidget(replayModButton);
             currentDockX += dockStep;
         }
 
         accountSwitcherButton = null;
         if (accountSwitcherLoaded) {
             accountSwitcherButton = new MainMenuButtonWidget(
-                    currentDockX, by, size, size, Text.literal(""), ICON_ACCOUNT_SWITCHER, 2.84F, b -> openAccountSwitcher()
+                    currentDockX, by, size, size, Component.literal(""), ICON_ACCOUNT_SWITCHER, 2.84F, b -> openAccountSwitcher()
             );
-            addDrawableChild(accountSwitcherButton);
+            addRenderableWidget(accountSwitcherButton);
             currentDockX += dockStep;
         }
 
         modMenuButton = null;
         if (modMenuLoaded) {
             modMenuButton = new MainMenuButtonWidget(
-                    currentDockX, by, size, size, Text.literal(""), ICON_TAB, 1.7F, b -> openModMenu()
+                    currentDockX, by, size, size, Component.literal(""), ICON_TAB, 1.7F, b -> openModMenu()
             );
-            addDrawableChild(modMenuButton);
+            addRenderableWidget(modMenuButton);
         }
 
         int topInset = screenMargin();
@@ -297,29 +297,29 @@ public class MainMenuScreen extends TitleScreen {
                 topInset,
                 size,
                 size,
-                Text.literal(""),
+                Component.literal(""),
                 ICON_VANILLA_MAIN_MENU,
                 MainMenuButtonWidget.ButtonVisualStyle.TOP_BAR_ICON,
                 2.96F,
                 b -> switchToVanillaMainMenu()
         );
-        addDrawableChild(vanillaMainMenuButton);
+        addRenderableWidget(vanillaMainMenuButton);
         themeSelectorButton = new MainMenuButtonWidget(
                 overlayW - topInset - size,
                 topInset,
                 size,
                 size,
-                Text.literal(""),
+                Component.literal(""),
                 ICON_PAINTBRUSH,
                 MainMenuButtonWidget.ButtonVisualStyle.TOP_BAR_ICON,
                 1.7F,
                 b -> setThemeSelectorOpen(!themeSelectorOpen)
         );
-        addDrawableChild(themeSelectorButton);
+        addRenderableWidget(themeSelectorButton);
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         Theme.getInstance().syncLanguage();
         refreshLocalizedMainMenuTexts();
         updateOverlayMetrics();
@@ -329,18 +329,18 @@ public class MainMenuScreen extends TitleScreen {
         syncDisplayedPanoramaName();
         updateThemeUiAnimationTiming();
         renderMainMenuBackground(context, delta);
-        context.getMatrices().push();
-        context.getMatrices().scale(overlayRenderScale, overlayRenderScale, 1.0F);
+        context.pose().pushPose();
+        context.pose().scale(overlayRenderScale, overlayRenderScale, 1.0F);
         BatchedRectangle.beginScope();
         try {
             renderOverlay(context, mouseX, mouseY, delta);
         } finally {
             BatchedRectangle.endScope();
-            context.getMatrices().pop();
+            context.pose().popPose();
         }
     }
 
-    private void renderOverlay(DrawContext context, int mouseX, int mouseY, float delta) {
+    private void renderOverlay(GuiGraphics context, int mouseX, int mouseY, float delta) {
         int overlayMouseX = Math.round(toOverlayCoordinate(mouseX));
         int overlayMouseY = Math.round(toOverlayCoordinate(mouseY));
         float overlayW = getOverlayViewportWidth();
@@ -374,13 +374,13 @@ public class MainMenuScreen extends TitleScreen {
         }
         lastMenuLocale = activeLocale;
         if (singleplayerButton != null) {
-            singleplayerButton.setMessage(Text.literal(Lang.translate("Singleplayer")));
+            singleplayerButton.setMessage(Component.literal(Lang.translate("Singleplayer")));
         }
         if (multiplayerButton != null) {
-            multiplayerButton.setMessage(Text.literal(Lang.translate("Multiplayer")));
+            multiplayerButton.setMessage(Component.literal(Lang.translate("Multiplayer")));
         }
         if (quitButton != null) {
-            quitButton.setMessage(Text.literal(Lang.translate("Quit")));
+            quitButton.setMessage(Component.literal(Lang.translate("Quit")));
         }
     }
 
@@ -469,37 +469,37 @@ public class MainMenuScreen extends TitleScreen {
         }
     }
 
-    private void renderMainMenuBackground(DrawContext context, float delta) {
-        if (this.client != null && this.client.world != null) {
-            this.renderInGameBackground(context);
+    private void renderMainMenuBackground(GuiGraphics context, float delta) {
+        if (this.minecraft != null && this.minecraft.level != null) {
+            this.renderTransparentBackground(context);
             return;
         }
-        this.renderPanoramaBackground(context, delta);
+        this.renderPanorama(context, delta);
     }
 
-    private void renderThemeSelectorBackdrop(DrawContext context, float overlayW, float overlayH, float alpha) {
-        context.getMatrices().push();
-        context.getMatrices().translate(0.0F, 0.0F, 120.0F);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), 0.0F, 0.0F, overlayW, overlayH)
+    private void renderThemeSelectorBackdrop(GuiGraphics context, float overlayW, float overlayH, float alpha) {
+        context.pose().pushPose();
+        context.pose().translate(0.0F, 0.0F, 120.0F);
+        rectangle.render(ShapeProperties.create(context.pose(), 0.0F, 0.0F, overlayW, overlayH)
                 .softness(1.0F)
                 .color(scaleColorAlpha(THEME_MODAL_DIM_COLOR, alpha))
                 .build());
-        context.getMatrices().pop();
+        context.pose().popPose();
     }
 
-    private void renderMainMenuWidgets(DrawContext context, int mouseX, int mouseY, float delta) {
+    private void renderMainMenuWidgets(GuiGraphics context, int mouseX, int mouseY, float delta) {
         for (var child : this.children()) {
             String className = child.getClass().getName();
             if (className.startsWith("com.replaymod.") || className.startsWith("ru.vidtu.ias.")) {
                 continue;
             }
-            if (child instanceof net.minecraft.client.gui.Drawable drawable) {
+            if (child instanceof net.minecraft.client.gui.components.Renderable drawable) {
                 drawable.render(context, mouseX, mouseY, delta);
             }
         }
     }
 
-    private void renderPhazeOnlineCounter(DrawContext context) {
+    private void renderPhazeOnlineCounter(GuiGraphics context) {
         int count = RemoteRulesService.getInstance().getOnlineCount();
         String text = count < 0
                 ? "Phaze: connecting..."
@@ -513,19 +513,19 @@ public class MainMenuScreen extends TitleScreen {
                 text,
                 textSize,
                 0xFFFFFFFF,
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.medium(), text, textSize, margin),
                 margin,
                 0.0F
         );
     }
 
-    private void renderAccountSwitcherCurrentUser(DrawContext context) {
-        if (accountSwitcherButton == null || this.client == null || this.client.getSession() == null || quitButton == null) {
+    private void renderAccountSwitcherCurrentUser(GuiGraphics context) {
+        if (accountSwitcherButton == null || this.minecraft == null || this.minecraft.getUser() == null || quitButton == null) {
             return;
         }
 
-        String username = this.client.getSession().getUsername();
+        String username = this.minecraft.getUser().getName();
         if (username == null || username.isBlank()) {
             return;
         }
@@ -541,7 +541,7 @@ public class MainMenuScreen extends TitleScreen {
                 accountText,
                 textSize,
                 ACCOUNT_SWITCHER_NAME_COLOR,
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 x,
                 y,
                 0.0F
@@ -549,57 +549,57 @@ public class MainMenuScreen extends TitleScreen {
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
     @Override
-    protected void renderPanoramaBackground(DrawContext context, float delta) {
-        if (this.client == null) {
-            super.renderPanoramaBackground(context, delta);
+    protected void renderPanorama(GuiGraphics context, float delta) {
+        if (this.minecraft == null) {
+            super.renderPanorama(context, delta);
             return;
         }
         MenuUiSettings.getInstance().getSelectedPanoramaPreset().getRenderer().render(context, this.width, this.height, 1.0F);
     }
 
     private void openModMenu() {
-        if (this.client == null) return;
+        if (this.minecraft == null) return;
         try {
             Class<?> screenClass = Class.forName("com.terraformersmc.modmenu.gui.ModsScreen");
             Constructor<?> ctor = screenClass.getConstructor(Screen.class);
             Screen screen = (Screen) ctor.newInstance(this);
-            this.client.setScreen(screen);
+            this.minecraft.setScreen(screen);
         } catch (Throwable ignored) {
         }
     }
 
     private void switchToVanillaMainMenu() {
-        if (this.client == null) {
+        if (this.minecraft == null) {
             return;
         }
         setThemeSelectorOpen(false);
         setCustomMainMenuEnabled(false);
-        this.client.setScreen(new TitleScreen(false));
+        this.minecraft.setScreen(new TitleScreen(false));
     }
 
     private void openRealms() {
-        if (this.client == null) return;
-        this.client.setScreen(new RealmsMainScreen(this));
+        if (this.minecraft == null) return;
+        this.minecraft.setScreen(new RealmsMainScreen(this));
     }
 
     private void openFlashbackReplays() {
-        if (this.client == null) return;
+        if (this.minecraft == null) return;
         try {
             Class<?> screenClass = Class.forName("com.moulberry.flashback.screen.select_replay.SelectReplayScreen");
             Constructor<?> ctor = screenClass.getConstructor(Screen.class);
             Screen screen = (Screen) ctor.newInstance(this);
-            this.client.setScreen(screen);
+            this.minecraft.setScreen(screen);
         } catch (Throwable ignored) {
         }
     }
 
     private void openReplayModViewer() {
-        if (this.client == null) return;
+        if (this.minecraft == null) return;
         try {
             Class<?> replayClass = Class.forName("com.replaymod.replay.ReplayModReplay");
             Object replayInstance = replayClass.getField("instance").get(null);
@@ -614,52 +614,52 @@ public class MainMenuScreen extends TitleScreen {
                 viewerClass.getMethod("display").invoke(viewer);
             } catch (Throwable displayFailed) {
                 Screen screen = (Screen) viewerClass.getMethod("toMinecraft").invoke(viewer);
-                this.client.setScreen(screen);
+                this.minecraft.setScreen(screen);
             }
         } catch (Throwable ignored) {
         }
     }
 
     private void openAccountSwitcher() {
-        if (this.client == null) return;
+        if (this.minecraft == null) return;
         try {
             Class<?> screenClass = Class.forName("ru.vidtu.ias.screen.AccountScreen");
             Constructor<?> ctor = screenClass.getConstructor(Screen.class);
             Screen screen = (Screen) ctor.newInstance(this);
-            this.client.setScreen(screen);
+            this.minecraft.setScreen(screen);
         } catch (Throwable ignored) {
         }
     }
 
-    private void renderModMenuTooltip(DrawContext context, int mouseX, int mouseY) {
+    private void renderModMenuTooltip(GuiGraphics context, int mouseX, int mouseY) {
         renderExternalIntegrationTooltip(context, modMenuButton, Lang.translate("Fabric Mod Menu"));
     }
 
-    private void renderSettingsTooltip(DrawContext context) {
+    private void renderSettingsTooltip(GuiGraphics context) {
         renderTwoLineTooltip(context, settingsButton, Lang.translate("Minecraft Settings"), ICON_CUBE, 9.0F * phaze$menuScale(), Lang.translate("Minecraft"));
     }
 
-    private void renderRealmsTooltip(DrawContext context) {
+    private void renderRealmsTooltip(GuiGraphics context) {
         renderTwoLineTooltip(context, realmsButton, Lang.translate("Minecraft Realms"), ICON_CUBE, 9.0F * phaze$menuScale(), Lang.translate("Minecraft"));
     }
 
-    private void renderFlashbackTooltip(DrawContext context) {
+    private void renderFlashbackTooltip(GuiGraphics context) {
         renderExternalIntegrationTooltip(context, flashbackButton, Lang.translate("Flashback Mod"));
     }
 
-    private void renderReplayModTooltip(DrawContext context) {
+    private void renderReplayModTooltip(GuiGraphics context) {
         renderExternalIntegrationTooltip(context, replayModButton, "Replay Mod");
     }
 
-    private void renderAccountSwitcherTooltip(DrawContext context) {
+    private void renderAccountSwitcherTooltip(GuiGraphics context) {
         renderExternalIntegrationTooltip(context, accountSwitcherButton, "In-Game Account Switcher");
     }
 
-    private void renderExternalIntegrationTooltip(DrawContext context, MainMenuButtonWidget button, String title) {
+    private void renderExternalIntegrationTooltip(GuiGraphics context, MainMenuButtonWidget button, String title) {
         renderTwoLineTooltip(context, button, title, ICON_EXTERNAL, (12.5F / (1.3F * 1.15F)) * phaze$menuScale(), Lang.translate("External"));
     }
 
-    private void renderThemeSelectorTooltip(DrawContext context) {
+    private void renderThemeSelectorTooltip(GuiGraphics context) {
         if (themeSelectorButton == null || !themeSelectorButton.isHovered()) {
             return;
         }
@@ -679,7 +679,7 @@ public class MainMenuScreen extends TitleScreen {
                 title,
                 textSize,
                 TOOLTIP_TEXT_COLOR,
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.bold(), title, textSize, x + pad),
                 y + pad,
                 0.0F
@@ -688,7 +688,7 @@ public class MainMenuScreen extends TitleScreen {
 
     private void suppressExternalMainMenuButtons() {
         for (var child : this.children()) {
-            if (child instanceof ClickableWidget widget) {
+            if (child instanceof AbstractWidget widget) {
                 String className = child.getClass().getName();
                 String message = widget.getMessage() == null ? "" : widget.getMessage().getString();
                 boolean externalWidget = className.startsWith("com.replaymod.")
@@ -743,7 +743,7 @@ public class MainMenuScreen extends TitleScreen {
         }
     }
 
-    private void renderThemeSelectorModal(DrawContext context, int mouseX, int mouseY, int rawMouseX, int rawMouseY, float delta, float modalProgress) {
+    private void renderThemeSelectorModal(GuiGraphics context, int mouseX, int mouseY, int rawMouseX, int rawMouseY, float delta, float modalProgress) {
         ThemeSelectorLayout layout = getThemeSelectorLayout();
         List<MenuUiSettings.PanoramaDescriptor> visiblePresets = getVisibleThemeSelectorPresets();
         boolean themeSelectorInteractive = !themeSelectorSettingsOpen;
@@ -761,8 +761,8 @@ public class MainMenuScreen extends TitleScreen {
             themeSelectorCloseHoverAnim = 0.0F;
             themeSelectorResetHoverAnim = 0.0F;
         }
-        context.getMatrices().push();
-        context.getMatrices().translate(0.0F, modalYOffset, 140.0F);
+        context.pose().pushPose();
+        context.pose().translate(0.0F, modalYOffset, 140.0F);
 
         renderThemeModalPanel(context, layout.panelX, layout.panelY, layout.panelW, layout.panelH, menuRadius(10.0F), 0xFF11161F, 0xFF212838, modalAlpha);
 
@@ -773,7 +773,7 @@ public class MainMenuScreen extends TitleScreen {
                 title,
                 titleTextSize,
                 scaleColorAlpha(0xFFF6F8FE, modalAlpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.bold(), title, titleTextSize, layout.contentX),
                 layout.titleY,
                 0.0F
@@ -788,7 +788,7 @@ public class MainMenuScreen extends TitleScreen {
         renderThemeCloseIcon(context, layout.closeCenterX, layout.actionCenterY, layout.scale, themeSelectorCloseHoverAnim, modalAlpha);
 
         boolean searchHovered = themeSelectorInteractive && isPointInside(mouseX, mouseY, layout.searchX, layout.searchY, layout.searchW, layout.searchH);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), layout.searchX, layout.searchY, layout.searchW, layout.searchH)
+        rectangle.render(ShapeProperties.create(context.pose(), layout.searchX, layout.searchY, layout.searchW, layout.searchH)
                 .round(menuRadius(6.0F))
                 .softness(1.0F)
                 .thickness(1.0F)
@@ -805,7 +805,7 @@ public class MainMenuScreen extends TitleScreen {
                 sectionLabel,
                 sectionTextSize,
                 scaleColorAlpha(0xFFE5EAF7, modalAlpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.bold(), sectionLabel, sectionTextSize, layout.contentX),
                 layout.sectionLabelY,
                 0.0F
@@ -817,7 +817,7 @@ public class MainMenuScreen extends TitleScreen {
                 importHint,
                 importHintSize,
                 scaleColorAlpha(0xFF7E8799, modalAlpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkRight(MsdfFonts.medium(), importHint, importHintSize, layout.contentRight),
                 layout.sectionBaselineY - capHeight(importHintSize),
                 0.0F
@@ -834,7 +834,7 @@ public class MainMenuScreen extends TitleScreen {
                 activeText,
                 footerTextSize,
                 scaleColorAlpha(0xFFE5EAF7, modalAlpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.medium(), activeText, footerTextSize, layout.contentX),
                 layout.footerY,
                 0.0F
@@ -855,20 +855,20 @@ public class MainMenuScreen extends TitleScreen {
                 Lang.translate("Reset to default"),
                 footerTextSize,
                 scaleColorAlpha(lerpArgb(0xFFCBD4E6, 0xFFFFFFFF, themeSelectorResetHoverAnim), modalAlpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 layout.resetTextX,
                 layout.footerY,
                 0.0F
         );
 
-        context.getMatrices().pop();
+        context.pose().popPose();
         if (themeSelectorSettingsOpen) {
             renderThemeSettingsBackdrop(context, settingsModalProgress);
             renderThemeSettingsModal(context, layout, mouseX, mouseY, settingsModalProgress);
         }
     }
 
-    private void renderThemePreviewCards(DrawContext context, ThemeSelectorLayout layout, List<MenuUiSettings.PanoramaDescriptor> presets, int mouseX, int mouseY, boolean interactive, float alpha) {
+    private void renderThemePreviewCards(GuiGraphics context, ThemeSelectorLayout layout, List<MenuUiSettings.PanoramaDescriptor> presets, int mouseX, int mouseY, boolean interactive, float alpha) {
         if (presets.isEmpty()) {
             themeSelectorCardMaxScroll = 0.0F;
             themeSelectorCardScrollTarget = 0.0F;
@@ -880,7 +880,7 @@ public class MainMenuScreen extends TitleScreen {
                     text,
                     textSize,
                     scaleColorAlpha(0xFF9099AD, alpha),
-                    context.getMatrices().peek().getPositionMatrix(),
+                    context.pose().last().pose(),
                     textXForInkCenter(MsdfFonts.medium(), text, textSize, layout.panelX + layout.panelW / 2.0F),
                     textYForCapCenter(textSize, layout.cardsViewportY + layout.cardsViewportH / 2.0F),
                     0.0F
@@ -924,7 +924,7 @@ public class MainMenuScreen extends TitleScreen {
         renderThemePreviewScrollbar(context, layout, contentHeight, alpha);
     }
 
-    private void renderThemePreviewCard(DrawContext context, ThemeSelectorLayout layout, MenuUiSettings.PanoramaDescriptor preset, float cardX, float cardY, int mouseX, int mouseY, boolean interactive, float alpha) {
+    private void renderThemePreviewCard(GuiGraphics context, ThemeSelectorLayout layout, MenuUiSettings.PanoramaDescriptor preset, float cardX, float cardY, int mouseX, int mouseY, boolean interactive, float alpha) {
         float cardW = layout.cardPreviewW;
         float cardH = layout.cardTotalHeight;
         float previewX = cardX;
@@ -948,7 +948,7 @@ public class MainMenuScreen extends TitleScreen {
 
         if (preset.isRemote()) {
             // Remote cards stay visibly unavailable until their archive is installed.
-            rectangle.render(ShapeProperties.create(context.getMatrices(), previewX, previewY, previewW, previewH)
+            rectangle.render(ShapeProperties.create(context.pose(), previewX, previewY, previewW, previewH)
                     .round(menuRadius(7.0F))
                     .softness(1.0F)
                     .color(scaleColorAlpha(preset.isDownloading() ? 0x3A000000 : 0x64000000, alpha))
@@ -965,12 +965,12 @@ public class MainMenuScreen extends TitleScreen {
                 float barX = previewX + inset;
                 float barY = previewY + previewH - inset - barH;
                 float barW = previewW - inset * 2.0F;
-                rectangle.render(ShapeProperties.create(context.getMatrices(), barX, barY, barW, barH)
+                rectangle.render(ShapeProperties.create(context.pose(), barX, barY, barW, barH)
                         .round(barH / 2.0F)
                         .softness(1.0F)
                         .color(scaleColorAlpha(0x7A071017, alpha))
                         .build());
-                rectangle.render(ShapeProperties.create(context.getMatrices(), barX, barY, Math.max(1.0F, barW * progress), barH)
+                rectangle.render(ShapeProperties.create(context.pose(), barX, barY, Math.max(1.0F, barW * progress), barH)
                         .round(barH / 2.0F)
                         .softness(1.0F)
                         .color(scaleColorAlpha(0xFF28D778, alpha))
@@ -978,7 +978,7 @@ public class MainMenuScreen extends TitleScreen {
                 String percent = Math.round(progress * 100.0F) + "%";
                 float textSize = 7.0F * layout.scale;
                 MsdfRenderer.renderText(MsdfFonts.bold(), percent, textSize, scaleColorAlpha(0xFFFFFFFF, alpha),
-                        context.getMatrices().peek().getPositionMatrix(),
+                        context.pose().last().pose(),
                         textXForInkRight(MsdfFonts.bold(), percent, textSize, previewX + previewW - inset),
                         previewY + inset, 0.0F);
             } else {
@@ -990,13 +990,13 @@ public class MainMenuScreen extends TitleScreen {
 
         int previewHoverAlpha = Math.round(hoverAnim * 28.0F * alpha);
         if (previewHoverAlpha > 0) {
-            rectangle.render(ShapeProperties.create(context.getMatrices(), previewX, previewY, previewW, previewH)
+            rectangle.render(ShapeProperties.create(context.pose(), previewX, previewY, previewW, previewH)
                     .round(menuRadius(7.0F))
                     .softness(1.0F)
                     .color((previewHoverAlpha << 24) | 0xFFFFFF)
                     .build());
         }
-        rectangle.render(ShapeProperties.create(context.getMatrices(), previewX, previewY, previewW, previewH)
+        rectangle.render(ShapeProperties.create(context.pose(), previewX, previewY, previewW, previewH)
                 .round(menuRadius(7.0F))
                 .softness(1.0F)
                 .thickness(1.3F)
@@ -1011,7 +1011,7 @@ public class MainMenuScreen extends TitleScreen {
                     ? animateThemeUiValue(themeCardDeleteHoverAnims.getOrDefault(preset.getId(), 0.0F), deleteHovered ? 1.0F : 0.0F)
                     : 0.0F;
             themeCardDeleteHoverAnims.put(preset.getId(), deleteHoverAnim);
-            rectangle.render(ShapeProperties.create(context.getMatrices(), customBadgeLayout.badgeX, customBadgeLayout.badgeY, customBadgeLayout.badgeW, customBadgeLayout.badgeH)
+            rectangle.render(ShapeProperties.create(context.pose(), customBadgeLayout.badgeX, customBadgeLayout.badgeY, customBadgeLayout.badgeW, customBadgeLayout.badgeH)
                     .round(customBadgeLayout.cornerRound)
                     .softness(1.0F)
                     .thickness(1.0F)
@@ -1023,14 +1023,14 @@ public class MainMenuScreen extends TitleScreen {
                     "ZIP",
                     customBadgeLayout.badgeTextSize,
                     scaleColorAlpha(0xFFF2FAF5, alpha),
-                    context.getMatrices().peek().getPositionMatrix(),
+                    context.pose().last().pose(),
                     textXForInkCenter(MsdfFonts.bold(), "ZIP", customBadgeLayout.badgeTextSize,
                             customBadgeLayout.badgeX + customBadgeLayout.badgeW / 2.0F),
                     textYForCapCenter(customBadgeLayout.badgeTextSize, customBadgeLayout.badgeY + customBadgeLayout.badgeH / 2.0F),
                     0.0F
             );
 
-            rectangle.render(ShapeProperties.create(context.getMatrices(), customBadgeLayout.deleteX, customBadgeLayout.deleteY, customBadgeLayout.deleteSize, customBadgeLayout.deleteSize)
+            rectangle.render(ShapeProperties.create(context.pose(), customBadgeLayout.deleteX, customBadgeLayout.deleteY, customBadgeLayout.deleteSize, customBadgeLayout.deleteSize)
                     .round(customBadgeLayout.cornerRound)
                     .softness(1.0F)
                     .thickness(1.0F)
@@ -1067,7 +1067,7 @@ public class MainMenuScreen extends TitleScreen {
                 ignored -> new SettingLabel().clip(themeCardNameClip));
         nameLabel.updateHover(hovered);
         nameLabel.renderMsdf(
-                context.getMatrices(),
+                context.pose(),
                 name,
                 nameTextSize,
                 textXForInkLeft(MsdfFonts.bold(), name, nameTextSize, previewX),
@@ -1078,13 +1078,13 @@ public class MainMenuScreen extends TitleScreen {
                 scaleColorAlpha(0xFFF5F7FD, alpha)
         );
 
-        rectangle.render(ShapeProperties.create(context.getMatrices(), badgeX, badgeY, badgeOuterSize, badgeOuterSize)
+        rectangle.render(ShapeProperties.create(context.pose(), badgeX, badgeY, badgeOuterSize, badgeOuterSize)
                 .round(badgeOuterSize / 2.0F)
                 .softness(1.0F)
                 .color(scaleColorAlpha(selected ? 0xFF133926 : 0xFF2A3140, alpha))
                 .build());
         float badgeInnerOffset = (badgeOuterSize - badgeInnerSize) / 2.0F;
-        rectangle.render(ShapeProperties.create(context.getMatrices(), badgeX + badgeInnerOffset, badgeY + badgeInnerOffset, badgeInnerSize, badgeInnerSize)
+        rectangle.render(ShapeProperties.create(context.pose(), badgeX + badgeInnerOffset, badgeY + badgeInnerOffset, badgeInnerSize, badgeInnerSize)
                 .round(badgeInnerSize / 2.0F)
                 .softness(1.0F)
                 .color(scaleColorAlpha(selected ? 0xFF25E163 : 0xFF7F8798, alpha))
@@ -1107,7 +1107,7 @@ public class MainMenuScreen extends TitleScreen {
     }
 
     /** The thumbnail's anti-aliased rim blends into {@code rimColor}, so it must follow the animated outline color. */
-    private void renderPanoramaPresetPreview(DrawContext context, MenuUiSettings.PanoramaDescriptor preset, float x, float y, float size, int rimColor, float alpha) {
+    private void renderPanoramaPresetPreview(GuiGraphics context, MenuUiSettings.PanoramaDescriptor preset, float x, float y, float size, int rimColor, float alpha) {
         // A card only draws its thumbnail. Calling getRenderer() here used
         // to instantiate the full panorama and, for a custom ZIP, decode
         // and upload all six cube faces as soon as its row entered the
@@ -1116,7 +1116,7 @@ public class MainMenuScreen extends TitleScreen {
         // actually selected for the main-menu background.
         Identifier preview = preset.previewTexture();
         if (!preset.hasPreviewTexture()) {
-            rectangle.render(ShapeProperties.create(context.getMatrices(), x, y, Math.max(1.0F, size), Math.max(1.0F, size))
+            rectangle.render(ShapeProperties.create(context.pose(), x, y, Math.max(1.0F, size), Math.max(1.0F, size))
                     .round(menuRadius(7.0F))
                     .softness(1.0F)
                     .color(scaleColorAlpha(0xFF18202B, alpha))
@@ -1145,17 +1145,17 @@ public class MainMenuScreen extends TitleScreen {
      * Each modal level stacks the same full-screen dim: the selector gets exactly the dim the
      * panorama got when the selector opened, and the panorama behind both gets it twice.
      */
-    private void renderThemeSettingsBackdrop(DrawContext context, float alpha) {
-        context.getMatrices().push();
-        context.getMatrices().translate(0.0F, 0.0F, 180.0F);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), 0.0F, 0.0F, getOverlayViewportWidth(), getOverlayViewportHeight())
+    private void renderThemeSettingsBackdrop(GuiGraphics context, float alpha) {
+        context.pose().pushPose();
+        context.pose().translate(0.0F, 0.0F, 180.0F);
+        rectangle.render(ShapeProperties.create(context.pose(), 0.0F, 0.0F, getOverlayViewportWidth(), getOverlayViewportHeight())
                 .softness(1.0F)
                 .color(scaleColorAlpha(THEME_MODAL_DIM_COLOR, alpha))
                 .build());
-        context.getMatrices().pop();
+        context.pose().popPose();
     }
 
-    private void renderThemePreviewScrollbar(DrawContext context, ThemeSelectorLayout layout, float contentHeight, float alpha) {
+    private void renderThemePreviewScrollbar(GuiGraphics context, ThemeSelectorLayout layout, float contentHeight, float alpha) {
         if (themeSelectorCardMaxScroll <= 0.0F || contentHeight <= 0.0F) {
             return;
         }
@@ -1168,12 +1168,12 @@ public class MainMenuScreen extends TitleScreen {
         float thumbTravel = Math.max(0.0F, trackH - thumbH);
         float thumbY = trackY + thumbTravel * (themeSelectorCardMaxScroll <= 0.0F ? 0.0F : (themeSelectorCardScrollOffset / themeSelectorCardMaxScroll));
 
-        rectangle.render(ShapeProperties.create(context.getMatrices(), trackX, trackY, trackW, trackH)
+        rectangle.render(ShapeProperties.create(context.pose(), trackX, trackY, trackW, trackH)
                 .round(trackW / 2.0F)
                 .softness(1.0F)
                 .color(scaleColorAlpha(0x1FFFFFFF, alpha))
                 .build());
-        rectangle.render(ShapeProperties.create(context.getMatrices(), trackX, thumbY, trackW, thumbH)
+        rectangle.render(ShapeProperties.create(context.pose(), trackX, thumbY, trackW, thumbH)
                 .round(trackW / 2.0F)
                 .softness(1.0F)
                 .color(scaleColorAlpha(0x66C8D3E8, alpha))
@@ -1185,28 +1185,28 @@ public class MainMenuScreen extends TitleScreen {
      * DrawContext.enableScissor snaps to whole GUI pixels (2-4 screen pixels), which left the
      * clipped cards a visibly different distance from the footer than the panel edge.
      */
-    private void enableOverlayScissor(DrawContext context, float x, float y, float width, float height) {
+    private void enableOverlayScissor(GuiGraphics context, float x, float y, float width, float height) {
         BatchedRectangle.flushIfBatching();
-        context.draw();
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
+        context.flush();
+        Matrix4f matrix = context.pose().last().pose();
         matrix.transformPosition(x, y, 0.0F, scissorMin);
         matrix.transformPosition(x + width, y + height, 0.0F, scissorMax);
-        Window window = MinecraftClient.getInstance().getWindow();
-        double scaleFactor = window.getScaleFactor();
+        Window window = Minecraft.getInstance().getWindow();
+        double scaleFactor = window.getGuiScale();
         int left = (int) Math.round(Math.min(scissorMin.x, scissorMax.x) * scaleFactor);
         int right = (int) Math.round(Math.max(scissorMin.x, scissorMax.x) * scaleFactor);
         int top = (int) Math.round(Math.min(scissorMin.y, scissorMax.y) * scaleFactor);
         int bottom = (int) Math.round(Math.max(scissorMin.y, scissorMax.y) * scaleFactor);
-        RenderSystem.enableScissor(left, window.getFramebufferHeight() - bottom, Math.max(0, right - left), Math.max(0, bottom - top));
+        RenderSystem.enableScissor(left, window.getHeight() - bottom, Math.max(0, right - left), Math.max(0, bottom - top));
     }
 
-    private static void disableOverlayScissor(DrawContext context) {
+    private static void disableOverlayScissor(GuiGraphics context) {
         BatchedRectangle.flushIfBatching();
-        context.draw();
+        context.flush();
         RenderSystem.disableScissor();
     }
 
-    private static void renderThemeCloseIcon(DrawContext context, float centerX, float centerY, float scale, float hoverAnim, float alpha) {
+    private static void renderThemeCloseIcon(GuiGraphics context, float centerX, float centerY, float scale, float hoverAnim, float alpha) {
         renderIconInkCentered(
                 context,
                 ICON_CROSS,
@@ -1219,12 +1219,12 @@ public class MainMenuScreen extends TitleScreen {
         );
     }
 
-    private void renderThemeSettingsModal(DrawContext context, ThemeSelectorLayout themeLayout, int mouseX, int mouseY, float modalProgress) {
+    private void renderThemeSettingsModal(GuiGraphics context, ThemeSelectorLayout themeLayout, int mouseX, int mouseY, float modalProgress) {
         ThemeSettingsLayout layout = getThemeSettingsLayout(themeLayout);
         float modalAlpha = modalProgress;
         float modalYOffset = (1.0F - modalProgress) * 16.0F * layout.scale;
-        context.getMatrices().push();
-        context.getMatrices().translate(0.0F, modalYOffset, 200.0F);
+        context.pose().pushPose();
+        context.pose().translate(0.0F, modalYOffset, 200.0F);
 
         renderThemeModalPanel(context, layout.panelX, layout.panelY, layout.panelW, layout.panelH, menuRadius(10.0F), 0xFF121720, 0xFF222A39, modalAlpha);
 
@@ -1235,7 +1235,7 @@ public class MainMenuScreen extends TitleScreen {
                 title,
                 titleSize,
                 scaleColorAlpha(0xFFF6F8FE, modalAlpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.bold(), title, titleSize, layout.contentX),
                 layout.titleY,
                 0.0F
@@ -1302,11 +1302,11 @@ public class MainMenuScreen extends TitleScreen {
                 modalAlpha
         );
 
-        context.getMatrices().pop();
+        context.pose().popPose();
     }
 
-    private void renderThemeModalPanel(DrawContext context, float x, float y, float width, float height, float round, int fillColor, int outlineColor, float alpha) {
-        rectangle.render(ShapeProperties.create(context.getMatrices(), x, y, width, height)
+    private void renderThemeModalPanel(GuiGraphics context, float x, float y, float width, float height, float round, int fillColor, int outlineColor, float alpha) {
+        rectangle.render(ShapeProperties.create(context.pose(), x, y, width, height)
                 .round(round)
                 .softness(1.0F)
                 .color(scaleColorAlpha(outlineColor, alpha))
@@ -1314,7 +1314,7 @@ public class MainMenuScreen extends TitleScreen {
 
         float inset = 1.0F;
         rectangle.render(ShapeProperties.create(
-                        context.getMatrices(),
+                        context.pose(),
                         x + inset,
                         y + inset,
                         Math.max(1.0F, width - inset * 2.0F),
@@ -1327,7 +1327,7 @@ public class MainMenuScreen extends TitleScreen {
     }
 
     private void renderThemeSettingsSlider(
-            DrawContext context,
+            GuiGraphics context,
             ThemeSettingsLayout layout,
             String title,
             String subtitle,
@@ -1353,7 +1353,7 @@ public class MainMenuScreen extends TitleScreen {
                 title,
                 titleSize,
                 scaleColorAlpha(0xFFF0F4FE, alpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.bold(), title, titleSize, layout.contentX),
                 labelY,
                 0.0F
@@ -1365,14 +1365,14 @@ public class MainMenuScreen extends TitleScreen {
                 valueLabel,
                 valueSize,
                 scaleColorAlpha(0xFFCAD5EC, alpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkRight(MsdfFonts.medium(), valueLabel, valueSize, layout.contentRight),
                 labelY + capHeight(titleSize) - capHeight(valueSize),
                 0.0F
         );
 
         boolean hovered = isPointInside(mouseX, mouseY, trackX, trackY - 3.0F * layout.scale, trackWidth, trackHeight + 6.0F * layout.scale);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), trackX, trackY, trackWidth, trackHeight)
+        rectangle.render(ShapeProperties.create(context.pose(), trackX, trackY, trackWidth, trackHeight)
                 .round(trackHeight / 2.0F)
                 .softness(1.0F)
                 .thickness(1.0F)
@@ -1384,7 +1384,7 @@ public class MainMenuScreen extends TitleScreen {
         // The fill ends at the knob centre; while the knob covers all of it, its anti-aliased rim would still show.
         float fillWidth = trackWidth * clampedProgress;
         if (fillWidth > knobSize / 2.0F) {
-            rectangle.render(ShapeProperties.create(context.getMatrices(), trackX, trackY, fillWidth, trackHeight)
+            rectangle.render(ShapeProperties.create(context.pose(), trackX, trackY, fillWidth, trackHeight)
                     .round(Math.min(trackHeight, fillWidth) / 2.0F)
                     .softness(1.0F)
                     .color(scaleColorAlpha(0xFF4F9CFF, alpha))
@@ -1393,7 +1393,7 @@ public class MainMenuScreen extends TitleScreen {
 
         float knobX = trackX + trackWidth * clampedProgress - knobSize / 2.0F;
         float knobY = trackY - (knobSize - trackHeight) / 2.0F;
-        rectangle.render(ShapeProperties.create(context.getMatrices(), knobX, knobY, knobSize, knobSize)
+        rectangle.render(ShapeProperties.create(context.pose(), knobX, knobY, knobSize, knobSize)
                 .round(knobSize / 2.0F)
                 .softness(1.0F)
                 .thickness(1.0F)
@@ -1406,7 +1406,7 @@ public class MainMenuScreen extends TitleScreen {
                 subtitle,
                 subtitleSize,
                 scaleColorAlpha(0xFF8E99AF, alpha),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.medium(), subtitle, subtitleSize, layout.contentX),
                 trackY + trackHeight + THEME_SLIDER_INNER_GAP * layout.scale,
                 0.0F
@@ -1417,7 +1417,7 @@ public class MainMenuScreen extends TitleScreen {
      * Two-line tooltip above a button. The box is sized from the visible content so the padding is the same on
      * all four sides: title cap top, line-two bottom, leftmost and rightmost ink.
      */
-    private void renderTwoLineTooltip(DrawContext context, MainMenuButtonWidget button, String title, Identifier icon, float iconHeight, String line) {
+    private void renderTwoLineTooltip(GuiGraphics context, MainMenuButtonWidget button, String title, Identifier icon, float iconHeight, String line) {
         if (button == null || !button.isHovered()) {
             return;
         }
@@ -1439,21 +1439,21 @@ public class MainMenuScreen extends TitleScreen {
         float contentX = x + pad;
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), title, titleSize, TOOLTIP_TEXT_COLOR,
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.bold(), title, titleSize, contentX), y + pad, 0.0F
         );
         float lineCenterY = y + h - pad - lineHeight / 2.0F;
         renderIconInkCentered(context, icon, contentX + iconInkW / 2.0F, lineCenterY, iconHeight, ICON_TINT_COLOR);
         MsdfRenderer.renderText(
                 MsdfFonts.medium(), line, lineSize, TOOLTIP_TEXT_COLOR,
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.medium(), line, lineSize, contentX + iconInkW + iconGap),
                 textYForCapCenter(lineSize, lineCenterY), 0.0F
         );
     }
 
-    private void renderTooltipBox(DrawContext context, float x, float y, float w, float h) {
-        rectangle.render(ShapeProperties.create(context.getMatrices(), x, y, w, h)
+    private void renderTooltipBox(GuiGraphics context, float x, float y, float w, float h) {
+        rectangle.render(ShapeProperties.create(context.pose(), x, y, w, h)
                 .round(menuRadius(6.0F))
                 .softness(1.1F)
                 .thickness(1.4F)
@@ -1467,7 +1467,7 @@ public class MainMenuScreen extends TitleScreen {
         return Math.max(8, Math.round(10.0F * phaze$menuScale()));
     }
 
-    private void renderFooterTexts(DrawContext context, float overlayWidth, float overlayHeight) {
+    private void renderFooterTexts(GuiGraphics context, float overlayWidth, float overlayHeight) {
         float scale = phaze$menuScale();
         float footerSize = 12.0F * scale;
         float margin = screenMargin();
@@ -1479,7 +1479,7 @@ public class MainMenuScreen extends TitleScreen {
                 FOOTER_LEFT_TEXT,
                 footerSize,
                 footerColor,
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textXForInkLeft(MsdfFonts.medium(), FOOTER_LEFT_TEXT, footerSize, margin),
                 footerTextY,
                 0.0F
@@ -1491,7 +1491,7 @@ public class MainMenuScreen extends TitleScreen {
                 rightFooterText,
                 footerSize,
                 footerColor,
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 Math.max(margin, textXForInkRight(MsdfFonts.medium(), rightFooterText, footerSize, overlayWidth - margin)),
                 footerTextY,
                 0.0F
@@ -1507,12 +1507,12 @@ public class MainMenuScreen extends TitleScreen {
         return radius * MenuUiSettings.getInstance().getGuiScale() / MenuUiSettings.DEFAULT_GUI_SCALE;
     }
 
-    private static void renderMenuIconPrecise(DrawContext context, Identifier icon, float x, float y, float width, float height, int color) {
+    private static void renderMenuIconPrecise(GuiGraphics context, Identifier icon, float x, float y, float width, float height, int color) {
         renderMenuIconPrecise(context, icon, x, y, width, height, color, 0.0F, 0.42F);
     }
 
     private static void renderMenuIconPrecise(
-            DrawContext context,
+            GuiGraphics context,
             Identifier icon,
             float x,
             float y,
@@ -1538,7 +1538,7 @@ public class MainMenuScreen extends TitleScreen {
         }
         FittedIconRect fittedRect = fitIconRect(x, y, width, height, getIconAspectRatio(icon), true);
         Render2DUtil.drawTexture(
-                context.getMatrices(),
+                context.pose(),
                 icon,
                 fittedRect.x(),
                 fittedRect.x() + fittedRect.width(),
@@ -1647,7 +1647,7 @@ public class MainMenuScreen extends TitleScreen {
     }
 
     /** Draws an icon whose visible shape, not its padded atlas cell, is centred on the given point. */
-    private static void renderIconInkCentered(DrawContext context, Identifier icon, float centerX, float centerY, float height,
+    private static void renderIconInkCentered(GuiGraphics context, Identifier icon, float centerX, float centerY, float height,
                                               int color, float msdfThickness, float msdfSmoothness) {
         UiMsdfIconAtlas.IconInk ink = UiMsdfIconAtlas.ink(icon);
         float width = height * getIconAspectRatio(icon);
@@ -1655,7 +1655,7 @@ public class MainMenuScreen extends TitleScreen {
                 width, height, color, msdfThickness, msdfSmoothness);
     }
 
-    private static void renderIconInkCentered(DrawContext context, Identifier icon, float centerX, float centerY, float height, int color) {
+    private static void renderIconInkCentered(GuiGraphics context, Identifier icon, float centerX, float centerY, float height, int color) {
         renderIconInkCentered(context, icon, centerX, centerY, height, color, 0.0F, 0.42F);
     }
 
@@ -1737,7 +1737,7 @@ public class MainMenuScreen extends TitleScreen {
     }
 
     private void updateOverlayMetrics() {
-        Window currentWindow = MinecraftClient.getInstance().getWindow();
+        Window currentWindow = Minecraft.getInstance().getWindow();
         if (currentWindow == null) {
             overlayScaleFactor = PREFERRED_OVERLAY_SCALE;
             overlayRenderScale = 1.0F;
@@ -1746,26 +1746,26 @@ public class MainMenuScreen extends TitleScreen {
             return;
         }
 
-        int framebufferWidth = Math.max(1, currentWindow.getFramebufferWidth());
-        int framebufferHeight = Math.max(1, currentWindow.getFramebufferHeight());
+        int framebufferWidth = Math.max(1, currentWindow.getWidth());
+        int framebufferHeight = Math.max(1, currentWindow.getHeight());
         double maxScaleByWidth = framebufferWidth / (double) DEFAULT_OVERLAY_WIDTH;
         double maxScaleByHeight = framebufferHeight / (double) DEFAULT_OVERLAY_HEIGHT;
         double safePreferredScale = Math.min(PREFERRED_OVERLAY_SCALE, Math.min(maxScaleByWidth, maxScaleByHeight));
 
         overlayScaleFactor = Math.max(MIN_OVERLAY_SCALE, safePreferredScale);
-        overlayRenderScale = (float) (overlayScaleFactor / currentWindow.getScaleFactor());
+        overlayRenderScale = (float) (overlayScaleFactor / currentWindow.getGuiScale());
         overlayViewportWidth = Math.max(1, (int) Math.floor(framebufferWidth / overlayScaleFactor));
         overlayViewportHeight = Math.max(1, (int) Math.floor(framebufferHeight / overlayScaleFactor));
     }
 
     private int getOverlayViewportWidth() {
-        Window currentWindow = MinecraftClient.getInstance().getWindow();
-        return overlayViewportWidth > 0 ? overlayViewportWidth : currentWindow != null ? currentWindow.getScaledWidth() : DEFAULT_OVERLAY_WIDTH;
+        Window currentWindow = Minecraft.getInstance().getWindow();
+        return overlayViewportWidth > 0 ? overlayViewportWidth : currentWindow != null ? currentWindow.getGuiScaledWidth() : DEFAULT_OVERLAY_WIDTH;
     }
 
     private int getOverlayViewportHeight() {
-        Window currentWindow = MinecraftClient.getInstance().getWindow();
-        return overlayViewportHeight > 0 ? overlayViewportHeight : currentWindow != null ? currentWindow.getScaledHeight() : DEFAULT_OVERLAY_HEIGHT;
+        Window currentWindow = Minecraft.getInstance().getWindow();
+        return overlayViewportHeight > 0 ? overlayViewportHeight : currentWindow != null ? currentWindow.getGuiScaledHeight() : DEFAULT_OVERLAY_HEIGHT;
     }
 
     private float toOverlayCoordinate(double value) {
@@ -2059,7 +2059,7 @@ public class MainMenuScreen extends TitleScreen {
     }
 
     @Override
-    public void resize(MinecraftClient client, int width, int height) {
+    public void resize(Minecraft client, int width, int height) {
         super.resize(client, width, height);
         init(client, width, height);
     }
@@ -2215,9 +2215,9 @@ public class MainMenuScreen extends TitleScreen {
     }
 
     @Override
-    public void onFilesDropped(List<Path> paths) {
+    public void onFilesDrop(List<Path> paths) {
         if (!themeSelectorOpen || themeSelectorSettingsOpen) {
-            super.onFilesDropped(paths);
+            super.onFilesDrop(paths);
             return;
         }
 
@@ -2251,7 +2251,7 @@ public class MainMenuScreen extends TitleScreen {
                     return true;
                 }
                 if (Screen.hasControlDown() && keyCode == GLFW.GLFW_KEY_V) {
-                    String clipboard = this.client != null ? this.client.keyboard.getClipboard() : "";
+                    String clipboard = this.minecraft != null ? this.minecraft.keyboardHandler.getClipboard() : "";
                     if (clipboard != null && !clipboard.isEmpty()) {
                         themeSelectorSearchQuery = sanitizeThemeSelectorSearch(themeSelectorSearchQuery + clipboard);
                     }
@@ -2279,7 +2279,7 @@ public class MainMenuScreen extends TitleScreen {
         return super.charTyped(chr, modifiers);
     }
 
-    private void renderThemeSelectorSearchText(DrawContext context, ThemeSelectorLayout layout, float alpha) {
+    private void renderThemeSelectorSearchText(GuiGraphics context, ThemeSelectorLayout layout, float alpha) {
         String displayText = themeSelectorSearchQuery.isEmpty() && !themeSelectorSearchFocused ? Lang.translate("Search...") : themeSelectorSearchQuery;
         float textSize = 8.7F * layout.scale;
         int textColor = scaleColorAlpha(themeSelectorSearchQuery.isEmpty() && !themeSelectorSearchFocused ? 0xFF9099AD : 0xFFE6ECFA, alpha);
@@ -2293,7 +2293,7 @@ public class MainMenuScreen extends TitleScreen {
                 displayText,
                 textSize,
                 textColor,
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 textX,
                 textY,
                 0.0F
@@ -2305,7 +2305,7 @@ public class MainMenuScreen extends TitleScreen {
                     : textX + MsdfFonts.medium().getInkRight(themeSelectorSearchQuery, textSize) + 1.5F * layout.scale;
             float caretY = layout.searchY + 6.0F * layout.scale;
             float caretH = layout.searchH - 12.0F * layout.scale;
-            rectangle.render(ShapeProperties.create(context.getMatrices(), caretX, caretY, Math.max(1.0F, 1.1F * layout.scale), Math.max(5.0F, caretH))
+            rectangle.render(ShapeProperties.create(context.pose(), caretX, caretY, Math.max(1.0F, 1.1F * layout.scale), Math.max(5.0F, caretH))
                     .round(menuRadius(1.0F))
                     .softness(1.0F)
                     .color(scaleColorAlpha(0xFFD8E2F8, alpha))
@@ -2336,7 +2336,7 @@ public class MainMenuScreen extends TitleScreen {
         return builder.toString();
     }
 
-    private static class MainMenuButtonWidget extends ButtonWidget {
+    private static class MainMenuButtonWidget extends Button {
         private enum ButtonVisualStyle {
             DEFAULT,
             TOP_BAR_ICON
@@ -2349,28 +2349,28 @@ public class MainMenuScreen extends TitleScreen {
         private float hoverAnim = 0.0F;
         private long lastFrameTimeNs = -1L;
 
-        MainMenuButtonWidget(int x, int y, int width, int height, Text message, Identifier leftIcon, PressAction onPress) {
+        MainMenuButtonWidget(int x, int y, int width, int height, Component message, Identifier leftIcon, OnPress onPress) {
             this(x, y, width, height, message, leftIcon, false, ButtonVisualStyle.DEFAULT, 1.0F, onPress);
         }
 
-        MainMenuButtonWidget(int x, int y, int width, int height, Text message, Identifier leftIcon, float iconScaleMultiplier, PressAction onPress) {
+        MainMenuButtonWidget(int x, int y, int width, int height, Component message, Identifier leftIcon, float iconScaleMultiplier, OnPress onPress) {
             this(x, y, width, height, message, leftIcon, false, ButtonVisualStyle.DEFAULT, iconScaleMultiplier, onPress);
         }
 
-        MainMenuButtonWidget(int x, int y, int width, int height, Text message, Identifier leftIcon, ButtonVisualStyle visualStyle, float iconScaleMultiplier, PressAction onPress) {
+        MainMenuButtonWidget(int x, int y, int width, int height, Component message, Identifier leftIcon, ButtonVisualStyle visualStyle, float iconScaleMultiplier, OnPress onPress) {
             this(x, y, width, height, message, leftIcon, false, visualStyle, iconScaleMultiplier, onPress);
         }
 
-        MainMenuButtonWidget(int x, int y, int width, int height, Text message, Identifier leftIcon, boolean dangerStyle, PressAction onPress) {
+        MainMenuButtonWidget(int x, int y, int width, int height, Component message, Identifier leftIcon, boolean dangerStyle, OnPress onPress) {
             this(x, y, width, height, message, leftIcon, dangerStyle, ButtonVisualStyle.DEFAULT, 1.0F, onPress);
         }
 
-        MainMenuButtonWidget(int x, int y, int width, int height, Text message, Identifier leftIcon, boolean dangerStyle, float iconScaleMultiplier, PressAction onPress) {
+        MainMenuButtonWidget(int x, int y, int width, int height, Component message, Identifier leftIcon, boolean dangerStyle, float iconScaleMultiplier, OnPress onPress) {
             this(x, y, width, height, message, leftIcon, dangerStyle, ButtonVisualStyle.DEFAULT, iconScaleMultiplier, onPress);
         }
 
-        MainMenuButtonWidget(int x, int y, int width, int height, Text message, Identifier leftIcon, boolean dangerStyle, ButtonVisualStyle visualStyle, float iconScaleMultiplier, PressAction onPress) {
-            super(x, y, width, height, message, onPress, DEFAULT_NARRATION_SUPPLIER);
+        MainMenuButtonWidget(int x, int y, int width, int height, Component message, Identifier leftIcon, boolean dangerStyle, ButtonVisualStyle visualStyle, float iconScaleMultiplier, OnPress onPress) {
+            super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
             this.leftIcon = leftIcon;
             this.dangerStyle = dangerStyle;
             this.visualStyle = visualStyle;
@@ -2383,7 +2383,7 @@ public class MainMenuScreen extends TitleScreen {
         }
 
         @Override
-        protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+        protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             boolean hovered = this.isHovered();
             boolean topBarIconStyle = visualStyle == ButtonVisualStyle.TOP_BAR_ICON && this.getMessage().getString().isEmpty();
@@ -2411,10 +2411,10 @@ public class MainMenuScreen extends TitleScreen {
             int hoverOverlayAlpha = dangerStyle ? (int) (hoverAnim * 14.0F) : (topBarIconStyle ? (int) (hoverAnim * 10.0F) : (int) (hoverAnim * 26.0F));
             int hoverOverlay = (hoverOverlayAlpha << 24) | hoverOverlayBase;
 
-            MainMenuScreen screen = (MainMenuScreen) MinecraftClient.getInstance().currentScreen;
+            MainMenuScreen screen = (MainMenuScreen) Minecraft.getInstance().screen;
             if (screen != null) {
                 screen.rectangle.render(ShapeProperties.create(
-                                context.getMatrices(),
+                                context.pose(),
                                 this.getX(),
                                 this.getY(),
                                 this.width,
@@ -2428,7 +2428,7 @@ public class MainMenuScreen extends TitleScreen {
                         .build());
                 if (hoverAnim > 0.001F) {
                     screen.rectangle.render(ShapeProperties.create(
-                                    context.getMatrices(),
+                                    context.pose(),
                                     this.getX(),
                                     this.getY(),
                                     this.width,
@@ -2474,7 +2474,7 @@ public class MainMenuScreen extends TitleScreen {
                         label,
                         size,
                         textColor,
-                        context.getMatrices().peek().getPositionMatrix(),
+                        context.pose().last().pose(),
                         textX,
                         textYForCapCenter(size, centerY),
                         0.0F

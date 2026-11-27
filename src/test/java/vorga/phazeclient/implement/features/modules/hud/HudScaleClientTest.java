@@ -3,16 +3,16 @@ package vorga.phazeclient.implement.features.modules.hud;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.world.WorldCreator;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.scoreboard.ScoreboardDisplaySlot;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.scores.DisplaySlot;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.core.Main;
@@ -29,8 +29,8 @@ public final class HudScaleClientTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
         SavedState saved = context.computeOnClient(client -> {
-            check(System.getProperty("fabric.client.gametest") != null && client.world == null
-                            && client.runDirectory.toPath().toAbsolutePath().normalize().getParent().getFileName()
+            check(System.getProperty("fabric.client.gametest") != null && client.level == null
+                            && client.gameDirectory.toPath().toAbsolutePath().normalize().getParent().getFileName()
                             .equals(Path.of("build")), "HUD screenshots require an isolated build/ runner");
             return SavedState.capture(client);
         });
@@ -52,41 +52,41 @@ public final class HudScaleClientTest implements FabricClientGameTest {
                     }
                 }
                 HudOptimizer.getInstance().setStateSilent(false);
-                client.options.hudHidden = false;
+                client.options.hideGui = false;
                 client.options.pauseOnLostFocus = false;
-                client.options.getGuiScale().setValue(2);
-                client.options.getViewDistance().setValue(2);
+                client.options.guiScale().set(2);
+                client.options.renderDistance().set(2);
             });
             context.getInput().resizeWindow(1280, 720);
             world = context.worldBuilder().adjustSettings(creator -> {
-                creator.setWorldName("Phaze HUD 3x visual reference");
-                creator.setGameMode(WorldCreator.Mode.CREATIVE);
+                creator.setName("Phaze HUD 3x visual reference");
+                creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
                 creator.setDifficulty(Difficulty.PEACEFUL);
             }).create();
             world.getClientWorld().waitForChunksRender();
             world.getServer().runOnServer(server -> {
-                var player = server.getPlayerManager().getPlayerList().getFirst();
-                player.equipStack(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
-                player.equipStack(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
-                player.equipStack(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
-                player.equipStack(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+                var player = server.getPlayerList().getPlayers().getFirst();
+                player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+                player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+                player.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+                player.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
                 Item[] items = {Items.DIAMOND, Items.GOLD_INGOT, Items.IRON_INGOT, Items.GRASS_BLOCK,
                         Items.OAK_LOG, Items.STONE, Items.APPLE, Items.EMERALD, Items.REDSTONE};
                 for (int slot = 9; slot < 36; slot++) {
-                    player.getInventory().setStack(slot, new ItemStack(items[(slot - 9) % items.length], 64));
+                    player.getInventory().setItem(slot, new ItemStack(items[(slot - 9) % items.length], 64));
                 }
-                player.currentScreenHandler.sendContentUpdates();
+                player.containerMenu.broadcastChanges();
             });
             context.waitFor(client -> client.player != null && client.getOverlay() == null
-                    && client.player.getEquippedStack(EquipmentSlot.HEAD).isOf(Items.DIAMOND_HELMET)
-                    && client.player.getInventory().getStack(9).isOf(Items.DIAMOND));
+                    && client.player.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET)
+                    && client.player.getInventory().getItem(9).is(Items.DIAMOND));
             context.runOnClient(client -> {
                 client.setScreen(null);
                 var armor = ArmorHud.getInstance();
                 armor.setHudScale(8);
                 check(armor.getHudScale() == 3 && armor.getRenderHudScale() == 6,
                         "Armor clamps old large scales to 3x, preserving the 108px reference row spacing");
-                armor.setHudX(client.getWindow().getWidth() - 300);
+                armor.setHudX(client.getWindow().getScreenWidth() - 300);
                 armor.setHudY(24);
                 armor.setStateSilent(true);
                 show(FpsHud.getInstance(), 24, 24);
@@ -105,9 +105,9 @@ public final class HudScaleClientTest implements FabricClientGameTest {
             world.getServer().runCommand("scoreboard players set Second hud_scale 528");
             world.getServer().runCommand("scoreboard objectives setdisplay sidebar hud_scale");
             context.waitFor(client -> {
-                var objective = client.world.getScoreboard().getObjectiveForSlot(ScoreboardDisplaySlot.SIDEBAR);
+                var objective = client.level.getScoreboard().getDisplayObjective(DisplaySlot.SIDEBAR);
                 return objective != null && objective.getName().equals("hud_scale")
-                        && client.world.getScoreboard().getScoreboardEntries(objective).size() == 2;
+                        && client.level.getScoreboard().listPlayerScores(objective).size() == 2;
             });
             context.runOnClient(client -> {
                 InventoryHud.getInstance().setStateSilent(false);
@@ -136,7 +136,7 @@ public final class HudScaleClientTest implements FabricClientGameTest {
 
     private static void screenshot(ClientGameTestContext context, String name) {
         context.runOnClient(client -> {
-            for (int i = 0; i < 5; i++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
+            for (int i = 0; i < 5; i++) client.gameRenderer.render(DeltaTracker.ZERO, true);
         });
         System.out.println("HUD 3x screenshot: " + context.takeScreenshot(name));
     }
@@ -168,24 +168,24 @@ public final class HudScaleClientTest implements FabricClientGameTest {
     private record SavedState(Screen screen, int width, int height, int guiScale, int viewDistance, boolean hidden,
                               boolean pauseOnLostFocus, boolean optimizer, List<SavedHud> huds,
                               Consumer<Setting> settings, Consumer<Module> modules) {
-        static SavedState capture(MinecraftClient client) {
+        static SavedState capture(Minecraft client) {
             List<SavedHud> huds = new ArrayList<>();
             for (Module module : Main.getInstance().getModuleProvider().getModules()) {
                 if (module instanceof RectHudModule || module instanceof ArmorHud) huds.add(SavedHud.capture(module));
             }
-            return new SavedState(client.currentScreen, client.getWindow().getWidth(), client.getWindow().getHeight(),
-                    client.options.getGuiScale().getValue(), client.options.getViewDistance().getValue(),
-                    client.options.hudHidden, client.options.pauseOnLostFocus, HudOptimizer.getInstance().state, huds,
+            return new SavedState(client.screen, client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight(),
+                    client.options.guiScale().get(), client.options.renderDistance().get(),
+                    client.options.hideGui, client.options.pauseOnLostFocus, HudOptimizer.getInstance().state, huds,
                     listener(Setting.class, "globalChangeListener"), listener(Module.class, "globalStateChangeListener"));
         }
 
-        void restore(MinecraftClient client) {
+        void restore(Minecraft client) {
             try {
                 huds.forEach(SavedHud::restore);
                 HudOptimizer.getInstance().setStateSilent(optimizer);
-                client.options.getGuiScale().setValue(guiScale);
-                client.options.getViewDistance().setValue(viewDistance);
-                client.options.hudHidden = hidden;
+                client.options.guiScale().set(guiScale);
+                client.options.renderDistance().set(viewDistance);
+                client.options.hideGui = hidden;
                 client.options.pauseOnLostFocus = pauseOnLostFocus;
                 client.setScreen(screen);
             } finally {

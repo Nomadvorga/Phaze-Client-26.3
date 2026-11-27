@@ -1,17 +1,16 @@
 package vorga.phazeclient.implement.menu.font;
 
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
 import vorga.phazeclient.api.system.font.FontRenderer;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.base.util.color.ColorUtil;
 import vorga.phazeclient.base.util.math.MathUtil;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.Font;
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
 
 /** FontRenderer-compatible menu adapter. No draw/measurement path uses legacy glyph maps. */
 public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRenderer {
@@ -60,7 +59,7 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
     }
 
     @Override
-    public float getStringWidth(Text text) {
+    public float getStringWidth(Component text) {
         return getStringWidth(styled(text));
     }
 
@@ -71,12 +70,12 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
     }
 
     @Override
-    public float getStringHeight(Text text) {
+    public float getStringHeight(Component text) {
         return getStringHeight(styled(text));
     }
 
     @Override
-    public void drawString(MatrixStack matrix, String text, double x, double y, int color) {
+    public void drawString(PoseStack matrix, String text, double x, double y, int color) {
         draw(matrix, text, x, msdfY(y), color);
     }
 
@@ -87,32 +86,32 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
     }
 
     @Override
-    public void draw(MatrixStack matrix, String text, double x, double top, int color) {
+    public void draw(PoseStack matrix, String text, double x, double top, int color) {
         if ((color >>> 24) == 0) return;
         for (GuiTextLayout.Run run : layout(text).runs) {
             MsdfRenderer.renderText(atlas(run.bold()), run.text(), size, GuiTextLayout.color(color, run.rgb()),
-                    matrix.peek().getPositionMatrix(), (float) x + run.x(), (float) top + run.y(), 0.0F);
+                    matrix.last().pose(), (float) x + run.x(), (float) top + run.y(), 0.0F);
         }
     }
 
     @Override
-    public void drawText(MatrixStack matrix, Text text, double x, double y) {
+    public void drawText(PoseStack matrix, Component text, double x, double y) {
         drawString(matrix, styled(text), x, y, ColorUtil.getText());
     }
 
     @Override
-    public void findStyle(StringBuilder builder, Text text) {
+    public void findStyle(StringBuilder builder, Component text) {
         if (text == null) return;
         text.visit((style, content) -> {
             builder.append("§r");
-            if (style.getColor() != null) builder.append('⏏').append(style.getColor().getRgb()).append('⏏');
+            if (style.getColor() != null) builder.append('⏏').append(style.getColor().getValue()).append('⏏');
             if (style.isBold()) builder.append("§l");
             builder.append(content);
             return java.util.Optional.empty();
-        }, net.minecraft.text.Style.EMPTY);
+        }, net.minecraft.network.chat.Style.EMPTY);
     }
 
-    private String styled(Text text) {
+    private String styled(Component text) {
         if (text == null) return "";
         StringBuilder builder = new StringBuilder();
         findStyle(builder, text);
@@ -120,12 +119,12 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
     }
 
     @Override
-    public void drawCenteredString(MatrixStack matrix, String text, double x, double y, int color) {
+    public void drawCenteredString(PoseStack matrix, String text, double x, double y, int color) {
         drawString(matrix, text, x - getStringWidth(text) / 2.0F, y, color);
     }
 
     @Override
-    public void drawStringWithScroll(MatrixStack matrix, String text, double x, double y, float width, int color) {
+    public void drawStringWithScroll(PoseStack matrix, String text, double x, double y, float width, int color) {
         String source = text == null ? "" : text;
         String separated = source + "  |  ";
         float textWidth = getStringWidth(separated);
@@ -134,22 +133,22 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
     }
 
     @Override
-    public void drawGradientString(MatrixStack matrix, String text, double x, double y, int start, int end) {
+    public void drawGradientString(PoseStack matrix, String text, double x, double y, int start, int end) {
         gradient(matrix, text, x, y, start, end, false, 0, 0);
     }
 
     @Override
-    public void drawAnimatedGradientString(MatrixStack matrix, String text, double x, double y, int start, int end) {
+    public void drawAnimatedGradientString(PoseStack matrix, String text, double x, double y, int start, int end) {
         drawAnimatedGradientString(matrix, text, x, y, start, end, Math.PI, 5.0);
     }
 
     @Override
-    public void drawAnimatedGradientString(MatrixStack matrix, String text, double x, double y,
+    public void drawAnimatedGradientString(PoseStack matrix, String text, double x, double y,
                                            int start, int end, double waveLength, double speed) {
         gradient(matrix, text, x, y, start, end, true, waveLength, speed);
     }
 
-    private void gradient(MatrixStack matrix, String text, double x, double y, int start, int end,
+    private void gradient(PoseStack matrix, String text, double x, double y, int start, int end,
                           boolean animated, double waveLength, double speed) {
         GuiTextLayout layout = layout(text);
         double time = System.currentTimeMillis() / 1000.0;
@@ -159,7 +158,7 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
             if (animated) t = (float) ((Math.sin(t * waveLength - time * speed) + 1.0) * 0.5);
             int color = GuiTextLayout.color(GuiTextLayout.mix(start, end, t), glyph.rgb());
             if ((color >>> 24) == 0) continue;
-            MsdfRenderer.renderText(atlas(glyph.bold()), glyph.text(), size, color, matrix.peek().getPositionMatrix(),
+            MsdfRenderer.renderText(atlas(glyph.bold()), glyph.text(), size, color, matrix.last().pose(),
                     (float) x + glyph.x(), msdfY(y) + glyph.y(), 0.0F);
         }
     }

@@ -5,14 +5,14 @@
  */
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.hit.HitResult;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.HitResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
@@ -32,12 +32,12 @@ import vorga.phazeclient.implement.features.modules.other.NoRender;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
 
 /**
- * Consolidated mixin for {@link MinecraftClient}, merging the previous
+ * Consolidated mixin for {@link Minecraft}, merging the previous
  * six sibling mixins (NoGlow, HitRange, FastExp, Framebuffer, DoAttack,
  * FakeFps). Each original injector is preserved with a unique
  * {@code phaze$} method name; shadow fields are combined.
  */
-@Mixin(MinecraftClient.class)
+@Mixin(Minecraft.class)
 public abstract class MinecraftClientMixin {
     @Unique
     private boolean phaze$redirectingMainMenuInRender;
@@ -46,19 +46,19 @@ public abstract class MinecraftClientMixin {
     // Shared shadows
     // ---------------------------------------------------------------
 
-    @Shadow private int itemUseCooldown;
+    @Shadow private int rightClickDelay;
 
-    @Shadow public HitResult crosshairTarget;
+    @Shadow public HitResult hitResult;
 
-    @Shadow @Mutable private static int currentFps;
+    @Shadow @Mutable private static int fps;
 
-    @Shadow public Screen currentScreen;
+    @Shadow public Screen screen;
 
     // ---------------------------------------------------------------
     // NoGlow: cancel hasOutline when toggle is on
     // ---------------------------------------------------------------
 
-    @Inject(method = "hasOutline(Lnet/minecraft/entity/Entity;)Z",
+    @Inject(method = "shouldEntityAppearGlowing(Lnet/minecraft/world/entity/Entity;)Z",
             at = @At("HEAD"),
             cancellable = true)
     private void phaze$skipGlowOutline(Entity entity, CallbackInfoReturnable<Boolean> cir) {
@@ -90,12 +90,12 @@ public abstract class MinecraftClientMixin {
             return;
         }
 
-        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return;
         }
 
-        PlayerEntity nearest = player.getWorld().getClosestPlayer(
+        Player nearest = player.level().getNearestPlayer(
                 player.getX(),
                 player.getY(),
                 player.getZ(),
@@ -107,7 +107,7 @@ public abstract class MinecraftClientMixin {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void phaze$ensureCustomMainMenuBeforeFrame(CallbackInfo ci) {
-        MinecraftClient client = (MinecraftClient) (Object) this;
+        Minecraft client = (Minecraft) (Object) this;
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }
@@ -115,24 +115,24 @@ public abstract class MinecraftClientMixin {
             return;
         }
 
-        if (this.currentScreen == null && client.world == null) {
+        if (this.screen == null && client.level == null) {
             client.setScreen(new MainMenuScreen());
             return;
         }
 
-        if (this.currentScreen instanceof TitleScreen
-                && !(this.currentScreen instanceof MainMenuScreen)) {
+        if (this.screen instanceof TitleScreen
+                && !(this.screen instanceof MainMenuScreen)) {
             client.setScreen(new MainMenuScreen());
         }
     }
 
-    @Inject(method = "render", at = @At("HEAD"))
+    @Inject(method = "runTick", at = @At("HEAD"))
     private void phaze$ensureCustomMainMenuDuringRender(boolean tick, CallbackInfo ci) {
         if (this.phaze$redirectingMainMenuInRender) {
             return;
         }
 
-        MinecraftClient client = (MinecraftClient) (Object) this;
+        Minecraft client = (Minecraft) (Object) this;
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }
@@ -141,9 +141,9 @@ public abstract class MinecraftClientMixin {
         }
 
         boolean shouldOpenMainMenu =
-                (this.currentScreen == null && client.world == null)
-                        || (this.currentScreen instanceof TitleScreen
-                        && !(this.currentScreen instanceof MainMenuScreen));
+                (this.screen == null && client.level == null)
+                        || (this.screen instanceof TitleScreen
+                        && !(this.screen instanceof MainMenuScreen));
 
         if (!shouldOpenMainMenu) {
             return;
@@ -161,10 +161,10 @@ public abstract class MinecraftClientMixin {
     // FastExp: zero out the item-use cooldown each input tick
     // ---------------------------------------------------------------
 
-    @Inject(method = "handleInputEvents", at = @At("HEAD"))
+    @Inject(method = "handleKeybinds", at = @At("HEAD"))
     private void phaze$bypassExperienceBottleCooldown(CallbackInfo ci) {
         if (FastExp.shouldFastThrow()) {
-            this.itemUseCooldown = 0;
+            this.rightClickDelay = 0;
         }
     }
 
@@ -172,9 +172,9 @@ public abstract class MinecraftClientMixin {
     // Framebuffer: redirect render-layer rebinds to the innermost HUD capture
     // ---------------------------------------------------------------
 
-    @Inject(method = "getFramebuffer", at = @At("HEAD"), cancellable = true)
-    private void phaze$redirectFramebufferToBatchCapture(CallbackInfoReturnable<Framebuffer> cir) {
-        Framebuffer snapshot = CardSnapshotCache.getActiveCaptureFramebuffer();
+    @Inject(method = "getMainRenderTarget", at = @At("HEAD"), cancellable = true)
+    private void phaze$redirectFramebufferToBatchCapture(CallbackInfoReturnable<RenderTarget> cir) {
+        RenderTarget snapshot = CardSnapshotCache.getActiveCaptureFramebuffer();
         if (snapshot != null) {
             cir.setReturnValue(snapshot);
             return;
@@ -182,7 +182,7 @@ public abstract class MinecraftClientMixin {
         if (HudBuffer.activeCaptureTarget < 0) {
             return;
         }
-        Framebuffer fbo = HudBuffer.getActiveCaptureFramebuffer();
+        RenderTarget fbo = HudBuffer.getActiveCaptureFramebuffer();
         if (fbo != null) {
             cir.setReturnValue(fbo);
         }
@@ -192,13 +192,13 @@ public abstract class MinecraftClientMixin {
     // DoAttack: notify ReachHud on air-swing
     // ---------------------------------------------------------------
 
-    @Inject(method = "doAttack", at = @At("HEAD"))
+    @Inject(method = "startAttack", at = @At("HEAD"))
     private void phaze$reachHudAirSwingReset(CallbackInfoReturnable<Boolean> cir) {
         ReachHud reachHud = ReachHud.getInstance();
         if (!reachHud.isEnabled()) {
             return;
         }
-        if (crosshairTarget == null || crosshairTarget.getType() != HitResult.Type.ENTITY) {
+        if (hitResult == null || hitResult.getType() != HitResult.Type.ENTITY) {
             reachHud.notifyAirSwing();
         }
     }
@@ -207,18 +207,18 @@ public abstract class MinecraftClientMixin {
     // FakeFps: rewrite getCurrentFps + the static field
     // ---------------------------------------------------------------
 
-    @Inject(method = "getCurrentFps", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getFps", at = @At("HEAD"), cancellable = true)
     private void phaze$fakeFps(CallbackInfoReturnable<Integer> cir) {
         FakeFps module = FakeFps.getInstance();
         if (module == null || !module.isEnabled()) {
             return;
         }
         int fake = module.getFakeFps();
-        currentFps = fake;
+        fps = fake;
         cir.setReturnValue(fake);
     }
 
-    @Inject(method = "getWindowTitle", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "createTitle", at = @At("HEAD"), cancellable = true)
     private void phaze$windowTitle(CallbackInfoReturnable<String> cir) {
         cir.setReturnValue("Phaze Client* 1.21.4");
     }

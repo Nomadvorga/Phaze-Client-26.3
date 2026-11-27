@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 
 /** Scoreboard row data kept outside the mixin package. */
-public record ScoreboardSidebarEntry(Text name, Text score, boolean hasScore, int scoreWidth) {
+public record ScoreboardSidebarEntry(Component name, Component score, boolean hasScore, int scoreWidth) {
 }

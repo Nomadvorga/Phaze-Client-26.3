@@ -2,7 +2,7 @@ package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screens.Screen;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.Setting;
@@ -24,8 +24,8 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
-        SavedState saved = context.computeOnClient(client -> new SavedState(client.currentScreen,
-                Theme.getInstance().language.getSelected(), Lang.getActive(), client.mouse.getX(), client.mouse.getY()));
+        SavedState saved = context.computeOnClient(client -> new SavedState(client.screen,
+                Theme.getInstance().language.getSelected(), Lang.getActive(), client.mouseHandler.xpos(), client.mouseHandler.ypos()));
         Fixture fixture = context.computeOnClient(client -> new Fixture());
         try {
             moveOutside(context);
@@ -228,7 +228,7 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
             double guiScale = MenuUiSettings.getInstance().getGuiScale();
             // Inverse of MenuScreen.toMenuCoordinateX/Y: logical card -> overlay
             // -> vanilla scaled screen -> raw framebuffer coordinates for TestInput.
-            double factor = menu.getOverlayRenderScale() * client.getWindow().getScaleFactor();
+            double factor = menu.getOverlayRenderScale() * client.getWindow().getGuiScale();
             return new double[]{(centerX + (row.x + row.width - controlRightInset - centerX) * guiScale) * factor,
                     (centerY + (row.y + row.height / 2.0 - centerY) * guiScale) * factor};
         });

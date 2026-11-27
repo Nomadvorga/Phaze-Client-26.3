@@ -1,13 +1,13 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.render.OutlineVertexConsumerProvider;
-import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.OutlineBufferSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-@Mixin(OutlineVertexConsumerProvider.class)
+@Mixin(OutlineBufferSource.class)
 public interface OutlineVertexConsumerProviderAccessor {
 
-    @Accessor("parent")
-    VertexConsumerProvider.Immediate phaze$getParent();
+    @Accessor("bufferSource")
+    MultiBufferSource.BufferSource phaze$getParent();
 }

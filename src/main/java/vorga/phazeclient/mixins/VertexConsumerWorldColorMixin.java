@@ -1,6 +1,6 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -10,7 +10,7 @@ import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionControll
 @Mixin(VertexConsumer.class)
 public interface VertexConsumerWorldColorMixin {
 
-    @Inject(method = "color(I)Lnet/minecraft/client/render/VertexConsumer;", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "setColor(I)Lcom/mojang/blaze3d/vertex/VertexConsumer;", at = @At("HEAD"), cancellable = true)
     private void phaze$applyWorldColorToArgb(int argb, CallbackInfoReturnable<VertexConsumer> cir) {
         int transformed = WorldColorCorrectionController.applyToArgb(argb);
         if (transformed == argb) {
@@ -18,7 +18,7 @@ public interface VertexConsumerWorldColorMixin {
         }
 
         VertexConsumer self = (VertexConsumer) this;
-        cir.setReturnValue(self.color(
+        cir.setReturnValue(self.setColor(
                 (transformed >>> 16) & 0xFF,
                 (transformed >>> 8) & 0xFF,
                 transformed & 0xFF,
@@ -26,7 +26,7 @@ public interface VertexConsumerWorldColorMixin {
         ));
     }
 
-    @Inject(method = "color(FFFF)Lnet/minecraft/client/render/VertexConsumer;", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "setColor(FFFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;", at = @At("HEAD"), cancellable = true)
     private void phaze$applyWorldColorToFloats(float red, float green, float blue, float alpha, CallbackInfoReturnable<VertexConsumer> cir) {
         int argb = ((int) (alpha * 255.0F) & 0xFF) << 24
                 | ((int) (red * 255.0F) & 0xFF) << 16
@@ -38,7 +38,7 @@ public interface VertexConsumerWorldColorMixin {
         }
 
         VertexConsumer self = (VertexConsumer) this;
-        cir.setReturnValue(self.color(
+        cir.setReturnValue(self.setColor(
                 (transformed >>> 16) & 0xFF,
                 (transformed >>> 8) & 0xFF,
                 transformed & 0xFF,

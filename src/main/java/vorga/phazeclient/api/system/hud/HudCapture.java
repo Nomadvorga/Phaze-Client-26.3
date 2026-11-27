@@ -1,6 +1,6 @@
 package vorga.phazeclient.api.system.hud;
 
-import net.minecraft.client.gl.Framebuffer;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 
 /** A capture is published only after an explicit commit; close aborts partial output. */
@@ -9,7 +9,7 @@ public final class HudCapture implements AutoCloseable {
     private final HudCapture parent;
     private final Render2DState state;
     private final int previousTarget;
-    private final Framebuffer previousFramebuffer;
+    private final RenderTarget previousFramebuffer;
     private final float previousHeight;
     private final Runnable publish, abort;
     private boolean committed, closed;

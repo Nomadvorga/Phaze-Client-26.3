@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.client.MinecraftClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.implement.messenger.ChatWorld;
@@ -25,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
+import net.minecraft.client.Minecraft;
 
 /**
  * Waypoints kept on this computer only, grouped by world: the messenger's
@@ -77,8 +77,8 @@ public final class WaypointStore {
 
     /** The key of the world the player is in (server and anarchy), or null in menus. */
     public static String currentWorldKey() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.world == null) return null;
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null) return null;
         String server = ChatWorld.worldKey();
         if (server != null) return server;
         return INSTANCE.singleplayerKey(client);
@@ -203,11 +203,11 @@ public final class WaypointStore {
         save();
     }
 
-    private String singleplayerKey(MinecraftClient client) {
+    private String singleplayerKey(Minecraft client) {
         try {
-            var server = client.getServer();
+            var server = client.getSingleplayerServer();
             if (server == null) return null;
-            String level = server.getSaveProperties().getLevelName();
+            String level = server.getWorldData().getLevelName();
             if (level == null) return null;
             if (level.equals(cachedLevel)) return cachedLevelKey;
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -324,8 +324,8 @@ public final class WaypointStore {
     }
 
     private static Path file() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        Path runDir = client != null ? client.runDirectory.toPath() : Path.of(".");
+        Minecraft client = Minecraft.getInstance();
+        Path runDir = client != null ? client.gameDirectory.toPath() : Path.of(".");
         return runDir.resolve("Phaze").resolve("files").resolve("waypoints.json");
     }
 

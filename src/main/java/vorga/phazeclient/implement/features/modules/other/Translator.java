@@ -4,18 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.hud.ChatHud;
-import net.minecraft.client.gui.hud.ChatHudLine;
-import net.minecraft.network.message.MessageSignatureData;
-import net.minecraft.text.HoverEvent;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.StringVisitable;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.text.TextContent;
-import net.minecraft.text.TranslatableTextContent;
-import net.minecraft.util.Formatting;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.api.feature.module.Module;
@@ -46,6 +34,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentContents;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MessageSignature;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 /**
  * Auto-translates incoming chat messages and posts the translation as a
@@ -71,8 +71,8 @@ import java.util.regex.Pattern;
  * <h3>Threading model</h3>
  * Two-thread daemon executor; chat handler hits {@link #onIncomingChat}
  * on the main client thread, the executor performs the HTTP work, and
- * the resulting {@link Text} is posted back via {@code MinecraftClient
- * .execute()} so {@link ChatHud#addMessage(Text)} only ever runs on the
+ * the resulting {@link Component} is posted back via {@code MinecraftClient
+ * .execute()} so {@link ChatComponent#addMessage(Component)} only ever runs on the
  * main thread (vanilla {@code addMessage} mutates the same message list
  * the renderer iterates - off-thread writes would race the HUD).
  *
@@ -98,7 +98,7 @@ public final class Translator extends Module {
 
     /**
      * Translation keys whose presence at the root of an incoming
-     * {@link Text} marks it as a Minecraft client-internal message
+     * {@link Component} marks it as a Minecraft client-internal message
      * (the user explicitly asked us to leave those alone: "чтобы
      * системные сообщения от майна не трогало, типо скрины, ф3+б и т
      * д"). These are emitted by client code via {@code
@@ -445,7 +445,7 @@ public final class Translator extends Module {
      * "сделай чтобы при наведении на сообщение в чате было видно
      * исходное сообщение, подпиши это как-то"). The tooltip contains
      * a gray italic "Original message:" label on the first line
-     * followed by the original {@link Text} so colours / formatting in
+     * followed by the original {@link Component} so colours / formatting in
      * the source line are preserved verbatim. Implemented by wrapping
      * the rebuilt translation row in a parent {@code Text} whose style
      * carries the {@code HoverEvent}; child segments inherit the hover
@@ -738,7 +738,7 @@ public final class Translator extends Module {
      * dispatched to do the HTTP work - this method NEVER blocks the
      * main thread.
      */
-    public void onIncomingChat(Text message, MessageSignatureData signature) {
+    public void onIncomingChat(Component message, MessageSignature signature) {
         if (!isEnabled() || bypass || message == null) {
             return;
         }
@@ -861,7 +861,7 @@ public final class Translator extends Module {
             return;
         }
         pending.incrementAndGet();
-        final Text messageF = message;
+        final Component messageF = message;
         final String rawF = raw;
         final String headerF = header;
         final String bodyF = body;
@@ -888,7 +888,7 @@ public final class Translator extends Module {
         });
     }
 
-    private void translateAndPost(Text original, String raw, String header, String body, String source, String target, String cacheKey) {
+    private void translateAndPost(Component original, String raw, String header, String body, String source, String target, String cacheKey) {
         // Slang pre-expansion. The expanded form is what we send to
         // the backend; the original body is what stays in the cache
         // key and in the user-visible "<player> <body>" line. Google
@@ -948,13 +948,13 @@ public final class Translator extends Module {
      * first removed (located by content match on {@code originalRaw});
      * when OFF the translation is simply appended below the original.
      */
-    private void postTranslation(Text original, String originalRaw, String header, String translation, String detectedSrc, String target) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    private void postTranslation(Component original, String originalRaw, String header, String translation, String detectedSrc, String target) {
+        Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return;
         }
         client.execute(() -> {
-            ChatHud chat = client.inGameHud != null ? client.inGameHud.getChatHud() : null;
+            ChatComponent chat = client.gui != null ? client.gui.getChat() : null;
             if (chat == null) {
                 return;
             }
@@ -967,7 +967,7 @@ public final class Translator extends Module {
             String suffix = showSuffix.isValue()
                     ? " (" + (detectedSrc == null || detectedSrc.isEmpty() ? "auto" : detectedSrc) + "2" + target + ")"
                     : null;
-            MutableText row = buildStyledTranslationRow(original, header, translation, suffix);
+            MutableComponent row = buildStyledTranslationRow(original, header, translation, suffix);
 
             bypass = true;
             try {
@@ -982,8 +982,8 @@ public final class Translator extends Module {
     }
 
     /**
-     * Walks the original styled {@link Text} segment-by-segment and
-     * builds a new {@link MutableText} whose visual presentation
+     * Walks the original styled {@link Component} segment-by-segment and
+     * builds a new {@link MutableComponent} whose visual presentation
      * mirrors the original everywhere except the body, which is
      * replaced with the translated string. The body's original
      * {@link Style} (colour, bold, etc.) is captured at the first
@@ -1019,16 +1019,16 @@ public final class Translator extends Module {
      * @param suffix the {@code " (srcLang2dstLang)"} marker, or {@code null}
      *               when {@link #showSuffix} is OFF
      */
-    private MutableText buildStyledTranslationRow(Text original, String header, String translation, String suffix) {
+    private MutableComponent buildStyledTranslationRow(Component original, String header, String translation, String suffix) {
         if (original == null) {
             // Defensive: original Text was never captured. Plain layout.
-            MutableText row = Text.empty();
+            MutableComponent row = Component.empty();
             if (header != null && !header.isEmpty()) {
-                row.append(Text.literal(header));
+                row.append(Component.literal(header));
             }
-            row.append(Text.literal(translation));
+            row.append(Component.literal(translation));
             if (suffix != null) {
-                row.append(Text.literal(suffix).formatted(Formatting.GRAY, Formatting.ITALIC));
+                row.append(Component.literal(suffix).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
             }
             // Without an original Text there is nothing meaningful to
             // show in a tooltip, so the fallback path skips the hover
@@ -1054,14 +1054,14 @@ public final class Translator extends Module {
         final int bodyStartF = bodyStart;
         final int bodyEndF = raw.length();
 
-        final MutableText result = Text.empty();
+        final MutableComponent result = Component.empty();
         final int[] cursor = {0};
         final boolean[] translationInserted = {false};
 
         // StringVisitable#visit walks every styled run with its
         // resolved cumulative style. We use Optional.empty() returns
         // so the walk never short-circuits.
-        original.visit((StringVisitable.StyledVisitor<Object>) (style, str) -> {
+        original.visit((FormattedText.StyledContentConsumer<Object>) (style, str) -> {
             int segStart = cursor[0];
             int segEnd = segStart + str.length();
             cursor[0] = segEnd;
@@ -1076,7 +1076,7 @@ public final class Translator extends Module {
 
             if (prefixLen > 0) {
                 String prefix = str.substring(0, prefixLen);
-                result.append(Text.literal(prefix).setStyle(style));
+                result.append(Component.literal(prefix).setStyle(style));
             }
 
             // Does this segment overlap the body range at all?
@@ -1085,13 +1085,13 @@ public final class Translator extends Module {
                 // Translation inherits the body's resolved style - this is
                 // the key bit the user asked for: "чтобы переведённое
                 // сообщение сохраняло стиль обычного (цвет и тд)".
-                result.append(Text.literal(translation).setStyle(style));
+                result.append(Component.literal(translation).setStyle(style));
                 translationInserted[0] = true;
             }
 
             if (suffixStart < str.length()) {
                 String tail = str.substring(suffixStart);
-                result.append(Text.literal(tail).setStyle(style));
+                result.append(Component.literal(tail).setStyle(style));
             }
             return Optional.empty();
         }, Style.EMPTY);
@@ -1101,14 +1101,14 @@ public final class Translator extends Module {
         // tree slipped through), append the translation with default
         // styling so the user at least sees something.
         if (!translationInserted[0]) {
-            result.append(Text.literal(translation));
+            result.append(Component.literal(translation));
         }
 
         if (suffix != null) {
             // The marker stays in gray italic regardless of the
             // message's own colour - this is what the user asked for
             // ("но в конце серым писало перевод типо ... (en2ru)").
-            result.append(Text.literal(suffix).formatted(Formatting.GRAY, Formatting.ITALIC));
+            result.append(Component.literal(suffix).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
         }
 
         // Hover-over tooltip with the original source message. The
@@ -1124,7 +1124,7 @@ public final class Translator extends Module {
         if (showOriginalOnHover.isValue()) {
             HoverEvent hover = buildOriginalHover(original);
             if (hover != null) {
-                MutableText wrapped = Text.empty().setStyle(Style.EMPTY.withHoverEvent(hover));
+                MutableComponent wrapped = Component.empty().setStyle(Style.EMPTY.withHoverEvent(hover));
                 wrapped.append(result);
                 return wrapped;
             }
@@ -1143,7 +1143,7 @@ public final class Translator extends Module {
      * Returns {@code null} when the original Text is missing or has
      * empty content; the caller falls through to a tooltip-less row.
      */
-    private static HoverEvent buildOriginalHover(Text original) {
+    private static HoverEvent buildOriginalHover(Component original) {
         if (original == null) {
             return null;
         }
@@ -1151,9 +1151,9 @@ public final class Translator extends Module {
         if (raw == null || raw.isEmpty()) {
             return null;
         }
-        MutableText tooltip = Text.empty()
-                .append(Text.literal("Original message:").formatted(Formatting.GRAY, Formatting.ITALIC))
-                .append(Text.literal("\n"))
+        MutableComponent tooltip = Component.empty()
+                .append(Component.literal("Original message:").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC))
+                .append(Component.literal("\n"))
                 .append(original);
         return new HoverEvent(HoverEvent.Action.SHOW_TEXT, tooltip);
     }
@@ -1183,7 +1183,7 @@ public final class Translator extends Module {
      * Used by the Only Players toggle.
      *
      * <p><strong>Why heuristic and not pure signature.</strong>
-     * Vanilla 1.21.4 only attaches a {@link MessageSignatureData} to
+     * Vanilla 1.21.4 only attaches a {@link MessageSignature} to
      * messages from official Mojang-authenticated online servers.
      * Singleplayer, LAN, offline-mode servers, and many community
      * server plugins all forward player chat through
@@ -1203,7 +1203,7 @@ public final class Translator extends Module {
      *       chat formats with {@code :} / {@code »} separators.</li>
      * </ol>
      */
-    private static boolean isPlayerChat(Text message, MessageSignatureData signature) {
+    private static boolean isPlayerChat(Component message, MessageSignature signature) {
         if (signature != null) return true;
         if (message == null) return false;
         String raw = message.getString();
@@ -1329,12 +1329,12 @@ public final class Translator extends Module {
      * would risk false-positive matches against gameplay messages
      * that happen to embed a debug-keyed sibling.
      */
-    private static boolean isClientSystemMessage(Text message) {
+    private static boolean isClientSystemMessage(Component message) {
         if (message == null) {
             return false;
         }
-        TextContent content = message.getContent();
-        if (!(content instanceof TranslatableTextContent translatable)) {
+        ComponentContents content = message.getContents();
+        if (!(content instanceof TranslatableContents translatable)) {
             return false;
         }
         String key = translatable.getKey();
@@ -1350,10 +1350,10 @@ public final class Translator extends Module {
     }
 
     /**
-     * Locates the most-recent {@link ChatHudLine} whose plain-text
+     * Locates the most-recent {@link GuiMessage} whose plain-text
      * content matches {@code originalRaw} and removes it from both the
      * authoritative message list AND its wrapped
-     * {@link ChatHudLine.Visible} children (matched by
+     * {@link GuiMessage.Line} children (matched by
      * {@code creationTick}). Modelled directly on the cleanup
      * {@link ChatHelper#tryCollapse} does, with the same rationale -
      * forgetting to drop the visible children leaves orphan blank rows
@@ -1367,16 +1367,16 @@ public final class Translator extends Module {
      * a quiet no-op and the translation just appends as a normal new
      * row, matching the non-replace behaviour.
      */
-    private void removeOriginal(ChatHud chat, String originalRaw) {
+    private void removeOriginal(ChatComponent chat, String originalRaw) {
         ChatHudAccessor accessor = (ChatHudAccessor) chat;
-        List<ChatHudLine> messages = accessor.phaze$getMessages();
+        List<GuiMessage> messages = accessor.phaze$getMessages();
         if (messages == null || messages.isEmpty()) {
             return;
         }
         int targetIdx = -1;
-        ChatHudLine targetLine = null;
+        GuiMessage targetLine = null;
         for (int i = 0; i < messages.size(); i++) {
-            ChatHudLine line = messages.get(i);
+            GuiMessage line = messages.get(i);
             if (line != null && line.content() != null && originalRaw.equals(line.content().getString())) {
                 targetIdx = i;
                 targetLine = line;
@@ -1388,9 +1388,9 @@ public final class Translator extends Module {
         }
 
         messages.remove(targetIdx);
-        List<ChatHudLine.Visible> visible = accessor.phaze$getVisibleMessages();
+        List<GuiMessage.Line> visible = accessor.phaze$getVisibleMessages();
         if (visible != null && !visible.isEmpty()) {
-            int removedTick = targetLine.creationTick();
+            int removedTick = targetLine.addedTime();
             visible.removeIf(v -> v != null && v.addedTime() == removedTick);
         }
     }

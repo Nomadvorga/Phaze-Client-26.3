@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
@@ -17,11 +17,11 @@ final class HeldLineAnchor {
     private double offsetX, offsetY;
     private double cameraX, cameraY, cameraZ;
     private boolean sampled;
-    private Vec3d origin;
+    private Vec3 origin;
 
-    Vec3d updateForLaunch(Object world, Object owner, Object type, long tick, long now,
+    Vec3 updateForLaunch(Object world, Object owner, Object type, long tick, long now,
                          Matrix4f projection, Matrix4f modelView, Matrix4f worldView, Matrix4f inverse,
-                         Vec3d camera, Vec3d launch, Vec3d aimMotion, Vec3d movement, ProjectilePhysics.Profile profile) {
+                         Vec3 camera, Vec3 launch, Vec3 aimMotion, Vec3 movement, ProjectilePhysics.Profile profile) {
         // Aim determines reference depth ONLY. The origin's displacement comes from player movement.
         // The fixed flight phase is independent of collision/line length and of the visual stem.
         // Eight primitive air steps only: no world queries or additional trajectory prediction.
@@ -51,9 +51,9 @@ final class HeldLineAnchor {
                 camera, x, y, z, movement.x * movementWeight, movement.y * movementWeight, movement.z * movementWeight);
     }
 
-    Vec3d update(Object world, Object owner, Object type, long tick, long now,
+    Vec3 update(Object world, Object owner, Object type, long tick, long now,
                  Matrix4f projection, Matrix4f modelView, Matrix4f worldView, Matrix4f inverse,
-                 Vec3d camera, double referenceX, double referenceY, double referenceZ,
+                 Vec3 camera, double referenceX, double referenceY, double referenceZ,
                  double movementX, double movementY, double movementZ) {
         forward.set(projection).mul(modelView).mul(worldView);
         forward.transform(point.set((float) (referenceX - camera.x), (float) (referenceY - camera.y),
@@ -105,7 +105,7 @@ final class HeldLineAnchor {
         return origin;
     }
 
-    Vec3d origin() { return origin; }
+    Vec3 origin() { return origin; }
 
     void reset() {
         sampled = false;

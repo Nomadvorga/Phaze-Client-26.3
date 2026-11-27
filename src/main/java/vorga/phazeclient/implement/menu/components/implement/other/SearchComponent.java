@@ -1,10 +1,11 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.Getter;
 import lombok.Setter;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -24,7 +25,6 @@ import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-import net.minecraft.util.math.MathHelper;
 import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
 
 public class SearchComponent extends AbstractComponent {
@@ -48,7 +48,7 @@ public class SearchComponent extends AbstractComponent {
     private static final float SEARCH_HEIGHT = 14;
     private static final float SEARCH_TEXT_SIZE = 6.0F;
     private static final float MSDF_GLYPH_TRACKING = 0.05F * 0.5F * SEARCH_TEXT_SIZE;
-    private static final Identifier SEARCH_ICON = Identifier.ofVanilla("textures/search_lunar.png");
+    private static final Identifier SEARCH_ICON = Identifier.withDefaultNamespace("textures/search_lunar.png");
     // Text is deliberately closer to the search icon. Keep the clip inset
     // slightly wider than the text inset so the first glyph is never cut.
     private static final float INPUT_TEXT_X_OFFSET = 12.0F;
@@ -100,8 +100,8 @@ public class SearchComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        MatrixStack matrix = context.getMatrices();
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        PoseStack matrix = context.pose();
         MsdfFont font = MsdfFonts.bold();
 
         // Drag-to-extend: while a press is held inside the search box
@@ -117,7 +117,7 @@ public class SearchComponent extends AbstractComponent {
         updateXOffset(font, cursorPosition);
 
         float targetWidth = typing ? EXPANDED_WIDTH : COLLAPSED_WIDTH;
-        animatedWidth = MathHelper.lerp(delta * 0.5F, animatedWidth, targetWidth);
+        animatedWidth = Mth.lerp(delta * 0.5F, animatedWidth, targetWidth);
 
         width = animatedWidth;
         height = SEARCH_HEIGHT;
@@ -154,7 +154,7 @@ public class SearchComponent extends AbstractComponent {
             float progress = (animatedWidth - COLLAPSED_WIDTH) / (EXPANDED_WIDTH - COLLAPSED_WIDTH);
             float collapsedIconX = x + 4;
             float expandedIconX = x + 4;
-            iconX = MathHelper.lerp(progress, collapsedIconX, expandedIconX);
+            iconX = Mth.lerp(progress, collapsedIconX, expandedIconX);
         } else {
             iconX = x + 4;
         }
@@ -171,7 +171,7 @@ public class SearchComponent extends AbstractComponent {
             float inputTextY = MenuStyle.centerMsdfTextY(SEARCH_TEXT_SIZE, y, height);
 
             ScissorManager scissor = Main.getInstance().getScissorManager();
-            scissor.push(matrix.peek().getPositionMatrix(), x + INPUT_SCISSOR_X_OFFSET, y,
+            scissor.push(matrix.last().pose(), x + INPUT_SCISSOR_X_OFFSET, y,
                     width - INPUT_SCISSOR_X_OFFSET - INPUT_SCISSOR_RIGHT_INSET, height);
 
                 if (typing && hasSelection()) {
@@ -367,17 +367,17 @@ public class SearchComponent extends AbstractComponent {
                     case GLFW.GLFW_KEY_A -> { selectionStart = 0; selectionEnd = text.length(); cursorPosition = text.length(); }
                     case GLFW.GLFW_KEY_C -> {
                         if (hasSelection()) {
-                            GLFW.glfwSetClipboardString(window().getHandle(), text.substring(selStart(), selEnd()));
+                            GLFW.glfwSetClipboardString(window().getWindow(), text.substring(selStart(), selEnd()));
                         }
                     }
                     case GLFW.GLFW_KEY_X -> {
                         if (hasSelection()) {
-                            GLFW.glfwSetClipboardString(window().getHandle(), text.substring(selStart(), selEnd()));
+                            GLFW.glfwSetClipboardString(window().getWindow(), text.substring(selStart(), selEnd()));
                             deleteSelectedText();
                         }
                     }
                     case GLFW.GLFW_KEY_V -> {
-                        String clip = GLFW.glfwGetClipboardString(window().getHandle());
+                        String clip = GLFW.glfwGetClipboardString(window().getWindow());
                         if (clip != null && !clip.isEmpty()) {
                             deleteSelectedText();
                             float maxTextWidth = EXPANDED_WIDTH - ICON_SIZE - 17;
@@ -480,7 +480,7 @@ public class SearchComponent extends AbstractComponent {
         }
     }
 
-    private void drawMsdfText(DrawContext context, String value, float drawX, float drawY, int color) {
+    private void drawMsdfText(GuiGraphics context, String value, float drawX, float drawY, int color) {
         if (value == null || value.isEmpty()) {
             return;
         }
@@ -489,7 +489,7 @@ public class SearchComponent extends AbstractComponent {
                 value,
                 SEARCH_TEXT_SIZE,
                 color,
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 drawX,
                 drawY,
                 0.0F

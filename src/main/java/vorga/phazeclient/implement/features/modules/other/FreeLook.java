@@ -1,8 +1,8 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -25,7 +25,7 @@ public final class FreeLook extends Module {
     private float lookPitch;
     private float prevLookYaw;
     private float prevLookPitch;
-    private Perspective originalPerspective = Perspective.FIRST_PERSON;
+    private CameraType originalPerspective = CameraType.FIRST_PERSON;
 
     private FreeLook() {
         super("freelook", "Free Look", ModuleCategory.UTILITIES);
@@ -60,7 +60,7 @@ public final class FreeLook extends Module {
     }
 
     public void tick() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         
         if (!active) {
             return;
@@ -71,12 +71,12 @@ public final class FreeLook extends Module {
             return;
         }
 
-        mc.player.setYaw(anchorYaw);
-        mc.player.setPitch(anchorPitch);
+        mc.player.setYRot(anchorYaw);
+        mc.player.setXRot(anchorPitch);
     }
 
     public boolean onMouseLook(double cursorDeltaX, double cursorDeltaY) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         
         if (!active || mc.player == null) {
             return false;
@@ -97,50 +97,50 @@ public final class FreeLook extends Module {
         prevLookYaw = lookYaw;
         prevLookPitch = lookPitch;
         lookYaw += (float) yawDelta;
-        lookPitch = MathHelper.clamp(lookPitch + (float) pitchDelta, -90.0f, 90.0f);
+        lookPitch = Mth.clamp(lookPitch + (float) pitchDelta, -90.0f, 90.0f);
         return true;
     }
 
     public void activate() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         
-        if (!isEnabled() || active || mc.player == null || mc.currentScreen != null) {
+        if (!isEnabled() || active || mc.player == null || mc.screen != null) {
             return;
         }
 
-        anchorYaw = mc.player.getYaw();
-        anchorPitch = mc.player.getPitch();
+        anchorYaw = mc.player.getYRot();
+        anchorPitch = mc.player.getXRot();
         lookYaw = anchorYaw;
         lookPitch = anchorPitch;
         prevLookYaw = lookYaw;
         prevLookPitch = lookPitch;
-        originalPerspective = mc.options.getPerspective();
-        mc.options.setPerspective(Perspective.THIRD_PERSON_BACK);
+        originalPerspective = mc.options.getCameraType();
+        mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
         active = true;
     }
 
     public void deactivate() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         
         if (!active) {
             return;
         }
 
         if (mc.player != null) {
-            mc.player.setYaw(anchorYaw);
-            mc.player.setPitch(anchorPitch);
+            mc.player.setYRot(anchorYaw);
+            mc.player.setXRot(anchorPitch);
         }
 
-        mc.options.setPerspective(originalPerspective);
+        mc.options.setCameraType(originalPerspective);
         active = false;
     }
 
     public float getCameraYaw(float tickDelta) {
-        return MathHelper.lerpAngleDegrees(tickDelta, prevLookYaw, lookYaw);
+        return Mth.rotLerp(tickDelta, prevLookYaw, lookYaw);
     }
 
     public float getCameraPitch(float tickDelta) {
-        return MathHelper.lerp(tickDelta, prevLookPitch, lookPitch);
+        return Mth.lerp(tickDelta, prevLookPitch, lookPitch);
     }
 
     public boolean isActive() {
@@ -172,9 +172,9 @@ public final class FreeLook extends Module {
         // hold via raw GLFW state because Minecraft's onKey
         // {@code modifiers} parameter only carries Shift/Ctrl/Alt/
         // Super flags, not arbitrary held keys.
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.getWindow() != null) {
-            long handle = mc.getWindow().getHandle();
+            long handle = mc.getWindow().getWindow();
             if (GLFW.glfwGetKey(handle, GLFW.GLFW_KEY_F3) == GLFW.GLFW_PRESS) {
                 return;
             }

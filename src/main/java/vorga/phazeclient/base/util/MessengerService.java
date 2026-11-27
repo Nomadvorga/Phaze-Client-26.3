@@ -6,8 +6,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import net.minecraft.client.MinecraftClient;
-
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -30,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
+import net.minecraft.client.Minecraft;
 
 /**
  * Background HTTP/SSE transport for the private messenger.
@@ -1892,8 +1891,8 @@ public final class MessengerService {
 
     private static String currentUsername() {
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
-            return client.getSession() == null ? "Player" : client.getSession().getUsername();
+            Minecraft client = Minecraft.getInstance();
+            return client.getUser() == null ? "Player" : client.getUser().getName();
         } catch (Throwable ignored) {
             return "Player";
         }

@@ -1,19 +1,6 @@
 package vorga.phazeclient.implement.messenger;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.screen.MessageScreen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
-import net.minecraft.client.network.ServerAddress;
-import net.minecraft.client.network.ServerInfo;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.entity.Entity;
-import net.minecraft.text.Text;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
 import vorga.phazeclient.base.util.MessengerPrefs;
 import vorga.phazeclient.base.util.MessengerService;
 import vorga.phazeclient.base.util.ServerUtil;
@@ -21,6 +8,18 @@ import vorga.phazeclient.base.util.ServerUtil;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /**
  * The messenger's link to the world: which server and dimension the player is
@@ -111,17 +110,17 @@ public final class ChatWorld {
     }
 
     public static String dimension() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        return client.world == null ? null : client.world.getRegistryKey().getValue().toString();
+        Minecraft client = Minecraft.getInstance();
+        return client.level == null ? null : client.level.dimension().location().toString();
     }
 
     /** The player's block position on a multiplayer server, or null in singleplayer and menus. */
     public static Point here() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         String key = serverKey();
         String dimension = dimension();
         if (client.player == null || key == null || dimension == null) return null;
-        BlockPos pos = client.player.getBlockPos();
+        BlockPos pos = client.player.blockPosition();
         return new Point(key, realm(), dimension, pos.getX(), pos.getY(), pos.getZ());
     }
 
@@ -171,11 +170,11 @@ public final class ChatWorld {
         return object;
     }
 
-    public static void tick(MinecraftClient client, KeyBinding pingKey) {
+    public static void tick(Minecraft client, KeyMapping pingKey) {
         ticks++;
         AnarchyDetector.tick(client);
         if (client.player != null) {
-            boolean dead = client.player.isDead() || client.player.getHealth() <= 0.0F;
+            boolean dead = client.player.isDeadOrDying() || client.player.getHealth() <= 0.0F;
             if (dead && !wasDead) lastDeath = here();
             wasDead = dead;
         }
@@ -183,27 +182,27 @@ public final class ChatWorld {
         MessengerService service = MessengerService.getInstance();
         // The menu can be closed without its close path (setScreen(null)); nothing is on screen then.
         if (service.getSelectedConversation() != null
-                && !(client.currentScreen instanceof vorga.phazeclient.implement.menu.MenuScreen)) {
+                && !(client.screen instanceof vorga.phazeclient.implement.menu.MenuScreen)) {
             service.selectConversation(null);
         }
-        boolean onServer = client.world != null && serverKey() != null;
+        boolean onServer = client.level != null && serverKey() != null;
         if (!onServer || !MessengerPrefs.get().highlightTeammates()) {
             if (!service.getTeammates().isEmpty()) service.clearTeammates();
         } else if (ticks % TEAMMATE_REFRESH_TICKS == 1L) {
             service.refreshTeammatesAsync();
         }
 
-        while (pingKey.wasPressed()) {
-            if (client.currentScreen == null) sendPing(client);
+        while (pingKey.consumeClick()) {
+            if (client.screen == null) sendPing(client);
         }
     }
 
-    private static void sendPing(MinecraftClient client) {
+    private static void sendPing(Minecraft client) {
         Entity camera = client.getCameraEntity();
         String key = serverKey();
         String dimension = dimension();
         if (camera == null || key == null || dimension == null) return;
-        HitResult hit = camera.raycast(PING_RANGE, 1.0F, false);
+        HitResult hit = camera.pick(PING_RANGE, 1.0F, false);
         if (!(hit instanceof BlockHitResult block) || hit.getType() != HitResult.Type.BLOCK) return;
         BlockPos pos = block.getBlockPos();
         MessengerService.getInstance().sendPing(key, dimension, pos.getX(), pos.getY(), pos.getZ());
@@ -211,17 +210,17 @@ public final class ChatWorld {
 
     /** Leaves the current world the way the pause menu does, then connects. */
     public static void join(String address, String name) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (address == null || address.isBlank() || !ServerAddress.isValid(address)) return;
+        Minecraft client = Minecraft.getInstance();
+        if (address == null || address.isBlank() || !ServerAddress.isValidAddress(address)) return;
         client.execute(() -> {
-            if (client.world != null) {
-                boolean singleplayer = client.isInSingleplayer();
-                client.world.disconnect();
-                if (singleplayer) client.disconnect(new MessageScreen(Text.translatable("menu.savingLevel")));
+            if (client.level != null) {
+                boolean singleplayer = client.isLocalServer();
+                client.level.disconnect();
+                if (singleplayer) client.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")));
                 else client.disconnect();
             }
-            ServerInfo info = new ServerInfo(name == null ? address : name, address, ServerInfo.ServerType.OTHER);
-            ConnectScreen.connect(new TitleScreen(), client, ServerAddress.parse(address), info, false, null);
+            ServerData info = new ServerData(name == null ? address : name, address, ServerData.Type.OTHER);
+            ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(address), info, false, null);
         });
     }
 }

@@ -1,20 +1,20 @@
 package vorga.phazeclient.api.system.hud;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.SimpleFramebuffer;
 import org.lwjgl.opengl.GL11C;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
+import net.minecraft.client.Minecraft;
 
 public class HudBuffer {
     public static volatile int activeCaptureTarget = -1;
-    private static Framebuffer activeCaptureFramebuffer;
-    private static Framebuffer realMainFramebuffer;
+    private static RenderTarget activeCaptureFramebuffer;
+    private static RenderTarget realMainFramebuffer;
     private static final Set<HudBuffer> BUFFERS = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private HudCapture capture;
 
@@ -29,20 +29,20 @@ public class HudBuffer {
         BUFFERS.add(this);
     }
 
-    public static Framebuffer getActiveCaptureFramebuffer() {
-        return activeCaptureFramebuffer != null && activeCaptureTarget == activeCaptureFramebuffer.fbo
+    public static RenderTarget getActiveCaptureFramebuffer() {
+        return activeCaptureFramebuffer != null && activeCaptureTarget == activeCaptureFramebuffer.frameBufferId
                 ? activeCaptureFramebuffer : null;
     }
 
-    public static Framebuffer getRealMainFramebuffer() { return realMainFramebuffer; }
+    public static RenderTarget getRealMainFramebuffer() { return realMainFramebuffer; }
 
-    static void activateCaptureTarget(Framebuffer framebuffer) {
-        if (activeCaptureTarget < 0) realMainFramebuffer = MinecraftClient.getInstance().getFramebuffer();
+    static void activateCaptureTarget(RenderTarget framebuffer) {
+        if (activeCaptureTarget < 0) realMainFramebuffer = Minecraft.getInstance().getMainRenderTarget();
         activeCaptureFramebuffer = framebuffer;
-        activeCaptureTarget = framebuffer.fbo;
+        activeCaptureTarget = framebuffer.frameBufferId;
     }
 
-    static void restoreCaptureTarget(int target, Framebuffer framebuffer) {
+    static void restoreCaptureTarget(int target, RenderTarget framebuffer) {
         activeCaptureTarget = target;
         activeCaptureFramebuffer = framebuffer;
     }
@@ -66,7 +66,7 @@ public class HudBuffer {
         HudCapture.abortAll();
     }
 
-    private SimpleFramebuffer framebuffer;
+    private TextureTarget framebuffer;
     private long lastRenderTimeMs = 0;
     private long lastLogicUpdateTimeMs = 0;
     private long lastDataUpdateTimeMs = 0;
@@ -80,10 +80,10 @@ public class HudBuffer {
             return true;
         }
         refreshClock.setFps(targetFps);
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         boolean resized = client != null && client.getWindow() != null
-                && (lastScreenWidth != client.getWindow().getFramebufferWidth()
-                || lastScreenHeight != client.getWindow().getFramebufferHeight());
+                && (lastScreenWidth != client.getWindow().getWidth()
+                || lastScreenHeight != client.getWindow().getHeight());
         return !hasContent || resized || refreshClock.due(System.nanoTime());
     }
 
@@ -124,10 +124,10 @@ public class HudBuffer {
 
     public HudCapture openCapture() {
         if (capture != null) throw new IllegalStateException("HUD capture already open");
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return null;
-        int width = mc.getWindow().getFramebufferWidth();
-        int height = mc.getWindow().getFramebufferHeight();
+        int width = mc.getWindow().getWidth();
+        int height = mc.getWindow().getHeight();
         if (width <= 0 || height <= 0) return null;
         BatchedRectangle.flushIfBatching();
         Render2DState state = Render2DState.capture();
@@ -141,13 +141,13 @@ public class HudBuffer {
         try {
             if (framebuffer == null || lastScreenWidth != width || lastScreenHeight != height) {
                 if (framebuffer != null) {
-                    SimpleFramebuffer old = framebuffer;
+                    TextureTarget old = framebuffer;
                     framebuffer = null;
-                    old.delete();
+                    old.destroyBuffers();
                 }
-                framebuffer = new SimpleFramebuffer(width, height, true);
+                framebuffer = new TextureTarget(width, height, true);
                 // Native-resolution HUD caches must not soften text during composition.
-                framebuffer.setTexFilter(textureFilter);
+                framebuffer.setFilterMode(textureFilter);
                 lastScreenWidth = width;
                 lastScreenHeight = height;
                 hasContent = false;
@@ -157,7 +157,7 @@ public class HudBuffer {
             GlStateManager._depthMask(true);
             framebuffer.setClearColor(0, 0, 0, 0);
             framebuffer.clear();
-            framebuffer.beginWrite(false);
+            framebuffer.bindWrite(false);
             RenderSystem.viewport(0, 0, width, height);
             BatchedRectangle.setRenderTargetFbHeight(height);
             activateCaptureTarget(framebuffer);
@@ -181,7 +181,7 @@ public class HudBuffer {
 
     public void bindCaptureTarget() {
         if (capture != null && framebuffer != null) {
-            framebuffer.beginWrite(false);
+            framebuffer.bindWrite(false);
             activateCaptureTarget(framebuffer);
         }
     }
@@ -213,10 +213,10 @@ public class HudBuffer {
         lastRenderTimeMs = 0L;
         lastScreenWidth = lastScreenHeight = 0;
         if (framebuffer != null) {
-            SimpleFramebuffer target = framebuffer;
+            TextureTarget target = framebuffer;
             framebuffer = null;
             hasContent = false;
-            target.delete();
+            target.destroyBuffers();
         }
         hasContent = false;
     }

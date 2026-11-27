@@ -1,12 +1,11 @@
 package vorga.phazeclient.implement.cosmetics;
 
-import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Generic client-side spring simulation for hierarchical back cosmetics.
@@ -28,7 +27,7 @@ final class CosmeticsPhysics {
         return INSTANCE;
     }
 
-    Pose sample(PlayerEntity player, PlayerEntityRenderState state,
+    Pose sample(Player player, AvatarRenderState state,
                 boolean preview, float idleAmplitude) {
         if (preview) {
             // Keep the phase close to zero. Converting the JVM's absolute
@@ -48,7 +47,7 @@ final class CosmeticsPhysics {
         }
         Simulation simulation = simulations.computeIfAbsent(
                 player.getId(),
-                ignored -> new Simulation(state.bodyYaw, now)
+                ignored -> new Simulation(state.bodyRot, now)
         );
 
         float dt = simulation.lastUpdateNanos == 0L
@@ -57,19 +56,19 @@ final class CosmeticsPhysics {
                 (now - simulation.lastUpdateNanos) / 1_000_000_000.0F));
         simulation.lastUpdateNanos = now;
 
-        Vec3d velocity = player.getVelocity();
+        Vec3 velocity = player.getDeltaMovement();
         float horizontalSpeed = (float) Math.sqrt(
                 velocity.x * velocity.x + velocity.z * velocity.z
         );
-        float rawMovement = MathHelper.clamp(horizontalSpeed / 0.28F, 0.0F, 1.65F);
+        float rawMovement = Mth.clamp(horizontalSpeed / 0.28F, 0.0F, 1.65F);
         float sprint = player.isSprinting() ? 1.0F : 0.0F;
 
         // bodyYaw is already interpolated for this render frame. Sampling the
         // entity's tick yaw here produced a 20 Hz staircase during fast turns.
-        float yaw = state.bodyYaw;
-        float yawDelta = MathHelper.wrapDegrees(yaw - simulation.lastYaw);
+        float yaw = state.bodyRot;
+        float yawDelta = Mth.wrapDegrees(yaw - simulation.lastYaw);
         simulation.lastYaw = yaw;
-        float rawTurnLag = MathHelper.clamp(-yawDelta * 0.82F, -13.0F, 13.0F);
+        float rawTurnLag = Mth.clamp(-yawDelta * 0.82F, -13.0F, 13.0F);
 
         // Velocity is still updated by game ticks. These input springs remove
         // the 20 Hz target steps before they reach the visible wing springs.
@@ -82,20 +81,20 @@ final class CosmeticsPhysics {
 
         float airbornePitch = 0.0F;
         float airborneFlex = 0.0F;
-        if (!player.isOnGround()) {
+        if (!player.onGround()) {
             if (vertical > 0.0F) {
-                airbornePitch = -MathHelper.clamp(vertical * 22.0F, 2.0F, 10.0F);
-                airborneFlex = -MathHelper.clamp(vertical * 13.0F, 1.0F, 6.0F);
+                airbornePitch = -Mth.clamp(vertical * 22.0F, 2.0F, 10.0F);
+                airborneFlex = -Mth.clamp(vertical * 13.0F, 1.0F, 6.0F);
             } else {
-                airbornePitch = MathHelper.clamp(-vertical * 18.0F, 2.0F, 11.0F);
-                airborneFlex = MathHelper.clamp(-vertical * 12.0F, 1.0F, 7.0F);
+                airbornePitch = Mth.clamp(-vertical * 18.0F, 2.0F, 11.0F);
+                airborneFlex = Mth.clamp(-vertical * 12.0F, 1.0F, 7.0F);
             }
         }
 
         // Render-state age already contains the interpolated tick age.
-        float age = state.age;
-        float stepPulse = MathHelper.sin(age * 0.72F) * movement * 1.8F;
-        float idle = MathHelper.sin(age * 0.12F) * idleAmplitude;
+        float age = state.ageInTicks;
+        float stepPulse = Mth.sin(age * 0.72F) * movement * 1.8F;
+        float idle = Mth.sin(age * 0.12F) * idleAmplitude;
 
         simulation.rootPitch.update(-movement * 2.2F - sprint * 6.8F + airbornePitch, dt, 82.0F, 13.0F);
         simulation.rootYaw.update(turnLag, dt, 95.0F, 14.0F);
@@ -112,8 +111,8 @@ final class CosmeticsPhysics {
     }
 
     CompanionPose sampleCompanion(
-            PlayerEntity player,
-            PlayerEntityRenderState state,
+            Player player,
+            AvatarRenderState state,
             boolean preview,
             float intensity
     ) {
@@ -140,10 +139,10 @@ final class CosmeticsPhysics {
         ));
         simulation.lastUpdateNanos = now;
 
-        Vec3d velocity = player.getVelocity();
-        float yawRadians = (float) Math.toRadians(state.bodyYaw);
-        float sin = MathHelper.sin(yawRadians);
-        float cos = MathHelper.cos(yawRadians);
+        Vec3 velocity = player.getDeltaMovement();
+        float yawRadians = (float) Math.toRadians(state.bodyRot);
+        float sin = Mth.sin(yawRadians);
+        float cos = Mth.cos(yawRadians);
 
         // Convert world velocity to the already-rotated body coordinate
         // system. The target moves opposite to velocity, so the companion
@@ -152,24 +151,24 @@ final class CosmeticsPhysics {
                 + (float) velocity.z * sin;
         float localForward = -(float) velocity.x * sin
                 + (float) velocity.z * cos;
-        float strength = MathHelper.clamp(intensity, 0.0F, 1.0F);
-        float targetX = 0.72F - MathHelper.clamp(
+        float strength = Mth.clamp(intensity, 0.0F, 1.0F);
+        float targetX = 0.72F - Mth.clamp(
                 localSide * 1.25F * strength, -0.34F, 0.34F
         );
-        float targetY = -0.40F - MathHelper.clamp(
+        float targetY = -0.40F - Mth.clamp(
                 (float) velocity.y * 0.72F * strength, -0.34F, 0.34F
         );
         // Positive body-local Z is the player's back. Forward movement must
         // therefore increase Z so the companion visibly trails behind.
-        float targetZ = 0.08F + MathHelper.clamp(
+        float targetZ = 0.08F + Mth.clamp(
                 localForward * 1.55F * strength, -0.48F, 0.48F
         );
 
         // Slightly softer than the wing springs: this gives pets a readable
         // delayed follow without tick-rate stepping and costs three scalar
         // spring updates per rendered pet.
-        float stiffness = MathHelper.lerp(strength, 55.0F, 27.0F);
-        float damping = MathHelper.lerp(strength, 11.0F, 7.0F);
+        float stiffness = Mth.lerp(strength, 55.0F, 27.0F);
+        float damping = Mth.lerp(strength, 11.0F, 7.0F);
         simulation.x.update(targetX, dt, stiffness, damping);
         simulation.y.update(targetY, dt, stiffness * 0.88F, damping * 0.94F);
         simulation.z.update(targetZ, dt, stiffness, damping);

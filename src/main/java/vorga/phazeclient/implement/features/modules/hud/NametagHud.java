@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
@@ -63,12 +63,12 @@ public final class NametagHud extends RectHudModule {
      * - now the alpha simply fades smoothly toward zero.
      */
     @Override
-    public int getResolvedBackgroundColor(MinecraftClient client) {
+    public int getResolvedBackgroundColor(Minecraft client) {
         if (isVanillaPreset()) {
             // 0x4D000000 = alpha 77 (~30%), RGB 0. Independent of the
             // user's Accessibility -> Background Opacity option so every
             // player sees the same nametag style on Vanilla preset.
-            int alpha = MathHelper.clamp(Math.round(255.0F * CUSTOM_PRESET_MAX_ALPHA), 0, 255);
+            int alpha = Mth.clamp(Math.round(255.0F * CUSTOM_PRESET_MAX_ALPHA), 0, 255);
             return alpha << 24;
         }
         // Custom preset: take the parent's resolved color (which already
@@ -78,7 +78,7 @@ public final class NametagHud extends RectHudModule {
         // theme color shows through unchanged.
         int parentColor = super.getResolvedBackgroundColor(client);
         int parentAlpha = (parentColor >>> 24) & 0xFF;
-        int scaledAlpha = MathHelper.clamp(Math.round(parentAlpha * CUSTOM_PRESET_MAX_ALPHA), 0, 255);
+        int scaledAlpha = Mth.clamp(Math.round(parentAlpha * CUSTOM_PRESET_MAX_ALPHA), 0, 255);
         return (scaledAlpha << 24) | (parentColor & 0x00FFFFFF);
     }
 

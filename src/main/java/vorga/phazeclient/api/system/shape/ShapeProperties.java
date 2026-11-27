@@ -1,9 +1,9 @@
 package vorga.phazeclient.api.system.shape;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
-import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Vector4f;
 import org.joml.Vector4i;
 
@@ -11,7 +11,7 @@ import org.joml.Vector4i;
 @Getter
 @Setter
 public class ShapeProperties {
-    private MatrixStack matrix;
+    private PoseStack matrix;
     private float x, y, width, height;
     private float softness, thickness;
     private float start, end;
@@ -29,7 +29,7 @@ public class ShapeProperties {
     private Vector4i color;
 
     @Builder(toBuilder = true)
-    private ShapeProperties(MatrixStack matrix, float x, float y, float width, float height, float softness, float thickness, float start, float end, float quality, float rotation, Vector4f round, int outlineColor, Vector4i color) {
+    private ShapeProperties(PoseStack matrix, float x, float y, float width, float height, float softness, float thickness, float start, float end, float quality, float rotation, Vector4f round, int outlineColor, Vector4i color) {
         this.matrix = matrix;
         this.x = x;
         this.y = y;
@@ -79,7 +79,7 @@ public class ShapeProperties {
         }
     }
 
-    public static ShapeProperties.ShapePropertiesBuilder create(MatrixStack matrix, double x, double y, double width, double height) {
+    public static ShapeProperties.ShapePropertiesBuilder create(PoseStack matrix, double x, double y, double width, double height) {
         return ShapeProperties.builder().matrix(matrix).x((float) x).y((float) y).width((float) width).height((float) height);
     }
 }

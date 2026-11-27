@@ -1,8 +1,8 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,9 +16,9 @@ public abstract class ScreenPanoramaPresetMixin {
     @Shadow protected int width;
     @Shadow protected int height;
 
-    @Inject(method = "renderPanoramaBackground", at = @At("HEAD"), cancellable = true)
-    private void phaze$renderCustomPanorama(DrawContext context, float delta, CallbackInfo ci) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    @Inject(method = "renderPanorama", at = @At("HEAD"), cancellable = true)
+    private void phaze$renderCustomPanorama(GuiGraphics context, float delta, CallbackInfo ci) {
+        Minecraft client = Minecraft.getInstance();
         if (client == null || !MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }

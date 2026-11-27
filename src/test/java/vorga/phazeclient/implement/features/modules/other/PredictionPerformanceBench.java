@@ -1,23 +1,24 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.sun.management.ThreadMXBean;
-import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.BufferAllocator;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.fluid.Fluids;
-import net.minecraft.registry.tag.FluidTags;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -25,7 +26,6 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.SimpleRemapper;
-import net.minecraft.world.RaycastContext;
 import vorga.phazeclient.api.system.render.Render3DUtil;
 
 import java.lang.invoke.MethodHandle;
@@ -60,8 +60,8 @@ public final class PredictionPerformanceBench {
                 benchmark(moving ? "held view, changing immediate aim" : "held view, stationary cached frame", before, after, 20_000);
             }
         } else System.out.println("Held-view comparison: pass -PpredictionBaseline=<previous named dev JAR> to enable.");
-        SharedConstants.createGameVersion();
-        Bootstrap.initialize();
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
         ProjectileQueryChecks.bindFluids(false);
         for (boolean wet : new boolean[]{false, true}) {
             QueryWork queries = new QueryWork(wet);
@@ -103,12 +103,12 @@ public final class PredictionPerformanceBench {
     private static final class GeometryWork implements AutoCloseable {
         private final int held, live;
         private final PredictionRenderBatch batch = new PredictionRenderBatch();
-        private final BufferAllocator allocator = new BufferAllocator(262_144);
-        private final MatrixStack matrices = new MatrixStack();
+        private final ByteBufferBuilder allocator = new ByteBufferBuilder(262_144);
+        private final PoseStack matrices = new PoseStack();
         private final Quaternionf rotation = new Quaternionf();
         private final Vector3f right = new Vector3f(), up = new Vector3f();
         private final List<HeldPredictionView> views = new ArrayList<>();
-        private final List<List<Vec3d>> trails = new ArrayList<>();
+        private final List<List<Vec3>> trails = new ArrayList<>();
 
         GeometryWork(int held, int live) {
             this.held = held;
@@ -117,45 +117,45 @@ public final class PredictionPerformanceBench {
                 HeldPredictionView view = new HeldPredictionView();
                 view.update(this, this, Predictions.HeldType.SNOWBALL, held, i, 1, 0, 0, trajectory(i * 0.15));
                 view.prepare(1);
-                view.setLineOrigin(new Vec3d(0, 0, -0.052), PROJECTION, new Matrix4f(PROJECTION).invert(), Vec3d.ZERO);
+                view.setLineOrigin(new Vec3(0, 0, -0.052), PROJECTION, new Matrix4f(PROJECTION).invert(), Vec3.ZERO);
                 views.add(view);
             }
             for (int i = 0; i < live; i++) trails.add(trajectory(i * 0.15).path());
         }
 
         void oldFrame() {
-            BufferBuilder lines = new BufferBuilder(allocator, VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+            BufferBuilder lines = new BufferBuilder(allocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
             for (HeldPredictionView view : views) {
                 for (int i = 0; i < view.size() - 1; i++) Render3DUtil.vertexLine(matrices, lines,
                         view.x(i), view.y(i), view.z(i), view.x(i + 1), view.y(i + 1), view.z(i + 1), -1, -1);
             }
-            consume(lines.end()); allocator.clear();
-            for (List<Vec3d> trail : trails) {
-                lines = new BufferBuilder(allocator, VertexFormat.DrawMode.LINES, VertexFormats.LINES);
-                PredictionBatchChecks.emitOldTrail(matrices, lines, trail, Vec3d.ZERO, -1, 2);
-                consume(lines.end()); allocator.clear();
+            consume(lines.buildOrThrow()); allocator.clear();
+            for (List<Vec3> trail : trails) {
+                lines = new BufferBuilder(allocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
+                PredictionBatchChecks.emitOldTrail(matrices, lines, trail, Vec3.ZERO, -1, 2);
+                consume(lines.buildOrThrow()); allocator.clear();
             }
             for (int marker = 0; marker < held + live; marker++) {
                 float x = marker * 0.15F, z = -25;
                 rotation.transform(1, 0, 0, right); rotation.transform(0, 1, 0, up);
                 float radius = 1.295F;
-                BufferBuilder glow = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
-                Matrix4f matrix = matrices.peek().getPositionMatrix();
-                glow.vertex(matrix, x - right.x * radius - up.x * radius, -right.y * radius - up.y * radius, z - right.z * radius - up.z * radius).texture(0, 1).color(0xA0FFFFFF);
-                glow.vertex(matrix, x + right.x * radius - up.x * radius, right.y * radius - up.y * radius, z + right.z * radius - up.z * radius).texture(1, 1).color(0xA0FFFFFF);
-                glow.vertex(matrix, x + right.x * radius + up.x * radius, right.y * radius + up.y * radius, z + right.z * radius + up.z * radius).texture(1, 0).color(0xA0FFFFFF);
-                glow.vertex(matrix, x - right.x * radius + up.x * radius, -right.y * radius + up.y * radius, z - right.z * radius + up.z * radius).texture(0, 0).color(0xA0FFFFFF);
-                consume(glow.end()); allocator.clear();
-                BufferBuilder sphere = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+                BufferBuilder glow = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+                Matrix4f matrix = matrices.last().pose();
+                glow.addVertex(matrix, x - right.x * radius - up.x * radius, -right.y * radius - up.y * radius, z - right.z * radius - up.z * radius).setUv(0, 1).setColor(0xA0FFFFFF);
+                glow.addVertex(matrix, x + right.x * radius - up.x * radius, right.y * radius - up.y * radius, z + right.z * radius - up.z * radius).setUv(1, 1).setColor(0xA0FFFFFF);
+                glow.addVertex(matrix, x + right.x * radius + up.x * radius, right.y * radius + up.y * radius, z + right.z * radius + up.z * radius).setUv(1, 0).setColor(0xA0FFFFFF);
+                glow.addVertex(matrix, x - right.x * radius + up.x * radius, -right.y * radius + up.y * radius, z - right.z * radius + up.z * radius).setUv(0, 0).setColor(0xA0FFFFFF);
+                consume(glow.buildOrThrow()); allocator.clear();
+                BufferBuilder sphere = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
                 PredictionBatchChecks.emitOldSphere(matrix, sphere, x, 0, z, 0.35F, -1, 12, 18);
-                consume(sphere.end()); allocator.clear();
+                consume(sphere.buildOrThrow()); allocator.clear();
             }
         }
 
         void newFrame() {
             batch.begin(matrices, rotation, PROJECTION, 800, 2, true);
-            for (HeldPredictionView view : views) batch.path(view, Vec3d.ZERO, -1);
-            for (List<Vec3d> trail : trails) batch.trail(trail, Vec3d.ZERO, -1, 2);
+            for (HeldPredictionView view : views) batch.path(view, Vec3.ZERO, -1);
+            for (List<Vec3> trail : trails) batch.trail(trail, Vec3.ZERO, -1, 2);
             for (int marker = 0; marker < held + live; marker++) {
                 batch.glow(marker * 0.15F, 0, -25, 1.295F, 0xA0FFFFFF);
                 batch.sphere(marker * 0.15F, 0, -25, 0.35F, -1);
@@ -166,14 +166,14 @@ public final class PredictionPerformanceBench {
         @Override public void close() { batch.close(); allocator.close(); }
     }
 
-    private static void consume(BuiltBuffer buffer) {
-        try (buffer) { sink += buffer.getDrawParameters().vertexCount() + Float.floatToRawIntBits(buffer.getBuffer().getFloat(0)); }
+    private static void consume(MeshData buffer) {
+        try (buffer) { sink += buffer.drawState().vertexCount() + Float.floatToRawIntBits(buffer.vertexBuffer().getFloat(0)); }
     }
 
     private static final class QueryWork {
         private final ProjectileQueryChecks.TestWorld world;
-        private final List<Vec3d> path = new ArrayList<>(301);
-        private final Vec3d start, motion = new Vec3d(1.3, 0.05, -0.4);
+        private final List<Vec3> path = new ArrayList<>(301);
+        private final Vec3 start, motion = new Vec3(1.3, 0.05, -0.4);
 
         QueryWork(boolean wet) {
             world = new ProjectileQueryChecks.TestWorld();
@@ -187,16 +187,16 @@ public final class PredictionPerformanceBench {
                         }
                     }
                 }
-                world.fluids.put(BlockPos.ORIGIN, Fluids.WATER.getDefaultState());
-                if (!world.getFluidState(BlockPos.ORIGIN).isIn(FluidTags.WATER))
+                world.fluids.put(BlockPos.ZERO, Fluids.WATER.defaultFluidState());
+                if (!world.getFluidState(BlockPos.ZERO).is(FluidTags.WATER))
                     throw new AssertionError("Benchmark water tags were not initialized");
             }
-            start = wet ? new Vec3d(0.25, 0.25, 0.25) : new Vec3d(0.25, 64, 0.25);
+            start = wet ? new Vec3(0.25, 0.25, 0.25) : new Vec3(0.25, 64, 0.25);
             HitResult before = flight(false);
-            List<Vec3d> reference = List.copyOf(path);
+            List<Vec3> reference = List.copyOf(path);
             HitResult after = flight(true);
             if (before.getType() != HitResult.Type.MISS || after.getType() != HitResult.Type.MISS
-                    || reference.size() != 301 || !reference.equals(path) || !before.getPos().equals(after.getPos()))
+                    || reference.size() != 301 || !reference.equals(path) || !before.getLocation().equals(after.getLocation()))
                 throw new AssertionError("Benchmark must compare equal complete 300-step flights");
         }
 
@@ -204,22 +204,22 @@ public final class PredictionPerformanceBench {
         void newFlight() { flight(true); }
 
         private HitResult flight(boolean optimized) {
-            PredictionBlockAccess blocks = optimized ? new PredictionBlockAccess(world, ShapeContext.absent()) : null;
+            PredictionBlockAccess blocks = optimized ? new PredictionBlockAccess(world, CollisionContext.empty()) : null;
             ProjectileFluidSampler sampler = optimized ? new ProjectileFluidSampler(world, blocks, false) : null;
             HitResult hit = ProjectilePhysics.simulate(start, motion, ProjectilePhysics.Profile.THROWN, 0,
                     0.25F, 0.25F, false, new ProjectilePhysics.Environment() {
-                        @Override public BlockHitResult blockCollision(Vec3d start, Vec3d end) {
+                        @Override public BlockHitResult blockCollision(Vec3 start, Vec3 end) {
                             return optimized ? blocks.collision(start, end, world.border)
-                                    : world.getCollisionsIncludingWorldBorder(new RaycastContext(start, end,
-                                    RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, ShapeContext.absent()));
+                                    : world.clipIncludingBorder(new ClipContext(start, end,
+                                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
                         }
-                        @Override public HitResult entityCollision(Vec3d start, Vec3d end, Box bounds) { return null; }
-                        @Override public ProjectilePhysics.FluidMotion fluids(Box bounds, Vec3d motion) {
+                        @Override public HitResult entityCollision(Vec3 start, Vec3 end, AABB bounds) { return null; }
+                        @Override public ProjectilePhysics.FluidMotion fluids(AABB bounds, Vec3 motion) {
                             return optimized ? sampler.sample(bounds, motion, true)
                                     : ProjectileQueryChecks.referenceFluids(world, bounds, motion, true, false);
                         }
                     }, path, 300, -1000);
-            sink += path.size() + Double.doubleToRawLongBits(hit.getPos().x);
+            sink += path.size() + Double.doubleToRawLongBits(hit.getLocation().x);
             return hit;
         }
     }
@@ -244,7 +244,7 @@ public final class PredictionPerformanceBench {
         private final boolean moving;
         private final Object world = new Object(), owner = new Object();
         private final Predictions.TrajectoryResult first = trajectory(0), second = trajectory(0.15);
-        private final Vec3d a = new Vec3d(0, 0, -0.052), b = new Vec3d(0.001, 0, -0.052);
+        private final Vec3 a = new Vec3(0, 0, -0.052), b = new Vec3(0.001, 0, -0.052);
         private final Matrix4f inverse = new Matrix4f(PROJECTION).invert();
         private int frame;
 
@@ -255,7 +255,7 @@ public final class PredictionPerformanceBench {
             update = handle(type, "update", Object.class, Object.class, Predictions.HeldType.class, int.class, float.class,
                     long.class, float.class, float.class, Predictions.TrajectoryResult.class);
             prepare = handle(type, "prepare", float.class);
-            origin = handle(type, "setLineOrigin", Vec3d.class, Matrix4f.class, Matrix4f.class, Vec3d.class);
+            origin = handle(type, "setLineOrigin", Vec3.class, Matrix4f.class, Matrix4f.class, Vec3.class);
             try { update.invoke(state, world, owner, Predictions.HeldType.SNOWBALL, 1, 0F, 1L, 0F, 0F, first); }
             catch (Throwable failure) { throw new RuntimeException(failure); }
         }
@@ -265,7 +265,7 @@ public final class PredictionPerformanceBench {
                 if (moving) update.invoke(state, world, owner, Predictions.HeldType.SNOWBALL, 1, 0F, 1L,
                         (float) frame, 0F, (frame & 1) == 0 ? first : second);
                 prepare.invoke(state, 0.5F);
-                origin.invoke(state, moving && (frame & 1) != 0 ? b : a, PROJECTION, inverse, Vec3d.ZERO);
+                origin.invoke(state, moving && (frame & 1) != 0 ? b : a, PROJECTION, inverse, Vec3.ZERO);
                 frame++;
                 sink++;
             } catch (Throwable failure) { throw new RuntimeException(failure); }
@@ -278,8 +278,8 @@ public final class PredictionPerformanceBench {
     }
 
     private static Predictions.TrajectoryResult trajectory(double x) {
-        List<Vec3d> path = new ArrayList<>();
-        for (int i = 0; i < 100; i++) { double t = i / 99.0; path.add(new Vec3d(x + t * 2, (1 - t) * 1.5, -t * 25)); }
+        List<Vec3> path = new ArrayList<>();
+        for (int i = 0; i < 100; i++) { double t = i / 99.0; path.add(new Vec3(x + t * 2, (1 - t) * 1.5, -t * 25)); }
         return new Predictions.TrajectoryResult(path, path.getLast(), HitResult.Type.BLOCK, Direction.UP, null);
     }
 }

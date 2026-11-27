@@ -1,15 +1,15 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Deterministic Minecraft 1.21.4 flight, independent of rendering and world mutation. */
 final class ProjectilePhysics {
@@ -46,15 +46,15 @@ final class ProjectilePhysics {
     }
 
     interface Environment {
-        BlockHitResult blockCollision(Vec3d start, Vec3d end);
+        BlockHitResult blockCollision(Vec3 start, Vec3 end);
 
-        HitResult entityCollision(Vec3d start, Vec3d clippedEnd, Box searchBox);
+        HitResult entityCollision(Vec3 start, Vec3 clippedEnd, AABB searchBox);
 
         /** Entity.baseTick updates fluid flags and pushes velocity AFTER flight integration. */
-        FluidMotion fluids(Box bounds, Vec3d motion);
+        FluidMotion fluids(AABB bounds, Vec3 motion);
     }
 
-    record FluidMotion(boolean touchingWater, Vec3d motion) {
+    record FluidMotion(boolean touchingWater, Vec3 motion) {
     }
 
     private ProjectilePhysics() {
@@ -64,16 +64,16 @@ final class ProjectilePhysics {
         return pull < 0.1F ? 0.0 : (double) (pull * 3.0F);
     }
 
-    static Vec3d launchPosition(Vec3d eye) {
+    static Vec3 launchPosition(Vec3 eye) {
         return eye.add(0.0, -(double) 0.1F, 0.0);
     }
 
     /** CrossbowItem.shoot rotates around the shooter's local up vector, including at vertical aim. */
-    static Vec3d crossbowMotion(Vec3d look, Vec3d up, float angle, double speed) {
+    static Vec3 crossbowMotion(Vec3 look, Vec3 up, float angle, double speed) {
         Quaternionf rotation = new Quaternionf().setAngleAxis(
                 (double) (angle * ((float) Math.PI / 180.0F)), up.x, up.y, up.z);
         Vector3f direction = look.toVector3f().rotate(rotation);
-        return new Vec3d(direction.x, direction.y, direction.z).normalize().multiply(speed);
+        return new Vec3(direction.x, direction.y, direction.z).normalize().scale(speed);
     }
 
     static float crossbowAngle(int index, int count, float spread) {
@@ -83,44 +83,44 @@ final class ProjectilePhysics {
         return offset + sign * (float) ((index + 1) / 2) * step;
     }
 
-    static Box bounds(Vec3d position, float width, float height) {
+    static AABB bounds(Vec3 position, float width, float height) {
         double radius = (double) width / 2.0;
-        return new Box(position.x - radius, position.y, position.z - radius,
+        return new AABB(position.x - radius, position.y, position.z - radius,
                 position.x + radius, position.y + (double) height, position.z + radius);
     }
 
     /** Both vanilla projectile helpers clip entity queries to the first block/world-border hit. */
-    static HitResult collision(Environment environment, Vec3d start, Vec3d end, Box bounds) {
+    static HitResult collision(Environment environment, Vec3 start, Vec3 end, AABB bounds) {
         BlockHitResult block = environment.blockCollision(start, end);
-        Vec3d clippedEnd = block.getType() == HitResult.Type.MISS ? end : block.getPos();
+        Vec3 clippedEnd = block.getType() == HitResult.Type.MISS ? end : block.getLocation();
         HitResult entity = environment.entityCollision(start, clippedEnd,
-                bounds.stretch(end.subtract(start)).expand(1.0));
+                bounds.expandTowards(end.subtract(start)).inflate(1.0));
         return entity != null ? entity : block;
     }
 
-    static HitResult simulate(Vec3d start, Vec3d velocity, Profile profile, double gravity,
+    static HitResult simulate(Vec3 start, Vec3 velocity, Profile profile, double gravity,
                               float width, float height, boolean touchingWater,
-                              Environment environment, List<Vec3d> path, int maxTicks, double bottomY) {
-        Vec3d pos = start;
-        Vec3d motion = velocity;
+                              Environment environment, List<Vec3> path, int maxTicks, double bottomY) {
+        Vec3 pos = start;
+        Vec3 motion = velocity;
         path.clear();
         path.add(pos);
         for (int tick = 0; tick < maxTicks; tick++) {
-            Vec3d movement = motion;
+            Vec3 movement = motion;
             float drag = touchingWater ? profile.waterDrag : 0.99F;
             if (!profile.persistent) {
                 // ThrownEntity: gravity, then drag, THEN collision and movement.
-                motion = motion.add(0.0, -gravity, 0.0).multiply(drag);
+                motion = motion.add(0.0, -gravity, 0.0).scale(drag);
                 movement = motion;
             } else {
                 // PersistentProjectileEntity captures movement at tick start.
-                motion = motion.multiply(drag);
+                motion = motion.scale(drag);
             }
 
-            Vec3d next = pos.add(movement);
+            Vec3 next = pos.add(movement);
             HitResult hit = collision(environment, pos, next, bounds(pos, width, height));
             if (hit.getType() != HitResult.Type.MISS) {
-                path.add(hit.getPos());
+                path.add(hit.getLocation());
                 return hit;
             }
             pos = next;
@@ -133,6 +133,6 @@ final class ProjectilePhysics {
             motion = fluid.motion();
             if (pos.y < bottomY) break;
         }
-        return BlockHitResult.createMissed(pos, Direction.UP, BlockPos.ofFloored(pos));
+        return BlockHitResult.miss(pos, Direction.UP, BlockPos.containing(pos));
     }
 }

@@ -1,24 +1,23 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.BufferAllocator;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import vorga.phazeclient.api.system.render.Render3DUtil;
-
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Actual Minecraft buffers, without a GL context: batching must change cost, not the displayed arc. */
 public final class PredictionBatchChecks {
@@ -41,13 +40,13 @@ public final class PredictionBatchChecks {
 
     private static void lineParity() {
         Random random = new Random(90214);
-        try (PredictionRenderBatch batch = new PredictionRenderBatch(); BufferAllocator allocator = new BufferAllocator(4096)) {
+        try (PredictionRenderBatch batch = new PredictionRenderBatch(); ByteBufferBuilder allocator = new ByteBufferBuilder(4096)) {
             for (int frame = 0; frame < 200; frame++) {
-                MatrixStack matrices = new MatrixStack();
-                matrices.multiplyPositionMatrix(new Matrix4f().rotateXYZ(random.nextFloat(), random.nextFloat(), random.nextFloat()));
+                PoseStack matrices = new PoseStack();
+                matrices.mulPose(new Matrix4f().rotateXYZ(random.nextFloat(), random.nextFloat(), random.nextFloat()));
                 if ((frame & 1) == 0) matrices.scale(0.75F, 1.3F, 2.0F);
                 batch.begin(matrices, new Quaternionf(), projection(), 800, 2, true);
-                BufferBuilder reference = new BufferBuilder(allocator, VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+                BufferBuilder reference = new BufferBuilder(allocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
                 for (int line = 0; line < 20; line++) {
                     double x = random.nextDouble() * 300 - 150, y = random.nextDouble() * 300 - 150, z = random.nextDouble() * 300 - 150;
                     double ex = x + random.nextDouble() * 3, ey = y - random.nextDouble() * 3, ez = z + random.nextDouble() * 3;
@@ -55,8 +54,8 @@ public final class PredictionBatchChecks {
                     Render3DUtil.vertexLine(matrices, reference, x, y, z, ex, ey, ez, a, b);
                     batch.line(x, y, z, ex, ey, ez, a, b);
                 }
-                try (BuiltBuffer old = reference.end(); BuiltBuffer current = batch.endLines()) {
-                    compare(old, current, VertexFormats.LINES.getVertexSizeByte(), 0, true);
+                try (MeshData old = reference.buildOrThrow(); MeshData current = batch.endLines()) {
+                    compare(old, current, DefaultVertexFormat.POSITION_COLOR_NORMAL.getVertexSize(), 0, true);
                 }
                 allocator.clear();
                 batch.begin(matrices, new Quaternionf(), projection(), 800, 2, true);
@@ -68,8 +67,8 @@ public final class PredictionBatchChecks {
     }
 
     private static void trailFade() {
-        for (Vec3d camera : new Vec3d[]{new Vec3d(5, 65, -9), new Vec3d(29_999_000.25, 110, -29_999_000.125)}) {
-            List<Vec3d> points = new ArrayList<>();
+        for (Vec3 camera : new Vec3[]{new Vec3(5, 65, -9), new Vec3(29_999_000.25, 110, -29_999_000.125)}) {
+            List<Vec3> points = new ArrayList<>();
             points.add(camera.add(0.125, -0.4, -2));
             points.add(points.getFirst());
             points.add(camera.add(0.2, -0.45, -2.2));
@@ -77,15 +76,15 @@ public final class PredictionBatchChecks {
             points.add(camera.add(1.3, -1.7, -10.8));
             for (float fade : new float[]{0, 0.5F, 2, 8, 20}) {
                 for (int color : new int[]{0xFF3162D9, 0x8015A4F3, 0x00010203}) {
-                    MatrixStack matrices = new MatrixStack();
-                    matrices.multiplyPositionMatrix(new Matrix4f().rotateXYZ(0.1F, -0.5F, 0.03F));
-                    try (PredictionRenderBatch batch = new PredictionRenderBatch(); BufferAllocator allocator = new BufferAllocator(4096)) {
+                    PoseStack matrices = new PoseStack();
+                    matrices.mulPose(new Matrix4f().rotateXYZ(0.1F, -0.5F, 0.03F));
+                    try (PredictionRenderBatch batch = new PredictionRenderBatch(); ByteBufferBuilder allocator = new ByteBufferBuilder(4096)) {
                         batch.begin(matrices, new Quaternionf(), projection(), 800, 2, true);
                         batch.trail(points, camera, color, fade);
-                        BufferBuilder old = new BufferBuilder(allocator, VertexFormat.DrawMode.LINES, VertexFormats.LINES);
+                        BufferBuilder old = new BufferBuilder(allocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
                         emitOldTrail(matrices, old, points, camera, color, fade);
-                        try (BuiltBuffer reference = old.end(); BuiltBuffer current = batch.endLines()) {
-                            compare(reference, current, VertexFormats.LINES.getVertexSizeByte(), 0.000002F, true);
+                        try (MeshData reference = old.buildOrThrow(); MeshData current = batch.endLines()) {
+                            compare(reference, current, DefaultVertexFormat.POSITION_COLOR_NORMAL.getVertexSize(), 0.000002F, true);
                         }
                     }
                 }
@@ -94,14 +93,14 @@ public final class PredictionBatchChecks {
     }
 
     /** Original local-origin fade math, including the split at the fade-distance boundary. */
-    static void emitOldTrail(MatrixStack matrices, BufferBuilder buffer, List<Vec3d> points, Vec3d camera, int color, float fade) {
-        Vec3d origin = points.getFirst();
-        matrices.push();
+    static void emitOldTrail(PoseStack matrices, BufferBuilder buffer, List<Vec3> points, Vec3 camera, int color, float fade) {
+        Vec3 origin = points.getFirst();
+        matrices.pushPose();
         matrices.translate(origin.x - camera.x, origin.y - camera.y, origin.z - camera.z);
         float maxAlpha = (color >>> 24) / 255.0F;
         double accumulated = 0;
         for (int i = 0; i < points.size() - 1; i++) {
-            Vec3d a = points.get(i), b = points.get(i + 1);
+            Vec3 a = points.get(i), b = points.get(i + 1);
             double sx = a.x - origin.x, sy = a.y - origin.y, sz = a.z - origin.z;
             double ex = b.x - origin.x, ey = b.y - origin.y, ez = b.z - origin.z;
             double dx = ex - sx, dy = ey - sy, dz = ez - sz;
@@ -118,7 +117,7 @@ public final class PredictionBatchChecks {
             } else Render3DUtil.vertexLine(matrices, buffer, sx, sy, sz, ex, ey, ez, aColor, bColor);
             accumulated = end;
         }
-        matrices.pop();
+        matrices.popPose();
     }
 
     private static int fadeColor(int color, float alpha, double distance, float fade) {
@@ -127,19 +126,19 @@ public final class PredictionBatchChecks {
 
     private static void sphereMeshes() throws Exception {
         int[] stacks = {6, 8, 10, 12}, segments = {10, 12, 16, 18};
-        try (PredictionRenderBatch batch = new PredictionRenderBatch(); BufferAllocator allocator = new BufferAllocator(65_536)) {
+        try (PredictionRenderBatch batch = new PredictionRenderBatch(); ByteBufferBuilder allocator = new ByteBufferBuilder(65_536)) {
             for (float depth : new float[]{100, 50, 20, 3}) {
-                MatrixStack matrices = new MatrixStack();
+                PoseStack matrices = new PoseStack();
                 batch.begin(matrices, new Quaternionf(), projection(), 800, 2, true);
                 int level = PredictionRenderBatch.sphereLevel(batch.projectedRadius(0, 0, -depth, 0.35F));
                 batch.sphere(0, 0, -depth, 0.35F, 0x803377DD);
-                BufferBuilder old = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-                emitOldSphere(matrices.peek().getPositionMatrix(), old, 0, 0, -depth, 0.35F, 0x803377DD, stacks[level], segments[level]);
-                try (BuiltBuffer reference = old.end(); BuiltBuffer current = batch.endMarkers()) {
+                BufferBuilder old = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+                emitOldSphere(matrices.last().pose(), old, 0, 0, -depth, 0.35F, 0x803377DD, stacks[level], segments[level]);
+                try (MeshData reference = old.buildOrThrow(); MeshData current = batch.endMarkers()) {
                     compare(reference, current, 16, 0.000008F, false);
-                    check(current.getDrawParameters().vertexCount() == stacks[level] * segments[level] * 4,
+                    check(current.drawState().vertexCount() == stacks[level] * segments[level] * 4,
                             "sphere level keeps a complete outward-wound UV mesh");
-                    ByteBuffer data = current.getBuffer();
+                    ByteBuffer data = current.vertexBuffer();
                     for (int quad = 0; quad < stacks[level] * segments[level]; quad++) {
                         Vector3f a = position(data, quad * 4, 16), b = position(data, quad * 4 + 1, 16), c = position(data, quad * 4 + 2, 16);
                         Vector3f normal = new Vector3f(b).sub(a).cross(new Vector3f(c).sub(a));
@@ -187,38 +186,38 @@ public final class PredictionBatchChecks {
             float y1 = latSin[i] * radius, y2 = latSin[i + 1] * radius;
             float r1 = latCos[i] * radius, r2 = latCos[i + 1] * radius;
             for (int j = 0; j < segments; j++) {
-                buffer.vertex(matrix, x + r1 * cos[j], y + y1, z + r1 * sin[j]).color(red, green, blue, alpha);
-                buffer.vertex(matrix, x + r2 * cos[j], y + y2, z + r2 * sin[j]).color(red, green, blue, alpha);
-                buffer.vertex(matrix, x + r2 * cos[j + 1], y + y2, z + r2 * sin[j + 1]).color(red, green, blue, alpha);
-                buffer.vertex(matrix, x + r1 * cos[j + 1], y + y1, z + r1 * sin[j + 1]).color(red, green, blue, alpha);
+                buffer.addVertex(matrix, x + r1 * cos[j], y + y1, z + r1 * sin[j]).setColor(red, green, blue, alpha);
+                buffer.addVertex(matrix, x + r2 * cos[j], y + y2, z + r2 * sin[j]).setColor(red, green, blue, alpha);
+                buffer.addVertex(matrix, x + r2 * cos[j + 1], y + y2, z + r2 * sin[j + 1]).setColor(red, green, blue, alpha);
+                buffer.addVertex(matrix, x + r1 * cos[j + 1], y + y1, z + r1 * sin[j + 1]).setColor(red, green, blue, alpha);
             }
         }
     }
 
     private static void faceRings() {
-        try (PredictionRenderBatch batch = new PredictionRenderBatch(); BufferAllocator allocator = new BufferAllocator(4096)) {
+        try (PredictionRenderBatch batch = new PredictionRenderBatch(); ByteBufferBuilder allocator = new ByteBufferBuilder(4096)) {
             for (Direction face : Direction.values()) {
                 for (float depth : new float[]{100, 25, 8, 1}) {
-                    MatrixStack matrices = new MatrixStack();
+                    PoseStack matrices = new PoseStack();
                     batch.begin(matrices, new Quaternionf(), projection(), 800, 2, false);
                     float radius = 0.35F, inner = radius - 0.01F, outer = radius + 0.01F;
                     int segments = PredictionRenderBatch.ringSegments(batch.projectedRadius(0, 0, -depth, outer));
-                    float nx = face.getOffsetX(), ny = face.getOffsetY(), nz = face.getOffsetZ();
+                    float nx = face.getStepX(), ny = face.getStepY(), nz = face.getStepZ();
                     batch.ring(0, 0, -depth, nx, ny, nz, radius, 0.02F, -1);
                     Vector3f normal = new Vector3f(nx, ny, nz);
                     Vector3f helper = Math.abs(nx) <= Math.abs(ny) && Math.abs(nx) <= Math.abs(nz) ? new Vector3f(1, 0, 0)
                             : Math.abs(ny) <= Math.abs(nz) ? new Vector3f(0, 1, 0) : new Vector3f(0, 0, 1);
                     Vector3f u = helper.cross(normal, new Vector3f()).normalize(), v = normal.cross(u, new Vector3f());
-                    BufferBuilder old = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+                    BufferBuilder old = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
                     for (int i = 0; i < segments; i++) {
                         Vector3f a = new Vector3f(u).mul((float) Math.cos(2 * Math.PI * i / segments))
                                 .fma((float) Math.sin(2 * Math.PI * i / segments), v);
                         Vector3f b = new Vector3f(u).mul((float) Math.cos(2 * Math.PI * (i + 1) / segments))
                                 .fma((float) Math.sin(2 * Math.PI * (i + 1) / segments), v);
                         for (Vector3f p : new Vector3f[]{new Vector3f(a).mul(inner), new Vector3f(b).mul(inner),
-                                new Vector3f(b).mul(outer), new Vector3f(a).mul(outer)}) old.vertex(p.x, p.y, p.z - depth).color(-1);
+                                new Vector3f(b).mul(outer), new Vector3f(a).mul(outer)}) old.addVertex(p.x, p.y, p.z - depth).setColor(-1);
                     }
-                    try (BuiltBuffer reference = old.end(); BuiltBuffer current = batch.endMarkers()) {
+                    try (MeshData reference = old.buildOrThrow(); MeshData current = batch.endMarkers()) {
                         compare(reference, current, 16, 0.000001F, false);
                     }
                     allocator.clear();
@@ -228,23 +227,23 @@ public final class PredictionBatchChecks {
     }
 
     private static void billboards() {
-        try (PredictionRenderBatch batch = new PredictionRenderBatch(); BufferAllocator allocator = new BufferAllocator(4096)) {
+        try (PredictionRenderBatch batch = new PredictionRenderBatch(); ByteBufferBuilder allocator = new ByteBufferBuilder(4096)) {
             for (int i = 0; i < 30; i++) {
                 Quaternionf rotation = new Quaternionf().rotateXYZ(i * 0.03F, i * 0.15F, i * 0.01F);
-                MatrixStack matrices = new MatrixStack();
-                matrices.multiplyPositionMatrix(new Matrix4f().rotate(rotation.conjugate(new Quaternionf())));
-                batch.begin(matrices, rotation, new Matrix4f(projection()).mul(matrices.peek().getPositionMatrix()), 800, 2, true);
+                PoseStack matrices = new PoseStack();
+                matrices.mulPose(new Matrix4f().rotate(rotation.conjugate(new Quaternionf())));
+                batch.begin(matrices, rotation, new Matrix4f(projection()).mul(matrices.last().pose()), 800, 2, true);
                 batch.glow(3, 2, -10, 1.3F, 0x701345DE);
                 Vector3f right = rotation.transform(new Vector3f(1.3F, 0, 0)), up = rotation.transform(new Vector3f(0, 1.3F, 0));
-                BufferBuilder old = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+                BufferBuilder old = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
                 for (int vertex = 0; vertex < 4; vertex++) {
                     float r = vertex == 0 || vertex == 3 ? -1 : 1, u = vertex < 2 ? -1 : 1;
-                    old.vertex(matrices.peek().getPositionMatrix(), 3 + r * right.x + u * up.x,
+                    old.addVertex(matrices.last().pose(), 3 + r * right.x + u * up.x,
                             2 + r * right.y + u * up.y, -10 + r * right.z + u * up.z)
-                            .texture(r < 0 ? 0 : 1, u < 0 ? 1 : 0).color(0x701345DE);
+                            .setUv(r < 0 ? 0 : 1, u < 0 ? 1 : 0).setColor(0x701345DE);
                 }
-                try (BuiltBuffer reference = old.end(); BuiltBuffer current = batch.endGlows()) {
-                    compare(reference, current, VertexFormats.POSITION_TEXTURE_COLOR.getVertexSizeByte(), 0.000003F, false);
+                try (MeshData reference = old.buildOrThrow(); MeshData current = batch.endGlows()) {
+                    compare(reference, current, DefaultVertexFormat.POSITION_TEX_COLOR.getVertexSize(), 0.000003F, false);
                 }
                 allocator.clear();
             }
@@ -268,7 +267,7 @@ public final class PredictionBatchChecks {
                 for (float aspect : new float[]{1, 16F / 9, 21F / 9}) {
                     Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(fov), aspect, 0.05F, 1024);
                     float focal = projection.m11() * 540;
-                    MatrixStack matrices = new MatrixStack();
+                    PoseStack matrices = new PoseStack();
                     batch.begin(matrices, new Quaternionf(), projection, focal, 2, true);
                     check(batch.visible(0, 0, -5, 0.35F), "visible markers survive culling");
                     check(!batch.visible(0, 0, 5, 0.35F) && !batch.visible(0, 0, -2000, 0.35F),
@@ -299,17 +298,17 @@ public final class PredictionBatchChecks {
         Predictions.TrajectoryResult first = trajectory(0, 80);
         update(view, 1, 0, first);
         view.prepare(0.1F);
-        Vec3d origin = new Vec3d(0.01, 1.6, -0.052);
+        Vec3 origin = new Vec3(0.01, 1.6, -0.052);
         view.setLineOrigin(origin);
         Field version = field(HeldPredictionView.class, "physicalVersion");
         long initialVersion = version.getLong(view);
         for (int frame = 0; frame < 100; frame++) {
             view.prepare(frame / 100F);
-            view.setLineOrigin(new Vec3d(origin.x, origin.y, origin.z));
+            view.setLineOrigin(new Vec3(origin.x, origin.y, origin.z));
             check(version.getLong(view) == initialVersion, "immediate/cached results are not re-copied for irrelevant tick alpha");
             vector(view.impact(), first.impact(), 0, "cache never shifts the exact landing point");
         }
-        Vec3d camera = new Vec3d(0, 1.6, 0);
+        Vec3 camera = new Vec3(0, 1.6, 0);
         Matrix4f forward = projection(), inverse = new Matrix4f(forward).invert();
         for (int frame = 0; frame < 40; frame++) {
             if (frame % 4 == 0) { forward.rotateY(0.01F); inverse.set(forward).invert(); }
@@ -350,8 +349,8 @@ public final class PredictionBatchChecks {
 
     private static void bufferReuse() throws Exception {
         try (PredictionRenderBatch batch = new PredictionRenderBatch()) {
-            MatrixStack matrices = new MatrixStack();
-            Field pointer = field(BufferAllocator.class, "pointer");
+            PoseStack matrices = new PoseStack();
+            Field pointer = field(ByteBufferBuilder.class, "pointer");
             String[] names = {"lineAllocator", "markerAllocator", "glowAllocator"};
             long[] pointers = new long[3];
             for (int frame = 0; frame < 80; frame++) {
@@ -359,10 +358,10 @@ public final class PredictionBatchChecks {
                 for (int line = 0; line < 1000; line++) batch.line(line * 0.001, 0, -3, line * 0.001, 1, -4, -1, -1);
                 for (int marker = 0; marker < 8; marker++) batch.sphere(marker * 0.1F, 0, -3, 0.35F, -1);
                 for (int glow = 0; glow < 300; glow++) batch.glow(glow * 0.001F, 0, -3, 0.7F, -1);
-                try (BuiltBuffer lines = batch.endLines(); BuiltBuffer markers = batch.endMarkers(); BuiltBuffer glows = batch.endGlows()) {
-                    check(lines.getDrawParameters().vertexCount() == 4000, "all lines occupy one buffer without cross-path bridges");
-                    check(markers.getDrawParameters().vertexCount() == 8 * 12 * 18 * 4, "all marker bodies share one independent quad buffer");
-                    check(glows.getDrawParameters().vertexCount() == 1200, "all original bloom billboards share one additive buffer");
+                try (MeshData lines = batch.endLines(); MeshData markers = batch.endMarkers(); MeshData glows = batch.endGlows()) {
+                    check(lines.drawState().vertexCount() == 4000, "all lines occupy one buffer without cross-path bridges");
+                    check(markers.drawState().vertexCount() == 8 * 12 * 18 * 4, "all marker bodies share one independent quad buffer");
+                    check(glows.drawState().vertexCount() == 1200, "all original bloom billboards share one additive buffer");
                 }
                 for (int i = 0; i < names.length; i++) {
                     long address = pointer.getLong(field(PredictionRenderBatch.class, names[i]).get(batch));
@@ -383,11 +382,11 @@ public final class PredictionBatchChecks {
         }
     }
 
-    private static void compare(BuiltBuffer reference, BuiltBuffer current, int stride, float epsilon, boolean lines) {
-        check(current != null && reference.getDrawParameters().vertexCount() == current.getDrawParameters().vertexCount(),
+    private static void compare(MeshData reference, MeshData current, int stride, float epsilon, boolean lines) {
+        check(current != null && reference.drawState().vertexCount() == current.drawState().vertexCount(),
                 "batch keeps the original primitive count at the selected detail");
-        ByteBuffer a = reference.getBuffer(), b = current.getBuffer();
-        for (int vertex = 0; vertex < reference.getDrawParameters().vertexCount(); vertex++) {
+        ByteBuffer a = reference.vertexBuffer(), b = current.vertexBuffer();
+        for (int vertex = 0; vertex < reference.drawState().vertexCount(); vertex++) {
             int offset = vertex * stride;
             for (int coordinate = 0; coordinate < 12; coordinate += 4)
                 check(Math.abs(a.getFloat(offset + coordinate) - b.getFloat(offset + coordinate)) <= epsilon,
@@ -402,13 +401,13 @@ public final class PredictionBatchChecks {
     private static Matrix4f projection() { return new Matrix4f().perspective((float) Math.toRadians(70), 16F / 9, 0.05F, 1024); }
     private static Field field(Class<?> owner, String name) throws Exception { Field field = owner.getDeclaredField(name); field.setAccessible(true); return field; }
     private static Vector3f position(ByteBuffer data, int vertex, int stride) { int offset = vertex * stride; return new Vector3f(data.getFloat(offset), data.getFloat(offset + 4), data.getFloat(offset + 8)); }
-    private static Vec3d point(HeldPredictionView view, int i) { return new Vec3d(view.x(i), view.y(i), view.z(i)); }
+    private static Vec3 point(HeldPredictionView view, int i) { return new Vec3(view.x(i), view.y(i), view.z(i)); }
     private static void update(HeldPredictionView view, long tick, float yaw, Predictions.TrajectoryResult result) { view.update(WORLD, OWNER, Predictions.HeldType.SNOWBALL, 1, 0, tick, yaw, 0, result); }
     private static Predictions.TrajectoryResult trajectory(double x, int count) {
-        List<Vec3d> path = new ArrayList<>();
-        for (int i = 0; i < count; i++) { double t = (double) i / (count - 1); path.add(new Vec3d(x + t * 2, (1 - t) * 1.5, -t * 24)); }
+        List<Vec3> path = new ArrayList<>();
+        for (int i = 0; i < count; i++) { double t = (double) i / (count - 1); path.add(new Vec3(x + t * 2, (1 - t) * 1.5, -t * 24)); }
         return new Predictions.TrajectoryResult(path, path.getLast(), HitResult.Type.BLOCK, Direction.UP, null);
     }
-    private static void vector(Vec3d actual, Vec3d expected, double epsilon, String message) { check(actual.distanceTo(expected) <= epsilon, message); }
+    private static void vector(Vec3 actual, Vec3 expected, double epsilon, String message) { check(actual.distanceTo(expected) <= epsilon, message); }
     private static void check(boolean condition, String message) { checks++; if (!condition) throw new AssertionError(message); }
 }

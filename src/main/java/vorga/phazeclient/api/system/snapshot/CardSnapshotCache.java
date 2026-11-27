@@ -1,18 +1,15 @@
 package vorga.phazeclient.api.system.snapshot;
 
+import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.ProjectionType;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.SimpleFramebuffer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import org.joml.Matrix4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -29,6 +26,9 @@ import java.nio.ByteBuffer;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.CoreShaders;
 
 /**
  * Per-component framebuffer (FBO) snapshot cache. Lets a heavy GUI
@@ -129,7 +129,7 @@ public final class CardSnapshotCache {
         // Package-private fields (FBO + size) stay encapsulated -
         // {@link #beginCapture} / {@link #blit} are the only legitimate
         // callers that need to bind / sample the underlying texture.
-        Framebuffer fbo;
+        RenderTarget fbo;
         int fbWidth;
         int fbHeight;
         boolean useDepth;
@@ -207,12 +207,12 @@ public final class CardSnapshotCache {
             }
             try (FramebufferState ignored = new FramebufferState()) {
                 if (snap.fbo != null) {
-                    snap.fbo.delete();
+                    snap.fbo.destroyBuffers();
                     snap.fbo = null;
                 }
                 snap.populated = false;
-                snap.fbo = new SimpleFramebuffer(fbWidth, fbHeight, useDepth);
-                snap.fbo.setTexFilter(GL11C.GL_LINEAR);
+                snap.fbo = new TextureTarget(fbWidth, fbHeight, useDepth);
+                snap.fbo.setFilterMode(GL11C.GL_LINEAR);
                 snap.fbWidth = fbWidth;
                 snap.fbHeight = fbHeight;
                 snap.useDepth = useDepth;
@@ -235,7 +235,7 @@ public final class CardSnapshotCache {
         CACHE.remove(key);
         if (snap != null && snap.fbo != null) {
             try (FramebufferState ignored = new FramebufferState()) {
-                snap.fbo.delete();
+                snap.fbo.destroyBuffers();
                 snap.fbo = null;
                 snap.populated = false;
             }
@@ -260,7 +260,7 @@ public final class CardSnapshotCache {
         try (FramebufferState ignored = new FramebufferState()) {
             for (Snapshot s : snapshots) {
                 if (s.fbo != null) {
-                    s.fbo.delete();
+                    s.fbo.destroyBuffers();
                     s.fbo = null;
                     s.populated = false;
                 }
@@ -299,8 +299,8 @@ public final class CardSnapshotCache {
         if (!(widthGui > 0) || !(heightGui > 0) || !Float.isFinite(widthGui) || !Float.isFinite(heightGui)) {
             throw new IllegalArgumentException("Snapshot dimensions must be positive");
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.getFramebuffer() == null || snapshot == null || snapshot.fbo == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getMainRenderTarget() == null || snapshot == null || snapshot.fbo == null) {
             return;
         }
 
@@ -325,7 +325,7 @@ public final class CardSnapshotCache {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             snapshot.fbo.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
             snapshot.fbo.clear();
-            snapshot.fbo.beginWrite(true);
+            snapshot.fbo.bindWrite(true);
             RenderSystem.viewport(0, 0, snapshot.fbWidth, snapshot.fbHeight);
 
             // Same depth range as the GUI projection; the model-view stack
@@ -390,7 +390,7 @@ public final class CardSnapshotCache {
      * framebuffer.
      */
     /** Render layers bind {@code getFramebuffer()}; during a capture that must be the snapshot. */
-    public static Framebuffer getActiveCaptureFramebuffer() {
+    public static RenderTarget getActiveCaptureFramebuffer() {
         CaptureState capture = active;
         return capture == null || capture.snapshot == null ? null : capture.snapshot.fbo;
     }
@@ -400,7 +400,7 @@ public final class CardSnapshotCache {
                 || active.snapshot.fbo == null) {
             return;
         }
-        active.snapshot.fbo.beginWrite(false);
+        active.snapshot.fbo.bindWrite(false);
         RenderSystem.viewport(
                 0, 0, active.snapshot.fbWidth, active.snapshot.fbHeight
         );
@@ -432,7 +432,7 @@ public final class CardSnapshotCache {
         );
         try {
             GlStateManager._glBindFramebuffer(
-                    GL30C.GL_READ_FRAMEBUFFER, snapshot.fbo.fbo
+                    GL30C.GL_READ_FRAMEBUFFER, snapshot.fbo.frameBufferId
             );
             GL11.glReadPixels(
                     readX, readY, readWidth, readHeight,
@@ -464,7 +464,7 @@ public final class CardSnapshotCache {
      * vertex and v=0 at the BOTTOM vertex, the FBO content appears
      * right-side up to the user.
      */
-    public static void blit(DrawContext context, Snapshot snapshot, float x, float y, float widthGui, float heightGui, float alpha) {
+    public static void blit(GuiGraphics context, Snapshot snapshot, float x, float y, float widthGui, float heightGui, float alpha) {
         if (snapshot == null || snapshot.fbo == null || !snapshot.populated) {
             return;
         }
@@ -473,7 +473,7 @@ public final class CardSnapshotCache {
         // BufferBuilder must not collide with that pending batch.
         BatchedRectangle.flushIfBatching();
 
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
+        Matrix4f matrix = context.pose().last().pose();
 
         // Pack alpha into the per-vertex int color so the standard
         // POSITION_TEX_COLOR shader applies it as a multiplier
@@ -485,18 +485,18 @@ public final class CardSnapshotCache {
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderTexture(0, snapshot.fbo.getColorAttachment());
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        RenderSystem.setShaderTexture(0, snapshot.fbo.getColorTextureId());
+        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
 
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         // Standard GUI quad winding (TL, BL, BR, TR), with v flipped
         // so the FBO renders right-side up.
-        buffer.vertex(matrix, x, y, 0.0F).texture(0.0F, 1.0F).color(color);
-        buffer.vertex(matrix, x, y + heightGui, 0.0F).texture(0.0F, 0.0F).color(color);
-        buffer.vertex(matrix, x + widthGui, y + heightGui, 0.0F).texture(1.0F, 0.0F).color(color);
-        buffer.vertex(matrix, x + widthGui, y, 0.0F).texture(1.0F, 1.0F).color(color);
+        buffer.addVertex(matrix, x, y, 0.0F).setUv(0.0F, 1.0F).setColor(color);
+        buffer.addVertex(matrix, x, y + heightGui, 0.0F).setUv(0.0F, 0.0F).setColor(color);
+        buffer.addVertex(matrix, x + widthGui, y + heightGui, 0.0F).setUv(1.0F, 0.0F).setColor(color);
+        buffer.addVertex(matrix, x + widthGui, y, 0.0F).setUv(1.0F, 1.0F).setColor(color);
 
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
         RenderSystem.disableBlend();
     }
 
@@ -505,34 +505,34 @@ public final class CardSnapshotCache {
      * blend leaves premultiplied color in the cleared target, so compositing
      * with (ONE, ONE_MINUS_SRC_ALPHA) matches drawing them directly.
      */
-    public static void blitPremultiplied(DrawContext context, Snapshot snapshot, float x, float y,
+    public static void blitPremultiplied(GuiGraphics context, Snapshot snapshot, float x, float y,
                                          float widthGui, float heightGui, float alpha) {
         if (snapshot == null || snapshot.fbo == null || !snapshot.populated) {
             return;
         }
         BatchedRectangle.flushIfBatching();
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
+        Matrix4f matrix = context.pose().last().pose();
         int channel = Math.max(0, Math.min(255, Math.round(alpha * 255.0F)));
         int color = channel << 24 | channel << 16 | channel << 8 | channel;
 
         RenderSystem.enableBlend();
-        RenderSystem.blendFunc(GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
-        RenderSystem.setShaderTexture(0, snapshot.fbo.getColorAttachment());
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        RenderSystem.setShaderTexture(0, snapshot.fbo.getColorTextureId());
+        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
 
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
-        buffer.vertex(matrix, x, y, 0.0F).texture(0.0F, 1.0F).color(color);
-        buffer.vertex(matrix, x, y + heightGui, 0.0F).texture(0.0F, 0.0F).color(color);
-        buffer.vertex(matrix, x + widthGui, y + heightGui, 0.0F).texture(1.0F, 0.0F).color(color);
-        buffer.vertex(matrix, x + widthGui, y, 0.0F).texture(1.0F, 1.0F).color(color);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        buffer.addVertex(matrix, x, y, 0.0F).setUv(0.0F, 1.0F).setColor(color);
+        buffer.addVertex(matrix, x, y + heightGui, 0.0F).setUv(0.0F, 0.0F).setColor(color);
+        buffer.addVertex(matrix, x + widthGui, y + heightGui, 0.0F).setUv(1.0F, 0.0F).setColor(color);
+        buffer.addVertex(matrix, x + widthGui, y, 0.0F).setUv(1.0F, 1.0F).setColor(color);
 
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
     }
 
     public static void blitRounded(
-            DrawContext context,
+            GuiGraphics context,
             Snapshot snapshot,
             float x,
             float y,
@@ -547,29 +547,29 @@ public final class CardSnapshotCache {
         }
 
         BatchedRectangle.flushIfBatching();
-        RECTANGLE.render(ShapeProperties.create(context.getMatrices(), x, y, widthGui, heightGui)
+        RECTANGLE.render(ShapeProperties.create(context.pose(), x, y, widthGui, heightGui)
                 .round(round)
                 .color(backgroundColor)
                 .build());
         // The DST_ALPHA blend samples that background, so it must be drawn first.
         BatchedRectangle.flushIfBatching();
 
-        Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
+        Matrix4f matrix = context.pose().last().pose();
         int alphaByte = Math.max(0, Math.min(255, Math.round(alpha * 255.0F)));
         int color = (alphaByte << 24) | 0x00FFFFFF;
 
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GL40C.GL_DST_ALPHA, GL40C.GL_ONE_MINUS_DST_ALPHA);
-        RenderSystem.setShaderTexture(0, snapshot.fbo.getColorAttachment());
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        RenderSystem.setShaderTexture(0, snapshot.fbo.getColorTextureId());
+        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
 
-        BufferBuilder buffer = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
-        buffer.vertex(matrix, x, y, 0.0F).texture(0.0F, 1.0F).color(color);
-        buffer.vertex(matrix, x, y + heightGui, 0.0F).texture(0.0F, 0.0F).color(color);
-        buffer.vertex(matrix, x + widthGui, y + heightGui, 0.0F).texture(1.0F, 0.0F).color(color);
-        buffer.vertex(matrix, x + widthGui, y, 0.0F).texture(1.0F, 1.0F).color(color);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        buffer.addVertex(matrix, x, y, 0.0F).setUv(0.0F, 1.0F).setColor(color);
+        buffer.addVertex(matrix, x, y + heightGui, 0.0F).setUv(0.0F, 0.0F).setColor(color);
+        buffer.addVertex(matrix, x + widthGui, y + heightGui, 0.0F).setUv(1.0F, 0.0F).setColor(color);
+        buffer.addVertex(matrix, x + widthGui, y, 0.0F).setUv(1.0F, 1.0F).setColor(color);
 
-        BufferRenderer.drawWithGlobalProgram(buffer.end());
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
     }
@@ -584,7 +584,7 @@ public final class CardSnapshotCache {
      * bottom-left origin convention used by {@code glBlitFramebuffer}.
      * The source region is linearly scaled to the snapshot FBO size.
      */
-    public static void copyRegionFromFramebuffer(Snapshot snapshot, Framebuffer source, int srcX, int srcY, int srcWidth, int srcHeight) {
+    public static void copyRegionFromFramebuffer(Snapshot snapshot, RenderTarget source, int srcX, int srcY, int srcWidth, int srcHeight) {
         if (snapshot == null || snapshot.fbo == null || source == null || srcWidth <= 0 || srcHeight <= 0) {
             return;
         }
@@ -594,8 +594,8 @@ public final class CardSnapshotCache {
         int previousRead = GL11.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING);
         int previousDraw = GL11.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING);
 
-        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, source.fbo);
-        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, snapshot.fbo.fbo);
+        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, source.frameBufferId);
+        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, snapshot.fbo.frameBufferId);
         GL30C.glBlitFramebuffer(
                 srcX,
                 srcY,

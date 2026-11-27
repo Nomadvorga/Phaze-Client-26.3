@@ -1,10 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 /** Compact, row-local preview; assets never come from the enabled pack stack. */
 public final class PackPreviewRenderer {
@@ -22,7 +21,7 @@ public final class PackPreviewRenderer {
     private PackPreviewRenderer() {
     }
 
-    public static void clear(MinecraftClient client) {
+    public static void clear(Minecraft client) {
         CACHE.clear();
         hoveredPack = null;
         hoveredAtNanos = 0;
@@ -33,13 +32,13 @@ public final class PackPreviewRenderer {
         CACHE.beginFrame();
     }
 
-    public static boolean render(DrawContext context, String packId, int x, int y, int width, int height) {
+    public static boolean render(GuiGraphics context, String packId, int x, int y, int width, int height) {
         if (packId == null || packId.isEmpty() || width <= 0 || height <= 0) {
             return false;
         }
         PackPreviewAssets.Data data = CACHE.get(packId);
         if (data == null) return false;
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         long now = System.nanoTime();
         if (!packId.equals(hoveredPack) || now - lastRenderedNanos > 500_000_000L) {
             hoveredPack = packId;
@@ -50,16 +49,16 @@ public final class PackPreviewRenderer {
         String resolution = data.resolution() > 0 ? data.resolution() + "x" : "—";
         int dividerX = 10 * SLOT + 1;
         int textX = dividerX + 5;
-        int infoWidth = Math.max(client.textRenderer.getWidth("Res: " + resolution),
-                client.textRenderer.getWidth("Animations: ✓"));
-        infoWidth = Math.max(infoWidth, client.textRenderer.getWidth("Lightmap: ✓"));
-        infoWidth = Math.max(infoWidth, client.textRenderer.getWidth("Sounds: ✓"));
+        int infoWidth = Math.max(client.font.width("Res: " + resolution),
+                client.font.width("Animations: ✓"));
+        infoWidth = Math.max(infoWidth, client.font.width("Lightmap: ✓"));
+        infoWidth = Math.max(infoWidth, client.font.width("Sounds: ✓"));
         float scale = Math.min((float) width / (textX + infoWidth + 1), (float) height / HEIGHT);
 
-        context.getMatrices().push();
+        context.pose().pushPose();
         try {
-            context.getMatrices().translate(x, y + (height - HEIGHT * scale) / 2.0f, 0);
-            context.getMatrices().scale(scale, scale, 1.0f);
+            context.pose().translate(x, y + (height - HEIGHT * scale) / 2.0f, 0);
+            context.pose().scale(scale, scale, 1.0f);
             List<PackPreviewAssets.Sprite> blocks = data.blocksAt(elapsed);
             for (int i = 0; i < 4; i++) {
                 drawIcon(context, blocks.get(i), i * SLOT, 3);
@@ -85,19 +84,19 @@ public final class PackPreviewRenderer {
             drawStatus(context, "Sounds: ", data.sounds() ? "✓" : "✕", textX, 34,
                     data.sounds() ? 0xFF49E879 : 0xFFFF4D4D);
         } finally {
-            context.getMatrices().pop();
+            context.pose().popPose();
         }
         return true;
     }
 
-    private static void drawStatus(DrawContext context, String label, String value, int x, int y, int color) {
-        var font = MinecraftClient.getInstance().textRenderer;
-        context.drawText(font, label, x, y, 0xFFFFFFFF, false);
-        context.drawText(font, value, x + font.getWidth(label), y, color, false);
+    private static void drawStatus(GuiGraphics context, String label, String value, int x, int y, int color) {
+        var font = Minecraft.getInstance().font;
+        context.drawString(font, label, x, y, 0xFFFFFFFF, false);
+        context.drawString(font, value, x + font.width(label), y, color, false);
     }
 
-    private static void drawIcon(DrawContext context, PackPreviewAssets.Sprite sprite, int x, int y) {
-        context.drawTexture(RenderLayer::getGuiTextured, sprite.id(), x, y, 0.0f, 0.0f,
+    private static void drawIcon(GuiGraphics context, PackPreviewAssets.Sprite sprite, int x, int y) {
+        context.blit(RenderType::guiTextured, sprite.id(), x, y, 0.0f, 0.0f,
                 ICON_SIZE, ICON_SIZE, sprite.width(), sprite.height(), sprite.width(), sprite.height());
     }
 }

@@ -1,12 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.state.TntEntityRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import vorga.phazeclient.api.feature.module.Module;
@@ -15,8 +8,14 @@ import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.Locale;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.state.TntRenderState;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
 
 public class TntCountdown extends Module {
     private static final TntCountdown INSTANCE = new TntCountdown();
@@ -69,35 +68,35 @@ public class TntCountdown extends Module {
         return "trap_timer.png";
     }
 
-    public static void renderTimer(TntEntityRenderState state, MatrixStack matrices, VertexConsumerProvider vertexConsumers, Quaternionf cameraRotation, TextRenderer textRenderer) {
-        float fuse = state.fuse;
+    public static void renderTimer(TntRenderState state, PoseStack matrices, MultiBufferSource vertexConsumers, Quaternionf cameraRotation, Font textRenderer) {
+        float fuse = state.fuseRemainingInTicks;
         TntCountdown module = getInstance();
         if (module == null || !module.showText.isValue()) return;
 
         int color = module.getDisplayColor(fuse);
-        Text text = Text.literal(module.getDisplayText(fuse));
-        float x = -textRenderer.getWidth(text) / 2.0f;
+        Component text = Component.literal(module.getDisplayText(fuse));
+        float x = -textRenderer.width(text) / 2.0f;
 
-        matrices.push();
+        matrices.pushPose();
         // Match EntityRenderer's label transform. TNT normally has no name
         // label, so the mixin supplies this anchor explicitly.
-        Vec3d labelPos = state.nameLabelPos != null
-                ? state.nameLabelPos
-                : new Vec3d(0.0, 1.0, 0.0);
+        Vec3 labelPos = state.nameTagAttachment != null
+                ? state.nameTagAttachment
+                : new Vec3(0.0, 1.0, 0.0);
         matrices.translate(labelPos.x, labelPos.y + 0.5, labelPos.z);
-        matrices.multiply(cameraRotation);
+        matrices.mulPose(cameraRotation);
         float s = 0.025f * module.scale.getValue();
         matrices.scale(s, -s, s);
 
         // Same two-layer submission as vanilla name labels: the see-through layer
         // keeps the countdown readable behind blocks, the normal layer draws it crisp.
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+        Matrix4f matrix = matrices.last().pose();
         int background = module.showBackground.isValue() ? 0x90000000 : 0;
-        textRenderer.draw(text, x, 0.0f, color, false, matrix, vertexConsumers,
-                TextRenderer.TextLayerType.SEE_THROUGH, background, LightmapTextureManager.MAX_LIGHT_COORDINATE);
-        textRenderer.draw(text, x, 0.0f, color, false, matrix, vertexConsumers,
-                TextRenderer.TextLayerType.NORMAL, 0, LightmapTextureManager.MAX_LIGHT_COORDINATE);
+        textRenderer.drawInBatch(text, x, 0.0f, color, false, matrix, vertexConsumers,
+                Font.DisplayMode.SEE_THROUGH, background, LightTexture.FULL_BRIGHT);
+        textRenderer.drawInBatch(text, x, 0.0f, color, false, matrix, vertexConsumers,
+                Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
 
-        matrices.pop();
+        matrices.popPose();
     }
 }

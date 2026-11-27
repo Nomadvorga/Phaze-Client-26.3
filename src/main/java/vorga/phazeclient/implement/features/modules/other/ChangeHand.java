@@ -1,8 +1,8 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Arm;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.HumanoidArm;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -186,18 +186,18 @@ public final class ChangeHand extends Module {
     }
 
     /** Apply after the per-hand matrix push, before equip/swing/use rotations. */
-    public void applyHandOffset(MatrixStack matrices, boolean mainHand, Arm mainArm) {
+    public void applyHandOffset(PoseStack matrices, boolean mainHand, HumanoidArm mainArm) {
         float x = mainHand ? mainHandX.getValue() : offHandX.getValue();
         float y = mainHand ? mainHandY.getValue() : offHandY.getValue();
         float z = mainHand ? mainHandZ.getValue() : offHandZ.getValue();
         if (x != 0.0f || y != 0.0f || z != 0.0f) {
-            float xSign = mainArm == Arm.LEFT ? -1.0f : 1.0f;
+            float xSign = mainArm == HumanoidArm.LEFT ? -1.0f : 1.0f;
             matrices.translate(x * xSign, y, z);
         }
     }
 
     /** Scale only the item model, not the camera-space offset or swing trajectory. */
-    public void applyHandScale(MatrixStack matrices, boolean mainHand) {
+    public void applyHandScale(PoseStack matrices, boolean mainHand) {
         float scale = mainHand ? mainHandScale.getValue() : offHandScale.getValue();
         if (scale != 1.0f) {
             matrices.scale(scale, scale, scale);
@@ -218,9 +218,9 @@ public final class ChangeHand extends Module {
      * reasoning).
      *
      * <p>{@code HeldItemRenderer} and the player model both read arm
-     * side from {@link net.minecraft.entity.player.PlayerEntity#getMainArm()},
+     * side from {@link net.minecraft.world.entity.player.Player#getMainArm()},
      * which is backed by {@code DataTracker.MAIN_ARM}, so writing the
-     * tracker via {@link net.minecraft.entity.player.PlayerEntity#setMainArm}
+     * tracker via {@link net.minecraft.world.entity.player.Player#setMainArm}
      * is sufficient for the visual flip and leaves no fingerprint in
      * the vanilla options file after relogin.
      *
@@ -229,12 +229,12 @@ public final class ChangeHand extends Module {
      * source of truth and the write target are the same field.
      */
     public void flipMainArm() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) {
             return;
         }
-        Arm current = client.player.getMainArm();
-        Arm flipped = (current == Arm.LEFT) ? Arm.RIGHT : Arm.LEFT;
+        HumanoidArm current = client.player.getMainArm();
+        HumanoidArm flipped = (current == HumanoidArm.LEFT) ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
         client.player.setMainArm(flipped);
     }
 
@@ -275,8 +275,8 @@ public final class ChangeHand extends Module {
         if (action != GLFW.GLFW_PRESS) {
             return;
         }
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client != null && client.currentScreen != null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client != null && client.screen != null) {
             return;
         }
         flipMainArm();

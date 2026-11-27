@@ -57,7 +57,7 @@ public class ScissorManager implements QuickImports {
     }
 
     private void setScissor(Scissor scissor) {
-        double scaleFactor = window().getScaleFactor();
+        double scaleFactor = window().getGuiScale();
         // Round the transformed endpoints outward in framebuffer pixels.
         // Rounding GUI-space origin and size separately before multiplying
         // can move a half-pixel viewport inward (the config sidebar starts
@@ -67,7 +67,7 @@ public class ScissorManager implements QuickImports {
         int top = (int) Math.floor(scissor.y * scaleFactor);
         int bottom = (int) Math.ceil((scissor.y + scissor.height) * scaleFactor);
         int x = left;
-        int y = window().getHeight() - bottom;
+        int y = window().getScreenHeight() - bottom;
         int width = Math.max(0, right - left);
         int height = Math.max(0, bottom - top);
 

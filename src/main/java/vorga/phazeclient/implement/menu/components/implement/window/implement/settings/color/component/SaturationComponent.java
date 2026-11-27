@@ -1,16 +1,16 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import lombok.RequiredArgsConstructor;
-import net.minecraft.client.gl.ShaderProgramKeys;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -18,7 +18,7 @@ import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 
-import static net.minecraft.util.math.MathHelper.clamp;
+import static net.minecraft.util.Mth.clamp;
 
 @RequiredArgsConstructor
 public class SaturationComponent extends AbstractComponent {
@@ -36,8 +36,8 @@ public class SaturationComponent extends AbstractComponent {
 
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        MatrixStack matrix = context.getMatrices();
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        PoseStack matrix = context.pose();
 
         // Vertical hue strip placed to the right of the saturation /
         // brightness picker (HueComponent at x+6 .. x+144 wide). The
@@ -113,19 +113,19 @@ public class SaturationComponent extends AbstractComponent {
      * batched-rect GENERIC attributes and this draw's POSITION_
      * TEXTURE_COLOR layout.
      */
-    private static void renderVerticalGradientStrip(MatrixStack matrix, String texture, float x, float y, float w, float h, int color) {
+    private static void renderVerticalGradientStrip(PoseStack matrix, String texture, float x, float y, float w, float h, int color) {
         BatchedRectangle.flushIfBatching();
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderTexture(0, Identifier.of(texture));
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        RenderSystem.setShaderTexture(0, Identifier.parse(texture));
+        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
 
         // hue.png.mcmeta supplies linear interpolation when the image is loaded,
         // without modifying whichever world/HUD texture is currently bound.
 
-        Matrix4f mat = matrix.peek().getPositionMatrix();
-        BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+        Matrix4f mat = matrix.last().pose();
+        BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
 
         // UV layout that rotates the texture 90 deg CW relative to a
         // straight POSITION_TEX_COLOR quad:
@@ -137,12 +137,12 @@ public class SaturationComponent extends AbstractComponent {
         // tall after stretching), v doesn't matter visually, but the
         // 0..1 sweep along v keeps the quad well-defined in case a
         // future texture is multi-row.
-        buf.vertex(mat, x,     y,     0).texture(0, 0).color(color);
-        buf.vertex(mat, x,     y + h, 0).texture(1, 0).color(color);
-        buf.vertex(mat, x + w, y + h, 0).texture(1, 1).color(color);
-        buf.vertex(mat, x + w, y,     0).texture(0, 1).color(color);
+        buf.addVertex(mat, x,     y,     0).setUv(0, 0).setColor(color);
+        buf.addVertex(mat, x,     y + h, 0).setUv(1, 0).setColor(color);
+        buf.addVertex(mat, x + w, y + h, 0).setUv(1, 1).setColor(color);
+        buf.addVertex(mat, x + w, y,     0).setUv(0, 1).setColor(color);
 
-        BufferRenderer.drawWithGlobalProgram(buf.end());
+        BufferUploader.drawWithShader(buf.buildOrThrow());
         RenderSystem.disableBlend();
     }
 
@@ -167,23 +167,23 @@ public class SaturationComponent extends AbstractComponent {
      * lands on the slider's right edge when the bounding box is
      * placed at (X + W, ...).
      */
-    private static void renderLeftPointingTriangle(MatrixStack matrix, String texture, float x, float y, float w, float h, int color) {
+    private static void renderLeftPointingTriangle(PoseStack matrix, String texture, float x, float y, float w, float h, int color) {
         BatchedRectangle.flushIfBatching();
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderTexture(0, Identifier.of(texture));
-        RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+        RenderSystem.setShaderTexture(0, Identifier.parse(texture));
+        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
 
-        Matrix4f mat = matrix.peek().getPositionMatrix();
-        BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+        Matrix4f mat = matrix.last().pose();
+        BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
 
-        buf.vertex(mat, x,     y,     0).texture(0, 1).color(color);
-        buf.vertex(mat, x,     y + h, 0).texture(1, 1).color(color);
-        buf.vertex(mat, x + w, y + h, 0).texture(1, 0).color(color);
-        buf.vertex(mat, x + w, y,     0).texture(0, 0).color(color);
+        buf.addVertex(mat, x,     y,     0).setUv(0, 1).setColor(color);
+        buf.addVertex(mat, x,     y + h, 0).setUv(1, 1).setColor(color);
+        buf.addVertex(mat, x + w, y + h, 0).setUv(1, 0).setColor(color);
+        buf.addVertex(mat, x + w, y,     0).setUv(0, 0).setColor(color);
 
-        BufferRenderer.drawWithGlobalProgram(buf.end());
+        BufferUploader.drawWithShader(buf.buildOrThrow());
         RenderSystem.disableBlend();
     }
 }

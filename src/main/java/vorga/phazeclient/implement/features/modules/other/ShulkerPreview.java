@@ -26,18 +26,18 @@
  */
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.ShulkerBoxBlock;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ContainerComponent;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.DyeColor;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -93,7 +93,7 @@ public final class ShulkerPreview extends Module {
      *  fit the panel footprint - identical to upstream's bundled
      *  sprite. */
     private static final Identifier PANEL_SPRITE =
-            Identifier.of("phaze", "shulker_box_tooltip");
+            Identifier.fromNamespaceAndPath("phaze", "shulker_box_tooltip");
 
     /** Light-purple tint applied to uncolored shulker boxes, taken
      *  verbatim from upstream {@code ColorKey.SHULKER_BOX}
@@ -105,9 +105,9 @@ public final class ShulkerPreview extends Module {
      *  mod uses. The "back" sprite goes UNDER the item icon, the
      *  "front" sprite goes OVER it. */
     private static final Identifier SLOT_HIGHLIGHT_BACK =
-            Identifier.ofVanilla("container/slot_highlight_back");
+            Identifier.withDefaultNamespace("container/slot_highlight_back");
     private static final Identifier SLOT_HIGHLIGHT_FRONT =
-            Identifier.ofVanilla("container/slot_highlight_front");
+            Identifier.withDefaultNamespace("container/slot_highlight_front");
 
     /** Slot footprint and grid. Mirrors
      *  {@code ModPreviewRenderer(18, 18, 8, 8)} from upstream:
@@ -138,7 +138,7 @@ public final class ShulkerPreview extends Module {
     private static final boolean[] CACHED_OVERLAYS = new boolean[GRID_COLS * GRID_ROWS];
     private static int cachedSlotsToDraw = 0;
     private static ItemStack lastHoveredStack = null;
-    private static ContainerComponent lastContainer = null;
+    private static ItemContainerContents lastContainer = null;
     private static int lastTick = Integer.MIN_VALUE;
 
     public final SectionSetting generalSection = new SectionSetting("General");
@@ -191,14 +191,14 @@ public final class ShulkerPreview extends Module {
         if (key == GLFW.GLFW_KEY_UNKNOWN) {
             return false;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
             return false;
         }
-        return InputUtil.isKeyPressed(mc.getWindow().getHandle(), key);
+        return InputConstants.isKeyDown(mc.getWindow().getWindow(), key);
     }
 
-    public ContainerComponent extractContainer(ItemStack stack) {
+    public ItemContainerContents extractContainer(ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return null;
         }
@@ -209,7 +209,7 @@ public final class ShulkerPreview extends Module {
         if (!(block instanceof ShulkerBoxBlock)) {
             return null;
         }
-        return stack.get(DataComponentTypes.CONTAINER);
+        return stack.get(DataComponents.CONTAINER);
     }
 
     private static DyeColor resolveShulkerColor(ItemStack stack) {
@@ -235,19 +235,19 @@ public final class ShulkerPreview extends Module {
         return channel < 38 ? 38 : channel;
     }
 
-    public void renderPreview(DrawContext context, int mouseX, int mouseY, ContainerComponent container) {
+    public void renderPreview(GuiGraphics context, int mouseX, int mouseY, ItemContainerContents container) {
         renderPreview(context, mouseX, mouseY, container, null);
     }
 
-    public void renderPreview(DrawContext context, int mouseX, int mouseY,
-                              ContainerComponent container, ItemStack hoveredStack) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.currentScreen == null) {
+    public void renderPreview(GuiGraphics context, int mouseX, int mouseY,
+                              ItemContainerContents container, ItemStack hoveredStack) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.screen == null) {
             return;
         }
 
-        int screenW = mc.currentScreen.width;
-        int screenH = mc.currentScreen.height;
+        int screenW = mc.screen.width;
+        int screenH = mc.screen.height;
 
         // Position to the right of cursor by default; flip to left if it would clip.
         int x = mouseX + CURSOR_OFFSET;
@@ -262,9 +262,9 @@ public final class ShulkerPreview extends Module {
         // items / cursor stack render BELOW our preview, then
         // render at a high Z so even vanilla tooltips (Z=400) can't
         // poke through.
-        context.draw();
-        context.getMatrices().push();
-        context.getMatrices().translate(0.0F, 0.0F, 500.0F);
+        context.flush();
+        context.pose().pushPose();
+        context.pose().translate(0.0F, 0.0F, 500.0F);
 
         // Tint resolution. The 1.21.4 GUI render layer samples
         // {@code .color(int)} per vertex - global setShaderColor is
@@ -281,7 +281,7 @@ public final class ShulkerPreview extends Module {
         if (colorByShulker.isValue()) {
             DyeColor dye = resolveShulkerColor(hoveredStack);
             if (dye != null) {
-                int rgb = dye.getEntityColor();
+                int rgb = dye.getTextureDiffuseColor();
                 int rr = clampDyeChannel((rgb >> 16) & 0xFF);
                 int gg = clampDyeChannel((rgb >> 8) & 0xFF);
                 int bb = clampDyeChannel(rgb & 0xFF);
@@ -297,12 +297,12 @@ public final class ShulkerPreview extends Module {
         // {@code .mcmeta} sidecar declares nine_slice scaling
         // (border=7, source 32x32), so corners stay pixel-locked
         // while the inner area stretches to PREVIEW_W x PREVIEW_H.
-        context.drawGuiTexture(RenderLayer::getGuiTextured, PANEL_SPRITE,
+        context.blitSprite(RenderType::guiTextured, PANEL_SPRITE,
                 x, y, PREVIEW_W, PREVIEW_H, tintArgb);
-        context.draw();
+        context.flush();
 
         // Refresh the per-tick cache.
-        int tick = mc.inGameHud != null ? mc.inGameHud.getTicks() : 0;
+        int tick = mc.gui != null ? mc.gui.getGuiTicks() : 0;
         if (hoveredStack != lastHoveredStack || container != lastContainer || tick != lastTick) {
             lastHoveredStack = hoveredStack;
             lastContainer = container;
@@ -312,7 +312,7 @@ public final class ShulkerPreview extends Module {
             // streamNonEmpty allocates an iterator; confined to the
             // once-per-tick refresh path so the per-frame render
             // stays alloc-free.
-            java.util.Iterator<ItemStack> iter = container.streamNonEmpty().iterator();
+            java.util.Iterator<ItemStack> iter = container.nonEmptyStream().iterator();
             while (iter.hasNext() && idx < cap) {
                 ItemStack stack = iter.next();
                 CACHED_STACKS[idx] = stack;
@@ -365,35 +365,35 @@ public final class ShulkerPreview extends Module {
             //   3. FRONT sprite via getGuiTextured (over item, opaque
             //      so the outer rim sits cleanly on top)
             if (highlighted) {
-                context.drawGuiTexture(RenderLayer::getGuiTexturedOverlay,
+                context.blitSprite(RenderType::guiTexturedOverlay,
                         SLOT_HIGHLIGHT_BACK,
                         slotX - HIGHLIGHT_OFFSET, slotY - HIGHLIGHT_OFFSET,
                         HIGHLIGHT_SIZE, HIGHLIGHT_SIZE);
             }
 
-            context.drawItem(stack, slotX, slotY);
+            context.renderItem(stack, slotX, slotY);
             if (CACHED_OVERLAYS[i]) {
-                context.drawStackOverlay(mc.textRenderer, stack, slotX, slotY);
+                context.renderItemDecorations(mc.font, stack, slotX, slotY);
             }
 
             if (highlighted) {
-                context.drawGuiTexture(RenderLayer::getGuiTextured,
+                context.blitSprite(RenderType::guiTextured,
                         SLOT_HIGHLIGHT_FRONT,
                         slotX - HIGHLIGHT_OFFSET, slotY - HIGHLIGHT_OFFSET,
                         HIGHLIGHT_SIZE, HIGHLIGHT_SIZE);
             }
         }
 
-        context.draw();
-        context.getMatrices().pop();
+        context.flush();
+        context.pose().popPose();
     }
 
-    private static boolean computeOverlayFlag(ItemStack stack, MinecraftClient mc) {
+    private static boolean computeOverlayFlag(ItemStack stack, Minecraft mc) {
         if (stack == null || stack.isEmpty()) return false;
         if (stack.getCount() != 1) return true;
-        if (stack.isItemBarVisible()) return true;
+        if (stack.isBarVisible()) return true;
         if (mc != null && mc.player != null
-                && mc.player.getItemCooldownManager().getCooldownProgress(stack, 0.0F) > 0.0F) {
+                && mc.player.getCooldowns().getCooldownPercent(stack, 0.0F) > 0.0F) {
             return true;
         }
         return false;

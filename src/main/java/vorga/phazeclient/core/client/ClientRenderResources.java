@@ -1,6 +1,6 @@
 package vorga.phazeclient.core.client;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
@@ -15,13 +15,13 @@ public final class ClientRenderResources {
 
     private ClientRenderResources() {}
 
-    public static void close(MinecraftClient client) {
+    public static void close(Minecraft client) {
         if (client == null) return;
         clear(client);
         client.execute(() -> release("MSDF text buffers", MsdfRenderer::close));
     }
 
-    public static void clear(MinecraftClient client) {
+    public static void clear(Minecraft client) {
         if (client == null) return;
         client.execute(() -> {
             release("snapshots", CardSnapshotCache::clearAll);

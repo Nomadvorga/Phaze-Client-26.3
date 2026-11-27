@@ -1,11 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.Setting;
@@ -23,6 +17,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * Paints a per-item-type tint behind every matching slot in the
@@ -183,7 +183,7 @@ public final class ItemHighlighter extends Module {
             }
         }
 
-        String normalizedDisplay = needsDisplayName ? normalize(stack.getName().getString()) : "";
+        String normalizedDisplay = needsDisplayName ? normalize(stack.getHoverName().getString()) : "";
         ResultCacheKey cacheKey = new ResultCacheKey(stack.getItem(), normalizedDisplay);
         Integer cached = resolvedColorCache.get(cacheKey);
         if (cached != null) {
@@ -250,8 +250,8 @@ public final class ItemHighlighter extends Module {
     }
 
     private static boolean isSingleplayerContext() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        return client != null && client.isInSingleplayer();
+        Minecraft client = Minecraft.getInstance();
+        return client != null && client.isLocalServer();
     }
 
     private void activateNextCustomItem() {
@@ -335,7 +335,7 @@ public final class ItemHighlighter extends Module {
             return Items.AIR;
         }
         try {
-            return Registries.ITEM.get(Identifier.of(itemId));
+            return BuiltInRegistries.ITEM.getValue(Identifier.parse(itemId));
         } catch (Exception ignored) {
             return Items.AIR;
         }

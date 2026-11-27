@@ -1,14 +1,14 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
 import java.util.Locale;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public final class ReachHud extends RectHudModule {
     /**
@@ -72,16 +72,16 @@ public final class ReachHud extends RectHudModule {
         return 21.0F;
     }
 
-    public void recordHitDistance(PlayerEntity player, Entity target) {
+    public void recordHitDistance(Player player, Entity target) {
         if (player == null || target == null) {
             return;
         }
 
-        Vec3d eyePos = player.getEyePos();
-        Box box = target.getBoundingBox();
-        double closestX = MathHelper.clamp(eyePos.x, box.minX, box.maxX);
-        double closestY = MathHelper.clamp(eyePos.y, box.minY, box.maxY);
-        double closestZ = MathHelper.clamp(eyePos.z, box.minZ, box.maxZ);
+        Vec3 eyePos = player.getEyePosition();
+        AABB box = target.getBoundingBox();
+        double closestX = Mth.clamp(eyePos.x, box.minX, box.maxX);
+        double closestY = Mth.clamp(eyePos.y, box.minY, box.maxY);
+        double closestZ = Mth.clamp(eyePos.z, box.minZ, box.maxZ);
 
         double dx = eyePos.x - closestX;
         double dy = eyePos.y - closestY;

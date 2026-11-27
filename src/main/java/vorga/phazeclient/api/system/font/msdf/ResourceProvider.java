@@ -1,15 +1,14 @@
 package vorga.phazeclient.api.system.font.msdf;
 
 import com.google.gson.Gson;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.util.Identifier;
-
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 
 public final class ResourceProvider {
     private static final Gson GSON = new Gson();
@@ -18,7 +17,7 @@ public final class ResourceProvider {
     }
 
     private static ResourceManager resourceManager() {
-        return MinecraftClient.getInstance().getResourceManager();
+        return Minecraft.getInstance().getResourceManager();
     }
 
     public static <T> T fromJsonToInstance(Identifier identifier, Class<T> clazz) {
@@ -29,7 +28,7 @@ public final class ResourceProvider {
         try {
             Optional<Resource> resource = resourceManager().getResource(identifier);
             if (resource.isPresent()) {
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(resource.get().getInputStream(), StandardCharsets.UTF_8))) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(resource.get().open(), StandardCharsets.UTF_8))) {
                     StringBuilder builder = new StringBuilder();
                     String line;
                     while ((line = reader.readLine()) != null) {

@@ -1,8 +1,8 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.util.Pool;
+import com.mojang.blaze3d.resource.CrossFrameResourcePool;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
@@ -13,5 +13,5 @@ public interface GameRendererAccessor {
     float invokeGetFov(Camera camera, float tickDelta, boolean changingFov);
 
     @Accessor
-    Pool getPool();
+    CrossFrameResourcePool getResourcePool();
 }

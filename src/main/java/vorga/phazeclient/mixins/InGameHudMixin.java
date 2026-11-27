@@ -2,19 +2,6 @@ package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.InGameHud;
-import net.minecraft.client.gui.hud.PlayerListHud;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.scoreboard.ScoreboardObjective;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -35,60 +22,73 @@ import vorga.phazeclient.implement.hud.vanilla.SaturationOverlay;
 import vorga.phazeclient.implement.hud.vanilla.TabListSlide;
 
 import java.util.function.Function;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerTabOverlay;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.scores.Objective;
 
 /**
  * Hook points into the vanilla in-game HUD. All behaviour lives in plain classes under
  * {@code implement.hud}; injectors sharing a target run in declaration order, so keep it stable.
  */
-@Mixin(InGameHud.class)
+@Mixin(Gui.class)
 public class InGameHudMixin {
-    @Shadow @Final private MinecraftClient client;
-    @Shadow @Final private PlayerListHud playerListHud;
+    @Shadow @Final private Minecraft minecraft;
+    @Shadow @Final private PlayerTabOverlay tabList;
 
     @Inject(method = "render", at = @At("HEAD"))
-    private void beginHudFrame(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
-        CustomHudRenderer.beginFrame(this.client, context);
+    private void beginHudFrame(GuiGraphics context, DeltaTracker tickCounter, CallbackInfo ci) {
+        CustomHudRenderer.beginFrame(this.minecraft, context);
     }
 
     @Inject(method = "render", at = @At("HEAD"))
-    private void phaze$tabSlideTick(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
-        TabEditor.getInstance().pollToggle(this.client);
-        TabListSlide.tick(this.client);
+    private void phaze$tabSlideTick(GuiGraphics context, DeltaTracker tickCounter, CallbackInfo ci) {
+        TabEditor.getInstance().pollToggle(this.minecraft);
+        TabListSlide.tick(this.minecraft);
     }
 
     @WrapOperation(
-            method = "renderPlayerList",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/option/KeyBinding;isPressed()Z")
+            method = "renderTabList",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/KeyMapping;isDown()Z")
     )
-    private boolean phaze$tabToggle(KeyBinding key, Operation<Boolean> operation) {
-        return TabEditor.isListKeyDown(this.client);
+    private boolean phaze$tabToggle(KeyMapping key, Operation<Boolean> operation) {
+        return TabEditor.isListKeyDown(this.minecraft);
     }
 
     @Inject(method = "render", at = @At("TAIL"))
-    private void renderCustomHudFallback(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+    private void renderCustomHudFallback(GuiGraphics context, DeltaTracker tickCounter, CallbackInfo ci) {
         CustomHudRenderer.renderFrame(context);
     }
 
     @Inject(method = "render", at = @At("TAIL"))
-    private void phaze$tabSlideRenderTail(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
-        TabListSlide.renderClosing(this.client, this.playerListHud, context);
+    private void phaze$tabSlideRenderTail(GuiGraphics context, DeltaTracker tickCounter, CallbackInfo ci) {
+        TabListSlide.renderClosing(this.minecraft, this.tabList, context);
     }
 
     @Inject(method = "render", at = @At("TAIL"))
-    private void phaze$messengerToasts(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+    private void phaze$messengerToasts(GuiGraphics context, DeltaTracker tickCounter, CallbackInfo ci) {
         vorga.phazeclient.implement.messenger.MessengerToasts.render(context);
     }
 
     /** The Phaze Potion HUD replaces the vanilla top-right effect icons instead of duplicating them. */
-    @Inject(method = "renderStatusEffectOverlay", at = @At("HEAD"), cancellable = true)
-    private void phaze$suppressVanillaStatusEffectOverlay(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+    @Inject(method = "renderEffects", at = @At("HEAD"), cancellable = true)
+    private void phaze$suppressVanillaStatusEffectOverlay(GuiGraphics context, DeltaTracker tickCounter, CallbackInfo ci) {
         if (PotionHud.getInstance().isEnabled()) {
             ci.cancel();
         }
     }
 
-    @Inject(method = "renderScoreboardSidebar(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/scoreboard/ScoreboardObjective;)V", at = @At("HEAD"), cancellable = true)
-    private void phaze$suppressVanillaScoreboardSidebar(DrawContext context, ScoreboardObjective objective, CallbackInfo ci) {
+    @Inject(method = "displayScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/world/scores/Objective;)V", at = @At("HEAD"), cancellable = true)
+    private void phaze$suppressVanillaScoreboardSidebar(GuiGraphics context, Objective objective, CallbackInfo ci) {
         NoRender noRender = NoRender.getInstance();
         boolean hideByNoRender = noRender != null && noRender.isEnabled() && noRender.scoreboard.isValue();
         if (ScoreboardHud.getInstance().isEnabled() || hideByNoRender) {
@@ -97,67 +97,67 @@ public class InGameHudMixin {
     }
 
     @Inject(method = "method_55808", at = @At("HEAD"), cancellable = true, require = 1)
-    private void phaze$suppressVanillaBossBar(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+    private void phaze$suppressVanillaBossBar(GuiGraphics context, DeltaTracker tickCounter, CallbackInfo ci) {
         NoRender noRender = NoRender.getInstance();
         if (noRender != null && noRender.isEnabled() && noRender.bossBar.isValue()) {
             ci.cancel();
         }
     }
 
-    @Inject(method = "renderStatusBars", at = @At("TAIL"))
-    private void phaze$onSaturationRenderStatusBars(DrawContext context, CallbackInfo ci) {
+    @Inject(method = "renderPlayerHealth", at = @At("TAIL"))
+    private void phaze$onSaturationRenderStatusBars(GuiGraphics context, CallbackInfo ci) {
         SaturationOverlay.renderStatusBars(context);
     }
 
     @Inject(method = "renderAirBubbles", at = @At("HEAD"))
-    private void phaze$liftAirBubblesHead(DrawContext context, PlayerEntity player,
+    private void phaze$liftAirBubblesHead(GuiGraphics context, Player player,
                                           int heartCount, int maxAirBubbles, int top, CallbackInfo ci) {
         SaturationOverlay.beforeAirBubbles(context);
     }
 
     @Inject(method = "renderAirBubbles", at = @At("RETURN"))
-    private void phaze$liftAirBubblesReturn(DrawContext context, PlayerEntity player,
+    private void phaze$liftAirBubblesReturn(GuiGraphics context, Player player,
                                             int heartCount, int maxAirBubbles, int top, CallbackInfo ci) {
         SaturationOverlay.afterAirBubbles(context);
     }
 
     @Inject(
-            method = "renderHotbarItem(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/client/render/RenderTickCounter;Lnet/minecraft/entity/player/PlayerEntity;Lnet/minecraft/item/ItemStack;I)V",
+            method = "renderSlot(Lnet/minecraft/client/gui/GuiGraphics;IILnet/minecraft/client/DeltaTracker;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;I)V",
             at = @At("TAIL")
     )
-    private void phaze$drawCooldownNumber(DrawContext context, int x, int y, RenderTickCounter tickCounter,
-                                          PlayerEntity player, ItemStack stack, int seed, CallbackInfo ci) {
-        HotbarTweaks.drawCooldownNumber(context, x, y, tickCounter.getTickDelta(false), player, stack);
+    private void phaze$drawCooldownNumber(GuiGraphics context, int x, int y, DeltaTracker tickCounter,
+                                          Player player, ItemStack stack, int seed, CallbackInfo ci) {
+        HotbarTweaks.drawCooldownNumber(context, x, y, tickCounter.getGameTimeDeltaPartialTick(false), player, stack);
     }
 
     @WrapOperation(
-            method = "renderHotbar",
+            method = "renderItemHotbar",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;drawGuiTexture(Ljava/util/function/Function;Lnet/minecraft/util/Identifier;IIII)V",
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Ljava/util/function/Function;Lnet/minecraft/resources/Identifier;IIII)V",
                     ordinal = 1), require = 1
     )
-    private void phaze$slideSelection(DrawContext context, Function<Identifier, RenderLayer> layerFactory,
+    private void phaze$slideSelection(GuiGraphics context, Function<Identifier, RenderType> layerFactory,
                                       Identifier texture, int x, int y, int width, int height, Operation<Void> original) {
         HotbarTweaks.renderSelection(context, layerFactory, texture, x, y, width, height,
                 drawX -> original.call(context, layerFactory, texture, drawX, y, width, height));
     }
 
-    @Inject(method = "renderHotbar", at = @At("TAIL"))
-    private void phaze$drawHotbarUtilityHighlights(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+    @Inject(method = "renderItemHotbar", at = @At("TAIL"))
+    private void phaze$drawHotbarUtilityHighlights(GuiGraphics context, DeltaTracker tickCounter, CallbackInfo ci) {
         HotbarTweaks.drawUtilityHighlights(context);
     }
 
-    @Inject(method = "renderHotbar", at = @At("TAIL"))
-    private void phaze$flushHotbarBatch(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+    @Inject(method = "renderItemHotbar", at = @At("TAIL"))
+    private void phaze$flushHotbarBatch(GuiGraphics context, DeltaTracker tickCounter, CallbackInfo ci) {
         HotbarTweaks.flush(context);
     }
 
     @ModifyArg(
-            method = "renderScoreboardSidebar(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/scoreboard/ScoreboardObjective;)V",
+            method = "displayScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/world/scores/Objective;)V",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/DrawContext;drawText(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/text/Text;IIIZ)I")
+                    target = "Lnet/minecraft/client/gui/GuiGraphics;drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)I")
     )
-    private Text phaze$hideOwnNickInSidebar(Text original) {
+    private Component phaze$hideOwnNickInSidebar(Component original) {
         NickHider hider = NickHider.getInstance();
         if (hider == null || !hider.isEnabled()) return original;
         return hider.rewrite(original);
@@ -166,13 +166,13 @@ public class InGameHudMixin {
     @Redirect(
             method = "renderCrosshair",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/option/Perspective;isFirstPerson()Z")
+                    target = "Lnet/minecraft/client/CameraType;isFirstPerson()Z")
     )
-    private boolean phaze$forceFirstPersonForCrosshair(Perspective perspective) {
+    private boolean phaze$forceFirstPersonForCrosshair(CameraType perspective) {
         Crosshair module = Crosshair.getInstance();
         if (module != null && module.isEnabled() && module.showInThirdPerson.isValue()) {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            if (mc != null && mc.options != null && mc.options.hudHidden) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.options != null && mc.options.hideGui) {
                 return perspective.isFirstPerson();
             }
             return true;

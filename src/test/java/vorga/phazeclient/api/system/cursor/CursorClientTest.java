@@ -2,14 +2,14 @@ package vorga.phazeclient.api.system.cursor;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.client.gui.widget.SliderWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.text.Text;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.Setting;
@@ -33,11 +33,11 @@ public final class CursorClientTest implements FabricClientGameTest {
         context.waitFor(client -> client.getOverlay() == null);
         SavedState saved = context.computeOnClient(client -> {
             check(System.getProperty("fabric.client.gametest") != null
-                            && client.runDirectory.toPath().toAbsolutePath().normalize().getParent().getFileName()
+                            && client.gameDirectory.toPath().toAbsolutePath().normalize().getParent().getFileName()
                             .equals(Path.of("build")),
                     "cursor integration must use an isolated build/ runner");
-            return new SavedState(client.currentScreen, Animations.getInstance().state,
-                    Animations.getInstance().dynamicCursor.isValue(), client.mouse.getX(), client.mouse.getY(),
+            return new SavedState(client.screen, Animations.getInstance().state,
+                    Animations.getInstance().dynamicCursor.isValue(), client.mouseHandler.xpos(), client.mouseHandler.ypos(),
                     listener(Setting.class, "globalChangeListener"), listener(Module.class, "globalStateChangeListener"));
         });
         try {
@@ -107,15 +107,15 @@ public final class CursorClientTest implements FabricClientGameTest {
     private static void mainMenuControls(ClientGameTestContext context) {
         context.runOnClient(client -> {
             client.setScreen(new MainMenuScreen());
-            client.gameRenderer.render(RenderTickCounter.ZERO, true);
+            client.gameRenderer.render(DeltaTracker.ZERO, true);
         });
         double[] point = context.computeOnClient(client -> {
-            ClickableWidget button = client.currentScreen.children().stream()
-                    .filter(child -> child instanceof ClickableWidget widget && widget.visible && widget.active
+            AbstractWidget button = client.screen.children().stream()
+                    .filter(child -> child instanceof AbstractWidget widget && widget.visible && widget.active
                             && widget.getWidth() >= 96)
-                    .map(child -> (ClickableWidget) child).findFirst().orElseThrow();
-            double scale = (float) field(MainMenuScreen.class, "overlayRenderScale", client.currentScreen)
-                    * client.getWindow().getScaleFactor();
+                    .map(child -> (AbstractWidget) child).findFirst().orElseThrow();
+            double scale = (float) field(MainMenuScreen.class, "overlayRenderScale", client.screen)
+                    * client.getWindow().getGuiScale();
             return new double[]{(button.getX() + button.getWidth() / 2.0) * scale,
                     (button.getY() + button.getHeight() / 2.0) * scale};
         });
@@ -129,7 +129,7 @@ public final class CursorClientTest implements FabricClientGameTest {
             MenuScreen.INSTANCE.openGui();
             MenuScreen.INSTANCE.openModuleDetail(controls);
             MenuScreen.INSTANCE.animation.setDirectionAndFinish(vorga.phazeclient.api.system.animation.Direction.FORWARDS);
-            for (int frame = 0; frame < 8; frame++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
+            for (int frame = 0; frame < 8; frame++) client.gameRenderer.render(DeltaTracker.ZERO, true);
         });
         AbstractSettingComponent text = context.computeOnClient(client -> row(controls.text));
         menuHover(context, text.x + text.width - 32, text.y + text.height / 2,
@@ -180,7 +180,7 @@ public final class CursorClientTest implements FabricClientGameTest {
     private static void menuHover(ClientGameTestContext context, double x, double y, int shape, String name) {
         double[] point = context.computeOnClient(client -> {
             var menu = MenuScreen.INSTANCE;
-            double scale = menu.getOverlayRenderScale() * client.getWindow().getScaleFactor();
+            double scale = menu.getOverlayRenderScale() * client.getWindow().getGuiScale();
             double guiScale = MenuUiSettings.getInstance().getGuiScale();
             double centerX = menu.x + menu.width / 2, centerY = menu.y + menu.height / 2;
             return new double[]{(centerX + (x - centerX) * guiScale) * scale,
@@ -191,19 +191,19 @@ public final class CursorClientTest implements FabricClientGameTest {
     }
 
     private static void hover(ClientGameTestContext context, int x, int y, int shape, String name) {
-        double scale = context.computeOnClient(client -> client.getWindow().getScaleFactor());
+        double scale = context.computeOnClient(client -> client.getWindow().getGuiScale());
         context.getInput().setCursorPos(x * scale, y * scale);
         renderAndCheck(context, shape, name);
     }
 
     private static void renderAndCheck(ClientGameTestContext context, int shape, String name) {
         context.runOnClient(client -> {
-            for (int frame = 0; frame < 3; frame++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
+            for (int frame = 0; frame < 3; frame++) client.gameRenderer.render(DeltaTracker.ZERO, true);
             int applied = (int) field(CursorManager.class, "lastAppliedShape", null);
             int requested = (int) field(CursorManager.class, "requestedShape", null);
             check(applied == shape, name + ": expected=" + shape + ", applied=" + applied
                     + ", requested=" + requested + ", gate=" + Animations.getInstance().isDynamicCursorEnabled()
-                    + ", mouse=" + client.mouse.getX() + "," + client.mouse.getY());
+                    + ", mouse=" + client.mouseHandler.xpos() + "," + client.mouseHandler.ypos());
             String handle = switch (shape) {
                 case CursorManager.SHAPE_HAND -> "handCursor";
                 case CursorManager.SHAPE_BEAM -> "beamCursor";
@@ -250,16 +250,16 @@ public final class CursorClientTest implements FabricClientGameTest {
     }
 
     private static final class WidgetScreen extends Screen {
-        WidgetScreen() { super(Text.literal("Dynamic cursor integration")); }
+        WidgetScreen() { super(Component.literal("Dynamic cursor integration")); }
 
         @Override
         protected void init() {
-            addDrawableChild(ButtonWidget.builder(Text.literal("Button"), button -> {}).dimensions(32, 32, 120, 20).build());
-            var disabled = addDrawableChild(ButtonWidget.builder(Text.literal("Disabled"), button -> {})
-                    .dimensions(32, 60, 120, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Button"), button -> {}).bounds(32, 32, 120, 20).build());
+            var disabled = addRenderableWidget(Button.builder(Component.literal("Disabled"), button -> {})
+                    .bounds(32, 60, 120, 20).build());
             disabled.active = false;
-            addDrawableChild(new TextFieldWidget(textRenderer, 32, 88, 120, 20, Text.literal("Text")));
-            addDrawableChild(new SliderWidget(32, 116, 120, 20, Text.literal("Slider"), 0.5) {
+            addRenderableWidget(new EditBox(font, 32, 88, 120, 20, Component.literal("Text")));
+            addRenderableWidget(new AbstractSliderButton(32, 116, 120, 20, Component.literal("Slider"), 0.5) {
                 @Override
                 protected void updateMessage() {}
                 @Override
@@ -268,7 +268,7 @@ public final class CursorClientTest implements FabricClientGameTest {
         }
 
         @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
             context.fill(0, 0, width, height, 0xFF202020);
             super.render(context, mouseX, mouseY, delta);
         }

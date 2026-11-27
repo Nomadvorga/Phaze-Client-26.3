@@ -6,10 +6,10 @@
  */
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.WorldRenderer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,7 +21,7 @@ import vorga.phazeclient.util.HitboxRenderUtil;
  * Mixin to WorldRenderer.renderHitbox() to replace vanilla hitbox rendering with custom colors
  * This is the exact same approach as HitboxPlus mod
  */
-@Mixin(WorldRenderer.class)
+@Mixin(LevelRenderer.class)
 public class EntityRendererHitboxMixin {
 
     /**
@@ -34,7 +34,7 @@ public class EntityRendererHitboxMixin {
         at = @At("HEAD"),
         cancellable = true
     )
-    private static void phaze$renderCustomHitbox(MatrixStack matrices, VertexConsumer vertices, Entity entity, float tickDelta, float red, float green, float blue, CallbackInfo ci) {
+    private static void phaze$renderCustomHitbox(PoseStack matrices, VertexConsumer vertices, Entity entity, float tickDelta, float red, float green, float blue, CallbackInfo ci) {
         HitboxCustomizer module = HitboxCustomizer.getInstance();
         
         // If module is enabled, render custom hitbox and cancel vanilla rendering

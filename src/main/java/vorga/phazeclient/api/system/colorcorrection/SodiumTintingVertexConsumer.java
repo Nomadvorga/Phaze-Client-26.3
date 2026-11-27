@@ -1,9 +1,9 @@
 package vorga.phazeclient.api.system.colorcorrection;
 
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormatElement;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
@@ -36,7 +36,7 @@ final class SodiumTintingVertexConsumer extends TintingVertexConsumer implements
             return;
         }
 
-        int stride = format.getVertexSizeByte();
+        int stride = format.getVertexSize();
         int bytes = Math.multiplyExact(stride, count);
         long transformed = stack.nmalloc(4, bytes);
         MemoryUtil.memCopy(pointer, transformed, bytes);

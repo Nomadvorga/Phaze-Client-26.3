@@ -2,17 +2,17 @@ package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.renderer.RenderStateShard;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderPhase;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.base.util.render.GlintTextureClock;
 import vorga.phazeclient.implement.features.modules.other.GlintColorizer;
 
-@Mixin(RenderPhase.class)
+@Mixin(RenderStateShard.class)
 public abstract class GlintColorizerMixin {
 
     @Unique
@@ -22,7 +22,7 @@ public abstract class GlintColorizerMixin {
     // clock. Vanilla still applies options.getGlintSpeed() * 8 and its matrix.
     @ModifyExpressionValue(
             method = "setupGlintTexturing(F)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Util;getMeasuringTimeMs()J"),
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/Util;getMillis()J"),
             require = 1,
             allow = 1
     )
@@ -34,9 +34,9 @@ public abstract class GlintColorizerMixin {
         return phaze$glintTextureClock.sample(original, enabled, enabled ? module.speed.getValue() : 1.0);
     }
 
-    @Inject(method = "startDrawing", at = @At("TAIL"))
+    @Inject(method = "setupRenderState", at = @At("TAIL"))
     private void phaze$applyCustomGlint(CallbackInfo ci) {
-        if (!((Object) this instanceof RenderLayer layer)
+        if (!((Object) this instanceof RenderType layer)
                 || !layer.toString().toLowerCase(java.util.Locale.ROOT).contains("glint")) {
             return;
         }
@@ -53,9 +53,9 @@ public abstract class GlintColorizerMixin {
         );
     }
 
-    @Inject(method = "endDrawing", at = @At("HEAD"))
+    @Inject(method = "clearRenderState", at = @At("HEAD"))
     private void phaze$resetCustomGlint(CallbackInfo ci) {
-        if (!((Object) this instanceof RenderLayer layer)
+        if (!((Object) this instanceof RenderType layer)
                 || !layer.toString().toLowerCase(java.util.Locale.ROOT).contains("glint")) {
             return;
         }

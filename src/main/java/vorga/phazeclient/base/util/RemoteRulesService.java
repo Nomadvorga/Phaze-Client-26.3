@@ -6,9 +6,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import net.minecraft.client.MinecraftClient;
-
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,6 +28,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.client.Minecraft;
 
 /**
  * Polls the phaze-rules-api for the current per-server module-disable
@@ -284,9 +282,9 @@ public final class RemoteRulesService {
      */
     private String getCurrentUsername() {
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
-            if (client == null || client.getSession() == null) return null;
-            String username = client.getSession().getUsername();
+            Minecraft client = Minecraft.getInstance();
+            if (client == null || client.getUser() == null) return null;
+            String username = client.getUser().getName();
             return username == null || username.isBlank() ? null : username;
         } catch (Throwable t) {
             return null;
@@ -309,9 +307,9 @@ public final class RemoteRulesService {
      */
     private String loadOrCreateClientId() {
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             Path runDir = client != null
-                    ? client.runDirectory.toPath()
+                    ? client.gameDirectory.toPath()
                     : Path.of(".");
             Path file = runDir.resolve("Phaze").resolve("files").resolve("client_id");
 
@@ -413,8 +411,8 @@ public final class RemoteRulesService {
      * the user always keeps the full module list in their own world.
      */
     public boolean shouldUseOfflineModuleFallback() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc != null && mc.isInSingleplayer()) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.isLocalServer()) {
             return false;
         }
         return isRulesApiUnavailableNow();

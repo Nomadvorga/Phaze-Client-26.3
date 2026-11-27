@@ -1,7 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import vorga.phazeclient.api.system.localization.LocalizationManager;
-import net.minecraft.client.gui.DrawContext;
 import vorga.phazeclient.api.feature.module.setting.implement.ButtonSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.base.util.Lang;
@@ -9,6 +8,8 @@ import vorga.phazeclient.implement.menu.components.implement.other.ButtonCompone
 import vorga.phazeclient.base.util.math.MathUtil;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
+
+import net.minecraft.client.gui.GuiGraphics;
 
 public class SButtonComponent extends AbstractSettingComponent {
     private final ButtonComponent buttonComponent = new ButtonComponent();
@@ -20,7 +21,7 @@ public class SButtonComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         var labelFont = GuiFonts.getSize(14, INTER_BOLD);
 
@@ -32,7 +33,7 @@ public class SButtonComponent extends AbstractSettingComponent {
 
         renderSettingCard(context, 0.0f, hoverProgress);
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.getMatrices());
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.pose());
 
         String buttonText = setting.getButtonName();
         if (buttonText == null || buttonText.isBlank()) {
@@ -46,7 +47,7 @@ public class SButtonComponent extends AbstractSettingComponent {
         float buttonWidth = lunarButton.measureWidth();
 
         String text = label.singleLine(setting.getLocalizedName());
-        label.render(context.getMatrices(), labelFont, text, x + 10 + textOffset, centeredTextY(labelFont, text),
+        label.render(context.pose(), labelFont, text, x + 10 + textOffset, centeredTextY(labelFont, text),
                 x + width - 17 - buttonWidth, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
 

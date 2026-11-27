@@ -1,14 +1,14 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.PickaxeItem;
-import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PickaxeItem;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -41,7 +41,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
  * When {@link #autoSwitch} is on we point the player's selected
  * hotbar slot at {@link #swapSlot} (1-based, 1..9 mirroring the
  * vanilla number-key labels) and send an
- * {@link UpdateSelectedSlotC2SPacket} so the server agrees on the
+ * {@link ServerboundSetCarriedItemPacket} so the server agrees on the
  * swap. If the player is already on that slot we skip both the
  * client-side flip and the network round-trip.
  *
@@ -118,22 +118,22 @@ public final class PickaxeNotifier extends Module {
         if (!isEnabled()) {
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null || mc.interactionManager == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.gameMode == null) {
             return;
         }
-        ItemStack stack = mc.player.getMainHandStack();
+        ItemStack stack = mc.player.getMainHandItem();
         if (!isTrackedPickaxe(stack)) {
             warnedSignature = null;
             return;
         }
-        int remaining = stack.getMaxDamage() - stack.getDamage();
+        int remaining = stack.getMaxDamage() - stack.getDamageValue();
         if (remaining >= durabilityThreshold.getInt()) {
             warnedSignature = null;
             return;
         }
 
-        String currentSignature = mc.player.getInventory().selectedSlot + ":" + System.identityHashCode(stack);
+        String currentSignature = mc.player.getInventory().selected + ":" + System.identityHashCode(stack);
         if (currentSignature.equals(warnedSignature)) {
             return;
         }
@@ -144,35 +144,35 @@ public final class PickaxeNotifier extends Module {
     }
 
     private boolean isTrackedPickaxe(ItemStack stack) {
-        return stack != null && !stack.isEmpty() && stack.isDamageable() && stack.getItem() instanceof PickaxeItem;
+        return stack != null && !stack.isEmpty() && stack.isDamageableItem() && stack.getItem() instanceof PickaxeItem;
     }
 
-    private boolean switchToConfiguredSlot(MinecraftClient mc) {
+    private boolean switchToConfiguredSlot(Minecraft mc) {
         int targetSlot = clampHotbarSlot(swapSlot.getInt()) - 1;
-        if (mc.player.getInventory().selectedSlot == targetSlot) {
+        if (mc.player.getInventory().selected == targetSlot) {
             return false;
         }
-        mc.player.getInventory().selectedSlot = targetSlot;
-        if (mc.getNetworkHandler() != null) {
-            mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(targetSlot));
+        mc.player.getInventory().selected = targetSlot;
+        if (mc.getConnection() != null) {
+            mc.getConnection().send(new ServerboundSetCarriedItemPacket(targetSlot));
         }
         return true;
     }
 
-    private void sendLowDurabilityMessage(MinecraftClient mc, int remaining, boolean switched) {
-        if (mc.inGameHud == null || mc.inGameHud.getChatHud() == null) {
+    private void sendLowDurabilityMessage(Minecraft mc, int remaining, boolean switched) {
+        if (mc.gui == null || mc.gui.getChat() == null) {
             return;
         }
-        MutableText line = Text.literal("[Phaze] ").formatted(Formatting.GOLD)
-                .append(Text.literal("Pickaxe durability low ").formatted(Formatting.RED))
-                .append(Text.literal("(" + remaining + " left)").formatted(Formatting.GOLD));
+        MutableComponent line = Component.literal("[Phaze] ").withStyle(ChatFormatting.GOLD)
+                .append(Component.literal("Pickaxe durability low ").withStyle(ChatFormatting.RED))
+                .append(Component.literal("(" + remaining + " left)").withStyle(ChatFormatting.GOLD));
         if (switched) {
-            line.append(Text.literal(" -> slot " + clampHotbarSlot(swapSlot.getInt())).formatted(Formatting.GRAY));
+            line.append(Component.literal(" -> slot " + clampHotbarSlot(swapSlot.getInt())).withStyle(ChatFormatting.GRAY));
         }
-        mc.inGameHud.getChatHud().addMessage(line);
+        mc.gui.getChat().addMessage(line);
         if (playSound.isValue() && mc.getSoundManager() != null) {
-            mc.getSoundManager().play(PositionedSoundInstance.master(
-                    SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(), 1.25F, 1.0F
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(
+                    SoundEvents.NOTE_BLOCK_PLING.value(), 1.25F, 1.0F
             ));
         }
     }

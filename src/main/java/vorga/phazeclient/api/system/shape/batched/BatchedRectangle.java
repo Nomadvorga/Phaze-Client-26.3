@@ -1,7 +1,7 @@
 package vorga.phazeclient.api.system.shape.batched;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -172,11 +172,11 @@ public final class BatchedRectangle {
         if (renderTargetFbHeightOverride > 0.0F) {
             return renderTargetFbHeightOverride;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
             return 0.0F;
         }
-        return mc.getWindow().getFramebufferHeight();
+        return mc.getWindow().getHeight();
     }
 
     /** True while this class draws its own pending geometry, so foreign-draw hooks do not re-enter. */
@@ -219,18 +219,18 @@ public final class BatchedRectangle {
      * anti-aliasing band falls inside the geometry.
      */
     public static void submit(ShapeProperties shape) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
             return;
         }
 
-        float scale = (float) mc.getWindow().getScaleFactor();
+        float scale = (float) mc.getWindow().getGuiScale();
         float windowHeight = renderTargetFbHeightOverride > 0.0F
                 ? renderTargetFbHeightOverride
-                : mc.getWindow().getFramebufferHeight();
+                : mc.getWindow().getHeight();
         float globalAlpha = RenderSystem.getShaderColor()[3];
 
-        Matrix4f matrix = shape.getMatrix().peek().getPositionMatrix();
+        Matrix4f matrix = shape.getMatrix().last().pose();
         Vector3f basePos = matrix.transformPosition(shape.getX(), shape.getY(), 0, SCRATCH_BASE_POS).mul(scale);
         Vector3f sizeVec = matrix.getScale(SCRATCH_SIZE).mul(scale);
 

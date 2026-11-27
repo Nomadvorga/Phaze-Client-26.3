@@ -1,10 +1,10 @@
 package vorga.phazeclient.api.system.hud;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.SimpleFramebuffer;
+import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11C;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 
@@ -19,7 +19,7 @@ import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 public final class BatchedHudBuffer {
     public static final BatchedHudBuffer INSTANCE = new BatchedHudBuffer();
 
-    private SimpleFramebuffer fbo;
+    private TextureTarget fbo;
     private int lastWidth = -1;
     private int lastHeight = -1;
     private final HudAnimationRefreshClock refreshClock = new HudAnimationRefreshClock(30);
@@ -32,7 +32,7 @@ public final class BatchedHudBuffer {
      * code (e.g. {@code Blur#captureWorldInput}) that must read the actual
      * world framebuffer rather than our HUD capture FBO.
      */
-    private Framebuffer realMainFramebuffer;
+    private RenderTarget realMainFramebuffer;
     private HudCapture capture;
 
     private BatchedHudBuffer() {
@@ -61,26 +61,26 @@ public final class BatchedHudBuffer {
      * mixin to redirect render-layer framebuffer rebinds into our FBO during
      * HUD capture (Exordium-style {@code Minecraft#getMainRenderTarget} redirect).
      */
-    public SimpleFramebuffer getActiveCaptureFramebuffer() {
-        return fbo != null && HudBuffer.activeCaptureTarget == fbo.fbo ? fbo : null;
+    public TextureTarget getActiveCaptureFramebuffer() {
+        return fbo != null && HudBuffer.activeCaptureTarget == fbo.frameBufferId ? fbo : null;
     }
 
     /**
      * Returns the real main framebuffer (bypassing the
-     * {@link MinecraftClient#getFramebuffer()} redirect mixin). Returns
+     * {@link Minecraft#getMainRenderTarget()} redirect mixin). Returns
      * {@code null} if no capture has been performed yet. Intended for code
      * that must read the actual world content while a HUD batch capture is
      * in progress.
      */
-    public Framebuffer getRealMainFramebuffer() {
+    public RenderTarget getRealMainFramebuffer() {
         return realMainFramebuffer;
     }
 
     public boolean shouldRefresh(boolean force) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         boolean resized = client != null && client.getWindow() != null
-                && (lastWidth != client.getWindow().getFramebufferWidth()
-                || lastHeight != client.getWindow().getFramebufferHeight());
+                && (lastWidth != client.getWindow().getWidth()
+                || lastHeight != client.getWindow().getHeight());
         if (force || dirty || !hasContent || resized) {
             return true;
         }
@@ -99,27 +99,27 @@ public final class BatchedHudBuffer {
     }
 
     private boolean ensureFramebufferInternal() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
             return false;
         }
-        int w = mc.getWindow().getFramebufferWidth();
-        int h = mc.getWindow().getFramebufferHeight();
+        int w = mc.getWindow().getWidth();
+        int h = mc.getWindow().getHeight();
         if (w <= 0 || h <= 0) {
             return false;
         }
 
         if (fbo == null || w != lastWidth || h != lastHeight) {
             if (fbo != null) {
-                SimpleFramebuffer old = fbo;
+                TextureTarget old = fbo;
                 fbo = null;
-                old.delete();
+                old.destroyBuffers();
             }
-            fbo = new SimpleFramebuffer(w, h, true);
+            fbo = new TextureTarget(w, h, true);
             // This is a full-resolution HUD cache, not a blur surface. Keep
             // text and 1px HUD strokes crisp when the cached quad is reused
             // after opening/closing a Screen.
-            fbo.setTexFilter(GL11C.GL_NEAREST);
+            fbo.setFilterMode(GL11C.GL_NEAREST);
             lastWidth = w;
             lastHeight = h;
             hasContent = false;
@@ -154,8 +154,8 @@ public final class BatchedHudBuffer {
                 return null;
             }
             // Snapshot REAL main framebuffer BEFORE enabling the redirect flag.
-            MinecraftClient mc = MinecraftClient.getInstance();
-            if (HudBuffer.activeCaptureTarget < 0) realMainFramebuffer = mc != null ? mc.getFramebuffer() : null;
+            Minecraft mc = Minecraft.getInstance();
+            if (HudBuffer.activeCaptureTarget < 0) realMainFramebuffer = mc != null ? mc.getMainRenderTarget() : null;
             clearCaptureTarget();
             capture = next;
             return next;
@@ -213,9 +213,9 @@ public final class BatchedHudBuffer {
 
         fbo.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
         fbo.clear();
-        fbo.beginWrite(false);
-        RenderSystem.viewport(0, 0, fbo.textureWidth, fbo.textureHeight);
-        BatchedRectangle.setRenderTargetFbHeight(fbo.textureHeight);
+        fbo.bindWrite(false);
+        RenderSystem.viewport(0, 0, fbo.width, fbo.height);
+        BatchedRectangle.setRenderTargetFbHeight(fbo.height);
         HudBuffer.activateCaptureTarget(fbo);
     }
 
@@ -246,9 +246,9 @@ public final class BatchedHudBuffer {
         lastWidth = -1;
         lastHeight = -1;
         if (fbo != null) {
-            SimpleFramebuffer target = fbo;
+            TextureTarget target = fbo;
             fbo = null;
-            target.delete();
+            target.destroyBuffers();
         }
     }
 }

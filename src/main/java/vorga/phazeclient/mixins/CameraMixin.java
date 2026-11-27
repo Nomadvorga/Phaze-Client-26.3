@@ -1,10 +1,10 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.block.enums.CameraSubmersionType;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.Camera;
-import net.minecraft.entity.Entity;
-import net.minecraft.world.BlockView;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.material.FogType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import vorga.phazeclient.implement.features.modules.other.OldAnimations;
@@ -31,8 +31,8 @@ import vorga.phazeclient.implement.features.modules.other.SmoothCamera;
  */
 @Mixin(Camera.class)
 public abstract class CameraMixin {
-    @Shadow private float cameraY;
-    @Shadow private float lastCameraY;
+    @Shadow private float eyeHeight;
+    @Shadow private float eyeHeightOld;
 
     // SmoothCamera state — VISUAL-ONLY low-pass on Camera.setRotation.
     // Server-bound rotation packets carry the player's real yaw/pitch,
@@ -44,7 +44,7 @@ public abstract class CameraMixin {
     @org.spongepowered.asm.mixin.Unique private static float phaze$smoothCamYaw = Float.NaN;
     @org.spongepowered.asm.mixin.Unique private static float phaze$smoothCamPitch = Float.NaN;
     @org.spongepowered.asm.mixin.Unique private static long phaze$smoothCamLastNanos = 0L;
-    @org.spongepowered.asm.mixin.Unique private static net.minecraft.client.option.Perspective phaze$smoothCamLastPerspective = null;
+    @org.spongepowered.asm.mixin.Unique private static net.minecraft.client.CameraType phaze$smoothCamLastPerspective = null;
 
     /** SmoothCamera: low-pass filter the camera-side rotation only.
      *  Mouse input (changeLookDirection) is untouched, so the player's
@@ -97,7 +97,7 @@ public abstract class CameraMixin {
         if (factor < 0.0F) factor = 0.0F;
         if (factor > 1.0F) factor = 1.0F;
 
-        net.minecraft.client.option.Perspective currentPerspective = phaze$currentPerspective();
+        net.minecraft.client.CameraType currentPerspective = phaze$currentPerspective();
 
         // First frame: align without smoothing.
         if (Float.isNaN(phaze$smoothCamYaw) || Float.isNaN(phaze$smoothCamPitch)) {
@@ -128,7 +128,7 @@ public abstract class CameraMixin {
         // wrapDegrees: shortest signed yaw delta so 359 -> 1 reads as
         // +2 instead of -358. Fast mouse flicks are smoothed normally
         // through this path.
-        float deltaYaw = net.minecraft.util.math.MathHelper.wrapDegrees(targetYaw - phaze$smoothCamYaw);
+        float deltaYaw = net.minecraft.util.Mth.wrapDegrees(targetYaw - phaze$smoothCamYaw);
         float deltaPitch = targetPitch - phaze$smoothCamPitch;
 
         // Pass-through guard for FRONT (third-person inverted) view.
@@ -158,10 +158,10 @@ public abstract class CameraMixin {
     }
 
     @org.spongepowered.asm.mixin.Unique
-    private static net.minecraft.client.option.Perspective phaze$currentPerspective() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+    private static net.minecraft.client.CameraType phaze$currentPerspective() {
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.options == null) return null;
-        return mc.options.getPerspective();
+        return mc.options.getCameraType();
     }
 
 
@@ -180,22 +180,22 @@ public abstract class CameraMixin {
 
     /** Smooth-F5 step 1: tick the interpolator at HEAD so subsequent
      *  hooks read current state. */
-    @Inject(method = "update", at = @At("HEAD"))
-    private void phaze$tickSmoothF5(BlockView area, Entity focusedEntity, boolean thirdPerson,
+    @Inject(method = "setup", at = @At("HEAD"))
+    private void phaze$tickSmoothF5(BlockGetter area, Entity focusedEntity, boolean thirdPerson,
                                     boolean inverseView, float tickDelta, CallbackInfo ci) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         Animations animations = Animations.getInstance();
         if (mc == null || mc.options == null || animations == null) {
             return;
         }
-        animations.tickSmoothF5(mc.options.getPerspective());
+        animations.tickSmoothF5(mc.options.getCameraType());
     }
 
     /** Smooth-F5 step 2: force {@code thirdPerson=true} while the
      *  interpolator is mid-slide so vanilla still goes through the
      *  third-person camera path even when the perspective field has
      *  flipped to {@code FIRST_PERSON}. */
-    @ModifyVariable(method = "update", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    @ModifyVariable(method = "setup", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private boolean phaze$forceThirdPersonDuringSlide(boolean thirdPerson) {
         Animations animations = Animations.getInstance();
         if (animations == null || !animations.isSmoothF5Enabled()) {
@@ -207,8 +207,8 @@ public abstract class CameraMixin {
     /** Smooth-F5 step 3: substitute the live interpolated distance
      *  for vanilla's fixed {@code BASE_CAMERA_DISTANCE} (4.0F) when
      *  it calls {@code clipToSpace}. */
-    @ModifyArg(method = "update",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Camera;clipToSpace(F)F"))
+    @ModifyArg(method = "setup",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float phaze$smoothCameraDistance(float distance) {
         Animations animations = Animations.getInstance();
         if (animations == null || !animations.isSmoothF5Enabled()) {
@@ -221,17 +221,17 @@ public abstract class CameraMixin {
      *  to {@code NONE} when the camera is in water/lava and the
      *  module's per-fluid toggle is on. Powder-snow / bubble-column
      *  are intentionally untouched. */
-    @Inject(method = "getSubmersionType", at = @At("RETURN"), cancellable = true, require = 0)
-    private void phaze$rewriteSubmersionType(CallbackInfoReturnable<CameraSubmersionType> cir) {
+    @Inject(method = "getFluidInCamera", at = @At("RETURN"), cancellable = true, require = 0)
+    private void phaze$rewriteSubmersionType(CallbackInfoReturnable<FogType> cir) {
         NoFluid mod = NoFluid.getInstance();
         if (mod == null || !mod.isEnabled()) {
             return;
         }
-        CameraSubmersionType type = cir.getReturnValue();
-        if (type == CameraSubmersionType.WATER && mod.shouldHideWater()) {
-            cir.setReturnValue(CameraSubmersionType.NONE);
-        } else if (type == CameraSubmersionType.LAVA && mod.shouldHideLava()) {
-            cir.setReturnValue(CameraSubmersionType.NONE);
+        FogType type = cir.getReturnValue();
+        if (type == FogType.WATER && mod.shouldHideWater()) {
+            cir.setReturnValue(FogType.NONE);
+        } else if (type == FogType.LAVA && mod.shouldHideLava()) {
+            cir.setReturnValue(FogType.NONE);
         }
     }
 
@@ -243,19 +243,19 @@ public abstract class CameraMixin {
      * without teleporting instantaneously in 1 frame.
      */
     @Redirect(
-            method = "updateEyeHeight",
+            method = "tick",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/entity/Entity;getStandingEyeHeight()F"
+                    target = "Lnet/minecraft/world/entity/Entity;getEyeHeight()F"
             )
     )
     private float phaze$oldSneakEyeHeight(Entity entity) {
         OldAnimations oldAnim = OldAnimations.getInstance();
         if (oldAnim != null && oldAnim.isEnabled() && oldAnim.oldSneak.isValue()) {
-            if (entity.isInSneakingPose() || entity.isSneaking()) {
+            if (entity.isCrouching() || entity.isShiftKeyDown()) {
                 return 1.54F;
             }
         }
-        return entity.getStandingEyeHeight();
+        return entity.getEyeHeight();
     }
 }

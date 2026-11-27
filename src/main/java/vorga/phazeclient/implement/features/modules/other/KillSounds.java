@@ -2,13 +2,13 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.ActionResult;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -57,11 +57,11 @@ public class KillSounds extends Module {
         registered = true;
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-            if (world.isClient() && isEnabled() && entity instanceof LivingEntity living) {
+            if (world.isClientSide() && isEnabled() && entity instanceof LivingEntity living) {
                 targetEntity = living;
                 lastAttackTime = System.currentTimeMillis();
             }
-            return ActionResult.PASS;
+            return InteractionResult.PASS;
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -73,8 +73,8 @@ public class KillSounds extends Module {
                 return;
             }
 
-            if (targetEntity.isDead() || targetEntity.getHealth() <= 0.0f) {
-                if (!playersOnly.isValue() || targetEntity instanceof PlayerEntity) {
+            if (targetEntity.isDeadOrDying() || targetEntity.getHealth() <= 0.0f) {
+                if (!playersOnly.isValue() || targetEntity instanceof Player) {
                     playKillSound(client);
                 }
                 targetEntity = null;
@@ -82,7 +82,7 @@ public class KillSounds extends Module {
         });
     }
 
-    private void playKillSound(MinecraftClient client) {
+    private void playKillSound(Minecraft client) {
         SoundEvent sound;
         switch (soundType.getSelected()) {
             case "Laser" -> sound = PhazeSounds.KILL_LASER;
@@ -91,15 +91,15 @@ public class KillSounds extends Module {
             case "Hit" -> sound = PhazeSounds.KILL_HIT;
             case "Pop" -> sound = PhazeSounds.KILL_POP;
             case "Crunch" -> sound = PhazeSounds.KILL_CRUNCH;
-            case "Bell" -> sound = SoundEvents.BLOCK_BELL_USE;
-            case "Orb XP" -> sound = SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP;
-            case "Level Up" -> sound = SoundEvents.ENTITY_PLAYER_LEVELUP;
-            case "Anvil" -> sound = SoundEvents.BLOCK_ANVIL_LAND;
-            default -> sound = SoundEvents.BLOCK_NOTE_BLOCK_PLING.value();
+            case "Bell" -> sound = SoundEvents.BELL_BLOCK;
+            case "Orb XP" -> sound = SoundEvents.EXPERIENCE_ORB_PICKUP;
+            case "Level Up" -> sound = SoundEvents.PLAYER_LEVELUP;
+            case "Anvil" -> sound = SoundEvents.ANVIL_LAND;
+            default -> sound = SoundEvents.NOTE_BLOCK_PLING.value();
         }
 
         float vol = volume.getValue() / 100.0f;
         float p = pitch.getValue();
-        client.getSoundManager().play(PositionedSoundInstance.master(sound, p, vol));
+        client.getSoundManager().play(SimpleSoundInstance.forUI(sound, p, vol));
     }
 }

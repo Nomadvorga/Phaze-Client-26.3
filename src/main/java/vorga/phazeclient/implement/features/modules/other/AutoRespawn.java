@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.DeathScreen;
-import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.player.LocalPlayer;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -13,7 +13,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.TextSetting;
 /**
  * Auto Respawn. While enabled, any time the {@link DeathScreen} is
  * the current screen the client immediately fires {@link
- * ClientPlayerEntity#requestRespawn()} on the player's behalf, then
+ * LocalPlayer#respawn()} on the player's behalf, then
  * closes the death screen so the user never sees more than a single
  * frame of "You died".
  *
@@ -97,7 +97,7 @@ public final class AutoRespawn extends Module {
         respawnRequested = false;
     }
 
-    private void tick(MinecraftClient mc) {
+    private void tick(Minecraft mc) {
         if (!isEnabled()) {
             return;
         }
@@ -105,11 +105,11 @@ public final class AutoRespawn extends Module {
             return;
         }
 
-        boolean onDeathScreen = mc.currentScreen instanceof DeathScreen;
+        boolean onDeathScreen = mc.screen instanceof DeathScreen;
 
         if (onDeathScreen) {
             if (!respawnRequested) {
-                mc.player.requestRespawn();
+                mc.player.respawn();
                 // Close the death screen explicitly. requestRespawn
                 // schedules the actual respawn packet exchange but
                 // leaves the screen open until the server replies,
@@ -129,7 +129,7 @@ public final class AutoRespawn extends Module {
         // yet - a command sent there can race the world reload and
         // bounce off as "you are not in a world".
         respawnRequested = false;
-        if (commandPending && mc.player.isAlive() && mc.getNetworkHandler() != null) {
+        if (commandPending && mc.player.isAlive() && mc.getConnection() != null) {
             String raw = commandText.getText();
             if (raw == null) {
                 commandPending = false;
@@ -140,7 +140,7 @@ public final class AutoRespawn extends Module {
                 cleaned = cleaned.substring(1).trim();
             }
             if (!cleaned.isEmpty()) {
-                mc.getNetworkHandler().sendChatCommand(cleaned);
+                mc.getConnection().sendCommand(cleaned);
             }
             commandPending = false;
         }

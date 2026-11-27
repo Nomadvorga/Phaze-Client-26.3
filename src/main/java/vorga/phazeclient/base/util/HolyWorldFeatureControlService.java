@@ -7,11 +7,11 @@ import com.google.gson.JsonParser;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.menu.MenuScreen;
@@ -151,7 +151,7 @@ public final class HolyWorldFeatureControlService {
                 return;
             }
             int attempt = retryCount.incrementAndGet();
-            MinecraftClient mc = MinecraftClient.getInstance();
+            Minecraft mc = Minecraft.getInstance();
             if (mc != null) {
                 mc.execute(() -> {
                     if (isHolyWorldServer() && !receivedInitialResponse.get()) {
@@ -385,11 +385,11 @@ public final class HolyWorldFeatureControlService {
         return false;
     }
 
-    public record HolyWorldPayload(String json) implements CustomPayload {
-        public static final Id<HolyWorldPayload> ID =
-                new Id<>(Identifier.of("liteapi", "feature-control"));
-        public static final PacketCodec<RegistryByteBuf, HolyWorldPayload> CODEC =
-                PacketCodec.of(
+    public record HolyWorldPayload(String json) implements CustomPacketPayload {
+        public static final Type<HolyWorldPayload> ID =
+                new Type<>(Identifier.fromNamespaceAndPath("liteapi", "feature-control"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, HolyWorldPayload> CODEC =
+                StreamCodec.ofMember(
                         (value, buf) -> buf.writeBytes(value.json().getBytes(StandardCharsets.UTF_8)),
                         buf -> {
                             byte[] bytes = new byte[buf.readableBytes()];
@@ -399,7 +399,7 @@ public final class HolyWorldFeatureControlService {
                 );
 
         @Override
-        public Id<? extends CustomPayload> getId() {
+        public Type<? extends CustomPacketPayload> type() {
             return ID;
         }
     }

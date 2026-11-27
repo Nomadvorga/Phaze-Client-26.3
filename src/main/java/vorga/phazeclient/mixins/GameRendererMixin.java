@@ -2,9 +2,9 @@ package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -32,26 +32,26 @@ public abstract class GameRendererMixin {
     @Shadow private float zoom;
     @Shadow private float zoomX;
     @Shadow private float zoomY;
-    @Shadow private float viewDistance;
+    @Shadow private float renderDistance;
 
-    @Inject(method = "renderWorld", at = @At(value = "FIELD",
-            target = "Lnet/minecraft/client/render/GameRenderer;renderHand:Z",
+    @Inject(method = "renderLevel", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;renderHand:Z",
             opcode = Opcodes.GETFIELD, ordinal = 0), require = 1)
-    private void phaze$drawWorldOverlays(RenderTickCounter tickCounter, CallbackInfo ci) {
+    private void phaze$drawWorldOverlays(DeltaTracker tickCounter, CallbackInfo ci) {
         WorldOverlayRenderer.draw();
     }
 
     /** Final GUI flush, after F3, scoreboard, screens and tooltips. Reuses the
      * vanilla context; the active warning adds one cached textured quad, no FBO. */
     @WrapOperation(method = "render", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/DrawContext;draw()V", ordinal = 1), require = 1)
-    private void phaze$renderLowHealthAboveGui(DrawContext context, Operation<Void> original) {
+            target = "Lnet/minecraft/client/gui/GuiGraphics;flush()V", ordinal = 1), require = 1)
+    private void phaze$renderLowHealthAboveGui(GuiGraphics context, Operation<Void> original) {
         original.call(context);
-        if (LowHealthWarning.getInstance().render(context)) context.draw();
+        if (LowHealthWarning.getInstance().render(context)) context.flush();
     }
 
     /** AspectRatio override - replaces vanilla's projection matrix. */
-    @Inject(method = "getBasicProjectionMatrix", at = @At("TAIL"), cancellable = true)
+    @Inject(method = "getProjectionMatrix", at = @At("TAIL"), cancellable = true)
     private void phaze$overrideAspect(float fovDegrees, CallbackInfoReturnable<Matrix4f> cir) {
         AspectRatio module = AspectRatio.getInstance();
         if (module == null || !module.isEnabled()) {
@@ -71,7 +71,7 @@ public abstract class GameRendererMixin {
                 (float) (fovDegrees * (Math.PI / 180.0)),
                 ratio,
                 0.05F,
-                viewDistance * 4.0F
+                renderDistance * 4.0F
         );
 
         cir.setReturnValue(projection);
@@ -80,14 +80,14 @@ public abstract class GameRendererMixin {
     /** MotionBlur pass - runs BEFORE renderHand so the blurred frame
      *  doesn't smear over the held item. */
     @Inject(
-            method = "renderWorld",
+            method = "renderLevel",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/render/GameRenderer;renderHand(Lnet/minecraft/client/render/Camera;FLorg/joml/Matrix4f;)V",
+                    target = "Lnet/minecraft/client/renderer/GameRenderer;renderItemInHand(Lnet/minecraft/client/Camera;FLorg/joml/Matrix4f;)V",
                     shift = At.Shift.BEFORE
             )
     )
-    private void phaze$applyMotionBlur(RenderTickCounter tickCounter, CallbackInfo ci) {
+    private void phaze$applyMotionBlur(DeltaTracker tickCounter, CallbackInfo ci) {
         MotionBlur module = MotionBlur.getInstance();
         if (module == null || !module.isEnabled()) return;
         if (module.shader == null) return;
@@ -97,14 +97,14 @@ public abstract class GameRendererMixin {
     /** ColorCorrection pass - runs AFTER renderHand so the colour
      *  filter applies to the full composited world+hand frame. */
     @Inject(
-            method = "renderWorld",
+            method = "renderLevel",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/render/GameRenderer;renderHand(Lnet/minecraft/client/render/Camera;FLorg/joml/Matrix4f;)V",
+                    target = "Lnet/minecraft/client/renderer/GameRenderer;renderItemInHand(Lnet/minecraft/client/Camera;FLorg/joml/Matrix4f;)V",
                     shift = At.Shift.AFTER
             )
     )
-    private void phaze$applyColorCorrection(RenderTickCounter tickCounter, CallbackInfo ci) {
+    private void phaze$applyColorCorrection(DeltaTracker tickCounter, CallbackInfo ci) {
         ColorCorrection module = ColorCorrection.getInstance();
         if (module == null || !module.isEnabled()) return;
         if (module.shader == null) return;

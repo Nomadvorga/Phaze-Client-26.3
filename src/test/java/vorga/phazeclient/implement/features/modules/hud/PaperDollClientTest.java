@@ -3,15 +3,15 @@ package vorga.phazeclient.implement.features.modules.hud;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.screen.world.WorldCreator;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.lwjgl.opengl.GL11C;
 import vorga.phazeclient.implement.features.modules.other.HudOptimizer;
 import vorga.phazeclient.implement.hud.PaperDollRenderer;
@@ -29,35 +29,35 @@ public final class PaperDollClientTest implements FabricClientGameTest {
         context.waitFor(client -> client.getOverlay() == null);
         context.runOnClient(client -> {
             client.options.pauseOnLostFocus = false;
-            client.options.hudHidden = false;
-            client.options.getViewDistance().setValue(4);
-            client.options.getGuiScale().setValue(2);
+            client.options.hideGui = false;
+            client.options.renderDistance().set(4);
+            client.options.guiScale().set(2);
             client.getToastManager().clear();
         });
         context.getInput().resizeWindow(1600, 900);
         TestSingleplayerContext world = context.worldBuilder().adjustSettings(creator -> {
-            creator.setWorldName("Phaze PaperDoll");
-            creator.setGameMode(WorldCreator.Mode.CREATIVE);
+            creator.setName("Phaze PaperDoll");
+            creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
             creator.setDifficulty(Difficulty.PEACEFUL);
         }).create();
         PaperDoll doll = PaperDoll.getInstance();
         try {
             world.getClientWorld().waitForChunksRender();
             world.getServer().runOnServer(server -> {
-                var player = server.getPlayerManager().getPlayerList().getFirst();
-                player.equipStack(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
-                player.equipStack(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+                var player = server.getPlayerList().getPlayers().getFirst();
+                player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+                player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
             });
             context.waitFor(client -> client.player != null
-                    && client.player.getEquippedStack(EquipmentSlot.CHEST).isOf(Items.DIAMOND_CHESTPLATE));
+                    && client.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE));
             context.runOnClient(client -> {
                 doll.setStateSilent(true);
                 doll.setHudScale(1.5F);
                 doll.setHudX(0);
                 doll.setHudY(0);
-                client.player.setYaw(35);
-                client.player.setHeadYaw(35);
-                client.player.setPitch(25);
+                client.player.setYRot(35);
+                client.player.setYHeadRot(35);
+                client.player.setXRot(25);
             });
             context.waitTicks(20);
 
@@ -68,17 +68,17 @@ public final class PaperDollClientTest implements FabricClientGameTest {
             }
             context.runOnClient(client -> doll.headMode.setSelected(PaperDoll.HEAD_FLOATY));
 
-            context.getInput().holdKey(options -> options.sneakKey);
+            context.getInput().holdKey(options -> options.keyShift);
             context.waitTicks(10);
             System.out.println("PaperDoll screenshot: " + context.takeScreenshot("paper-doll-sneaking"));
-            context.getInput().releaseKey(options -> options.sneakKey);
+            context.getInput().releaseKey(options -> options.keyShift);
             context.waitTicks(10);
 
             context.runOnClient(PaperDollClientTest::checkStateRestored);
 
-            context.runOnClient(client -> client.options.setPerspective(Perspective.THIRD_PERSON_BACK));
+            context.runOnClient(client -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
             context.runOnClient(client -> check(PaperDollRenderer.isHidden(client, doll, client.player), "hidden in F5"));
-            context.runOnClient(client -> client.options.setPerspective(Perspective.FIRST_PERSON));
+            context.runOnClient(client -> client.options.setCameraType(CameraType.FIRST_PERSON));
             context.runOnClient(client -> check(!PaperDollRenderer.isHidden(client, doll, client.player), "shown in first person"));
 
             context.runOnClient(client -> doll.autoHide.setValue(true));
@@ -93,22 +93,22 @@ public final class PaperDollClientTest implements FabricClientGameTest {
             });
 
             world.getServer().runOnServer(server -> {
-                var player = server.getPlayerManager().getPlayerList().getFirst();
-                var source = player.getCommandSource().withLevel(4);
-                server.getCommandManager().executeWithPrefix(source, "summon minecraft:oak_boat ~ ~ ~");
-                server.getCommandManager().executeWithPrefix(source, "ride @s mount @e[type=minecraft:oak_boat,limit=1,sort=nearest]");
-                server.getCommandManager().executeWithPrefix(source, "effect give @s minecraft:glowing infinite 0 true");
+                var player = server.getPlayerList().getPlayers().getFirst();
+                var source = player.createCommandSourceStack().withPermission(4);
+                server.getCommands().performPrefixedCommand(source, "summon minecraft:oak_boat ~ ~ ~");
+                server.getCommands().performPrefixedCommand(source, "ride @s mount @e[type=minecraft:oak_boat,limit=1,sort=nearest]");
+                server.getCommands().performPrefixedCommand(source, "effect give @s minecraft:glowing infinite 0 true");
             });
-            context.waitFor(client -> client.player.hasVehicle());
+            context.waitFor(client -> client.player.isPassenger());
             context.waitTicks(20);
             System.out.println("PaperDoll screenshot: " + context.takeScreenshot("paper-doll-boat-glowing"));
             context.runOnClient(PaperDollClientTest::checkStateRestored);
             world.getServer().runOnServer(server -> {
-                var player = server.getPlayerManager().getPlayerList().getFirst();
+                var player = server.getPlayerList().getPlayers().getFirst();
                 player.stopRiding();
-                player.clearStatusEffects();
+                player.removeAllEffects();
             });
-            context.waitFor(client -> !client.player.hasVehicle());
+            context.waitFor(client -> !client.player.isPassenger());
             context.waitTicks(10);
 
             for (boolean optimizer : new boolean[]{true, false}) {
@@ -126,33 +126,33 @@ public final class PaperDollClientTest implements FabricClientGameTest {
         System.out.println("PaperDoll client test finished");
     }
 
-    private static void checkStateRestored(MinecraftClient client) {
+    private static void checkStateRestored(Minecraft client) {
         var player = client.player;
-        float yaw = player.getYaw(), pitch = player.getPitch(), body = player.bodyYaw, head = player.headYaw;
-        var velocity = player.getVelocity();
-        for (int i = 0; i < 3; i++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
-        check(player.getYaw() == yaw && player.getPitch() == pitch, "yaw/pitch restored");
-        check(player.bodyYaw == body && player.headYaw == head, "body/head yaw restored");
-        check(player.getVelocity() == velocity, "velocity restored");
+        float yaw = player.getYRot(), pitch = player.getXRot(), body = player.yBodyRot, head = player.yHeadRot;
+        var velocity = player.getDeltaMovement();
+        for (int i = 0; i < 3; i++) client.gameRenderer.render(DeltaTracker.ZERO, true);
+        check(player.getYRot() == yaw && player.getXRot() == pitch, "yaw/pitch restored");
+        check(player.yBodyRot == body && player.yHeadRot == head, "body/head yaw restored");
+        check(player.getDeltaMovement() == velocity, "velocity restored");
         check(!PaperDollRenderer.isDrawing(), "outline suppression released");
         if (player.getVehicle() != null) {
             var vehicle = player.getVehicle();
-            float vehicleYaw = vehicle.getYaw();
-            client.gameRenderer.render(RenderTickCounter.ZERO, true);
-            check(vehicle.getYaw() == vehicleYaw, "vehicle yaw restored");
+            float vehicleYaw = vehicle.getYRot();
+            client.gameRenderer.render(DeltaTracker.ZERO, true);
+            check(vehicle.getYRot() == vehicleYaw, "vehicle yaw restored");
         }
     }
 
-    private static void bench(MinecraftClient client, PaperDoll doll, boolean optimizer) {
+    private static void bench(Minecraft client, PaperDoll doll, boolean optimizer) {
         double[] without = new double[ROUNDS], with = new double[ROUNDS];
         for (int round = 0; round < ROUNDS; round++) {
             for (int pass = 0; pass < 2; pass++) {
                 boolean enabled = (round + pass) % 2 == 0;
                 doll.setStateSilent(enabled);
-                for (int i = 0; i < 20; i++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
+                for (int i = 0; i < 20; i++) client.gameRenderer.render(DeltaTracker.ZERO, true);
                 GL11C.glFinish();
                 long start = System.nanoTime();
-                for (int i = 0; i < FRAMES; i++) client.gameRenderer.render(RenderTickCounter.ZERO, true);
+                for (int i = 0; i < FRAMES; i++) client.gameRenderer.render(DeltaTracker.ZERO, true);
                 GL11C.glFinish();
                 double ms = (System.nanoTime() - start) / (double) FRAMES / 1_000_000.0;
                 (enabled ? with : without)[round] = ms;

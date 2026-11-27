@@ -1,10 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.network.ClientPlayerInteractionManager;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.Hand;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.HitResult;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -70,19 +69,19 @@ public final class MouseClicker extends Module {
     @Override
     public void deactivate() {
         tickCounter = 0;
-        stopBlockBreaking(MinecraftClient.getInstance());
+        stopBlockBreaking(Minecraft.getInstance());
     }
 
     public void onTick() {
         if (!isEnabled()) {
             tickCounter = 0;
-            stopBlockBreaking(MinecraftClient.getInstance());
+            stopBlockBreaking(Minecraft.getInstance());
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.player == null || client.world == null
-                || client.interactionManager == null || client.currentScreen != null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.player == null || client.level == null
+                || client.gameMode == null || client.screen != null) {
             stopBlockBreaking(client);
             return;
         }
@@ -93,8 +92,8 @@ public final class MouseClicker extends Module {
         }
 
         if (HAND_LEFT.equalsIgnoreCase(hand.getSelected())
-                && client.crosshairTarget != null
-                && client.crosshairTarget.getType() == HitResult.Type.BLOCK) {
+                && client.hitResult != null
+                && client.hitResult.getType() == HitResult.Type.BLOCK) {
             performHeldLeftClick(client);
             return;
         }
@@ -111,9 +110,9 @@ public final class MouseClicker extends Module {
         performClick(client);
     }
 
-    private void performClick(MinecraftClient client) {
-        ClientPlayerEntity player = client.player;
-        ClientPlayerInteractionManager interaction = client.interactionManager;
+    private void performClick(Minecraft client) {
+        LocalPlayer player = client.player;
+        MultiPlayerGameMode interaction = client.gameMode;
         if (player == null || interaction == null) {
             return;
         }
@@ -126,7 +125,7 @@ public final class MouseClicker extends Module {
         ((MinecraftClientMouseInvoker) client).phaze$invokeDoAttack();
     }
 
-    private void performHeldLeftClick(MinecraftClient client) {
+    private void performHeldLeftClick(Minecraft client) {
         MinecraftClientMouseInvoker invoker = (MinecraftClientMouseInvoker) client;
         invoker.phaze$invokeHandleBlockBreaking(true);
         if (!breakingBlock) {
@@ -136,7 +135,7 @@ public final class MouseClicker extends Module {
         }
     }
 
-    private void stopBlockBreaking(MinecraftClient client) {
+    private void stopBlockBreaking(Minecraft client) {
         if (!breakingBlock || client == null) {
             breakingBlock = false;
             return;

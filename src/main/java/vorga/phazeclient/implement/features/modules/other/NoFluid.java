@@ -14,7 +14,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
  * inside {@code BackgroundRenderer.applyFog} (which has changed
  * shape three times in the 1.20 -&gt; 1.21.4 window and would need a
  * different mixin descriptor every minor version), this module
- * intercepts {@link net.minecraft.client.render.Camera#getSubmersionType()}
+ * intercepts {@link net.minecraft.client.Camera#getFluidInCamera()}
  * and rewrites a {@code WATER} / {@code LAVA} return value to
  * {@code NONE} when the user has asked for that fluid to be hidden.
  *

@@ -1,13 +1,13 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.block.entity.BarrelBlockEntity;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.ChestBlockEntity;
-import net.minecraft.block.entity.ShulkerBoxBlockEntity;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher;
-import net.minecraft.client.render.block.entity.BlockEntityRenderer;
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -23,7 +23,7 @@ import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
 @Mixin(BlockEntityRenderDispatcher.class)
 public abstract class BlockEntityRenderDispatcherChunkAnimatorMixin {
     @Inject(
-            method = "render(Lnet/minecraft/block/entity/BlockEntity;FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;)V",
+            method = "render(Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V",
             at = @At("HEAD"),
             cancellable = true,
             require = 0
@@ -31,8 +31,8 @@ public abstract class BlockEntityRenderDispatcherChunkAnimatorMixin {
     private <E extends BlockEntity> void phaze$hideContainersDuringChunkAnimation(
             E blockEntity,
             float tickDelta,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             CallbackInfo ci
     ) {
         if (phaze$shouldHideContainer(blockEntity)) {
@@ -43,7 +43,7 @@ public abstract class BlockEntityRenderDispatcherChunkAnimatorMixin {
     // Some renderer paths invoke the dispatcher helper directly. Cover it as
     // well, so the rule works with vanilla, Sodium and Iris render pipelines.
     @Inject(
-            method = "render(Lnet/minecraft/client/render/block/entity/BlockEntityRenderer;Lnet/minecraft/block/entity/BlockEntity;FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;)V",
+            method = "setupAndRender(Lnet/minecraft/client/renderer/blockentity/BlockEntityRenderer;Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V",
             at = @At("HEAD"),
             cancellable = true,
             require = 0
@@ -52,8 +52,8 @@ public abstract class BlockEntityRenderDispatcherChunkAnimatorMixin {
             BlockEntityRenderer<E> renderer,
             E blockEntity,
             float tickDelta,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             CallbackInfo ci
     ) {
         if (phaze$shouldHideContainer(blockEntity)) {
@@ -67,6 +67,6 @@ public abstract class BlockEntityRenderDispatcherChunkAnimatorMixin {
                 || blockEntity instanceof BarrelBlockEntity)) {
             return false;
         }
-        return ChunkAnimator.getInstance().isColumnAnimating(blockEntity.getPos());
+        return ChunkAnimator.getInstance().isColumnAnimating(blockEntity.getBlockPos());
     }
 }

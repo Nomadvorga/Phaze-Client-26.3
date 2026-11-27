@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -128,12 +128,12 @@ public abstract class RectHudModule extends Module {
 
     protected boolean usesGuiCoordinates() { return false; }
 
-    private int screenWidth(MinecraftClient client) {
-        return usesGuiCoordinates() ? client.getWindow().getScaledWidth() : client.getWindow().getWidth();
+    private int screenWidth(Minecraft client) {
+        return usesGuiCoordinates() ? client.getWindow().getGuiScaledWidth() : client.getWindow().getScreenWidth();
     }
 
-    private int screenHeight(MinecraftClient client) {
-        return usesGuiCoordinates() ? client.getWindow().getScaledHeight() : client.getWindow().getHeight();
+    private int screenHeight(Minecraft client) {
+        return usesGuiCoordinates() ? client.getWindow().getGuiScaledHeight() : client.getWindow().getScreenHeight();
     }
 
     public void setHudLayoutSize(float width, float height) {
@@ -226,7 +226,7 @@ public abstract class RectHudModule extends Module {
     }
 
     public void setHudScale(float hudScale) {
-        this.hudScale = MathHelper.clamp(hudScale, getMinHudScale(), getMaxHudScale());
+        this.hudScale = Mth.clamp(hudScale, getMinHudScale(), getMaxHudScale());
     }
 
     public float getMinHudScale() {
@@ -276,59 +276,59 @@ public abstract class RectHudModule extends Module {
     }
 
     public float getHudXRatio() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return 0.0f;
         }
         resolveForCurrentScreen();
-        return MathHelper.clamp(hudX / Math.max(1.0f, screenWidth(client)), 0.0f, 1.0f);
+        return Mth.clamp(hudX / Math.max(1.0f, screenWidth(client)), 0.0f, 1.0f);
     }
 
     public float getHudYRatio() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return 0.0f;
         }
         resolveForCurrentScreen();
-        return MathHelper.clamp(hudY / Math.max(1.0f, screenHeight(client)), 0.0f, 1.0f);
+        return Mth.clamp(hudY / Math.max(1.0f, screenHeight(client)), 0.0f, 1.0f);
     }
 
     public void setHudXRatio(float ratio) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        this.hudX = MathHelper.clamp(ratio, 0.0f, 1.0f)
+        this.hudX = Mth.clamp(ratio, 0.0f, 1.0f)
                 * Math.max(1, screenWidth(client));
         markResolvedForCurrentScreen();
     }
 
     public void setHudYRatio(float ratio) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        this.hudY = MathHelper.clamp(ratio, 0.0f, 1.0f)
+        this.hudY = Mth.clamp(ratio, 0.0f, 1.0f)
                 * Math.max(1, screenHeight(client));
         markResolvedForCurrentScreen();
     }
 
     /** Restores a position expressed as a fraction of the current GUI size. */
     public void setHudPositionRatio(float xRatio, float yRatio) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
-        this.hudX = MathHelper.clamp(xRatio, 0.0f, 1.0f)
+        this.hudX = Mth.clamp(xRatio, 0.0f, 1.0f)
                 * Math.max(1, screenWidth(client));
-        this.hudY = MathHelper.clamp(yRatio, 0.0f, 1.0f)
+        this.hudY = Mth.clamp(yRatio, 0.0f, 1.0f)
                 * Math.max(1, screenHeight(client));
         markResolvedForCurrentScreen();
     }
 
-    public int getResolvedBackgroundColor(MinecraftClient client) {
+    public int getResolvedBackgroundColor(Minecraft client) {
         if (isVanillaPreset()) {
-            return client.options.getTextBackgroundColor(0.5F);
+            return client.options.getBackgroundColor(0.5F);
         }
         if (isCustomColorPreset()) {
             return applyColorOptions(customBackgroundColor.getColor());
@@ -338,7 +338,7 @@ public abstract class RectHudModule extends Module {
         }
         var palette = MenuPalettes.byName(backgroundPreset.getSelected());
         int presetColor = adjustBrightness(palette.chipActive(), colorBrightness.getValue() / 100.0f);
-        int alpha = MathHelper.clamp(Math.round((backgroundOpacity.getValue() / 100.0f) * 255.0f), 0, 255);
+        int alpha = Mth.clamp(Math.round((backgroundOpacity.getValue() / 100.0f) * 255.0f), 0, 255);
         return (alpha << 24) | (presetColor & 0x00FFFFFF);
     }
 
@@ -376,7 +376,7 @@ public abstract class RectHudModule extends Module {
             gradientLastUpdateNanos = nowNanos;
             return gradientAnimationOffset;
         }
-        float deltaSeconds = MathHelper.clamp((nowNanos - gradientLastUpdateNanos) / 1_000_000_000.0F, 0.0F, 0.10F);
+        float deltaSeconds = Mth.clamp((nowNanos - gradientLastUpdateNanos) / 1_000_000_000.0F, 0.0F, 0.10F);
         gradientLastUpdateNanos = nowNanos;
         float speed = Math.max(0.0F, gradientSpeed.getValue());
         gradientAnimationOffset = (gradientAnimationOffset + deltaSeconds * speed * 0.5F) % 1.0F;
@@ -393,7 +393,7 @@ public abstract class RectHudModule extends Module {
             return;
         }
         if (!isGradientPreset()) {
-            int color = getResolvedBackgroundColor(MinecraftClient.getInstance());
+            int color = getResolvedBackgroundColor(Minecraft.getInstance());
             colors[0] = color;
             colors[1] = color;
             colors[2] = color;
@@ -416,7 +416,7 @@ public abstract class RectHudModule extends Module {
     }
 
     private int applyColorOptions(int color) {
-        int alpha = MathHelper.clamp(Math.round(((color >>> 24) & 0xFF) * (backgroundOpacity.getValue() / 100.0F)), 0, 255);
+        int alpha = Mth.clamp(Math.round(((color >>> 24) & 0xFF) * (backgroundOpacity.getValue() / 100.0F)), 0, 255);
         return (alpha << 24) | (color & 0x00FFFFFF);
     }
 
@@ -428,7 +428,7 @@ public abstract class RectHudModule extends Module {
     }
 
     private static int blend(int first, int second, float progress) {
-        float t = MathHelper.clamp(progress, 0.0F, 1.0F);
+        float t = Mth.clamp(progress, 0.0F, 1.0F);
         int a = Math.round(((first >>> 24) & 0xFF) + (((second >>> 24) & 0xFF) - ((first >>> 24) & 0xFF)) * t);
         int r = Math.round(((first >>> 16) & 0xFF) + (((second >>> 16) & 0xFF) - ((first >>> 16) & 0xFF)) * t);
         int g = Math.round(((first >>> 8) & 0xFF) + (((second >>> 8) & 0xFF) - ((first >>> 8) & 0xFF)) * t);
@@ -437,9 +437,9 @@ public abstract class RectHudModule extends Module {
     }
 
     private static int adjustBrightness(int color, float multiplier) {
-        int r = MathHelper.clamp(Math.round(((color >>> 16) & 0xFF) * multiplier), 0, 255);
-        int g = MathHelper.clamp(Math.round(((color >>> 8) & 0xFF) * multiplier), 0, 255);
-        int b = MathHelper.clamp(Math.round((color & 0xFF) * multiplier), 0, 255);
+        int r = Mth.clamp(Math.round(((color >>> 16) & 0xFF) * multiplier), 0, 255);
+        int g = Mth.clamp(Math.round(((color >>> 8) & 0xFF) * multiplier), 0, 255);
+        int b = Mth.clamp(Math.round((color & 0xFF) * multiplier), 0, 255);
         return (r << 16) | (g << 8) | b;
     }
 
@@ -456,7 +456,7 @@ public abstract class RectHudModule extends Module {
      * measured on, so there is nothing to fall out of sync with.
      */
     private void resolveForCurrentScreen() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }
@@ -505,7 +505,7 @@ public abstract class RectHudModule extends Module {
 
     /** Marks the current coordinates as belonging to the current screen. */
     private void markResolvedForCurrentScreen() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
         }

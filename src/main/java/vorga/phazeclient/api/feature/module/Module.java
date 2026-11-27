@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.NonFinal;
+import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.SettingRepository;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -14,8 +15,6 @@ import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.HolyWorldFeatureControlService;
 import vorga.phazeclient.base.util.RemoteRulesService;
 import vorga.phazeclient.base.util.ServerUtil;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
 
@@ -194,8 +193,8 @@ public class Module extends SettingRepository implements QuickImports {
         if (!showEnable || !state) {
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player == null || mc.world == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) {
             return;
         }
         if (locked) {
@@ -206,8 +205,8 @@ public class Module extends SettingRepository implements QuickImports {
     }
 
     private void handleStateChange() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player != null && mc.world != null && !serverSuppressed) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && mc.level != null && !serverSuppressed) {
             if (state) {
                 activate();
             } else {

@@ -1,13 +1,13 @@
 package vorga.phazeclient.api.system.hud;
 
+import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.TextureUtil;
-import com.mojang.blaze3d.systems.ProjectionType;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.SimpleFramebuffer;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL13C;
@@ -23,18 +23,18 @@ public final class HudCachedReplayClientTest implements FabricClientGameTest {
         checks = 0;
         context.waitFor(client -> client.getOverlay() == null);
         context.runOnClient(client -> {
-            int width = client.getWindow().getFramebufferWidth(), height = client.getWindow().getFramebufferHeight();
+            int width = client.getWindow().getWidth(), height = client.getWindow().getHeight();
             HudBuffer source = new HudBuffer(GL11C.GL_LINEAR), neighbour = new HudBuffer();
             try (Render2DState original = Render2DState.capture()) {
                 boolean dither = GL11C.glIsEnabled(GL11C.GL_DITHER);
                 GL11C.glDisable(GL11C.GL_DITHER);
-                SimpleFramebuffer target = new SimpleFramebuffer(width, height, true);
+                TextureTarget target = new TextureTarget(width, height, true);
                 int sentinel = TextureUtil.generateTextureId();
                 try {
-                    Framebuffer pixels;
+                    RenderTarget pixels;
                     try (HudCapture capture = source.openCapture()) {
                         check(capture != null, "isolated cache capture ready");
-                        pixels = client.getFramebuffer();
+                        pixels = client.getMainRenderTarget();
                         check(pixels == HudBuffer.getActiveCaptureFramebuffer(), "entity/item render layers see the child target");
                         clearRect(height, 32, 48, 16, 12, 1, 0, 0, 1);
                         clearRect(height, 48, 48, 16, 12, 0, 0, 1, 1);
@@ -46,12 +46,12 @@ public final class HudCachedReplayClientTest implements FabricClientGameTest {
                     }
                     try (HudCapture capture = neighbour.openCapture()) {
                         check(capture != null, "ordinary neighbour capture ready");
-                        check(filter(client.getFramebuffer().getColorAttachment()) == GL11C.GL_NEAREST, "ordinary HUD textures remain nearest");
+                        check(filter(client.getMainRenderTarget().getColorTextureId()) == GL11C.GL_NEAREST, "ordinary HUD textures remain nearest");
                         capture.commit();
                     }
                     byte[] reference = read(pixels);
                     HudCachedTransform transform = HudCachedTransform.capture(32, 48, 32, 24, 2, 4, width, height);
-                    check(filter(pixels.getColorAttachment()) == GL11C.GL_LINEAR, "only the isolated editor texture is linear");
+                    check(filter(pixels.getColorTextureId()) == GL11C.GL_LINEAR, "only the isolated editor texture is linear");
                     GlStateManager._activeTexture(GL13C.GL_TEXTURE0);
                     GlStateManager._bindTexture(sentinel);
                     GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_NEAREST);
@@ -62,8 +62,8 @@ public final class HudCachedReplayClientTest implements FabricClientGameTest {
                         RenderSystem.depthMask(true);
                         target.setClearColor(0, 0, 0, 0);
                         target.clear();
-                        target.beginWrite(false);
-                        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, client.getFramebuffer().fbo);
+                        target.bindWrite(false);
+                        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, client.getMainRenderTarget().frameBufferId);
                         RenderSystem.viewport(3, 4, 25, 26);
                         RenderSystem.setProjectionMatrix(new Matrix4f().ortho2D(0, 17, 23, 0), ProjectionType.ORTHOGRAPHIC);
                         RenderSystem.getModelViewStack().identity().translate(3, 5, 7);
@@ -79,12 +79,12 @@ public final class HudCachedReplayClientTest implements FabricClientGameTest {
                         check(filter(sentinel) == GL11C.GL_NEAREST, "replay never changes a foreign texture's filtering");
                         compare(read(target), reference, width, height, transform, live);
                     }
-                    check(filter(pixels.getColorAttachment()) == GL11C.GL_LINEAR, "replay does not mutate its own allocation policy");
+                    check(filter(pixels.getColorTextureId()) == GL11C.GL_LINEAR, "replay does not mutate its own allocation policy");
                     check(GL11C.glGetError() == GL11C.GL_NO_ERROR, "cropped replay introduces no GL errors");
                 } finally {
                     source.cleanup();
                     neighbour.cleanup();
-                    target.delete();
+                    target.destroyBuffers();
                     TextureUtil.releaseTextureId(sentinel);
                     if (dither) GL11C.glEnable(GL11C.GL_DITHER);
                 }
@@ -107,11 +107,11 @@ public final class HudCachedReplayClientTest implements FabricClientGameTest {
         }
     }
 
-    private static byte[] read(Framebuffer framebuffer) {
-        var pixels = MemoryUtil.memAlloc(framebuffer.textureWidth * framebuffer.textureHeight * 4);
+    private static byte[] read(RenderTarget framebuffer) {
+        var pixels = MemoryUtil.memAlloc(framebuffer.width * framebuffer.height * 4);
         try (Render2DState state = Render2DState.capture()) {
-            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, framebuffer.fbo);
-            GL11C.glReadPixels(0, 0, framebuffer.textureWidth, framebuffer.textureHeight, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
+            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, framebuffer.frameBufferId);
+            GL11C.glReadPixels(0, 0, framebuffer.width, framebuffer.height, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
             byte[] result = new byte[pixels.capacity()];
             pixels.get(result);
             return result;

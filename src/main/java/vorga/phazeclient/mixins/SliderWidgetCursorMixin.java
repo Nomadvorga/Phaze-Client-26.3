@@ -1,6 +1,6 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.widget.SliderWidget;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -11,7 +11,7 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 
 /**
  * Pins the horizontal-resize cursor while the user is actively
- * dragging a {@link SliderWidget}. Slider widgets in vanilla
+ * dragging a {@link AbstractSliderButton}. Slider widgets in vanilla
  * (FOV, render distance, volume, brightness, GUI scale, etc.) move
  * along the X axis, so the ↔ "изменение горизонтальных размеров"
  * shape is the right affordance for the entire press → drag → release
@@ -27,7 +27,7 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
  * vertical wheel input still maps to a horizontal value change in
  * vanilla and the cursor should reflect that).
  */
-@Mixin(SliderWidget.class)
+@Mixin(AbstractSliderButton.class)
 public abstract class SliderWidgetCursorMixin {
 
     @Inject(method = "onClick(DD)V", at = @At("HEAD"), require = 0)

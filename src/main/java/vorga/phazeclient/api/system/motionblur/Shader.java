@@ -1,8 +1,8 @@
 package vorga.phazeclient.api.system.motionblur;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import vorga.phazeclient.implement.features.modules.other.MotionBlur;
@@ -62,7 +62,7 @@ public class Shader {
     public Shader(MotionBlur config) {
         this.config = config;
         motionBlurShader = new PostEffectShader(
-                Identifier.of("phazeclient", "motion_blur"),
+                Identifier.fromNamespaceAndPath("phazeclient", "motion_blur"),
                 shader -> shader.setUniformValue("BlendFactor", config.getStrength())
         );
     }
@@ -104,11 +104,11 @@ public class Shader {
      * itself is skipped.
      */
     private void leaveRenderStateAsPassWould() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getFramebuffer() == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getMainRenderTarget() == null) {
             return;
         }
-        client.getFramebuffer().beginWrite(true);
+        client.getMainRenderTarget().bindWrite(true);
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(515); // GL_LEQUAL
         RenderSystem.depthMask(true);
@@ -117,7 +117,7 @@ public class Shader {
     }
 
     private void applyMotionBlur() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
 
         MonitorInfoProvider.updateDisplayInfo();
         int displayRefreshRate = MonitorInfoProvider.getRefreshRate();
@@ -143,8 +143,8 @@ public class Shader {
             lastSampleAmount = sampleAmount;
         }
 
-        float viewWidth = client.getFramebuffer().viewportWidth;
-        float viewHeight = client.getFramebuffer().viewportHeight;
+        float viewWidth = client.getMainRenderTarget().viewWidth;
+        float viewHeight = client.getMainRenderTarget().viewHeight;
         if (viewWidth != lastViewWidth || viewHeight != lastViewHeight) {
             motionBlurShader.setUniformValue("view_res", viewWidth, viewHeight);
             lastViewWidth = viewWidth;

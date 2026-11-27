@@ -1,16 +1,15 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.world.WorldIcon;
-import net.minecraft.client.network.ServerInfo;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.util.Identifier;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.io.ByteArrayInputStream;
 import java.util.Arrays;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.FaviconTexture;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 
 public final class ServerAddressHud extends RectHudModule {
     private static final ServerAddressHud INSTANCE = new ServerAddressHud();
@@ -28,7 +27,7 @@ public final class ServerAddressHud extends RectHudModule {
      * happens at class-load instead of every render frame.
      */
     private static final Identifier UNKNOWN_SERVER_TEXTURE =
-            Identifier.ofVanilla("textures/misc/unknown_server.png");
+            Identifier.withDefaultNamespace("textures/misc/unknown_server.png");
 
     /**
      * Live texture handle for the currently-connected server's favicon.
@@ -38,7 +37,7 @@ public final class ServerAddressHud extends RectHudModule {
      * Closed and nulled on server change / disconnect / module disable
      * via {@link #releaseIcon()} so the GL texture handle doesn't leak.
      */
-    private WorldIcon currentIcon;
+    private FaviconTexture currentIcon;
     /**
      * Identifies which server {@link #currentIcon} was built for. Used
      * to detect cross-server transitions (player joins server B while
@@ -63,17 +62,17 @@ public final class ServerAddressHud extends RectHudModule {
     }
 
     public String getServerAddress() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getNetworkHandler() == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getConnection() == null) {
             return "Local";
         }
         // Check if it's singleplayer/integrated server
-        if (client.isIntegratedServerRunning()) {
+        if (client.hasSingleplayerServer()) {
             return "Local";
         }
-        ServerInfo serverInfo = getServerInfo();
-        if (serverInfo != null && serverInfo.address != null && !serverInfo.address.isEmpty()) {
-            String address = normalizeServerAddress(serverInfo.address);
+        ServerData serverInfo = getServerInfo();
+        if (serverInfo != null && serverInfo.ip != null && !serverInfo.ip.isEmpty()) {
+            String address = normalizeServerAddress(serverInfo.ip);
             if (!isNumericAddress(address)) {
                 return address;
             }
@@ -81,7 +80,7 @@ public final class ServerAddressHud extends RectHudModule {
         if (serverInfo != null && serverInfo.name != null && !serverInfo.name.isEmpty() && !isNumericAddress(serverInfo.name)) {
             return serverInfo.name;
         }
-        String address = client.getNetworkHandler().getConnection().getAddress().toString();
+        String address = client.getConnection().getConnection().getRemoteAddress().toString();
         address = normalizeServerAddress(address);
         if (isNumericAddress(address)) {
             return "Unknown";
@@ -116,12 +115,12 @@ public final class ServerAddressHud extends RectHudModule {
         return normalized.matches("\\d{1,3}(\\.\\d{1,3}){3}") || normalized.matches("[0-9a-f:]+") && normalized.contains(":");
     }
 
-    public ServerInfo getServerInfo() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.getNetworkHandler() == null) {
+    public ServerData getServerInfo() {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getConnection() == null) {
             return null;
         }
-        return client.getCurrentServerEntry();
+        return client.getCurrentServer();
     }
 
     /**
@@ -146,7 +145,7 @@ public final class ServerAddressHud extends RectHudModule {
      * handle: the icon is purely decorative and the rect's drag bounds
      * stay exactly where they were before this method existed.
      *
-     * <p>Texture source: {@link WorldIcon#forServer} produces a stable
+     * <p>Texture source: {@link FaviconTexture#forServer} produces a stable
      * {@link Identifier} per server address; we lazily decode the
      * favicon bytes into a {@link NativeImage} on first sight or when
      * the bytes change, and otherwise just reuse the existing GL
@@ -155,15 +154,15 @@ public final class ServerAddressHud extends RectHudModule {
      * the vanilla {@code unknown_server.png} placeholder so the icon
      * slot is never empty.
      */
-    public void renderServerIcon(DrawContext context, float rectX, float rectY, float rectHeight, float inverseGuiScale) {
+    public void renderServerIcon(GuiGraphics context, float rectX, float rectY, float rectHeight, float inverseGuiScale) {
         if (!displayServerIcon.isValue()) {
             return;
         }
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return;
         }
-        ServerInfo serverInfo = getServerInfo();
+        ServerData serverInfo = getServerInfo();
         if (serverInfo == null) {
             // No server connection - integrated server / disconnected.
             // Drop any cached texture so a future connect rebuilds
@@ -174,7 +173,7 @@ public final class ServerAddressHud extends RectHudModule {
         updateIcon(client, serverInfo);
 
         Identifier textureId = (currentIcon != null && currentIconFaviconBytes != null)
-                ? currentIcon.getTextureId()
+                ? currentIcon.textureLocation()
                 : UNKNOWN_SERVER_TEXTURE;
 
         int iconSize = Math.max(1, Math.round(rectHeight));
@@ -185,28 +184,28 @@ public final class ServerAddressHud extends RectHudModule {
         // in the same physical-pixel space as the rect. Without this
         // the DrawContext is still in GUI-scaled coords and the icon
         // renders 2x / 3x / 4x oversized at higher GUI Scale settings.
-        context.getMatrices().push();
-        context.getMatrices().scale(inverseGuiScale, inverseGuiScale, 1.0f);
-        context.drawTexture(
-                RenderLayer::getGuiTextured,
+        context.pose().pushPose();
+        context.pose().scale(inverseGuiScale, inverseGuiScale, 1.0f);
+        context.blit(
+                RenderType::guiTextured,
                 textureId,
                 iconX, iconY,
                 0.0F, 0.0F,
                 iconSize, iconSize,
                 iconSize, iconSize
         );
-        context.getMatrices().pop();
+        context.pose().popPose();
     }
 
     /**
      * Reconciles {@link #currentIcon} / {@link #currentIconFaviconBytes}
-     * with the live {@link ServerInfo}. Cheap fast path when the server
+     * with the live {@link ServerData}. Cheap fast path when the server
      * address and favicon bytes are both unchanged (the common steady-
      * state case once the connection has settled), one PNG decode + GL
      * upload on first sight or when the server hot-swaps its favicon.
      */
-    private void updateIcon(MinecraftClient client, ServerInfo info) {
-        String address = info.address;
+    private void updateIcon(Minecraft client, ServerData info) {
+        String address = info.ip;
         if (address == null || address.isEmpty()) {
             releaseIcon();
             return;
@@ -216,12 +215,12 @@ public final class ServerAddressHud extends RectHudModule {
             // WorldIcon - it owns a GL texture handle - before allocating
             // a fresh one keyed on the new address.
             releaseIcon();
-            currentIcon = WorldIcon.forServer(client.getTextureManager(), address);
+            currentIcon = FaviconTexture.forServer(client.getTextureManager(), address);
             currentIconServerAddress = address;
             currentIconFaviconBytes = null;
         }
 
-        byte[] favicon = info.getFavicon();
+        byte[] favicon = info.getIconBytes();
         if (favicon == null || favicon.length == 0) {
             // No favicon (yet?) - leave currentIconFaviconBytes null so
             // renderServerIcon falls back to UNKNOWN_SERVER_TEXTURE. A
@@ -240,7 +239,7 @@ public final class ServerAddressHud extends RectHudModule {
         NativeImage image = null;
         try {
             image = NativeImage.read(new ByteArrayInputStream(favicon));
-            currentIcon.load(image);
+            currentIcon.upload(image);
             // Past this line `image` is owned by WorldIcon. Null out
             // the local so the failure-path close in the catch block
             // doesn't double-free.
@@ -264,7 +263,7 @@ public final class ServerAddressHud extends RectHudModule {
     }
 
     /**
-     * Closes the cached {@link WorldIcon} (releasing its GL texture
+     * Closes the cached {@link FaviconTexture} (releasing its GL texture
      * handle) and clears the address / bytes tracking. Safe to call
      * when nothing is cached. Invoked on server-address change inside
      * {@link #updateIcon}, on disconnect path in {@link #renderServerIcon},

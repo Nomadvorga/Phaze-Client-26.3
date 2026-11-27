@@ -1,13 +1,13 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.feature.ElytraFeatureRenderer;
-import net.minecraft.client.render.entity.state.BipedEntityRenderState;
-import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.layers.WingsLayer;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,22 +20,22 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsSyncService;
  * Prevents the vanilla elytra mesh from clipping through an equipped
  * client-side back cosmetic. The item and its gameplay remain untouched.
  */
-@Mixin(ElytraFeatureRenderer.class)
+@Mixin(WingsLayer.class)
 public abstract class ElytraFeatureRendererMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void phaze$hideElytraBehindCosmetic(
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             int light,
-            BipedEntityRenderState state,
+            HumanoidRenderState state,
             float limbAngle,
             float limbDistance,
             CallbackInfo ci
     ) {
         CosmeticsState cosmetics = CosmeticsState.getInstance();
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!(state instanceof PlayerEntityRenderState playerState)
-                || client.player == null || client.world == null
+        Minecraft client = Minecraft.getInstance();
+        if (!(state instanceof AvatarRenderState playerState)
+                || client.player == null || client.level == null
                 || !cosmetics.isHideElytra()) return;
         if (playerState.id == client.player.getId()) {
             if (cosmetics.isEquipped() || CosmeticsRenderer.isRenderingPreview()) {
@@ -43,10 +43,10 @@ public abstract class ElytraFeatureRendererMixin {
             }
             return;
         }
-        Entity entity = client.world.getEntityById(playerState.id);
-        if (entity instanceof PlayerEntity player
+        Entity entity = client.level.getEntity(playerState.id);
+        if (entity instanceof Player player
                 && CosmeticsSyncService.getInstance()
-                .selectionFor(player.getUuid()) != null) {
+                .selectionFor(player.getUUID()) != null) {
             ci.cancel();
         }
     }

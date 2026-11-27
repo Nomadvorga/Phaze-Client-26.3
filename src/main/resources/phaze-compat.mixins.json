@@ -2,7 +2,7 @@
   "required": false,
   "minVersion": "0.8",
   "package": "me.padej_.soupapi.mixins.compat",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "injectors": {
     "defaultRequire": 0
   },

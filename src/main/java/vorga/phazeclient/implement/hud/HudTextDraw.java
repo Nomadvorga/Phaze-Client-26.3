@@ -1,12 +1,12 @@
 package vorga.phazeclient.implement.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.util.math.MathHelper;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.features.modules.client.Settings;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
 
 import static vorga.phazeclient.implement.hud.HudInfoText.*;
 import static vorga.phazeclient.implement.hud.HudPaint.*;
@@ -25,19 +25,19 @@ final class HudTextDraw {
         }
     };
 
-    static float getHudTextWidth(MinecraftClient client, String text, float textSize) {
+    static float getHudTextWidth(Minecraft client, String text, float textSize) {
         String cacheKey = "V|" + textSize + "|" + text;
         Float cached = HUD_TEXT_WIDTH_CACHE.get(cacheKey);
         if (cached != null) {
             return cached;
         }
 
-        float width = client.textRenderer.getWidth(text);
+        float width = client.font.width(text);
         HUD_TEXT_WIDTH_CACHE.put(cacheKey, width);
         return width;
     }
 
-    static float getTextHudBaseWidth(MinecraftClient client, String text) {
+    static float getTextHudBaseWidth(Minecraft client, String text) {
         float width = Math.max(44.0f, getHudTextWidth(client, text, HUD_TEXT_SIZE) + 14.0f);
         // Add 2 pixels to background width when text contains "A"
         if (text.contains("A") || text.contains("a")) {
@@ -46,7 +46,7 @@ final class HudTextDraw {
         return width;
     }
 
-    static void renderHudTextWithAlpha(DrawContext context, MinecraftClient client, String text, float x, float y, float textSize, boolean shadow, int alpha) {
+    static void renderHudTextWithAlpha(GuiGraphics context, Minecraft client, String text, float x, float y, float textSize, boolean shadow, int alpha) {
         renderHudTextColoredWithAlpha(context, client, text, x, y, textSize, shadow, resolveHudTextColor() & 0x00FFFFFF, alpha);
     }
 
@@ -58,22 +58,22 @@ final class HudTextDraw {
         return theme.getHudTextColor();
     }
 
-    static void renderHudTextColoredWithAlpha(DrawContext context, MinecraftClient client, String text, float x, float y, float textSize, boolean shadow, int rgbColor, int alpha) {
-        int textColor = (MathHelper.clamp(alpha, 0, 255) << 24) | (rgbColor & 0x00FFFFFF);
-        context.drawText(client.textRenderer, text, Math.round(x), Math.round(y), textColor, shadow);
+    static void renderHudTextColoredWithAlpha(GuiGraphics context, Minecraft client, String text, float x, float y, float textSize, boolean shadow, int rgbColor, int alpha) {
+        int textColor = (Mth.clamp(alpha, 0, 255) << 24) | (rgbColor & 0x00FFFFFF);
+        context.drawString(client.font, text, Math.round(x), Math.round(y), textColor, shadow);
     }
 
-    static void renderHudText(DrawContext context, MinecraftClient client, String text, float x, float y, float msdfSize, boolean shadow) {
+    static void renderHudText(GuiGraphics context, Minecraft client, String text, float x, float y, float msdfSize, boolean shadow) {
         renderHudTextWithAlpha(context, client, text, x, y, msdfSize, shadow, 255);
     }
 
-    static void renderHudTextColored(DrawContext context, MinecraftClient client, String text, float x, float y, float msdfSize, boolean shadow, int rgbColor) {
+    static void renderHudTextColored(GuiGraphics context, Minecraft client, String text, float x, float y, float msdfSize, boolean shadow, int rgbColor) {
         renderHudTextColoredWithAlpha(context, client, text, x, y, msdfSize, shadow, rgbColor, 255);
     }
 
     static void renderScaledHudText(
-            DrawContext context,
-            MinecraftClient client,
+            GuiGraphics context,
+            Minecraft client,
             String text,
             float hudX,
             float hudY,
@@ -83,16 +83,16 @@ final class HudTextDraw {
             float scale,
             boolean shadow
     ) {
-        context.getMatrices().push();
-        context.getMatrices().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
-        context.getMatrices().scale(scale, scale, 1.0f);
+        context.pose().pushPose();
+        context.pose().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
+        context.pose().scale(scale, scale, 1.0f);
         renderHudText(context, client, text, textX, textY, textSize, shadow);
-        context.getMatrices().pop();
+        context.pose().popPose();
     }
 
     static void renderScaledHudTextWithAlpha(
-            DrawContext context,
-            MinecraftClient client,
+            GuiGraphics context,
+            Minecraft client,
             String text,
             float hudX,
             float hudY,
@@ -103,16 +103,16 @@ final class HudTextDraw {
             boolean shadow,
             int alpha
     ) {
-        context.getMatrices().push();
-        context.getMatrices().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
-        context.getMatrices().scale(scale, scale, 1.0f);
+        context.pose().pushPose();
+        context.pose().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
+        context.pose().scale(scale, scale, 1.0f);
         renderHudTextWithAlpha(context, client, text, textX, textY, textSize, shadow, alpha);
-        context.getMatrices().pop();
+        context.pose().popPose();
     }
 
     static void renderScaledHudTextColored(
-            DrawContext context,
-            MinecraftClient client,
+            GuiGraphics context,
+            Minecraft client,
             String text,
             float hudX,
             float hudY,
@@ -123,10 +123,10 @@ final class HudTextDraw {
             boolean shadow,
             int rgbColor
     ) {
-        context.getMatrices().push();
-        context.getMatrices().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
-        context.getMatrices().scale(scale, scale, 1.0f);
+        context.pose().pushPose();
+        context.pose().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
+        context.pose().scale(scale, scale, 1.0f);
         renderHudTextColored(context, client, text, textX, textY, textSize, shadow, rgbColor);
-        context.getMatrices().pop();
+        context.pose().popPose();
     }
 }

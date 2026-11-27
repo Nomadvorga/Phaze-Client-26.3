@@ -1,14 +1,13 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.ItemEntityRenderer;
-import net.minecraft.client.render.entity.state.ItemEntityRenderState;
-import net.minecraft.client.render.item.ItemRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.util.math.RotationAxis;
-import net.minecraft.util.math.random.Random;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.ItemEntityRenderer;
+import net.minecraft.client.renderer.entity.state.ItemEntityRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.item.ItemEntity;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,7 +23,7 @@ public class ItemEntityRendererPhysicsMixin {
 
     @Shadow
     @Final
-    private Random random;
+    private RandomSource random;
 
     @Unique
     private int phaze$currentEntityId = -1;
@@ -32,49 +31,49 @@ public class ItemEntityRendererPhysicsMixin {
     @Unique
     private boolean phaze$currentIsBlock = false;
 
-    @Inject(method = "updateRenderState(Lnet/minecraft/entity/ItemEntity;Lnet/minecraft/client/render/entity/state/ItemEntityRenderState;F)V", at = @At("TAIL"))
+    @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/item/ItemEntity;Lnet/minecraft/client/renderer/entity/state/ItemEntityRenderState;F)V", at = @At("TAIL"))
     private void captureEntityId(ItemEntity entity, ItemEntityRenderState state, float tickDelta, CallbackInfo ci) {
         if (ItemPhysics.getInstance().isEnabled()) {
             phaze$currentEntityId = entity.getId();
-            phaze$currentIsBlock = !state.itemRenderState.isEmpty() && state.itemRenderState.hasDepth();
+            phaze$currentIsBlock = !state.item.isEmpty() && state.item.isGui3d();
             ItemPhysicsManager.getInstance().updateRotation(entity, phaze$currentIsBlock);
         }
     }
 
-    @Inject(method = "render(Lnet/minecraft/client/render/entity/state/ItemEntityRenderState;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V", at = @At("HEAD"), cancellable = true)
-    private void applyPhysics(ItemEntityRenderState state, MatrixStack matrixStack, VertexConsumerProvider vcp, int light, CallbackInfo ci) {
+    @Inject(method = "render(Lnet/minecraft/client/renderer/entity/state/ItemEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("HEAD"), cancellable = true)
+    private void applyPhysics(ItemEntityRenderState state, PoseStack matrixStack, MultiBufferSource vcp, int light, CallbackInfo ci) {
         if (!ItemPhysics.getInstance().isEnabled()) return;
         if (phaze$currentEntityId < 0) return;
-        if (state.itemRenderState.isEmpty()) return;
+        if (state.item.isEmpty()) return;
 
         ItemPhysicsManager.ItemPhysicsData data = ItemPhysicsManager.getInstance().getItemData(phaze$currentEntityId);
         if (data == null) return;
 
-        matrixStack.push();
+        matrixStack.pushPose();
 
         random.setSeed(state.seed);
-        boolean isBlock = state.itemRenderState.hasDepth();
+        boolean isBlock = state.item.isGui3d();
 
         // Lay flat: rotate 90 degrees on X axis
-        matrixStack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(90.0f));
+        matrixStack.mulPose(Axis.XP.rotationDegrees(90.0f));
         // Apply Y rotation (entity yaw)
-        matrixStack.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(data.yRot));
+        matrixStack.mulPose(Axis.ZP.rotationDegrees(data.yRot));
 
-        float scaleY = state.itemRenderState.getTransformation().scale.y();
+        float scaleY = state.item.transform().scale.y();
 
         if (isBlock) {
             // Block items: offset down and apply rotation around center
             matrixStack.translate(0.0f, -0.2f, -0.08f);
             matrixStack.translate(0.0f, scaleY, 0.0f);
-            matrixStack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(data.xRot));
+            matrixStack.mulPose(Axis.YP.rotationDegrees(data.xRot));
             matrixStack.translate(0.0f, -scaleY, 0.0f);
         } else {
             // Flat items: small offset
             matrixStack.translate(0.0f, 0.0f, -0.04f);
-            matrixStack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(data.xRot));
+            matrixStack.mulPose(Axis.YP.rotationDegrees(data.xRot));
         }
 
-        int renderedAmount = state.renderedAmount;
+        int renderedAmount = state.count;
 
         if (!isBlock) {
             float f7 = -0.0f * (renderedAmount - 1) * 0.5f;
@@ -83,12 +82,12 @@ public class ItemEntityRendererPhysicsMixin {
             matrixStack.translate(f7, f8, f9);
         }
 
-        float sx = state.itemRenderState.getTransformation().scale.x();
-        float sy = state.itemRenderState.getTransformation().scale.y();
-        float sz = state.itemRenderState.getTransformation().scale.z();
+        float sx = state.item.transform().scale.x();
+        float sy = state.item.transform().scale.y();
+        float sz = state.item.transform().scale.z();
 
         for (int k = 0; k < renderedAmount; k++) {
-            matrixStack.push();
+            matrixStack.pushPose();
             if (k > 0) {
                 if (isBlock) {
                     float rx = (random.nextFloat() * 2.0f - 1.0f) * 0.15f;
@@ -101,14 +100,14 @@ public class ItemEntityRendererPhysicsMixin {
                     matrixStack.translate(rx, ry, 0.0f);
                 }
             }
-            state.itemRenderState.render(matrixStack, vcp, light, OverlayTexture.DEFAULT_UV);
-            matrixStack.pop();
+            state.item.render(matrixStack, vcp, light, OverlayTexture.NO_OVERLAY);
+            matrixStack.popPose();
             if (!isBlock) {
                 matrixStack.translate(0.0f * sx, 0.0f * sy, 0.09375f * sz);
             }
         }
 
-        matrixStack.pop();
+        matrixStack.popPose();
 
         ci.cancel();
     }

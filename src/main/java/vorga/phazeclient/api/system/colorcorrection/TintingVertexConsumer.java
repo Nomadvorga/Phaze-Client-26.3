@@ -1,8 +1,8 @@
 package vorga.phazeclient.api.system.colorcorrection;
 
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.model.BakedQuad;
-import net.minecraft.client.util.math.MatrixStack;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 
 public class TintingVertexConsumer implements VertexConsumer {
     private static final int PHAZE$PLAYER_MARKER_ALPHA = 254;
@@ -65,25 +65,25 @@ public class TintingVertexConsumer implements VertexConsumer {
     }
 
     @Override
-    public VertexConsumer vertex(float x, float y, float z) {
-        parent.vertex(x, y, z);
+    public VertexConsumer addVertex(float x, float y, float z) {
+        parent.addVertex(x, y, z);
         return this;
     }
 
     @Override
-    public VertexConsumer color(int red, int green, int blue, int alpha) {
+    public VertexConsumer setColor(int red, int green, int blue, int alpha) {
         if (!colorTransform && !alphaTransform) {
-            parent.color(red, green, blue, alpha);
+            parent.setColor(red, green, blue, alpha);
             return this;
         }
-        parent.color(phaze$transformArgb((alpha << 24) | (red << 16) | (green << 8) | blue));
+        parent.setColor(phaze$transformArgb((alpha << 24) | (red << 16) | (green << 8) | blue));
         return this;
     }
 
     @Override
-    public VertexConsumer color(float red, float green, float blue, float alpha) {
+    public VertexConsumer setColor(float red, float green, float blue, float alpha) {
         if (!colorTransform && !alphaTransform) {
-            parent.color(red, green, blue, alpha);
+            parent.setColor(red, green, blue, alpha);
             return this;
         }
 
@@ -91,75 +91,75 @@ public class TintingVertexConsumer implements VertexConsumer {
                 | (Math.round(red * 255.0F) << 16)
                 | (Math.round(green * 255.0F) << 8)
                 | Math.round(blue * 255.0F);
-        parent.color(phaze$transformArgb(argb));
+        parent.setColor(phaze$transformArgb(argb));
         return this;
     }
 
     @Override
-    public VertexConsumer color(int argb) {
+    public VertexConsumer setColor(int argb) {
         if (!colorTransform && !alphaTransform) {
-            parent.color(argb);
+            parent.setColor(argb);
             return this;
         }
-        parent.color(phaze$transformArgb(argb));
+        parent.setColor(phaze$transformArgb(argb));
         return this;
     }
 
     @Override
-    public VertexConsumer colorRgb(int rgb) {
+    public VertexConsumer setWhiteAlpha(int rgb) {
         if (!colorTransform && !alphaTransform) {
-            parent.colorRgb(rgb);
+            parent.setWhiteAlpha(rgb);
             return this;
         }
-        parent.color(phaze$transformArgb(0xFF000000 | (rgb & 0x00FFFFFF)));
+        parent.setColor(phaze$transformArgb(0xFF000000 | (rgb & 0x00FFFFFF)));
         return this;
     }
 
     @Override
-    public VertexConsumer texture(float u, float v) {
-        parent.texture(u, v);
+    public VertexConsumer setUv(float u, float v) {
+        parent.setUv(u, v);
         return this;
     }
 
     @Override
-    public VertexConsumer overlay(int u, int v) {
-        parent.overlay(u, v);
+    public VertexConsumer setUv1(int u, int v) {
+        parent.setUv1(u, v);
         return this;
     }
 
     @Override
-    public VertexConsumer overlay(int uv) {
-        parent.overlay(uv);
+    public VertexConsumer setOverlay(int uv) {
+        parent.setOverlay(uv);
         return this;
     }
 
     @Override
-    public VertexConsumer light(int u, int v) {
-        parent.light(u, v);
+    public VertexConsumer setUv2(int u, int v) {
+        parent.setUv2(u, v);
         return this;
     }
 
     @Override
-    public VertexConsumer light(int uv) {
-        parent.light(uv);
+    public VertexConsumer setLight(int uv) {
+        parent.setLight(uv);
         return this;
     }
 
     @Override
-    public VertexConsumer normal(float x, float y, float z) {
-        parent.normal(x, y, z);
+    public VertexConsumer setNormal(float x, float y, float z) {
+        parent.setNormal(x, y, z);
         return this;
     }
 
     @Override
-    public void vertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float normalX, float normalY, float normalZ) {
-        parent.vertex(x, y, z, phaze$transformArgb(color), u, v, overlay, light, normalX, normalY, normalZ);
+    public void addVertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float normalX, float normalY, float normalZ) {
+        parent.addVertex(x, y, z, phaze$transformArgb(color), u, v, overlay, light, normalX, normalY, normalZ);
     }
 
     @Override
-    public void quad(MatrixStack.Entry matrixEntry, BakedQuad quad, float red, float green, float blue, float alpha, int light, int overlay) {
+    public void putBulkData(PoseStack.Pose matrixEntry, BakedQuad quad, float red, float green, float blue, float alpha, int light, int overlay) {
         if (!colorTransform && !alphaTransform) {
-            parent.quad(matrixEntry, quad, red, green, blue, alpha, light, overlay);
+            parent.putBulkData(matrixEntry, quad, red, green, blue, alpha, light, overlay);
             return;
         }
 
@@ -169,7 +169,7 @@ public class TintingVertexConsumer implements VertexConsumer {
                         | (Math.round(green * 255.0F) << 8)
                         | Math.round(blue * 255.0F)
         );
-        parent.quad(
+        parent.putBulkData(
                 matrixEntry,
                 quad,
                 ((corrected >>> 16) & 255) / 255.0F,
@@ -182,9 +182,9 @@ public class TintingVertexConsumer implements VertexConsumer {
     }
 
     @Override
-    public void quad(MatrixStack.Entry matrixEntry, BakedQuad quad, float[] brightnesses, float red, float green, float blue, float alpha, int[] lights, int overlay, boolean useQuadColorData) {
+    public void putBulkData(PoseStack.Pose matrixEntry, BakedQuad quad, float[] brightnesses, float red, float green, float blue, float alpha, int[] lights, int overlay, boolean useQuadColorData) {
         if (!colorTransform && !alphaTransform) {
-            parent.quad(matrixEntry, quad, brightnesses, red, green, blue, alpha, lights, overlay, useQuadColorData);
+            parent.putBulkData(matrixEntry, quad, brightnesses, red, green, blue, alpha, lights, overlay, useQuadColorData);
             return;
         }
 
@@ -194,7 +194,7 @@ public class TintingVertexConsumer implements VertexConsumer {
                         | (Math.round(green * 255.0F) << 8)
                         | Math.round(blue * 255.0F)
         );
-        parent.quad(
+        parent.putBulkData(
                 matrixEntry,
                 quad,
                 brightnesses,

@@ -1,11 +1,11 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Rarity;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -62,16 +62,16 @@ public final class ItemPickupLogger extends Module {
             }
         }
 
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.inGameHud == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.gui == null) {
             return;
         }
 
-        MutableText itemName = stack.getName().copy();
-        Text message = Text.literal("[Pickup] ")
-                .formatted(Formatting.GOLD)
+        MutableComponent itemName = stack.getHoverName().copy();
+        Component message = Component.literal("[Pickup] ")
+                .withStyle(ChatFormatting.GOLD)
                 .append(itemName)
-                .append(Text.literal(" x" + amount).formatted(Formatting.GRAY));
-        mc.inGameHud.getChatHud().addMessage(message);
+                .append(Component.literal(" x" + amount).withStyle(ChatFormatting.GRAY));
+        mc.gui.getChat().addMessage(message);
     }
 }

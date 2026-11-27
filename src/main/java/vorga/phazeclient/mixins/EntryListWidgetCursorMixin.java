@@ -1,11 +1,5 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
-import net.minecraft.client.gui.screen.world.SelectWorldScreen;
-import net.minecraft.client.gui.widget.EntryListWidget;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,10 +9,16 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSelectionList;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 
 /**
  * Hand cursor for the row currently under the mouse inside an
- * {@link EntryListWidget} (option lists, server lists, world list,
+ * {@link AbstractSelectionList} (option lists, server lists, world list,
  * resource pack list, modded list-based screens). Targets only real
  * rows - the dark padding between rows, the empty area below a
  * short list, and the scrollbar dead space stay on the default
@@ -44,7 +44,7 @@ import java.lang.reflect.Modifier;
  *   <li>If that's missing (production / intermediary), walk all
  *       declared fields and pick the unique non-static, non-final
  *       field whose type is an abstract inner class of
- *       {@link EntryListWidget} - that's the {@code Entry} type
+ *       {@link AbstractSelectionList} - that's the {@code Entry} type
  *       under any mapping, and it's distinguishable from the
  *       concrete inner {@code Entries} list class by the
  *       {@code abstract} modifier.</li>
@@ -54,7 +54,7 @@ import java.lang.reflect.Modifier;
  * to no row-precision treatment - the default arrow stays over list
  * dead space, which is preferable to a crash.
  */
-@Mixin(EntryListWidget.class)
+@Mixin(AbstractSelectionList.class)
 public abstract class EntryListWidgetCursorMixin {
 
     /** Cached field handle. {@code null} after a failed lookup means
@@ -64,11 +64,11 @@ public abstract class EntryListWidgetCursorMixin {
     private static boolean phaze$lookupDone = false;
 
     @Inject(method = "renderWidget", at = @At("TAIL"))
-    private void phaze$cursorRequestHand(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$cursorRequestHand(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;
         }
-        EntryListWidget<?> self = (EntryListWidget<?>) (Object) this;
+        AbstractSelectionList<?> self = (AbstractSelectionList<?>) (Object) this;
         // Bail early if the pointer isn't even in the gross widget
         // bounds - cheaper than reflecting when the mouse is off
         // the list entirely.
@@ -110,12 +110,12 @@ public abstract class EntryListWidgetCursorMixin {
      * those are what the user thinks of as the clickable image.
      */
     private static boolean phaze$isIconOnlyScreen() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             return false;
         }
-        Screen s = mc.currentScreen;
-        return s instanceof SelectWorldScreen || s instanceof MultiplayerScreen;
+        Screen s = mc.screen;
+        return s instanceof SelectWorldScreen || s instanceof JoinMultiplayerScreen;
     }
 
     /**
@@ -127,7 +127,7 @@ public abstract class EntryListWidgetCursorMixin {
      * subtitle, hover buttons) is either text or its own clickable
      * widget and shouldn't get the row-level hand from this mixin.
      */
-    private static boolean phaze$pointerOverIconColumn(EntryListWidget<?> self, double mouseX, double mouseY) {
+    private static boolean phaze$pointerOverIconColumn(AbstractSelectionList<?> self, double mouseX, double mouseY) {
         try {
             int left = self.getRowLeft();
             return mouseX >= left && mouseX < left + ICON_COLUMN_WIDTH;
@@ -148,7 +148,7 @@ public abstract class EntryListWidgetCursorMixin {
             return phaze$hoveredField;
         }
         phaze$lookupDone = true;
-        Class<?> cls = EntryListWidget.class;
+        Class<?> cls = AbstractSelectionList.class;
 
         // Pass 1: try the dev / yarn name directly. Cheapest path
         // and works in the dev runtime where Loom has already

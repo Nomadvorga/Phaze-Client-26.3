@@ -1,16 +1,16 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.world.RaycastContext;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import vorga.phazeclient.api.system.render.Render3DUtil;
 
 /**
@@ -66,7 +66,7 @@ public final class FTHelperRenderer {
     }
 
     /** Top-level dispatch invoked from {@code WorldRendererFTRendererMixin}. */
-    public static void render(MatrixStack matrices, Vec3d cameraPos, RenderTickCounter tickCounter) {
+    public static void render(PoseStack matrices, Vec3 cameraPos, DeltaTracker tickCounter) {
         FTHelper module = FTHelper.getInstance();
         if (module == null || !module.isEnabled()) {
             return;
@@ -75,7 +75,7 @@ public final class FTHelperRenderer {
         if (type == FTHelper.HighlightType.NONE) {
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null) {
             return;
         }
@@ -91,13 +91,13 @@ public final class FTHelperRenderer {
         }
     }
 
-    private static Vec3d lerpedPlayerPos(MinecraftClient mc, RenderTickCounter tickCounter) {
-        ClientPlayerEntity player = mc.player;
-        float td = tickCounter.getTickDelta(false);
-        return new Vec3d(
-                MathHelper.lerp(td, player.lastRenderX, player.getX()),
-                MathHelper.lerp(td, player.lastRenderY, player.getY()),
-                MathHelper.lerp(td, player.lastRenderZ, player.getZ())
+    private static Vec3 lerpedPlayerPos(Minecraft mc, DeltaTracker tickCounter) {
+        LocalPlayer player = mc.player;
+        float td = tickCounter.getGameTimeDeltaPartialTick(false);
+        return new Vec3(
+                Mth.lerp(td, player.xOld, player.getX()),
+                Mth.lerp(td, player.yOld, player.getY()),
+                Mth.lerp(td, player.zOld, player.getZ())
         );
     }
 
@@ -113,15 +113,15 @@ public final class FTHelperRenderer {
      * the box occludes correctly behind terrain instead of bleeding
      * through walls.
      */
-    private static void drawTrapkaBox(MatrixStack matrices, Vec3d cameraPos, RenderTickCounter tickCounter, int halfExtent) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        ClientPlayerEntity player = mc.player;
+    private static void drawTrapkaBox(PoseStack matrices, Vec3 cameraPos, DeltaTracker tickCounter, int halfExtent) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
         if (player == null) return;
         FTHelper module = FTHelper.getInstance();
         int color = module.resolveBoxColor();
         // Block-aligned anchor: floor of the player's foot position.
         // BlockPos.ofFloored handles negative coordinates correctly.
-        BlockPos block = BlockPos.ofFloored(player.getX(), player.getY(), player.getZ());
+        BlockPos block = BlockPos.containing(player.getX(), player.getY(), player.getZ());
         // Region centred on the block: inset by halfExtent on each
         // horizontal axis. Total footprint = (halfExtent * 2 + 1)^2
         // blocks. Height fixed at 3 for both variants - the trap
@@ -140,11 +140,11 @@ public final class FTHelperRenderer {
                 color, FILL_ALPHA_SCALE, 2.0F);
     }
 
-    private static void drawCircleAtFeet(MatrixStack matrices, Vec3d cameraPos, RenderTickCounter tickCounter, float radius) {
-        MinecraftClient mc = MinecraftClient.getInstance();
+    private static void drawCircleAtFeet(PoseStack matrices, Vec3 cameraPos, DeltaTracker tickCounter, float radius) {
+        Minecraft mc = Minecraft.getInstance();
         FTHelper module = FTHelper.getInstance();
         int color = module.resolveCircleColor();
-        Vec3d p = lerpedPlayerPos(mc, tickCounter);
+        Vec3 p = lerpedPlayerPos(mc, tickCounter);
         // Scale thickness by radius so a 2-block aura ring isn't as
         // chonky as a 10-block dezo ring at the same slider value -
         // visually balanced across all FT helper circles.
@@ -188,18 +188,18 @@ public final class FTHelperRenderer {
      * predicted impact point. Same forward-Euler raycast vanilla
      * uses for snowballs (drag 0.99, gravity 0.03).
      */
-    private static void drawSnezhokPrediction(MatrixStack matrices, Vec3d cameraPos, RenderTickCounter tickCounter) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.world == null) return;
+    private static void drawSnezhokPrediction(PoseStack matrices, Vec3 cameraPos, DeltaTracker tickCounter) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
         FTHelper module = FTHelper.getInstance();
-        PlayerEntity player = mc.player;
-        float tickDelta = tickCounter.getTickDelta(false);
+        Player player = mc.player;
+        float tickDelta = tickCounter.getGameTimeDeltaPartialTick(false);
         // Use the render-tick camera state. Tick-only eye/rotation values
         // make the projected impact zone visibly step while walking,
         // jumping, sneaking, or turning the camera.
-        Vec3d eye = player.getCameraPosVec(tickDelta);
-        Vec3d look = player.getRotationVec(tickDelta);
-        Vec3d hit = resolveSnezhokHit(mc, player, eye, look);
+        Vec3 eye = player.getEyePosition(tickDelta);
+        Vec3 look = player.getViewVector(tickDelta);
+        Vec3 hit = resolveSnezhokHit(mc, player, eye, look);
         if (hit == null) return;
 
         int color = module.resolveCircleColor();
@@ -224,27 +224,27 @@ public final class FTHelperRenderer {
                 radius, thickness, color, 64, true);
     }
 
-    private static Vec3d resolveSnezhokHit(MinecraftClient mc, PlayerEntity player, Vec3d eye, Vec3d look) {
-        Vec3d motion = look.multiply(1.5);
-        Vec3d pos = eye;
-        Vec3d hit = null;
+    private static Vec3 resolveSnezhokHit(Minecraft mc, Player player, Vec3 eye, Vec3 look) {
+        Vec3 motion = look.scale(1.5);
+        Vec3 pos = eye;
+        Vec3 hit = null;
         for (int i = 0; i < 200; i++) {
-            Vec3d next = pos.add(motion);
-            HitResult result = mc.world.raycast(new RaycastContext(pos, next,
-                    RaycastContext.ShapeType.COLLIDER,
-                    RaycastContext.FluidHandling.NONE, player));
+            Vec3 next = pos.add(motion);
+            HitResult result = mc.level.clip(new ClipContext(pos, next,
+                    ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE, player));
             if (result.getType() != HitResult.Type.MISS) {
-                hit = result.getPos();
+                hit = result.getLocation();
                 break;
             }
-            motion = motion.multiply(0.99).add(0.0, -0.03, 0.0);
+            motion = motion.scale(0.99).add(0.0, -0.03, 0.0);
             pos = next;
             if (next.y < -64 || next.distanceTo(eye) > 100) break;
         }
         return hit;
     }
 
-    private static void drawPlastBox(MatrixStack matrices, Vec3d cameraPos) {
+    private static void drawPlastBox(PoseStack matrices, Vec3 cameraPos) {
         FTHelper module = FTHelper.getInstance();
         BlockPos target = module.getTargetBlockPos();
         Direction side = module.getTargetBlockSide();
@@ -305,7 +305,7 @@ public final class FTHelperRenderer {
      * single FT helper exposes both detection and rendering for
      * every FunTime ability in one place.
      */
-    public static void renderSnowballs(MatrixStack matrices, Vec3d cameraPos, RenderTickCounter tickCounter) {
+    public static void renderSnowballs(PoseStack matrices, Vec3 cameraPos, DeltaTracker tickCounter) {
         FTHelper module = FTHelper.getInstance();
         if (module == null || !module.isEnabled() || !module.snezhokZamorozkaEnabled.isValue()) return;
         var list = module.getTrackedSnowballs();
@@ -314,9 +314,9 @@ public final class FTHelperRenderer {
         // Scale by the snowball ring's radius (3.5) relative to the
         // CIRCLE_10 reference so all FT rings stay visually balanced.
         float thickness = scaledThickness(module, 3.5F);
-        float tickDelta = tickCounter.getTickDelta(false);
+        float tickDelta = tickCounter.getGameTimeDeltaPartialTick(false);
         for (var t : list) {
-            Vec3d p = t.getRenderPosition(tickDelta);
+            Vec3 p = t.getRenderPosition(tickDelta);
             float ringX = (float) (p.x - cameraPos.x);
             float ringY = (float) (p.y - cameraPos.y + 0.05F);
             float ringZ = (float) (p.z - cameraPos.z);
@@ -346,7 +346,7 @@ public final class FTHelperRenderer {
     }
 
     /** Public alias used by the world-render mixin. */
-    public static void renderHighlight(MatrixStack matrices, Vec3d cameraPos, RenderTickCounter tickCounter) {
+    public static void renderHighlight(PoseStack matrices, Vec3 cameraPos, DeltaTracker tickCounter) {
         render(matrices, cameraPos, tickCounter);
     }
 }

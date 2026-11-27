@@ -1,15 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.PlainTextContent;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.text.TextColor;
-import net.minecraft.util.Formatting;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -21,6 +11,16 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.chat.contents.PlainTextContents;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 
 /**
  * Watches incoming chat for mentions (player's own username plus a
@@ -55,7 +55,7 @@ import java.util.regex.Pattern;
  * per minute and rebuilding patterns per row would burn allocation
  * for no reason.
  *
- * <h3>Why post-process the {@link Text}, not pre-process the string</h3>
+ * <h3>Why post-process the {@link Component}, not pre-process the string</h3>
  * Vanilla chat messages are {@code Text} trees with embedded styles
  * (player nametag colour, click events, hover-tooltips for kicked-
  * player tags, etc). Flattening to string and rebuilding from
@@ -127,7 +127,7 @@ public final class MentionHighlight extends Module {
 
     /** Last outgoing chat content (lower-cased, trimmed) and the
      *  timestamp it was sent at. Used inside
-     *  {@link #processIncoming(Text)} to skip the ping/highlight
+     *  {@link #processIncoming(Component)} to skip the ping/highlight
      *  only when the incoming row is genuinely the server echo of
      *  our own send. The earlier "single boolean latch" version
      *  swallowed the FIRST incoming mention regardless of source,
@@ -212,7 +212,7 @@ public final class MentionHighlight extends Module {
      * highlighted) text to display, and side-effects the ping sound
      * if a new mention was detected.
      */
-    public Text processIncoming(Text original) {
+    public Component processIncoming(Component original) {
         if (!isEnabled() || original == null) {
             return original;
         }
@@ -232,7 +232,7 @@ public final class MentionHighlight extends Module {
         // Done before the trigger search because our own username is
         // also a valid trigger - matching it on our own messages was
         // pinging the user every time they typed.
-        MinecraftClient mcc = MinecraftClient.getInstance();
+        Minecraft mcc = Minecraft.getInstance();
         String selfName = (mcc != null && mcc.player != null)
                 ? mcc.player.getGameProfile().getName()
                 : null;
@@ -296,7 +296,7 @@ public final class MentionHighlight extends Module {
     private List<Pattern> resolveTriggers() {
         // Cache key: combined username + extras text. Recompile when
         // either changes; cheap because chat doesn't churn settings.
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         String username = (mc != null && mc.player != null && matchUsername.isValue())
                 ? mc.player.getGameProfile().getName()
                 : null;
@@ -333,7 +333,7 @@ public final class MentionHighlight extends Module {
     }
 
     /**
-     * Walks the {@link Text} tree and produces a new tree where
+     * Walks the {@link Component} tree and produces a new tree where
      * every literal-text segment containing a trigger match has its
      * matched substring(s) wrapped in a styled child while the rest
      * of the segment keeps its original style. Sibling segments
@@ -341,35 +341,35 @@ public final class MentionHighlight extends Module {
      * pass through unchanged because we only descend through
      * plain-text content nodes.
      */
-    private Text rebuildWithHighlights(Text original, List<Pattern> triggers) {
+    private Component rebuildWithHighlights(Component original, List<Pattern> triggers) {
         Style highlightStyle = buildHighlightStyle();
         return walk(original, triggers, highlightStyle);
     }
 
-    private Text walk(Text node, List<Pattern> triggers, Style highlight) {
-        Text rewritten = node.getContent() instanceof PlainTextContent ptc
-                ? rewriteSegment(ptc.string(), node.getStyle(), triggers, highlight)
+    private Component walk(Component node, List<Pattern> triggers, Style highlight) {
+        Component rewritten = node.getContents() instanceof PlainTextContents ptc
+                ? rewriteSegment(ptc.text(), node.getStyle(), triggers, highlight)
                 : null;
 
         // Always rebuild siblings so a deeper match in a child gets
         // the highlight too. We can't just return `node` if the top-
         // level segment didn't match because a trigger might live
         // inside a nested sibling.
-        MutableText acc;
+        MutableComponent acc;
         if (rewritten != null) {
             acc = rewritten.copy();
         } else {
-            acc = node.copyContentOnly().setStyle(node.getStyle());
+            acc = node.plainCopy().setStyle(node.getStyle());
         }
-        for (Text sibling : node.getSiblings()) {
+        for (Component sibling : node.getSiblings()) {
             acc.append(walk(sibling, triggers, highlight));
         }
         return acc;
     }
 
-    private Text rewriteSegment(String segment, Style baseStyle, List<Pattern> triggers, Style highlight) {
+    private Component rewriteSegment(String segment, Style baseStyle, List<Pattern> triggers, Style highlight) {
         if (segment == null || segment.isEmpty()) {
-            return Text.empty().setStyle(baseStyle);
+            return Component.empty().setStyle(baseStyle);
         }
         // Find the union of all matches across triggers. Pattern
         // overlaps are rare (a player named "pin" plus trigger
@@ -379,27 +379,27 @@ public final class MentionHighlight extends Module {
         Pattern combined = combine(triggers);
         java.util.regex.Matcher m = combined.matcher(segment);
         if (!m.find()) {
-            return Text.literal(segment).setStyle(baseStyle);
+            return Component.literal(segment).setStyle(baseStyle);
         }
         m.reset();
 
-        MutableText out = Text.empty().setStyle(baseStyle);
+        MutableComponent out = Component.empty().setStyle(baseStyle);
         int last = 0;
         while (m.find()) {
             int start = m.start();
             int end = m.end();
             if (start > last) {
-                out.append(Text.literal(segment.substring(last, start)).setStyle(baseStyle));
+                out.append(Component.literal(segment.substring(last, start)).setStyle(baseStyle));
             }
             // Layer the highlight style ON TOP of the base so we
             // keep the player-tag colour/ click events of the
             // original segment as fallbacks.
-            Style merged = baseStyle.withParent(highlight);
-            out.append(Text.literal(segment.substring(start, end)).setStyle(merged));
+            Style merged = baseStyle.applyTo(highlight);
+            out.append(Component.literal(segment.substring(start, end)).setStyle(merged));
             last = end;
         }
         if (last < segment.length()) {
-            out.append(Text.literal(segment.substring(last)).setStyle(baseStyle));
+            out.append(Component.literal(segment.substring(last)).setStyle(baseStyle));
         }
         return out;
     }
@@ -425,21 +425,21 @@ public final class MentionHighlight extends Module {
             s = s.withColor(TextColor.fromRgb(rgb));
         }
         if (bold.isValue()) {
-            s = s.withFormatting(Formatting.BOLD);
+            s = s.applyFormat(ChatFormatting.BOLD);
         }
         if (underline.isValue()) {
-            s = s.withFormatting(Formatting.UNDERLINE);
+            s = s.applyFormat(ChatFormatting.UNDERLINE);
         }
         return s;
     }
 
     private void playPingSound() {
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) return;
-        SoundEvent event = SoundEvents.BLOCK_NOTE_BLOCK_PLING.value();
+        SoundEvent event = SoundEvents.NOTE_BLOCK_PLING.value();
         float v = clamp(volume.getValue(), 0.0F, 1.0F);
         float p = clamp(pitch.getValue(), 0.5F, 2.0F);
-        mc.getSoundManager().play(PositionedSoundInstance.master(event, p, v));
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(event, p, v));
     }
 
     private static float clamp(float v, float lo, float hi) {

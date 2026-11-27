@@ -1,7 +1,7 @@
 
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.world.entity.player.Player;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -147,7 +147,7 @@ public final class HealthIndicator extends RectHudModule {
      * {@code ClientPlayerInteractionManagerMixin.attackEntity} and
      * reads come from the render-thread HUD pass.
      */
-    private volatile PlayerEntity target = null;
+    private volatile Player target = null;
 
     /**
      * Wall-clock timestamp (ms) of the most recent attack. Volatile for
@@ -186,7 +186,7 @@ public final class HealthIndicator extends RectHudModule {
     /**
      * Stamp the given player as the most recent victim. Called from
      * {@code ClientPlayerInteractionManagerMixin.attackEntity} for
-     * every successful hit on a non-self {@link PlayerEntity}.
+     * every successful hit on a non-self {@link Player}.
      *
      * <p>Tolerates {@code null} (a defensive guard - the mixin already
      * filters out non-player targets via instanceof, but a future
@@ -197,7 +197,7 @@ public final class HealthIndicator extends RectHudModule {
      * toggled off, so re-enabling mid-combat immediately surfaces the
      * current target instead of waiting for the next hit.
      */
-    public void recordAttack(PlayerEntity victim) {
+    public void recordAttack(Player victim) {
         if (victim == null) {
             return;
         }
@@ -216,7 +216,7 @@ public final class HealthIndicator extends RectHudModule {
      * the moment the older timestamp falls outside the new window).
      */
     public boolean hasActiveTarget() {
-        PlayerEntity t = this.target;
+        Player t = this.target;
         if (t == null) {
             return false;
         }
@@ -245,7 +245,7 @@ public final class HealthIndicator extends RectHudModule {
         if (!hasActiveTarget()) {
             return "";
         }
-        PlayerEntity t = this.target;
+        Player t = this.target;
         if (t == null) {
             return "";
         }
@@ -276,7 +276,7 @@ public final class HealthIndicator extends RectHudModule {
         if (!colorByHp.isValue()) {
             return 0xFFFFFFFF;
         }
-        PlayerEntity t = this.target;
+        Player t = this.target;
         if (t == null) {
             return 0xFFFFFFFF;
         }

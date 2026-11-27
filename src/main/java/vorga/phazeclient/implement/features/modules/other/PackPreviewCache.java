@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,6 +13,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import net.minecraft.client.Minecraft;
 
 /** Render-thread cache with one decoder and one replaceable pending request. */
 final class PackPreviewCache {
@@ -40,7 +40,7 @@ final class PackPreviewCache {
             thread.setDaemon(true);
             thread.setPriority(Thread.NORM_PRIORITY - 1);
             return thread;
-        }), packId -> PackPreviewAssets.request(MinecraftClient.getInstance(), packId));
+        }), packId -> PackPreviewAssets.request(Minecraft.getInstance(), packId));
     }
 
     PackPreviewCache(Executor worker, Function<String, PackPreviewAssets.LoadRequest> requests) {

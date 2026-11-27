@@ -1,13 +1,13 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.block.enums.CameraSubmersionType;
-import net.minecraft.client.render.BackgroundRenderer;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.Fog;
-import net.minecraft.client.render.FogShape;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffects;
+import com.mojang.blaze3d.shaders.FogShape;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.FogParameters;
+import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.material.FogType;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -25,41 +25,41 @@ import vorga.phazeclient.implement.features.modules.other.CustomFog;
  * and blindness / darkness status effects are still skipped so
  * gameplay-critical visibility cues are preserved.
  */
-@Mixin(BackgroundRenderer.class)
+@Mixin(FogRenderer.class)
 public class BackgroundRendererCustomFogMixin {
 
     @Unique
-    private static boolean phaze$shouldntApplyCustomFog(Camera camera, BackgroundRenderer.FogType fogType) {
+    private static boolean phaze$shouldntApplyCustomFog(Camera camera, FogRenderer.FogMode fogType) {
         CustomFog module = CustomFog.getInstance();
         if (module == null || !module.isEnabled()) {
             return true;
         }
-        if (fogType == BackgroundRenderer.FogType.FOG_SKY && !module.isAffectSky()) {
+        if (fogType == FogRenderer.FogMode.FOG_SKY && !module.isAffectSky()) {
             return true;
         }
-        CameraSubmersionType submersion = camera.getSubmersionType();
-        if (submersion != CameraSubmersionType.NONE) {
+        FogType submersion = camera.getFluidInCamera();
+        if (submersion != FogType.NONE) {
             return true;
         }
-        Entity entity = camera.getFocusedEntity();
+        Entity entity = camera.getEntity();
         if (entity instanceof LivingEntity living) {
-            if (living.hasStatusEffect(StatusEffects.BLINDNESS)
-                    || living.hasStatusEffect(StatusEffects.DARKNESS)) {
+            if (living.hasEffect(MobEffects.BLINDNESS)
+                    || living.hasEffect(MobEffects.DARKNESS)) {
                 return true;
             }
         }
         return false;
     }
 
-    @Inject(method = "getFogColor", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "computeFogColor", at = @At("RETURN"), cancellable = true)
     private static void phaze$getFogColor(Camera camera,
                                           float tickDelta,
-                                          net.minecraft.client.world.ClientWorld world,
+                                          net.minecraft.client.multiplayer.ClientLevel world,
                                           int viewDistance,
                                           float skyDarkness,
                                           CallbackInfoReturnable<Vector4f> cir) {
         Vector4f vanilla = cir.getReturnValue();
-        if (phaze$shouldntApplyCustomFog(camera, BackgroundRenderer.FogType.FOG_TERRAIN)) {
+        if (phaze$shouldntApplyCustomFog(camera, FogRenderer.FogMode.FOG_TERRAIN)) {
             return;
         }
         CustomFog module = CustomFog.getInstance();
@@ -70,14 +70,14 @@ public class BackgroundRendererCustomFogMixin {
         cir.setReturnValue(new Vector4f(r, g, b, 1.0F));
     }
 
-    @Inject(method = "applyFog", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "setupFog", at = @At("HEAD"), cancellable = true)
     private static void phaze$applyFog(Camera camera,
-                                       BackgroundRenderer.FogType fogType,
+                                       FogRenderer.FogMode fogType,
                                        Vector4f color,
                                        float viewDistance,
                                        boolean thickFog,
                                        float tickProgress,
-                                       CallbackInfoReturnable<Fog> cir) {
+                                       CallbackInfoReturnable<FogParameters> cir) {
         if (phaze$shouldntApplyCustomFog(camera, fogType)) {
             return;
         }
@@ -96,7 +96,7 @@ public class BackgroundRendererCustomFogMixin {
     }
 
     @Unique
-    private static Fog phaze$buildCustomFog() {
+    private static FogParameters phaze$buildCustomFog() {
         CustomFog module = CustomFog.getInstance();
         float distance = Math.max(2.0F, module.getDistance());
         float density = clamp01(module.getDensity());
@@ -110,6 +110,6 @@ public class BackgroundRendererCustomFogMixin {
 
         // Always emit a fully-specified fog packet from module
         // settings so vanilla's own fog-enabled toggle cannot mute it.
-        return new Fog(start, end, FogShape.CYLINDER, r, g, b, 1.0F);
+        return new FogParameters(start, end, FogShape.CYLINDER, r, g, b, 1.0F);
     }
 }

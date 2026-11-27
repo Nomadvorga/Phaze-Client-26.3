@@ -1,9 +1,5 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -25,6 +21,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
 
 /** Offline checks for vanilla debug charts, pack icons/text, HUD scale and background opacity. */
 public final class HudCompatibilityChecks {
@@ -201,13 +201,13 @@ public final class HudCompatibilityChecks {
         boolean descriptionEnabled = module.displayDescription.isValue();
         try {
             field(PackDisplayHud.class, "cachedDescription").set(module, "Cached description");
-            List<Text> lines = List.of(Text.literal("Cached description"));
+            List<Component> lines = List.of(Component.literal("Cached description"));
             field(PackDisplayHud.class, "cachedDescriptionLines").set(module, lines);
             for (int[] widths : new int[][]{{100, 70}, {20, 160}, {0, 0}, {400, 1000}}) {
                 field(PackDisplayHud.class, "cachedTextWidth").setInt(module, widths[0]);
                 field(PackDisplayHud.class, "cachedDescriptionWidth").setInt(module, widths[1]);
                 for (boolean present : new boolean[]{false, true}) {
-                    field(PackDisplayHud.class, "cachedIcon").set(module, present ? Identifier.of("phaze", "test/pack_icon") : null);
+                    field(PackDisplayHud.class, "cachedIcon").set(module, present ? Identifier.fromNamespaceAndPath("phaze", "test/pack_icon") : null);
                     for (boolean showIcon : new boolean[]{false, true}) {
                         module.displayPackIcon.setValue(showIcon);
                         float leftEdge = showIcon ? PackDisplayHud.ICON_SIZE + 4 : 4;
@@ -231,35 +231,35 @@ public final class HudCompatibilityChecks {
     }
 
     private static void packTextFormatting() throws Exception {
-        List<Text> lines = splitDescription(Text.literal("§aЗелёный §lжирный\r\n§rОбычный\n§cКрасный 😃"));
-        check(lines.stream().map(Text::getString).toList().equals(List.of("Зелёный жирный", "Обычный", "Красный 😃")),
+        List<Component> lines = splitDescription(Component.literal("§aЗелёный §lжирный\r\n§rОбычный\n§cКрасный 😃"));
+        check(lines.stream().map(Component::getString).toList().equals(List.of("Зелёный жирный", "Обычный", "Красный 😃")),
                 "legacy colors, CRLF, LF and supplementary characters retain their text");
         List<Run> first = runs(lines.getFirst());
         check(first.size() == 2 && first.get(0).text.equals("Зелёный ") && first.get(1).text.equals("жирный"),
                 "descriptions cache formatting runs, not an object for every character");
-        check(first.get(0).style.getColor().getRgb() == Formatting.GREEN.getColorValue() && !first.get(0).style.isBold()
+        check(first.get(0).style.getColor().getValue() == ChatFormatting.GREEN.getColor() && !first.get(0).style.isBold()
                         && first.get(1).style.isBold(), "legacy color and bold formatting are preserved");
         check(runs(lines.get(1)).getFirst().style.getColor() == null && !runs(lines.get(1)).getFirst().style.isBold(),
                 "legacy reset does not leak the preceding line's formatting");
-        check(runs(lines.get(2)).getFirst().style.getColor().getRgb() == Formatting.RED.getColorValue(),
+        check(runs(lines.get(2)).getFirst().style.getColor().getValue() == ChatFormatting.RED.getColor(),
                 "color codes remain effective after a line break");
 
-        Text styled = Text.empty().setStyle(Style.EMPTY.withColor(0x336699).withItalic(true))
-                .append(Text.literal("Первая\n").formatted(Formatting.BOLD))
-                .append(Text.literal("Вторая").styled(style -> style.withColor(0xFF8822)));
-        List<Text> inherited = splitDescription(styled);
+        Component styled = Component.empty().setStyle(Style.EMPTY.withColor(0x336699).withItalic(true))
+                .append(Component.literal("Первая\n").withStyle(ChatFormatting.BOLD))
+                .append(Component.literal("Вторая").withStyle(style -> style.withColor(0xFF8822)));
+        List<Component> inherited = splitDescription(styled);
         Run firstLine = runs(inherited.getFirst()).getFirst();
         Run secondLine = runs(inherited.get(1)).getFirst();
-        check(firstLine.style.isBold() && firstLine.style.isItalic() && firstLine.style.getColor().getRgb() == 0x336699,
+        check(firstLine.style.isBold() && firstLine.style.isItalic() && firstLine.style.getColor().getValue() == 0x336699,
                 "structured text retains inherited styling across newlines");
-        check(!secondLine.style.isBold() && secondLine.style.isItalic() && secondLine.style.getColor().getRgb() == 0xFF8822,
+        check(!secondLine.style.isBold() && secondLine.style.isItalic() && secondLine.style.getColor().getValue() == 0xFF8822,
                 "explicit sibling styles override only their own properties");
-        List<Run> recolored = runs(splitDescription(Text.literal("§lЖирный§cКрасный")).getFirst());
+        List<Run> recolored = runs(splitDescription(Component.literal("§lЖирный§cКрасный")).getFirst());
         check(recolored.getFirst().style.isBold() && !recolored.getLast().style.isBold(),
                 "a legacy color resets previous legacy modifiers");
         for (String separator : List.of("\n", "\r", "\r\n")) {
-            check(splitDescription(Text.literal("A" + separator + separator + "B" + separator)).stream()
-                    .map(Text::getString).toList().equals(List.of("A", "", "B", "")),
+            check(splitDescription(Component.literal("A" + separator + separator + "B" + separator)).stream()
+                    .map(Component::getString).toList().equals(List.of("A", "", "B", "")),
                     "empty and trailing description lines are preserved");
         }
     }
@@ -348,13 +348,13 @@ public final class HudCompatibilityChecks {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Text> splitDescription(Text text) throws Exception {
-        Method split = PackDisplayHud.class.getDeclaredMethod("splitDescription", Text.class);
+    private static List<Component> splitDescription(Component text) throws Exception {
+        Method split = PackDisplayHud.class.getDeclaredMethod("splitDescription", Component.class);
         split.setAccessible(true);
-        return (List<Text>) split.invoke(null, text);
+        return (List<Component>) split.invoke(null, text);
     }
 
-    private static List<Run> runs(Text text) {
+    private static List<Run> runs(Component text) {
         List<Run> runs = new ArrayList<>();
         text.visit((style, fragment) -> {
             if (!fragment.isEmpty()) runs.add(new Run(fragment, style));

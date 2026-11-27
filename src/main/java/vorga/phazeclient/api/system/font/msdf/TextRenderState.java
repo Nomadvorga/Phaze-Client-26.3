@@ -2,8 +2,8 @@ package vorga.phazeclient.api.system.font.msdf;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.render.BufferRenderer;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import net.minecraft.client.renderer.CompiledShaderProgram;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
@@ -19,7 +19,7 @@ final class TextRenderState implements AutoCloseable {
     private final boolean joined;
     private boolean blend, cull, depth, depthMask;
     private int depthFunction, sourceRgb, targetRgb, sourceAlpha, targetAlpha;
-    private final ShaderProgram shader = RenderSystem.getShader();
+    private final CompiledShaderProgram shader = RenderSystem.getShader();
     private int program;
     private final float[] color = RenderSystem.getShaderColor().clone();
     private final int shaderTexture = RenderSystem.getShaderTexture(0);
@@ -80,7 +80,7 @@ final class TextRenderState implements AutoCloseable {
             return;
         }
         // BufferRenderer caches the VAO it last bound; invalidate that cache before restoring another VAO.
-        BufferRenderer.resetCurrentVertexBuffer();
+        BufferUploader.invalidate();
         GlStateManager._glBindVertexArray(vertexArray);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, arrayBuffer);
         if (vertexArray != 0) GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, elementBuffer);
@@ -109,7 +109,7 @@ final class TextRenderState implements AutoCloseable {
     }
 
     /** Same exit state as a joined rectangle flush: cached selections restored, cull on, blend off. */
-    static void restoreJoined(ShaderProgram shader, int shaderTexture, float[] color) {
+    static void restoreJoined(CompiledShaderProgram shader, int shaderTexture, float[] color) {
         RenderSystem.setShader(shader);
         RenderSystem.setShaderTexture(0, shaderTexture);
         RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);

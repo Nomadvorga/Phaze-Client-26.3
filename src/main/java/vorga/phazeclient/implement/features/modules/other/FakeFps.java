@@ -8,7 +8,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 /**
  * Replaces the visible FPS reading with a randomised value drawn
  * from a user-defined {@code [min, max]} range. The substitution
- * happens at the {@link net.minecraft.client.MinecraftClient#getCurrentFps()}
+ * happens at the {@link net.minecraft.client.Minecraft#getFps()}
  * call site via {@code MinecraftClientFakeFpsMixin}, so every
  * downstream consumer (FPS HUD, vanilla F3 debug overlay, mods
  * that read the same accessor) sees the same fake value.

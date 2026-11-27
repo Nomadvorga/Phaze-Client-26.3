@@ -1,8 +1,6 @@
 package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.DebugHud;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,14 +15,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.DebugScreenOverlay;
 
 /**
- * Consolidated {@link DebugHud} mixin: BetterF3 layout replacement,
+ * Consolidated {@link DebugScreenOverlay} mixin: BetterF3 layout replacement,
  * StreamerMode coord masking, FakeFps line rewrite. Three
  * independent injectors at different points (HEAD/RETURN); merged
  * into one file because all three share the same target class.
  */
-@Mixin(DebugHud.class)
+@Mixin(DebugScreenOverlay.class)
 public abstract class DebugHudMixin {
 
     /** Coord-line prefixes for StreamerMode mask. F3 is not
@@ -41,8 +41,8 @@ public abstract class DebugHudMixin {
     private static final Pattern PHAZE_FPS_PREFIX = Pattern.compile("^\\d+\\s*fps");
 
     /** Replace only the text columns; vanilla keeps rendering the F3+1/2/3 charts. */
-    @Inject(method = "drawLeftText", at = @At("HEAD"), cancellable = true, require = 1)
-    private void phaze$replaceDebugText(DrawContext context, CallbackInfo ci) {
+    @Inject(method = "drawGameInformation", at = @At("HEAD"), cancellable = true, require = 1)
+    private void phaze$replaceDebugText(GuiGraphics context, CallbackInfo ci) {
         BetterF3 module = BetterF3.getInstance();
         if (module == null || !module.isEnabled()) {
             return;
@@ -51,8 +51,8 @@ public abstract class DebugHudMixin {
         ci.cancel();
     }
 
-    @Inject(method = "drawRightText", at = @At("HEAD"), cancellable = true, require = 1)
-    private void phaze$hideVanillaRightText(DrawContext context, CallbackInfo ci) {
+    @Inject(method = "drawSystemInformation", at = @At("HEAD"), cancellable = true, require = 1)
+    private void phaze$hideVanillaRightText(GuiGraphics context, CallbackInfo ci) {
         BetterF3 module = BetterF3.getInstance();
         if (module != null && module.isEnabled()) {
             ci.cancel();
@@ -68,7 +68,7 @@ public abstract class DebugHudMixin {
      * fixed {@code "Label: hidden"} - they target different lines
      * so there's no interaction.
      */
-    @Inject(method = "getLeftText", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getGameInformation", at = @At("RETURN"), cancellable = true)
     private void phaze$maskCoordinates(CallbackInfoReturnable<List<String>> cir) {
         StreamerMode streamer = StreamerMode.getInstance();
         if (streamer == null || !streamer.isHideCoordinatesEnabled()) {
@@ -85,7 +85,7 @@ public abstract class DebugHudMixin {
         cir.setReturnValue(masked);
     }
 
-    @ModifyReturnValue(method = "getLeftText", at = @At("RETURN"))
+    @ModifyReturnValue(method = "getGameInformation", at = @At("RETURN"))
     private List<String> phaze$rewriteFpsLine(List<String> original) {
         FakeFps module = FakeFps.getInstance();
         if (module == null || !module.isEnabled() || original == null || original.isEmpty()) {

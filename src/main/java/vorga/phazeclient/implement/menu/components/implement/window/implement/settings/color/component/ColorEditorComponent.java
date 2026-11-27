@@ -1,8 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component;
 
 import lombok.RequiredArgsConstructor;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.GuiGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 
@@ -11,7 +10,7 @@ public class ColorEditorComponent extends AbstractComponent {
     private final ColorSetting setting;
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         // Disabled - removed hex input and alpha slider
     }
 

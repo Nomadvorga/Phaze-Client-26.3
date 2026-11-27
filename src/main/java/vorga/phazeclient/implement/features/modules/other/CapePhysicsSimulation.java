@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.Mth;
 
 /**
  * 1:1 Clean-room cloth physics engine based on WaveyCapes (tr7zw) stick simulation.
@@ -229,17 +229,17 @@ public final class CapePhysicsSimulation {
 
     public float getLerpX(int part, float delta) {
         if (part < 0 || part >= PART_COUNT) return 0;
-        return MathHelper.lerp(delta, prevX[part], x[part]);
+        return Mth.lerp(delta, prevX[part], x[part]);
     }
 
     public float getLerpY(int part, float delta) {
         if (part < 0 || part >= PART_COUNT) return 0;
-        return MathHelper.lerp(delta, prevY[part], y[part]);
+        return Mth.lerp(delta, prevY[part], y[part]);
     }
 
     public float getLerpZ(int part, float delta) {
         if (part < 0 || part >= PART_COUNT) return 0;
-        return MathHelper.lerp(delta, prevZ[part], z[part]);
+        return Mth.lerp(delta, prevZ[part], z[part]);
     }
 
     public float getSegmentRotation(int part, float delta) {

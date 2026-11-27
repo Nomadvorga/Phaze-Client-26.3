@@ -1,11 +1,11 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.EntityRenderDispatcher;
-import net.minecraft.client.render.entity.EntityRenderer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,7 +17,7 @@ import vorga.phazeclient.api.system.colorcorrection.WorldColorRenderHelper;
 public abstract class EntityRenderDispatcherWorldColorMixin {
 
     @Inject(
-            method = "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/client/render/entity/EntityRenderer;)V",
+            method = "render(Lnet/minecraft/world/entity/Entity;DDDFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/renderer/entity/EntityRenderer;)V",
             at = @At("HEAD")
     )
     private <E extends Entity> void phaze$pushEntityWorldColor(
@@ -26,14 +26,14 @@ public abstract class EntityRenderDispatcherWorldColorMixin {
             double y,
             double z,
             float tickDelta,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             int light,
             EntityRenderer<? super E, ?> renderer,
             CallbackInfo ci
     ) {
         WorldColorCorrectionController.Target target =
-                entity instanceof PlayerEntity
+                entity instanceof Player
                         ? WorldColorCorrectionController.Target.PLAYERS
                         : WorldColorCorrectionController.Target.ENTITIES;
         WorldColorCorrectionController.push(target);
@@ -41,7 +41,7 @@ public abstract class EntityRenderDispatcherWorldColorMixin {
     }
 
     @Inject(
-            method = "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;ILnet/minecraft/client/render/entity/EntityRenderer;)V",
+            method = "render(Lnet/minecraft/world/entity/Entity;DDDFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/renderer/entity/EntityRenderer;)V",
             at = @At("RETURN")
     )
     private <E extends Entity> void phaze$popEntityWorldColor(
@@ -50,8 +50,8 @@ public abstract class EntityRenderDispatcherWorldColorMixin {
             double y,
             double z,
             float tickDelta,
-            MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
+            PoseStack matrices,
+            MultiBufferSource vertexConsumers,
             int light,
             EntityRenderer<? super E, ?> renderer,
             CallbackInfo ci

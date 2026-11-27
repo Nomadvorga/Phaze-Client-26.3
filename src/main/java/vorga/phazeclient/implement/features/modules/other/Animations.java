@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.option.Perspective;
+import net.minecraft.client.CameraType;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -253,9 +253,9 @@ public final class Animations extends Module {
      *  at any practical FOV; smaller and the exponential decay would
      *  asymptote forever. */
     private static final float F5_SETTLE_EPSILON = 0.02F;
-    /** Last polled perspective. Used by {@link #tickSmoothF5(Perspective)}
+    /** Last polled perspective. Used by {@link #tickSmoothF5(CameraType)}
      *  to detect FIRST↔THIRD transitions and arm the zoom animation. */
-    private Perspective f5LastPerspective = null;
+    private CameraType f5LastPerspective = null;
     /** Interpolated camera distance, in blocks. 0 = at the player's eye
      *  (first-person), {@link #F5_FULL_DISTANCE} = full third-person
      *  retracted. The Camera mixin feeds this to {@code clipToSpace} so
@@ -877,7 +877,7 @@ public final class Animations extends Module {
      * {@link #smoothnessForSpeed(float)} curve as the tab slide so the
      * speed slider behaves identically across animations.
      */
-    public float tickSmoothF5(Perspective currentPerspective) {
+    public float tickSmoothF5(CameraType currentPerspective) {
         if (!isSmoothF5Enabled()) {
             // Park the animation at whichever distance vanilla would
             // render with right now. This prevents a phantom slide on the

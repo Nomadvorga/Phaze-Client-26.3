@@ -1,10 +1,10 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.item.ItemStack;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
 import vorga.phazeclient.api.feature.module.setting.implement.ItemPickerSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -43,7 +43,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         FontRenderer titleFont = GuiFonts.getSize(13, INTER_BOLD);
@@ -58,7 +58,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
         height = ROW_HEIGHT;
         renderSettingCard(context, activeProgress, hoverProgress);
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.getMatrices());
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.pose());
 
         float colorX = x + width - COLOR_RIGHT - COLOR_SIZE;
         float colorY = y + ROW_HEIGHT / 2.0F - COLOR_SIZE / 2.0F;
@@ -79,7 +79,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
                     plus,
                     EMPTY_PLUS_SIZE,
                     MenuStyle.withAlpha(0xFFFFFFFF, currentAlpha),
-                    context.getMatrices().peek().getPositionMatrix(),
+                    context.pose().last().pose(),
                     MenuStyle.centerMsdfTextX(MsdfFonts.bold(), plus, EMPTY_PLUS_SIZE, iconX, ICON_SIZE) + 3.0F,
                     MenuStyle.centerMsdfTextY(EMPTY_PLUS_SIZE, iconY, ICON_SIZE) + 0.15F,
                     0.0F
@@ -93,7 +93,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
                 MenuStyle.withAlpha(0xFFFFFFFF, currentAlpha),
                 enabledProgress * 0.44F + hoverProgress * 0.08F
         );
-        label.render(context.getMatrices(), titleFont, title, textX, centeredTextY(titleFont, title, y, ROW_HEIGHT),
+        label.render(context.pose(), titleFont, title, textX, centeredTextY(titleFont, title, y, ROW_HEIGHT),
                 toggleX - 8.0F, y, ROW_HEIGHT, titleColor);
         updateLabelHover(mouseX, mouseY);
 
@@ -105,7 +105,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
 
         int colorFill = MenuStyle.withAlpha(0xFF000000 | (setting.getHighlightColor() & 0x00FFFFFF), currentAlpha);
         int colorOutline = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.settingOutline(true), 0xFFFFFFFF, hovered ? 0.12F : 0.0F), currentAlpha);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), colorX, colorY, COLOR_SIZE, COLOR_SIZE)
+        rectangle.render(ShapeProperties.create(context.pose(), colorX, colorY, COLOR_SIZE, COLOR_SIZE)
                 .round(3.2F)
                 .thickness(1.05F)
                 .outlineColor(colorOutline)
@@ -136,9 +136,9 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
         if (button == 0 && MathUtil.isHovered(mouseX, mouseY, x, y, width, ROW_HEIGHT)) {
             playButtonClickSound();
             if (setting.isCustomPicker()) {
-                MinecraftClient client = MinecraftClient.getInstance();
+                Minecraft client = Minecraft.getInstance();
                 if (client != null) {
-                    client.setScreen(new ItemPickerScreen(client.currentScreen, setting));
+                    client.setScreen(new ItemPickerScreen(client.screen, setting));
                 }
             } else {
                 setting.setEnabled(!setting.isEnabled());
@@ -189,21 +189,21 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
                 .draggable(false));
     }
 
-    private void renderPreviewItem(DrawContext context, ItemStack stack, float iconX, float iconY) {
-        MatrixStack matrices = context.getMatrices();
+    private void renderPreviewItem(GuiGraphics context, ItemStack stack, float iconX, float iconY) {
+        PoseStack matrices = context.pose();
         float iconScale = 0.86F + currentAlpha * 0.14F;
         float center = ICON_SIZE / 2.0F;
 
-        matrices.push();
+        matrices.pushPose();
         matrices.translate(iconX + center, iconY + center, 0.0F);
         matrices.scale(iconScale, iconScale, 1.0F);
         matrices.translate(-center, -center, 0.0F);
 
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, currentAlpha);
-        context.drawItem(stack, 0, 0);
-        context.draw();
+        context.renderItem(stack, 0, 0);
+        context.flush();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
-        matrices.pop();
+        matrices.popPose();
     }
 }

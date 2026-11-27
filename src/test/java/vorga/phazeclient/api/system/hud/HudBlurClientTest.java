@@ -1,20 +1,20 @@
 package vorga.phazeclient.api.system.hud;
 
+import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.ProjectionType;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gl.Defines;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gl.ShaderProgramKey;
-import net.minecraft.client.gl.SimpleFramebuffer;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.VertexFormats;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.renderer.CompiledShaderProgram;
+import net.minecraft.client.renderer.ShaderDefines;
+import net.minecraft.client.renderer.ShaderProgram;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL15C;
@@ -35,10 +35,10 @@ import java.util.Locale;
 
 /** Real shader/FBO checks on deterministic images, without a world, network actions or user configs. */
 public final class HudBlurClientTest implements FabricClientGameTest {
-    private static final ShaderProgramKey KAWASE = new ShaderProgramKey(Identifier.of("phaze", "core/blur_dual_kawase"),
-            VertexFormats.POSITION, Defines.EMPTY);
-    private static final ShaderProgramKey MASK = new ShaderProgramKey(Identifier.of("phaze", "core/blur"),
-            VertexFormats.POSITION_COLOR, Defines.EMPTY);
+    private static final ShaderProgram KAWASE = new ShaderProgram(Identifier.fromNamespaceAndPath("phaze", "core/blur_dual_kawase"),
+            DefaultVertexFormat.POSITION, ShaderDefines.EMPTY);
+    private static final ShaderProgram MASK = new ShaderProgram(Identifier.fromNamespaceAndPath("phaze", "core/blur"),
+            DefaultVertexFormat.POSITION_COLOR, ShaderDefines.EMPTY);
     private int checks;
     private int largestDifference;
 
@@ -61,22 +61,22 @@ public final class HudBlurClientTest implements FabricClientGameTest {
 
     private void testSize(int width, int height) throws Exception {
         Blur blur = new Blur();
-        SimpleFramebuffer input = framebuffer(width, height);
-        SimpleFramebuffer half = framebuffer(width / 2, height / 2);
-        SimpleFramebuffer quarterA = framebuffer(width / 4, height / 4);
-        SimpleFramebuffer quarterB = framebuffer(width / 4, height / 4);
-        SimpleFramebuffer reference = framebuffer(width / 2, height / 2);
-        SimpleFramebuffer result = framebuffer(width / 2, height / 2);
-        SimpleFramebuffer fine = framebuffer(width, height);
-        SimpleFramebuffer maskReference = framebuffer(width, height);
-        SimpleFramebuffer maskResult = framebuffer(width, height);
+        TextureTarget input = framebuffer(width, height);
+        TextureTarget half = framebuffer(width / 2, height / 2);
+        TextureTarget quarterA = framebuffer(width / 4, height / 4);
+        TextureTarget quarterB = framebuffer(width / 4, height / 4);
+        TextureTarget reference = framebuffer(width / 2, height / 2);
+        TextureTarget result = framebuffer(width / 2, height / 2);
+        TextureTarget fine = framebuffer(width, height);
+        TextureTarget maskReference = framebuffer(width, height);
+        TextureTarget maskResult = framebuffer(width, height);
         set(blur, "input", input); set(blur, "hudHalfInput", half);
         set(blur, "quarterA", quarterA); set(blur, "quarterB", quarterB);
         Class<?> rectType = Class.forName(Blur.class.getName() + "$BlurRegion");
         Constructor<?> rect = rectType.getDeclaredConstructor(int.class, int.class, int.class, int.class);
         rect.setAccessible(true);
-        Method passes = method("runHudKawasePasses", ShaderProgram.class, Framebuffer.class, float.class, List.class);
-        Method finePass = method("runDualKawasePass", ShaderProgram.class, Framebuffer.class, Framebuffer.class,
+        Method passes = method("runHudKawasePasses", CompiledShaderProgram.class, RenderTarget.class, float.class, List.class);
+        Method finePass = method("runDualKawasePass", CompiledShaderProgram.class, RenderTarget.class, RenderTarget.class,
                 float.class, boolean.class, rectType);
         Object whole = rect.newInstance(0, 0, width, height);
         List<HudBlurPlanner.Rect> regions = List.of(new HudBlurPlanner.Rect(0, 0, 11, 9),
@@ -91,7 +91,7 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                 set(blur, "hudInputRevision", (long) revision);
                 method("ensureHudHalfInput").invoke(blur);
                 for (float radius : new float[]{8.01F, 12.0F, 16.0F, 16.01F, 24.0F}) {
-                    ShaderProgram shader = RenderSystem.setShader(KAWASE);
+                    CompiledShaderProgram shader = RenderSystem.setShader(KAWASE);
                     check(shader != null, "Kawase shader loaded");
                     passes.invoke(blur, shader, reference, radius, List.of(whole));
                     byte[] expected = read(reference);
@@ -100,8 +100,8 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                     passes.invoke(blur, shader, result, radius, requested);
                     byte[] actual = read(result);
                     for (HudBlurPlanner.Rect region : regions) {
-                        compare(expected, actual, result.textureWidth,
-                                HudBlurPlanner.scale(region, width, height, result.textureWidth, result.textureHeight), 1,
+                        compare(expected, actual, result.width,
+                                HudBlurPlanner.scale(region, width, height, result.width, result.height), 1,
                                 "grouped blur equals full-image kernel at radius " + radius);
                     }
                     // Screen UVs must work for both even and odd sizes with direct half-resolution sampling.
@@ -111,7 +111,7 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                     for (HudBlurPlanner.Rect region : regions) compare(fullExpected, fullActual, width, region, 1, "half-mask UV alignment");
                 }
                 for (float radius : new float[]{0.001F, 0.5F, 2.0F, 4.0F, 8.0F}) {
-                    ShaderProgram shader = RenderSystem.setShader(KAWASE);
+                    CompiledShaderProgram shader = RenderSystem.setShader(KAWASE);
                     finePass.invoke(blur, shader, input, fine, radius / 8.0F, true, whole);
                     mask(fine, maskReference, width, height, 0, 0.0F);
                     mask(input, maskResult, width, height, 4, radius / 8.0F);
@@ -119,7 +119,7 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                             "bounded fine filter equals its five-tap reference");
                 }
                 // Both algorithm boundaries must converge to the same image from either side.
-                ShaderProgram boundaryShader = RenderSystem.setShader(KAWASE);
+                CompiledShaderProgram boundaryShader = RenderSystem.setShader(KAWASE);
                 passes.invoke(blur, boundaryShader, reference, 8.001F, List.of(whole));
                 mask(input, maskReference, width, height, 4, 1.0F);
                 mask(reference, input, maskResult, width, height, 5, 8.001F);
@@ -135,8 +135,8 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                 passes.invoke(blur, boundaryShader, reference, 16.0F, List.of(whole));
                 RenderSystem.setShader(KAWASE);
                 passes.invoke(blur, boundaryShader, result, 16.001F, List.of(whole));
-                compare(read(reference), read(result), half.textureWidth,
-                        new HudBlurPlanner.Rect(0, 0, half.textureWidth, half.textureHeight), 1,
+                compare(read(reference), read(result), half.width,
+                        new HudBlurPlanner.Rect(0, 0, half.width, half.height), 1,
                         "additional quarter pass starts continuously");
             }
             HudBlurPlanner planner = (HudBlurPlanner) field("hudBlurPlanner").get(blur);
@@ -147,43 +147,43 @@ public final class HudBlurClientTest implements FabricClientGameTest {
             method("prepareHudBlurGroups").invoke(blur);
             Object[] slots = (Object[]) field("hudBlurSlots").get(blur);
             int allocated = 0;
-            Framebuffer groupTarget = null;
+            RenderTarget groupTarget = null;
             for (Object slot : slots) if (slot != null) {
                 allocated++;
                 Field target = slot.getClass().getDeclaredField("framebuffer"); target.setAccessible(true);
-                Framebuffer framebuffer = (Framebuffer) target.get(slot);
+                RenderTarget framebuffer = (RenderTarget) target.get(slot);
                 groupTarget = framebuffer;
-                check(framebuffer.textureWidth == half.textureWidth && framebuffer.textureHeight == half.textureHeight,
+                check(framebuffer.width == half.width && framebuffer.height == half.height,
                         "HUD cache slots are half resolution");
             }
             check(allocated == 1, "same-radius overlapping HUD group shares one slot");
-            ShaderProgram shader = RenderSystem.setShader(KAWASE);
+            CompiledShaderProgram shader = RenderSystem.setShader(KAWASE);
             passes.invoke(blur, shader, reference, 24.0F, List.of(whole));
             byte[] expectedGroup = read(reference), actualGroup = read(groupTarget);
-            Method prepared = method("applyOptimizedHudKawaseBlur", net.minecraft.client.MinecraftClient.class, float.class, rectType);
+            Method prepared = method("applyOptimizedHudKawaseBlur", net.minecraft.client.Minecraft.class, float.class, rectType);
             for (int i = 0; i < regions.size(); i++) {
-                check(prepared.invoke(blur, net.minecraft.client.MinecraftClient.getInstance(), 24.0F, requested.get(i)) == groupTarget,
+                check(prepared.invoke(blur, net.minecraft.client.Minecraft.getInstance(), 24.0F, requested.get(i)) == groupTarget,
                         "live masks hit the preprepared group rather than repeating filters");
-                compare(expectedGroup, actualGroup, half.textureWidth,
-                        HudBlurPlanner.scale(regions.get(i), width, height, half.textureWidth, half.textureHeight), 1,
+                compare(expectedGroup, actualGroup, half.width,
+                        HudBlurPlanner.scale(regions.get(i), width, height, half.width, half.height), 1,
                         "history preparation equals current world image");
             }
             HudBlurPlanner.Rect moved = new HudBlurPlanner.Rect(width / 2 - 5, height / 2 + 6, 15, 8);
             Object movedRegion = rect.newInstance(moved.x(), moved.y(), moved.width(), moved.height());
-            Framebuffer movedTarget = (Framebuffer) prepared.invoke(blur, net.minecraft.client.MinecraftClient.getInstance(), 24.0F, movedRegion);
-            compare(expectedGroup, read(movedTarget), half.textureWidth,
-                    HudBlurPlanner.scale(moved, width, height, half.textureWidth, half.textureHeight), 1,
+            RenderTarget movedTarget = (RenderTarget) prepared.invoke(blur, net.minecraft.client.Minecraft.getInstance(), 24.0F, movedRegion);
+            compare(expectedGroup, read(movedTarget), half.width,
+                    HudBlurPlanner.scale(moved, width, height, half.width, half.height), 1,
                     "moving HUD gets a freshly computed fallback, not historical pixels");
             check(GL11C.glGetError() == GL11C.GL_NO_ERROR, "blur stages leave no GL error");
         } finally {
             // Blur owns the injected input/half/quarter buffers and any lazily allocated slots.
             blur.cleanup();
-            for (Framebuffer framebuffer : new Framebuffer[]{reference, result, fine, maskReference, maskResult}) framebuffer.delete();
+            for (RenderTarget framebuffer : new RenderTarget[]{reference, result, fine, maskReference, maskResult}) framebuffer.destroyBuffers();
         }
     }
 
-    private void roundedEdges(net.minecraft.client.MinecraftClient client) throws Exception {
-        SimpleFramebuffer target = framebuffer(256, 192), source = framebuffer(256, 192);
+    private void roundedEdges(net.minecraft.client.Minecraft client) throws Exception {
+        TextureTarget target = framebuffer(256, 192), source = framebuffer(256, 192);
         Field framebufferField = client.getClass().getDeclaredField("framebuffer");
         framebufferField.setAccessible(true);
         Object originalFramebuffer = framebufferField.get(client);
@@ -196,13 +196,13 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                 byte[] geometry = null;
                 for (boolean animated : new boolean[]{false, true}) for (String direction : directions) {
                     clearRoundedTarget(target);
-                    var draw = new net.minecraft.client.gui.DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
-                    float guiScale = (float) client.getWindow().getScaleFactor();
+                    var draw = new net.minecraft.client.gui.GuiGraphics(client, client.renderBuffers().bufferSource());
+                    float guiScale = (float) client.getWindow().getGuiScale();
                     RenderSystem.setProjectionMatrix(new Matrix4f().ortho2D(0, 256 / guiScale, 192 / guiScale, 0), ProjectionType.ORTHOGRAPHIC);
-                    draw.getMatrices().scale(scale / guiScale, scale / guiScale, 1);
+                    draw.pose().scale(scale / guiScale, scale / guiScale, 1);
                     HudBackgroundGeometryRenderer.roundedGradient(draw, x / scale, y / scale, (x + w) / scale, (y + h) / scale,
                             0xFFFFFFFF, 0xFF2060A0, direction, 0.37F, animated, 8);
-                    draw.draw();
+                    draw.flush();
                     byte[] pixels = read(target);
                     for (int py = 0; py < 192; py++) for (int px = 0; px < 256; px++) {
                         float qx = Math.abs(px + 0.5F - x - w / 2) - w / 2 + r;
@@ -218,33 +218,33 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                 }
                 byte[] previous = null;
                 clearRoundedTarget(target);
-                float guiScale = (float) client.getWindow().getScaleFactor();
+                float guiScale = (float) client.getWindow().getGuiScale();
                 RenderSystem.setProjectionMatrix(new Matrix4f().ortho2D(0, 256 / guiScale, 192 / guiScale, 0), ProjectionType.ORTHOGRAPHIC);
-                var solid = new net.minecraft.client.gui.DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
-                solid.getMatrices().scale(scale / guiScale, scale / guiScale, 1);
+                var solid = new net.minecraft.client.gui.GuiGraphics(client, client.renderBuffers().bufferSource());
+                solid.pose().scale(scale / guiScale, scale / guiScale, 1);
                 HudBackgroundGeometryRenderer.solidRounded(solid, x / scale, y / scale, 40, 28, -1, 8);
-                solid.draw();
+                solid.flush();
                 byte[] solidPixels = read(target);
                 for (int i = 3; i < solidPixels.length; i += 4) check(solidPixels[i] == geometry[i], "solid and gradient have identical rounding");
                 for (int mode : new int[]{0, 4, 5}) for (float strength : new float[]{0.001F, 1, 24}) {
                     clearRoundedTarget(target);
                     RenderSystem.disableBlend();
-                    RenderSystem.setShaderTexture(0, source.getColorAttachment()); RenderSystem.setShaderTexture(1, source.getColorAttachment());
-                    ShaderProgram shader = RenderSystem.setShader(MASK);
-                    shader.getUniformOrDefault("Size").set(w, h);
-                    shader.getUniformOrDefault("MaskPadding").set(0.5F, 0.5F);
-                    shader.getUniformOrDefault("Radius").set(r, r, r, r);
-                    shader.getUniformOrDefault("RectMask").set(0);
-                    shader.getUniformOrDefault("Smoothness").set(0.001F);
-                    shader.getUniformOrDefault("BlurScreenSize").set(256.0F, 192.0F);
-                    shader.getUniformOrDefault("BlurMode").set(mode);
-                    shader.getUniformOrDefault("BlurRadius").set(strength);
-                    shader.getUniformOrDefault("FrameMix").set(1.0F);
-                    shader.getUniformOrDefault("TintColor").set(0.0F, 0.0F, 0.0F, 0.0F);
-                    BufferBuilder b = Render2DBuffers.begin(VertexFormats.POSITION_COLOR);
-                    b.vertex(x - 0.5F, y - 0.5F, 0).color(-1); b.vertex(x - 0.5F, y + h + 0.5F, 0).color(-1);
-                    b.vertex(x + w + 0.5F, y + h + 0.5F, 0).color(-1); b.vertex(x + w + 0.5F, y - 0.5F, 0).color(-1);
-                    try (BuiltBuffer built = b.end()) { BufferRenderer.drawWithGlobalProgram(built); }
+                    RenderSystem.setShaderTexture(0, source.getColorTextureId()); RenderSystem.setShaderTexture(1, source.getColorTextureId());
+                    CompiledShaderProgram shader = RenderSystem.setShader(MASK);
+                    shader.safeGetUniform("Size").set(w, h);
+                    shader.safeGetUniform("MaskPadding").set(0.5F, 0.5F);
+                    shader.safeGetUniform("Radius").setMat2x2(r, r, r, r);
+                    shader.safeGetUniform("RectMask").set(0);
+                    shader.safeGetUniform("Smoothness").set(0.001F);
+                    shader.safeGetUniform("BlurScreenSize").set(256.0F, 192.0F);
+                    shader.safeGetUniform("BlurMode").set(mode);
+                    shader.safeGetUniform("BlurRadius").set(strength);
+                    shader.safeGetUniform("FrameMix").set(1.0F);
+                    shader.safeGetUniform("TintColor").setMat2x2(0.0F, 0.0F, 0.0F, 0.0F);
+                    BufferBuilder b = Render2DBuffers.begin(DefaultVertexFormat.POSITION_COLOR);
+                    b.addVertex(x - 0.5F, y - 0.5F, 0).setColor(-1); b.addVertex(x - 0.5F, y + h + 0.5F, 0).setColor(-1);
+                    b.addVertex(x + w + 0.5F, y + h + 0.5F, 0).setColor(-1); b.addVertex(x + w + 0.5F, y - 0.5F, 0).setColor(-1);
+                    try (MeshData built = b.buildOrThrow()) { BufferUploader.drawWithShader(built); }
                     byte[] pixels = read(target);
                     for (int i = 3; i < pixels.length; i += 4) {
                         check(Math.abs((pixels[i] & 255) - (geometry[i] & 255)) <= 48, "blur/gradient contour alignment");
@@ -254,12 +254,12 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                 }
             }
             System.out.println("Rounded HUD GL coverage passed: solid/7 gradients/animation, scales 1/1.5/3/4, 3 blur modes and strengths");
-        } finally { framebufferField.set(client, originalFramebuffer); target.delete(); source.delete(); }
+        } finally { framebufferField.set(client, originalFramebuffer); target.destroyBuffers(); source.destroyBuffers(); }
     }
 
-    private static void clearRoundedTarget(Framebuffer target) {
+    private static void clearRoundedTarget(RenderTarget target) {
         target.setClearColor(0, 0, 0, 0); target.clear();
-        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.fbo);
+        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.frameBufferId);
         RenderSystem.viewport(0, 0, 256, 192);
         RenderSystem.disableScissor(); RenderSystem.disableDepthTest(); RenderSystem.disableCull();
         RenderSystem.enableBlend(); RenderSystem.defaultBlendFunc();
@@ -268,51 +268,51 @@ public final class HudBlurClientTest implements FabricClientGameTest {
         RenderSystem.setProjectionMatrix(new Matrix4f().ortho2D(0, 256, 192, 0), ProjectionType.ORTHOGRAPHIC);
     }
 
-    private static void mask(Framebuffer source, Framebuffer target, int width, int height, int mode, float radius) {
+    private static void mask(RenderTarget source, RenderTarget target, int width, int height, int mode, float radius) {
         mask(source, source, target, width, height, mode, radius);
     }
 
-    private static void mask(Framebuffer source, Framebuffer original, Framebuffer target, int width, int height, int mode, float radius) {
-        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.fbo);
+    private static void mask(RenderTarget source, RenderTarget original, RenderTarget target, int width, int height, int mode, float radius) {
+        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, target.frameBufferId);
         RenderSystem.viewport(0, 0, width, height);
         RenderSystem.disableBlend(); RenderSystem.disableDepthTest(); RenderSystem.disableCull(); RenderSystem.disableScissor();
         GlStateManager._colorMask(true, true, true, true);
         RenderSystem.setProjectionMatrix(new Matrix4f().ortho2D(0, width, 0, height), ProjectionType.ORTHOGRAPHIC);
         RenderSystem.getModelViewStack().identity();
         RenderSystem.setShaderColor(1, 1, 1, 1);
-        RenderSystem.setShaderTexture(0, source.getColorAttachment());
-        RenderSystem.setShaderTexture(1, original.getColorAttachment());
-        ShaderProgram shader = RenderSystem.setShader(MASK);
+        RenderSystem.setShaderTexture(0, source.getColorTextureId());
+        RenderSystem.setShaderTexture(1, original.getColorTextureId());
+        CompiledShaderProgram shader = RenderSystem.setShader(MASK);
         if (shader == null) throw new AssertionError("mask shader missing");
-        shader.getUniformOrDefault("BlurScreenSize").set((float) width, (float) height);
-        shader.getUniformOrDefault("Size").set((float) width, (float) height);
-        shader.getUniformOrDefault("RectMask").set(1);
-        shader.getUniformOrDefault("MaskPadding").set(0.0F, 0.0F);
-        shader.getUniformOrDefault("BlurMode").set(mode);
-        shader.getUniformOrDefault("BlurRadius").set(radius);
-        shader.getUniformOrDefault("FrameMix").set(1.0F);
-        shader.getUniformOrDefault("TintColor").set(0.0F, 0.0F, 0.0F, 0.0F);
-        BufferBuilder builder = Render2DBuffers.begin(VertexFormats.POSITION_COLOR);
-        builder.vertex(0, 0, 0).color(-1); builder.vertex(width, 0, 0).color(-1);
-        builder.vertex(width, height, 0).color(-1); builder.vertex(0, height, 0).color(-1);
-        try (BuiltBuffer built = builder.end()) { BufferRenderer.drawWithGlobalProgram(built); }
+        shader.safeGetUniform("BlurScreenSize").set((float) width, (float) height);
+        shader.safeGetUniform("Size").set((float) width, (float) height);
+        shader.safeGetUniform("RectMask").set(1);
+        shader.safeGetUniform("MaskPadding").set(0.0F, 0.0F);
+        shader.safeGetUniform("BlurMode").set(mode);
+        shader.safeGetUniform("BlurRadius").set(radius);
+        shader.safeGetUniform("FrameMix").set(1.0F);
+        shader.safeGetUniform("TintColor").setMat2x2(0.0F, 0.0F, 0.0F, 0.0F);
+        BufferBuilder builder = Render2DBuffers.begin(DefaultVertexFormat.POSITION_COLOR);
+        builder.addVertex(0, 0, 0).setColor(-1); builder.addVertex(width, 0, 0).setColor(-1);
+        builder.addVertex(width, height, 0).setColor(-1); builder.addVertex(0, height, 0).setColor(-1);
+        try (MeshData built = builder.buildOrThrow()) { BufferUploader.drawWithShader(built); }
     }
 
     /** Synthetic 17-widget prepass A/B, not game FPS. Query readback is outside CPU timing. */
     private void benchmarkSubmissions() throws Exception {
         Blur blur = new Blur();
-        SimpleFramebuffer input = framebuffer(1920, 1080), half = framebuffer(960, 540);
-        SimpleFramebuffer quarterA = framebuffer(480, 270), quarterB = framebuffer(480, 270);
-        SimpleFramebuffer halfB = framebuffer(960, 540), oldOutput = framebuffer(1920, 1080), newOutput = framebuffer(960, 540);
+        TextureTarget input = framebuffer(1920, 1080), half = framebuffer(960, 540);
+        TextureTarget quarterA = framebuffer(480, 270), quarterB = framebuffer(480, 270);
+        TextureTarget halfB = framebuffer(960, 540), oldOutput = framebuffer(1920, 1080), newOutput = framebuffer(960, 540);
         set(blur, "input", input); set(blur, "hudHalfInput", half);
         set(blur, "quarterA", quarterA); set(blur, "quarterB", quarterB); set(blur, "halfB", halfB);
         Class<?> rectType = Class.forName(Blur.class.getName() + "$BlurRegion");
         Constructor<?> rect = rectType.getDeclaredConstructor(int.class, int.class, int.class, int.class); rect.setAccessible(true);
         List<Object> regions = new ArrayList<>();
         for (int i = 0; i < 17; i++) regions.add(rect.newInstance(60 + i % 5 * 350, 60 + i / 5 * 230, 250, 150));
-        Method pass = method("runDualKawasePass", ShaderProgram.class, Framebuffer.class, Framebuffer.class, float.class, boolean.class, rectType);
-        Method blit = method("blitColorRegion", Framebuffer.class, Framebuffer.class, rectType, int.class);
-        Method grouped = method("runHudKawasePasses", ShaderProgram.class, Framebuffer.class, float.class, List.class);
+        Method pass = method("runDualKawasePass", CompiledShaderProgram.class, RenderTarget.class, RenderTarget.class, float.class, boolean.class, rectType);
+        Method blit = method("blitColorRegion", RenderTarget.class, RenderTarget.class, rectType, int.class);
+        Method grouped = method("runHudKawasePasses", CompiledShaderProgram.class, RenderTarget.class, float.class, List.class);
         int samples = 24, repeats = 8;
         int[] queries = new int[samples * 2];
         double[][] cpu = new double[2][samples], gpu = new double[2][samples];
@@ -349,14 +349,14 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                     GL11C.glGetString(GL11C.GL_RENDERER), median(cpu[0]), median(cpu[1]), median(gpu[0]), median(gpu[1]));
         } finally {
             for (int query : queries) if (query != 0) GL15C.glDeleteQueries(query);
-            blur.cleanup(); oldOutput.delete(); newOutput.delete();
+            blur.cleanup(); oldOutput.destroyBuffers(); newOutput.destroyBuffers();
         }
     }
 
-    private static void submitBaseline(Blur blur, Method pass, Method blit, Framebuffer half, Framebuffer quarterA,
-            Framebuffer quarterB, Framebuffer halfB, Framebuffer output, List<Object> regions) throws Exception {
+    private static void submitBaseline(Blur blur, Method pass, Method blit, RenderTarget half, RenderTarget quarterA,
+            RenderTarget quarterB, RenderTarget halfB, RenderTarget output, List<Object> regions) throws Exception {
         for (Object region : regions) try (Render2DState state = Render2DState.capture()) {
-            ShaderProgram shader = RenderSystem.setShader(KAWASE);
+            CompiledShaderProgram shader = RenderSystem.setShader(KAWASE);
             pass.invoke(blur, shader, half, quarterA, 24.0F * 0.14F, true, region);
             pass.invoke(blur, shader, quarterA, quarterB, 24.0F * 0.18F, true, region);
             pass.invoke(blur, shader, quarterB, quarterA, 24.0F * (0.18F + 0.025F + 0.015F), true, region);
@@ -369,27 +369,27 @@ public final class HudBlurClientTest implements FabricClientGameTest {
         double[] sorted = values.clone(); Arrays.sort(sorted); return (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
     }
 
-    private static SimpleFramebuffer framebuffer(int width, int height) {
-        SimpleFramebuffer framebuffer = new SimpleFramebuffer(Math.max(1, width), Math.max(1, height), false);
-        framebuffer.setTexFilter(GL11C.GL_LINEAR);
+    private static TextureTarget framebuffer(int width, int height) {
+        TextureTarget framebuffer = new TextureTarget(Math.max(1, width), Math.max(1, height), false);
+        framebuffer.setFilterMode(GL11C.GL_LINEAR);
         return framebuffer;
     }
 
-    private static void pattern(Framebuffer target, int revision) {
-        ByteBuffer pixels = MemoryUtil.memAlloc(target.textureWidth * target.textureHeight * 4);
+    private static void pattern(RenderTarget target, int revision) {
+        ByteBuffer pixels = MemoryUtil.memAlloc(target.width * target.height * 4);
         int[] parameters = {GL11C.GL_UNPACK_ROW_LENGTH, GL11C.GL_UNPACK_SKIP_ROWS, GL11C.GL_UNPACK_SKIP_PIXELS, GL11C.GL_UNPACK_ALIGNMENT};
         int[] saved = pixelStore(parameters);
         int buffer = GL11C.glGetInteger(GL21C.GL_PIXEL_UNPACK_BUFFER_BINDING);
         try {
             GL15C.glBindBuffer(GL21C.GL_PIXEL_UNPACK_BUFFER, 0);
-            for (int y = 0; y < target.textureHeight; y++) for (int x = 0; x < target.textureWidth; x++) {
+            for (int y = 0; y < target.height; y++) for (int x = 0; x < target.width; x++) {
                 pixels.put((byte) ((x * 13 + y * 7 + revision * 47) & 255));
                 pixels.put((byte) (((x / 3 + y / 5 + revision) & 1) * 255));
                 pixels.put((byte) ((y * 23 + revision * 71) & 255)); pixels.put((byte) 255);
             }
             pixels.flip();
-            GlStateManager._bindTexture(target.getColorAttachment());
-            GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, target.textureWidth, target.textureHeight,
+            GlStateManager._bindTexture(target.getColorTextureId());
+            GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, target.width, target.height,
                     GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
         } finally {
             restorePixelStore(parameters, saved);
@@ -398,20 +398,20 @@ public final class HudBlurClientTest implements FabricClientGameTest {
         }
     }
 
-    private static void poison(Framebuffer target) {
+    private static void poison(RenderTarget target) {
         RenderSystem.disableScissor(); GlStateManager._colorMask(true, true, true, true);
         target.setClearColor(1.0F, 0.0F, 1.0F, 1.0F); target.clear();
     }
 
-    private static byte[] read(Framebuffer target) {
-        ByteBuffer pixels = MemoryUtil.memAlloc(target.textureWidth * target.textureHeight * 4);
+    private static byte[] read(RenderTarget target) {
+        ByteBuffer pixels = MemoryUtil.memAlloc(target.width * target.height * 4);
         int[] parameters = {GL11C.GL_PACK_ROW_LENGTH, GL11C.GL_PACK_SKIP_ROWS, GL11C.GL_PACK_SKIP_PIXELS, GL11C.GL_PACK_ALIGNMENT};
         int[] saved = pixelStore(parameters);
         int buffer = GL11C.glGetInteger(GL21C.GL_PIXEL_PACK_BUFFER_BINDING);
         try {
             GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, 0);
-            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, target.fbo);
-            GL11C.glReadPixels(0, 0, target.textureWidth, target.textureHeight, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
+            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, target.frameBufferId);
+            GL11C.glReadPixels(0, 0, target.width, target.height, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
             byte[] result = new byte[pixels.remaining()]; pixels.get(result); return result;
         } finally {
             restorePixelStore(parameters, saved);

@@ -1,14 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.EntityPose;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -36,6 +29,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Pose;
 
 /**
  * Standalone COSMETICS top-tab. It owns selection, preview and cosmetic
@@ -51,11 +51,11 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     private static final float SUBTITLE_SIZE = 5.3F;
     private static final float LABEL_SIZE = 5.8F;
     private static final float CARD_LABEL_SIZE = 5.9F;
-    private static final Identifier ICON_ALL = Identifier.of("phaze", "textures/cosmetics/category_all.png");
-    private static final Identifier ICON_WINGS = Identifier.of("phaze", "textures/cosmetics/category_wings.png");
-    private static final Identifier ICON_CAPES = Identifier.of("phaze", "textures/cosmetics/category_capes.png");
-    private static final Identifier ICON_HATS = Identifier.of("phaze", "textures/cosmetics/category_hats.png");
-    private static final Identifier ICON_PETS = Identifier.of("phaze", "textures/cosmetics/category_pets.png");
+    private static final Identifier ICON_ALL = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/category_all.png");
+    private static final Identifier ICON_WINGS = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/category_wings.png");
+    private static final Identifier ICON_CAPES = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/category_capes.png");
+    private static final Identifier ICON_HATS = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/category_hats.png");
+    private static final Identifier ICON_PETS = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/category_pets.png");
 
     private static final List<CatalogItem> LOCKED_ITEMS = List.of(
             new CatalogItem("Dragon Wings", "Dragon Wings", true, 0xFF59636A, 0xFF31383D),
@@ -140,7 +140,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         if (!shouldRender()) return;
 
         // Hand prewarmed (background-decoded) assets to the GL side a couple
@@ -160,20 +160,20 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderTitle(DrawContext context, Layout layout) {
-        MatrixStack matrices = context.getMatrices();
+    private void renderTitle(GuiGraphics context, Layout layout) {
+        PoseStack matrices = context.pose();
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), Lang.t("cosmetics.title"), TITLE_SIZE, applyGlobalAlpha(MenuStyle.TEXT_PRIMARY),
-                matrices.peek().getPositionMatrix(), layout.catalogX, layout.top, 0.0F
+                matrices.last().pose(), layout.catalogX, layout.top, 0.0F
         );
         MsdfRenderer.renderText(
                 MsdfFonts.medium(), Lang.t("cosmetics.subtitle"), SUBTITLE_SIZE,
-                applyGlobalAlpha(MenuStyle.TEXT_MUTED), matrices.peek().getPositionMatrix(),
+                applyGlobalAlpha(MenuStyle.TEXT_MUTED), matrices.last().pose(),
                 layout.catalogX, layout.top + 10.5F, 0.0F
         );
     }
 
-    private void renderCategories(DrawContext context, Layout layout, int mouseX, int mouseY) {
+    private void renderCategories(GuiGraphics context, Layout layout, int mouseX, int mouseY) {
         String[] labels = {"ALL", "WINGS", "CAPES", "HATS", "PETS"};
         float rowY = layout.cardsTop;
         for (String label : labels) {
@@ -185,7 +185,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             int border = selected ? MenuStyle.mix(MenuStyle.BORDER_LIGHT, MenuStyle.CHIP_ACTIVE, 0.55F) : MenuStyle.BORDER;
             if (hovered) fill = MenuStyle.mix(fill, MenuStyle.TEXT_PRIMARY, 0.06F);
 
-            rectangle.render(ShapeProperties.create(context.getMatrices(), layout.categoryX, rowY, CATEGORY_WIDTH, 24.0F)
+            rectangle.render(ShapeProperties.create(context.pose(), layout.categoryX, rowY, CATEGORY_WIDTH, 24.0F)
                     .round(3.0F).thickness(2.0F)
                     .outlineColor(applyGlobalAlpha(border)).color(applyGlobalAlpha(fill)).build());
             drawCategoryGlyph(context, label, layout.categoryX + 8.0F, rowY + 7.0F,
@@ -193,7 +193,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             MsdfRenderer.renderText(
                     MsdfFonts.bold(), categoryLabel(label), LABEL_SIZE,
                     applyGlobalAlpha(selected ? MenuStyle.TEXT_PRIMARY : MenuStyle.TEXT_MUTED),
-                    context.getMatrices().peek().getPositionMatrix(),
+                    context.pose().last().pose(),
                     layout.categoryX + 21.0F,
                     MenuStyle.centerMsdfTextY(LABEL_SIZE, rowY, 24.0F),
                     0.0F
@@ -202,7 +202,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
     }
 
-    private void drawCategoryGlyph(DrawContext context, String label, float x, float y, int color) {
+    private void drawCategoryGlyph(GuiGraphics context, String label, float x, float y, int color) {
         Identifier icon = switch (label) {
             case "WINGS" -> ICON_WINGS;
             case "CAPES" -> ICON_CAPES;
@@ -224,7 +224,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         };
     }
 
-    private void renderCatalog(DrawContext context, Layout layout, int mouseX, int mouseY) {
+    private void renderCatalog(GuiGraphics context, Layout layout, int mouseX, int mouseY) {
         List<CatalogItem> items = allCatalogItems();
         List<VisibleCard> visibleCards = new ArrayList<>(8);
         float cardGap = 6.0F;
@@ -241,7 +241,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
 
         Main.getInstance().getScissorManager().push(
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 layout.catalogX, layout.cardsTop, layout.catalogWidth, viewportHeight
         );
         for (int i = 0; i < items.size(); i++) {
@@ -275,7 +275,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             int selectedBorder = MenuStyle.mix(MenuStyle.BORDER_LIGHT, MenuStyle.CHIP_ACTIVE, 0.72F);
             int border = MenuStyle.mix(MenuStyle.BORDER, selectedBorder, selectionProgress);
 
-            rectangle.render(ShapeProperties.create(context.getMatrices(), cardX, cardY, cardW, cardH)
+            rectangle.render(ShapeProperties.create(context.pose(), cardX, cardY, cardW, cardH)
                     .round(4.0F).thickness(1.5F + 0.7F * selectionProgress)
                     .outlineColor(applyGlobalAlpha(border)).color(applyGlobalAlpha(fill)).build());
 
@@ -309,14 +309,14 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                     card.x, card.y, card.width, card.height
             );
         }
-        context.draw();
+        context.flush();
 
         // Submit text and markers after models so thumbnails cannot cover UI.
         for (VisibleCard card : visibleCards) {
             MsdfRenderer.renderText(
                     MsdfFonts.medium(), card.label, CARD_LABEL_SIZE,
                     applyGlobalAlpha(card.textColor),
-                    context.getMatrices().peek().getPositionMatrix(),
+                    context.pose().last().pose(),
                     MenuStyle.centerMsdfTextX(
                             MsdfFonts.medium(), card.label, CARD_LABEL_SIZE,
                             card.x, card.width),
@@ -327,13 +327,13 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 String locked = Lang.t("cosmetics.locked");
                 MsdfRenderer.renderText(
                         MsdfFonts.bold(), locked, 4.2F, applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                        context.getMatrices().peek().getPositionMatrix(),
+                        context.pose().last().pose(),
                         card.x + card.width - MsdfFonts.bold().getWidth(locked, 4.2F) - 4.0F,
                         card.y + 4.0F, 0.0F
                 );
             } else if (card.selected) {
                 rectangle.render(ShapeProperties.create(
-                                context.getMatrices(),
+                                context.pose(),
                                 card.x + card.width - 10.0F, card.y + 4.0F,
                                 6.0F, 6.0F)
                         .round(3.0F).color(applyGlobalAlpha(MenuStyle.withAlpha(
@@ -343,24 +343,24 @@ public final class CosmeticsViewComponent extends AbstractComponent {
 
         BatchedRectangle.flushIfBatching();
         RenderSystem.disableDepthTest();
-        context.getMatrices().push();
-        context.getMatrices().translate(0.0F, 0.0F, 600.0F);
+        context.pose().pushPose();
+        context.pose().translate(0.0F, 0.0F, 600.0F);
         for (VisibleCard card : visibleCards) {
             if (!card.item.locked && card.equipped) {
                 renderEquippedBadge(context, card.x, card.y, card.width);
             }
         }
         BatchedRectangle.flushIfBatching();
-        context.getMatrices().pop();
+        context.pose().popPose();
         Main.getInstance().getScissorManager().pop();
     }
 
-    private void renderEquippedBadge(DrawContext context, float cardX, float cardY, float cardW) {
+    private void renderEquippedBadge(GuiGraphics context, float cardX, float cardY, float cardW) {
         String worn = Lang.t("cosmetics.equipped");
         float badgeW = MsdfFonts.bold().getWidth(worn, 3.9F) + 8.0F;
         float badgeX = cardX + cardW - badgeW - 4.0F;
         rectangle.render(ShapeProperties.create(
-                        context.getMatrices(), badgeX, cardY + 4.0F, badgeW, 8.0F)
+                        context.pose(), badgeX, cardY + 4.0F, badgeW, 8.0F)
                 .round(4.0F)
                 .color(applyGlobalAlpha(MenuStyle.mix(
                         MenuStyle.CHIP_ACTIVE, MenuStyle.ACCENT_GREEN, 0.28F)))
@@ -368,7 +368,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), worn, 3.9F,
                 applyGlobalAlpha(MenuStyle.TEXT_PRIMARY),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 MenuStyle.centerMsdfTextX(
                         MsdfFonts.bold(), worn, 3.9F, badgeX, badgeW),
                 MenuStyle.centerMsdfTextY(3.9F, cardY + 4.0F, 8.0F) - 0.25F,
@@ -388,7 +388,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         };
     }
 
-    private void renderCatalogModelPreview(DrawContext context, String selection,
+    private void renderCatalogModelPreview(GuiGraphics context, String selection,
                                            float cardX, float cardY, float cardW, float cardH) {
         if (globalAlpha < 0.02F) return;
         float previewX = cardX + 4.0F;
@@ -397,7 +397,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         float previewH = cardH - 21.0F;
         String normalizedSelection = selection.toLowerCase(Locale.ROOT);
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             CosmeticsRenderer.renderCatalogModel(
                     context, selection,
@@ -415,7 +415,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             return;
         }
 
-        float framebufferScale = (float) client.getWindow().getScaleFactor();
+        float framebufferScale = (float) client.getWindow().getGuiScale();
         Object cacheKey = catalogPreviewCacheKeys.computeIfAbsent(
                 normalizedSelection, ignored -> new Object()
         );
@@ -440,16 +440,16 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 // page's shared MatrixStack was not sufficient because its
                 // provider retained the outer GUI pass state; that produced
                 // transparent snapshots even for plain cape textures.
-                DrawContext captureContext = new DrawContext(
+                GuiGraphics captureContext = new GuiGraphics(
                         client,
-                        client.getBufferBuilders().getEntityVertexConsumers()
+                        client.renderBuffers().bufferSource()
                 );
                 rendered = CosmeticsRenderer.renderCatalogModel(
                         captureContext, selection,
                         0.0F, 0.0F, previewW, previewH,
                         1.0F
                 );
-                captureContext.draw();
+                captureContext.flush();
                 captureCompleted = true;
             } finally {
                 CardSnapshotCache.endCapture(captureCompleted && rendered);
@@ -471,19 +471,19 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     }
 
     private static void captureCatalogSnapshots(
-            DrawContext context,
+            GuiGraphics context,
             List<PendingCatalogSnapshot> pending
     ) {
         if (pending.isEmpty()) return;
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null
-                || client.getFramebuffer() == null) return;
-        float framebufferScale = (float) client.getWindow().getScaleFactor();
-        int framebufferHeight = client.getWindow().getFramebufferHeight();
+                || client.getMainRenderTarget() == null) return;
+        float framebufferScale = (float) client.getWindow().getGuiScale();
+        int framebufferHeight = client.getWindow().getHeight();
         for (PendingCatalogSnapshot capture : pending) {
-            Vector3f topLeft = context.getMatrices().peek().getPositionMatrix()
+            Vector3f topLeft = context.pose().last().pose()
                     .transformPosition(new Vector3f(capture.box.x, capture.box.y, 0.0F));
-            Vector3f bottomRight = context.getMatrices().peek().getPositionMatrix()
+            Vector3f bottomRight = context.pose().last().pose()
                     .transformPosition(new Vector3f(
                             capture.box.x + capture.box.width,
                             capture.box.y + capture.box.height,
@@ -504,13 +504,13 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             int srcY = Math.max(0, framebufferHeight - srcTop - srcHeight);
             CardSnapshotCache.copyRegionFromFramebuffer(
                     capture.snapshot,
-                    client.getFramebuffer(),
+                    client.getMainRenderTarget(),
                     srcX, srcY, srcWidth, srcHeight
             );
         }
     }
 
-    private void drawWingThumbnail(DrawContext context, float centerX, float centerY,
+    private void drawWingThumbnail(GuiGraphics context, float centerX, float centerY,
                                    int primary, int accent, boolean muted) {
         int feather = applyGlobalAlpha(muted ? MenuStyle.mix(primary, MenuStyle.CARD_DISABLED, 0.65F) : primary);
         int frame = applyGlobalAlpha(muted ? MenuStyle.mix(accent, MenuStyle.CARD_DISABLED, 0.65F) : accent);
@@ -519,20 +519,20 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 float distance = 4.0F + i * 4.0F;
                 float featherX = centerX + side * distance - (side < 0 ? 5.0F : 0.0F);
                 float featherY = centerY - 8.0F + i * 2.4F;
-                rectangle.render(ShapeProperties.create(context.getMatrices(), featherX, featherY, 5.0F, 15.0F - i)
+                rectangle.render(ShapeProperties.create(context.pose(), featherX, featherY, 5.0F, 15.0F - i)
                         .round(2.2F).color(feather).build());
             }
             float frameX = centerX + side * 4.0F - (side < 0 ? 17.0F : 0.0F);
-            rectangle.render(ShapeProperties.create(context.getMatrices(), frameX, centerY - 10.0F, 17.0F, 2.2F)
+            rectangle.render(ShapeProperties.create(context.pose(), frameX, centerY - 10.0F, 17.0F, 2.2F)
                     .round(1.0F).color(frame).build());
         }
     }
 
-    private void renderPreview(DrawContext context, Layout layout, int mouseX, int mouseY) {
+    private void renderPreview(GuiGraphics context, Layout layout, int mouseX, int mouseY) {
         float panelX = layout.previewX;
         float panelY = layout.top;
         float panelH = layout.contentHeight;
-        rectangle.render(ShapeProperties.create(context.getMatrices(), panelX, panelY, PREVIEW_WIDTH, panelH)
+        rectangle.render(ShapeProperties.create(context.pose(), panelX, panelY, PREVIEW_WIDTH, panelH)
                 .round(5.0F).thickness(1.6F)
                 .outlineColor(applyGlobalAlpha(MenuStyle.BORDER))
                 .color(applyGlobalAlpha(MenuStyle.mix(MenuStyle.PANEL_BG, MenuStyle.CARD_BG, 0.42F))).build());
@@ -540,7 +540,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         String title = Lang.t("cosmetics.preview");
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), title, LABEL_SIZE, applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                context.getMatrices().peek().getPositionMatrix(), panelX + 9.0F, panelY + 8.0F, 0.0F
+                context.pose().last().pose(), panelX + 9.0F, panelY + 8.0F, 0.0F
         );
 
         float previewBottom = panelY + 133.0F;
@@ -551,7 +551,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 : Lang.t("cosmetics.drag_to_rotate");
         MsdfRenderer.renderText(
                 MsdfFonts.medium(), rotateHint, 4.7F, applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.medium(), rotateHint, 4.7F, panelX, PREVIEW_WIDTH),
                 panelY + 136.0F, 0.0F
         );
@@ -564,7 +564,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             MsdfRenderer.renderText(
                     MsdfFonts.bold(), nameLines.get(i), 7.4F,
                     applyGlobalAlpha(MenuStyle.TEXT_PRIMARY),
-                    context.getMatrices().peek().getPositionMatrix(),
+                    context.pose().last().pose(),
                     panelX + 9.0F, infoY + i * 9.0F, 0.0F
             );
         }
@@ -575,7 +575,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             MsdfRenderer.renderText(
                     MsdfFonts.medium(), Lang.t("cosmetics.hide_elytra"), 5.1F,
                     applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                    context.getMatrices().peek().getPositionMatrix(), panelX + 9.0F,
+                    context.pose().last().pose(), panelX + 9.0F,
                     MenuStyle.centerMsdfTextY(5.1F, hideY, 13.0F), 0.0F
             );
             hideElytraToggle.position(layout.toggleX, hideY + 1.5F);
@@ -587,7 +587,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             String motion = Lang.t("cosmetics.wing_motion");
             MsdfRenderer.renderText(
                     MsdfFonts.medium(), motion, 4.8F, applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                    context.getMatrices().peek().getPositionMatrix(), panelX + 9.0F, motionY, 0.0F
+                    context.pose().last().pose(), panelX + 9.0F, motionY, 0.0F
             );
             drawMotionSlider(context, layout, motionY + 9.0F, mouseX);
         } else if (CosmeticsState.isPet(previewSelection)) {
@@ -595,7 +595,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             MsdfRenderer.renderText(
                     MsdfFonts.medium(), Lang.t("cosmetics.pet_follow"),
                     4.8F, applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                    context.getMatrices().peek().getPositionMatrix(),
+                    context.pose().last().pose(),
                     panelX + 9.0F, followY, 0.0F
             );
             drawPetFollowSlider(
@@ -612,29 +612,29 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 ? MenuStyle.mix(MenuStyle.PANEL_CHIP, MenuStyle.CHIP_ACTIVE, 0.18F)
                 : MenuStyle.mix(MenuStyle.CHIP_ACTIVE, MenuStyle.ACCENT_GREEN, 0.28F);
         if (hovered) buttonColor = MenuStyle.mix(buttonColor, MenuStyle.TEXT_PRIMARY, 0.08F);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), buttonX, buttonY, buttonW, 20.0F)
+        rectangle.render(ShapeProperties.create(context.pose(), buttonX, buttonY, buttonW, 20.0F)
                 .round(3.0F).thickness(1.6F)
                 .outlineColor(applyGlobalAlpha(MenuStyle.mix(MenuStyle.BORDER_LIGHT, MenuStyle.CHIP_ACTIVE, 0.50F)))
                 .color(applyGlobalAlpha(buttonColor)).build());
         String action = equipped ? Lang.t("cosmetics.remove") : Lang.t("cosmetics.equip");
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), action, 6.2F, applyGlobalAlpha(MenuStyle.TEXT_PRIMARY),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), action, 6.2F, buttonX, buttonW),
                 MenuStyle.centerMsdfTextY(6.2F, buttonY, 20.0F), 0.0F
         );
     }
 
-    private void renderPlayerPreview(DrawContext context, float centerX, float bottomY) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        ClientPlayerEntity player = client.player;
+    private void renderPlayerPreview(GuiGraphics context, float centerX, float bottomY) {
+        Minecraft client = Minecraft.getInstance();
+        LocalPlayer player = client.player;
         if (player == null || !CosmeticsState.getInstance().isAvailable(previewSelection)) {
             String unavailable = player == null
                     ? Lang.t("cosmetics.enter_world")
                     : Lang.t("cosmetics.model_missing");
             MsdfRenderer.renderText(
                     MsdfFonts.medium(), unavailable, 4.8F, applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                    context.getMatrices().peek().getPositionMatrix(),
+                    context.pose().last().pose(),
                     MenuStyle.centerMsdfTextX(MsdfFonts.medium(), unavailable, 4.8F,
                             centerX - PREVIEW_WIDTH / 2.0F, PREVIEW_WIDTH),
                     bottomY - 65.0F, 0.0F
@@ -654,8 +654,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     }
 
     private void renderPlayerPreviewEntity(
-            DrawContext context,
-            ClientPlayerEntity player,
+            GuiGraphics context,
+            LocalPlayer player,
             float centerX,
             float bottomY,
             float alpha
@@ -671,7 +671,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             RenderSystem.disableScissor();
         }
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             if (livePlayerPreview || client.getWindow() == null) {
                 drawPlayerPreviewEntity(context, player, centerX, bottomY, alpha);
                 return;
@@ -683,7 +683,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             float boxY = bottomY - PLAYER_PREVIEW_ABOVE;
             float boxW = PLAYER_PREVIEW_HALF_WIDTH * 2.0F;
             float boxH = PLAYER_PREVIEW_ABOVE + PLAYER_PREVIEW_BELOW;
-            float framebufferScale = (float) client.getWindow().getScaleFactor();
+            float framebufferScale = (float) client.getWindow().getGuiScale();
             CardSnapshotCache.Snapshot snapshot = CardSnapshotCache.getOrCreate(
                     playerPreviewCacheKey,
                     Math.max(1, Math.round(boxW * framebufferScale)),
@@ -697,11 +697,11 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 boolean captured = false;
                 CardSnapshotCache.beginCapture(snapshot, boxW, boxH);
                 try {
-                    DrawContext captureContext = new DrawContext(
-                            client, client.getBufferBuilders().getEntityVertexConsumers()
+                    GuiGraphics captureContext = new GuiGraphics(
+                            client, client.renderBuffers().bufferSource()
                     );
                     drawPlayerPreviewEntity(captureContext, player, centerX - boxX, bottomY - boxY, 1.0F);
-                    captureContext.draw();
+                    captureContext.flush();
                     captured = true;
                 } finally {
                     CardSnapshotCache.endCapture(captured);
@@ -727,8 +727,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     }
 
     private void drawPlayerPreviewEntity(
-            DrawContext context,
-            ClientPlayerEntity player,
+            GuiGraphics context,
+            LocalPlayer player,
             float centerX,
             float bottomY,
             float alpha
@@ -740,12 +740,12 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         // outside the preview panel, so fitting their rotated bounds by
         // shrinking the whole player is unnecessary.
         float previewScale = 43.0F;
-        EntityPose previousPose = player.getPose();
+        Pose previousPose = player.getPose();
         try {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
-            player.setPose(EntityPose.STANDING);
+            player.setPose(Pose.STANDING);
             CosmeticsRenderer.renderPreview(previewSelection, alpha, previewYaw, () ->
-                    InventoryScreen.drawEntity(
+                    InventoryScreen.renderEntityInInventory(
                             context, centerX, bottomY, previewScale,
                             new Vector3f(0.0F, 0.0F, 0.0F),
                             bodyRotation, new Quaternionf(), player
@@ -779,10 +779,10 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         return List.of(first.toString(), second.toString());
     }
 
-    private void drawMotionSlider(DrawContext context, Layout layout, float sliderY, int mouseX) {
+    private void drawMotionSlider(GuiGraphics context, Layout layout, float sliderY, int mouseX) {
         CosmeticsState state = CosmeticsState.getInstance();
         float percentValue = layout.sliderWidth * state.getWingMotion() / 16.0F;
-        float difference = MathHelper.clamp(mouseX - layout.sliderX, 0.0F, layout.sliderWidth);
+        float difference = Mth.clamp(mouseX - layout.sliderX, 0.0F, layout.sliderWidth);
         if (sliderAnimation < 0.0D) sliderAnimation = percentValue;
         sliderAnimation = MathUtil.interpolateSmooth(
                 2.5D,
@@ -796,26 +796,26 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         int sliderColor = applyGlobalAlpha(MenuStyle.CHIP_ACTIVE);
         int thumbBackground = applyGlobalAlpha(MenuStyle.PANEL_BG);
         rectangle.render(ShapeProperties.create(
-                        context.getMatrices(), layout.sliderX, sliderY - 1.0F,
+                        context.pose(), layout.sliderX, sliderY - 1.0F,
                         layout.sliderWidth, 2.0F)
                 .round(1.0F).color(background).build());
 
-        float fillWidth = MathHelper.clamp(
+        float fillWidth = Mth.clamp(
                 (float) sliderAnimation, 0.0F, layout.sliderWidth
         );
         if (fillWidth > 0.0F) {
             rectangle.render(ShapeProperties.create(
-                            context.getMatrices(), layout.sliderX, sliderY - 1.0F,
+                            context.pose(), layout.sliderX, sliderY - 1.0F,
                             fillWidth, 2.0F)
                     .round(1.0F).color(sliderColor).build());
         }
 
-        float thumbX = MathHelper.clamp(
+        float thumbX = Mth.clamp(
                 layout.sliderX + (float) sliderAnimation,
                 layout.sliderX,
                 layout.sliderX + layout.sliderWidth
         );
-        rectangle.render(ShapeProperties.create(context.getMatrices(), thumbX - 4.0F, sliderY - 4.0F, 8.0F, 8.0F)
+        rectangle.render(ShapeProperties.create(context.pose(), thumbX - 4.0F, sliderY - 4.0F, 8.0F, 8.0F)
                 .round(4.0F).thickness(1.0F)
                 .outlineColor(thumbBackground)
                 .color(sliderColor).build());
@@ -826,14 +826,14 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         String value = String.format(Locale.ROOT, "%.1f°", state.getWingMotion());
         MsdfRenderer.renderText(
                 MsdfFonts.medium(), value, 4.5F, applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 layout.sliderX + layout.sliderWidth - MsdfFonts.medium().getWidth(value, 4.5F),
                 sliderY + 6.0F, 0.0F
         );
     }
 
     private void drawPetFollowSlider(
-            DrawContext context,
+            GuiGraphics context,
             Layout layout,
             float sliderY,
             int mouseX
@@ -841,7 +841,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         CosmeticsState state = CosmeticsState.getInstance();
         float percentValue = layout.sliderWidth
                 * state.getPetFollowIntensity();
-        float difference = MathHelper.clamp(
+        float difference = Mth.clamp(
                 mouseX - layout.sliderX, 0.0F, layout.sliderWidth
         );
         if (petSliderAnimation < 0.0D) {
@@ -863,26 +863,26 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         int sliderColor = applyGlobalAlpha(MenuStyle.CHIP_ACTIVE);
         int thumbBackground = applyGlobalAlpha(MenuStyle.PANEL_BG);
         rectangle.render(ShapeProperties.create(
-                        context.getMatrices(), layout.sliderX,
+                        context.pose(), layout.sliderX,
                         sliderY - 1.0F, layout.sliderWidth, 2.0F)
                 .round(1.0F).color(background).build());
 
-        float fillWidth = MathHelper.clamp(
+        float fillWidth = Mth.clamp(
                 (float) petSliderAnimation, 0.0F, layout.sliderWidth
         );
         if (fillWidth > 0.0F) {
             rectangle.render(ShapeProperties.create(
-                            context.getMatrices(), layout.sliderX,
+                            context.pose(), layout.sliderX,
                             sliderY - 1.0F, fillWidth, 2.0F)
                     .round(1.0F).color(sliderColor).build());
         }
-        float thumbX = MathHelper.clamp(
+        float thumbX = Mth.clamp(
                 layout.sliderX + (float) petSliderAnimation,
                 layout.sliderX,
                 layout.sliderX + layout.sliderWidth
         );
         rectangle.render(ShapeProperties.create(
-                        context.getMatrices(), thumbX - 4.0F,
+                        context.pose(), thumbX - 4.0F,
                         sliderY - 4.0F, 8.0F, 8.0F)
                 .round(4.0F).thickness(1.0F)
                 .outlineColor(thumbBackground)
@@ -897,7 +897,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.medium(), value, 4.5F,
                 applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                context.getMatrices().peek().getPositionMatrix(),
+                context.pose().last().pose(),
                 layout.sliderX + layout.sliderWidth
                         - MsdfFonts.medium().getWidth(value, 4.5F),
                 sliderY + 6.0F, 0.0F
@@ -1051,7 +1051,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         float progress = (float) (
                 (mouseX - layout.sliderX) / layout.sliderWidth
         );
-        progress = MathHelper.clamp(progress, 0.0F, 1.0F);
+        progress = Mth.clamp(progress, 0.0F, 1.0F);
         float stepped = Math.round(progress * 20.0F) / 20.0F;
         CosmeticsState.getInstance().setPetFollowIntensity(stepped);
     }

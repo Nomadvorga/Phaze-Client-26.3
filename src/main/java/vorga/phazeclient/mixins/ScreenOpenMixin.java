@@ -7,10 +7,10 @@
 
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Overlay;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Overlay;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.other.Zoom;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
 
-@Mixin(MinecraftClient.class)
+@Mixin(Minecraft.class)
 public class ScreenOpenMixin {
     @Unique
     private boolean phaze$redirectingTitleScreen;
@@ -51,13 +51,13 @@ public class ScreenOpenMixin {
 
     @Inject(method = "setScreen", at = @At("TAIL"))
     private void phaze$replaceCurrentTitleScreenAfterSet(Screen screen, CallbackInfo ci) {
-        MinecraftClient client = (MinecraftClient) (Object) this;
+        Minecraft client = (Minecraft) (Object) this;
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }
         if (this.phaze$redirectingTitleScreen
-                || !(client.currentScreen instanceof TitleScreen)
-                || client.currentScreen instanceof MainMenuScreen) {
+                || !(client.screen instanceof TitleScreen)
+                || client.screen instanceof MainMenuScreen) {
             return;
         }
 
@@ -71,7 +71,7 @@ public class ScreenOpenMixin {
 
     @Inject(method = "setOverlay", at = @At("TAIL"))
     private void phaze$replaceLingeringTitleScreenAfterOverlayClose(Overlay overlay, CallbackInfo ci) {
-        MinecraftClient client = (MinecraftClient) (Object) this;
+        Minecraft client = (Minecraft) (Object) this;
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }
@@ -79,13 +79,13 @@ public class ScreenOpenMixin {
             return;
         }
 
-        if (client.currentScreen == null && client.world == null) {
+        if (client.screen == null && client.level == null) {
             client.setScreen(new MainMenuScreen());
             return;
         }
 
-        if (client.currentScreen instanceof TitleScreen
-                && !(client.currentScreen instanceof MainMenuScreen)) {
+        if (client.screen instanceof TitleScreen
+                && !(client.screen instanceof MainMenuScreen)) {
             client.setScreen(new MainMenuScreen());
         }
     }

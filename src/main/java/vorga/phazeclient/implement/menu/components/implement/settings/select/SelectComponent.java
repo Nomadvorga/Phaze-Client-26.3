@@ -16,11 +16,10 @@ import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSe
 import vorga.phazeclient.implement.menu.components.implement.settings.ResetIconComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.SettingLabel;
 import vorga.phazeclient.implement.menu.components.implement.settings.SettingLabelState;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
+import net.minecraft.client.gui.GuiGraphics;
 
 public class SelectComponent extends AbstractSettingComponent {
     private static final float LABEL_TEXT_SIZE = 7.0F;
@@ -69,7 +68,7 @@ public class SelectComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         boolean isModified = setting.isModified();
@@ -81,7 +80,7 @@ public class SelectComponent extends AbstractSettingComponent {
         label.setAnimatedTextInset(animatedTextOffset);
         float resetIconAlpha = resetIconAnimation.getOutputFloat();
 
-        MatrixStack matrices = context.getMatrices();
+        PoseStack matrices = context.pose();
 
         float selectedBoxX = selectedBoxX();
         height = CARD_MIN_HEIGHT;
@@ -133,11 +132,11 @@ public class SelectComponent extends AbstractSettingComponent {
         return MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
     }
 
-    private void renderArrowSelector(MatrixStack matrices, int mouseX, int mouseY) {
+    private void renderArrowSelector(PoseStack matrices, int mouseX, int mouseY) {
         float boxX = selectedBoxX();
         float boxY = selectedBoxY();
         float boxWidth = selectedBoxWidth();
-        Matrix4f positionMatrix = matrices.peek().getPositionMatrix();
+        Matrix4f positionMatrix = matrices.last().pose();
 
         rectangle.render(ShapeProperties.create(matrices, boxX, boxY, boxWidth, SELECT_BOX_HEIGHT)
                 .round(2).softness(1.1F).thickness(1.1F)
@@ -258,7 +257,7 @@ public class SelectComponent extends AbstractSettingComponent {
         setting.setSelected(list.get(newIndex));
     }
 
-    public void renderTooltips(DrawContext context) {
+    public void renderTooltips(GuiGraphics context) {
     }
 
     public float getExpandedHeight() {

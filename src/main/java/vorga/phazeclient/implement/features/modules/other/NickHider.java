@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -11,11 +11,11 @@ import vorga.phazeclient.api.feature.module.setting.implement.TextSetting;
 
 /**
  * Replaces the local player's username with a configurable string in any
- * chat message that funnels through {@link net.minecraft.client.gui.hud.ChatHud}.
+ * chat message that funnels through {@link net.minecraft.client.gui.components.ChatComponent}.
  *
  * <p>Scope is intentionally limited to the local player only - the user
  * specifically asked NOT to hide other players' names. The rewrite walks
- * the styled text via {@link Text#visit} so per-fragment formatting is
+ * the styled text via {@link Component#visit} so per-fragment formatting is
  * preserved; only the literal username substring is swapped within each
  * styled run. This is the same approach the soup-better
  * {@code NameProtect} module uses, minus the friend-list expansion.
@@ -59,11 +59,11 @@ public final class NickHider extends Module {
      * {@code null} when called too early in the lifecycle.
      */
     private static String selfName() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.getSession() == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getUser() == null) {
             return null;
         }
-        String name = mc.getSession().getUsername();
+        String name = mc.getUser().getName();
         return (name == null || name.isEmpty()) ? null : name;
     }
 
@@ -75,17 +75,17 @@ public final class NickHider extends Module {
      * vorga.phazeclient.mixins.ChatHudNickHiderMixin} relies on that to
      * skip its substitution path.
      *
-     * <p>The traversal uses {@link Text#visit(net.minecraft.text.StringVisitable.StyledVisitor, Style)}
+     * <p>The traversal uses {@link Component#visit(net.minecraft.network.chat.FormattedText.StyledContentConsumer, Style)}
      * which yields each contiguous styled string fragment. Each fragment
      * is independently {@code String.replace}d and re-wrapped in a new
-     * {@link Text#literal} carrying the same {@link Style}, so colors,
+     * {@link Component#literal} carrying the same {@link Style}, so colors,
      * bold, hover events, etc. survive intact. Names that span multiple
      * fragments (rare - vanilla almost always emits a sender name as a
      * single literal arg of {@code chat.type.text}) are not handled by
      * the per-fragment replace; this matches the upstream NameProtect
      * behavior and is acceptable for the documented use case.
      */
-    public Text rewrite(Text original) {
+    public Component rewrite(Component original) {
         if (!isEnabled() || original == null) {
             return original;
         }
@@ -109,7 +109,7 @@ public final class NickHider extends Module {
         final String replFinal = repl;
         final int nameLen = name.length();
         final java.util.HashSet<Integer> matchStarts = new java.util.HashSet<>(matches);
-        MutableText rebuilt = Text.empty();
+        MutableComponent rebuilt = Component.empty();
         final int[] globalPos = new int[] { 0 };
         final int[] skipRemaining = new int[] { 0 };
         original.visit((style, fragment) -> {
@@ -133,7 +133,7 @@ public final class NickHider extends Module {
                 out.append(fragment.charAt(i));
                 globalPos[0]++;
             }
-            rebuilt.append(Text.literal(out.toString()).setStyle(style));
+            rebuilt.append(Component.literal(out.toString()).setStyle(style));
             return java.util.Optional.empty();
         }, original.getStyle());
         return rebuilt;

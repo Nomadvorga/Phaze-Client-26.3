@@ -1,12 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.resource.InputSupplier;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.resource.ResourcePackInfo;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.resource.metadata.ResourceMetadataSerializer;
-import net.minecraft.util.Identifier;
-
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -16,6 +9,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.metadata.MetadataSectionType;
+import net.minecraft.server.packs.resources.IoSupplier;
 
 /** Exercises the production scanner with an isolated ResourcePack; no game window/network required. */
 public final class PackPreviewChecks {
@@ -98,31 +97,31 @@ public final class PackPreviewChecks {
         if (!value) throw new AssertionError(message);
     }
 
-    private static final class MemoryPack implements ResourcePack {
+    private static final class MemoryPack implements PackResources {
         private final Map<Identifier, byte[]> files = new LinkedHashMap<>();
         private int scans;
 
-        MemoryPack put(String id, byte[] bytes) { files.put(Identifier.of(id), bytes); return this; }
+        MemoryPack put(String id, byte[] bytes) { files.put(Identifier.parse(id), bytes); return this; }
         MemoryPack text(String id, String value) { return put(id, value.getBytes(StandardCharsets.UTF_8)); }
 
-        @Override public InputSupplier<InputStream> openRoot(String... segments) { return null; }
-        @Override public InputSupplier<InputStream> open(ResourceType type, Identifier id) {
+        @Override public IoSupplier<InputStream> getRootResource(String... segments) { return null; }
+        @Override public IoSupplier<InputStream> getResource(PackType type, Identifier id) {
             byte[] bytes = files.get(id);
             return bytes == null ? null : () -> new ByteArrayInputStream(bytes);
         }
-        @Override public void findResources(ResourceType type, String namespace, String prefix, ResultConsumer consumer) {
-            check(type == ResourceType.CLIENT_RESOURCES, "client resources scanned");
+        @Override public void listResources(PackType type, String namespace, String prefix, ResourceOutput consumer) {
+            check(type == PackType.CLIENT_RESOURCES, "client resources scanned");
             check(getNamespaces(type).contains(namespace), "namespace is not confused with the path or extension");
             check(!prefix.isEmpty(), "folder packs reject an empty path prefix");
             scans++;
             files.keySet().stream().filter(id -> id.getNamespace().equals(namespace) && id.getPath().startsWith(prefix))
-                    .forEach(id -> consumer.accept(id, open(type, id)));
+                    .forEach(id -> consumer.accept(id, getResource(type, id)));
         }
-        @Override public Set<String> getNamespaces(ResourceType type) {
+        @Override public Set<String> getNamespaces(PackType type) {
             return files.keySet().stream().map(Identifier::getNamespace).collect(Collectors.toSet());
         }
-        @Override public <T> T parseMetadata(ResourceMetadataSerializer<T> serializer) { return null; }
-        @Override public ResourcePackInfo getInfo() { return null; }
+        @Override public <T> T getMetadataSection(MetadataSectionType<T> serializer) { return null; }
+        @Override public PackLocationInfo location() { return null; }
         @Override public void close() { }
     }
 }

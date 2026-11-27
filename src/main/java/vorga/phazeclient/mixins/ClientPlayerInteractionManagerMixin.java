@@ -1,11 +1,11 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.network.ClientPlayerInteractionManager;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerInput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,10 +20,10 @@ import vorga.phazeclient.implement.features.modules.other.HealthIndicator;
 import vorga.phazeclient.implement.features.modules.other.LockSlot;
 import vorga.phazeclient.implement.features.modules.other.ShiftTap;
 
-@Mixin(ClientPlayerInteractionManager.class)
+@Mixin(MultiPlayerGameMode.class)
 public class ClientPlayerInteractionManagerMixin {
-    @Inject(method = "attackEntity", at = @At("HEAD"))
-    private void phaze$recordReach(PlayerEntity player, Entity target, CallbackInfo ci) {
+    @Inject(method = "attack", at = @At("HEAD"))
+    private void phaze$recordReach(Player player, Entity target, CallbackInfo ci) {
         ReachHud reachHud = ReachHud.getInstance();
         if (reachHud.isEnabled()) {
             reachHud.recordHitDistance(player, target);
@@ -38,7 +38,7 @@ public class ClientPlayerInteractionManagerMixin {
         // on every block / item interaction.
         ShiftTap shiftTap = ShiftTap.getInstance();
         if (shiftTap.isEnabled()
-                && target instanceof PlayerEntity victim
+                && target instanceof Player victim
                 && !victim.equals(player)) {
             shiftTap.triggerShiftTap();
         }
@@ -47,7 +47,7 @@ public class ClientPlayerInteractionManagerMixin {
         // detector can credit a follow-up death to the local player.
         // Filtering to PlayerEntity (excluding self) here keeps the
         // tracker map small and avoids mob-kill noise.
-        if (target instanceof PlayerEntity victim && !victim.equals(player)) {
+        if (target instanceof Player victim && !victim.equals(player)) {
             AutoGG autoGG = AutoGG.getInstance();
             if (autoGG != null) {
                 autoGG.recordAttack(victim);
@@ -86,8 +86,8 @@ public class ClientPlayerInteractionManagerMixin {
      * mixin slots, so it's been deleted.
      */
 
-    @Inject(method = "interactItem", at = @At("HEAD"))
-    private void phaze$onInteractItem(PlayerEntity player, Hand hand, CallbackInfoReturnable<ActionResult> cir) {
+    @Inject(method = "useItem", at = @At("HEAD"))
+    private void phaze$onInteractItem(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
         // Trap Timer: arm the local trapka cooldown stopwatch when
         // the held item matches the configured (item type + name)
         // pair. Module gates internally so a non-trapka click is a
@@ -107,8 +107,8 @@ public class ClientPlayerInteractionManagerMixin {
      * is exactly when we want to evaluate "is this the swing that
      * breaks my pickaxe?".
      */
-    @Inject(method = "attackBlock", at = @At("HEAD"))
-    private void phaze$onAttackBlock(net.minecraft.util.math.BlockPos pos, net.minecraft.util.math.Direction direction, CallbackInfoReturnable<Boolean> cir) {
+    @Inject(method = "startDestroyBlock", at = @At("HEAD"))
+    private void phaze$onAttackBlock(net.minecraft.core.BlockPos pos, net.minecraft.core.Direction direction, CallbackInfoReturnable<Boolean> cir) {
         vorga.phazeclient.implement.features.modules.other.PickaxeNotifier notifications =
                 vorga.phazeclient.implement.features.modules.other.PickaxeNotifier.getInstance();
         if (notifications != null) {
@@ -123,17 +123,17 @@ public class ClientPlayerInteractionManagerMixin {
      * stop while a bite is in progress; the use will still finish naturally
      * once {@code itemUseTimeLeft} reaches 0 via {@code Item.finishUsing}.
      */
-    @Inject(method = "stopUsingItem", at = @At("HEAD"), cancellable = true)
-    private void phaze$preventStopWhileAutoEating(PlayerEntity player, CallbackInfo ci) {
+    @Inject(method = "releaseUsingItem", at = @At("HEAD"), cancellable = true)
+    private void phaze$preventStopWhileAutoEating(Player player, CallbackInfo ci) {
         AutoEat autoEat = AutoEat.getInstance();
         if (autoEat != null && autoEat.isAutoEating()) {
             ci.cancel();
         }
     }
 
-    @Inject(method = "clickSlot", at = @At("HEAD"), cancellable = true)
-    private void phaze$onClickSlot(int syncId, int slotId, int button, SlotActionType actionType, PlayerEntity player, CallbackInfo ci) {
-        if (actionType != SlotActionType.THROW) {
+    @Inject(method = "handleInventoryMouseClick", at = @At("HEAD"), cancellable = true)
+    private void phaze$onClickSlot(int syncId, int slotId, int button, ContainerInput actionType, Player player, CallbackInfo ci) {
+        if (actionType != ContainerInput.THROW) {
             return;
         }
 

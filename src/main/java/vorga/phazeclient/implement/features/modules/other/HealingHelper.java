@@ -1,14 +1,14 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.PotionContentsComponent;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -44,7 +44,7 @@ import java.util.Map;
  * masking the item sprite.
  *
  * <p>Enchanted-gapple consumption is detected entirely client-side by
- * watching {@link PlayerEntity#isUsingItem()} transitions on each client
+ * watching {@link Player#isUsingItem()} transitions on each client
  * tick: if the player WAS using an enchanted gapple last tick at a use
  * time at or near the consumable's finish (~32 ticks for the 1.6 s
  * default) and now isn't, we mark "eaten" and start the cooldown clock.
@@ -128,18 +128,18 @@ public final class HealingHelper extends Module {
      * mean the user enables the module right after eating and the cooldown
      * is already partially elapsed, which is a fine UX.
      */
-    private void tick(MinecraftClient mc) {
+    private void tick(Minecraft mc) {
         if (mc == null) {
             return;
         }
-        PlayerEntity p = mc.player;
+        Player p = mc.player;
         if (p == null) {
             prevEgappleUseTime = -1;
             return;
         }
 
-        ItemStack activeItem = p.getActiveItem();
-        boolean usingEgappleNow = p.isUsingItem() && activeItem.isOf(Items.ENCHANTED_GOLDEN_APPLE);
+        ItemStack activeItem = p.getUseItem();
+        boolean usingEgappleNow = p.isUsingItem() && activeItem.is(Items.ENCHANTED_GOLDEN_APPLE);
 
         if (prevEgappleUseTime >= CONSUMABLE_FINISH_TICKS - FINISH_TOLERANCE && !usingEgappleNow) {
             // Last tick we were within the consumption window, this tick the
@@ -149,7 +149,7 @@ public final class HealingHelper extends Module {
             lastEgappleEatenMs = System.currentTimeMillis();
         }
 
-        prevEgappleUseTime = usingEgappleNow ? p.getItemUseTime() : -1;
+        prevEgappleUseTime = usingEgappleNow ? p.getTicksUsingItem() : -1;
     }
 
     /**
@@ -197,17 +197,17 @@ public final class HealingHelper extends Module {
         if (!isEnabled()) {
             return;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             return;
         }
-        PlayerEntity p = mc.player;
+        Player p = mc.player;
         if (p == null) {
             return;
         }
 
         float health = p.getHealth();
-        float saturation = p.getHungerManager().getSaturationLevel();
+        float saturation = p.getFoodData().getSaturationLevel();
         int hpThr = hpThreshold.getInt();
         int satThr = saturationThreshold.getInt();
         boolean lowHp = health <= hpThr;
@@ -233,9 +233,9 @@ public final class HealingHelper extends Module {
         }
         if (isHealingPotion(stack)) {
             return healingPotionColor;
-        } else if (stack.isOf(Items.ENCHANTED_GOLDEN_APPLE)) {
+        } else if (stack.is(Items.ENCHANTED_GOLDEN_APPLE)) {
             return enchantedGappleColor;
-        } else if (stack.isOf(Items.GOLDEN_APPLE)) {
+        } else if (stack.is(Items.GOLDEN_APPLE)) {
             return regularGappleColor;
         }
         return 0;
@@ -260,20 +260,20 @@ public final class HealingHelper extends Module {
 
     /**
      * True for any potion (regular, splash, or lingering) whose
-     * {@link PotionContentsComponent} carries an Instant Health effect.
+     * {@link PotionContents} carries an Instant Health effect.
      * Mirrors the existing {@code AutoPotion#hasMatchingPotionContents}
      * pattern so the registry-entry comparison matches across versions.
      */
     private static boolean isHealingPotion(ItemStack stack) {
-        if (!stack.isOf(Items.POTION) && !stack.isOf(Items.SPLASH_POTION) && !stack.isOf(Items.LINGERING_POTION)) {
+        if (!stack.is(Items.POTION) && !stack.is(Items.SPLASH_POTION) && !stack.is(Items.LINGERING_POTION)) {
             return false;
         }
-        PotionContentsComponent contents = stack.get(DataComponentTypes.POTION_CONTENTS);
+        PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
         if (contents == null) {
             return false;
         }
-        for (StatusEffectInstance effect : contents.getEffects()) {
-            if (effect.getEffectType().equals(StatusEffects.INSTANT_HEALTH)) {
+        for (MobEffectInstance effect : contents.getAllEffects()) {
+            if (effect.getEffect().equals(MobEffects.HEAL)) {
                 return true;
             }
         }

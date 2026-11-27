@@ -1,27 +1,27 @@
 package vorga.phazeclient.implement.hud;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.util.math.MathHelper;
-
 import static vorga.phazeclient.implement.hud.HudInfoText.*;
 import static vorga.phazeclient.implement.hud.HudMath.*;
 import static vorga.phazeclient.implement.hud.HudTextDraw.*;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
 
 /** Colour math plus background, gradient and outline drawing shared by HUD widgets. */
 final class HudPaint {
     private HudPaint() {}
 
     static int withAlpha(int rgb, int alpha) {
-        int a = MathHelper.clamp(alpha, 0, 255);
+        int a = Mth.clamp(alpha, 0, 255);
         return (a << 24) | (rgb & 0x00FFFFFF);
     }
 
     static float getClampedHudCornerRadius(float requestedRadius, float width, float height) {
-        return MathHelper.clamp(requestedRadius, 0.0F, Math.max(0.0F, Math.min(width, height) * 0.5F));
+        return Mth.clamp(requestedRadius, 0.0F, Math.max(0.0F, Math.min(width, height) * 0.5F));
     }
 
     static void renderSolidHudBackground(
-            DrawContext context,
+            GuiGraphics context,
             float x,
             float y,
             float width,
@@ -48,7 +48,7 @@ final class HudPaint {
      * same GUI batch, not uploaded as separate textures or framebuffers.
      */
     static void renderGradientRect(
-            DrawContext context,
+            GuiGraphics context,
             float x,
             float y,
             float width,
@@ -107,7 +107,7 @@ final class HudPaint {
     }
 
     static void renderRoundedGradient(
-            DrawContext context,
+            GuiGraphics context,
             float left,
             float top,
             float right,
@@ -124,7 +124,7 @@ final class HudPaint {
     }
 
     static void renderStaticGradient(
-            DrawContext context,
+            GuiGraphics context,
             int left,
             int top,
             int right,
@@ -143,7 +143,7 @@ final class HudPaint {
      * of its size, so there are no visible strip boundaries.
      */
     static void renderMovingAxisGradient(
-            DrawContext context,
+            GuiGraphics context,
             float left,
             float top,
             float right,
@@ -157,17 +157,17 @@ final class HudPaint {
         for (int segment = 0; segment < 4 && position < 0.99999F; segment++) {
             float coordinate = position + phase;
             float nextStop = ((float) Math.floor(coordinate * 2.0F + 0.00001F) + 1.0F) * 0.5F - phase;
-            float endPosition = MathHelper.clamp(nextStop, position + 0.0001F, 1.0F);
+            float endPosition = Mth.clamp(nextStop, position + 0.0001F, 1.0F);
             int fromColor = movingLinearGradientColor(startColor, endColor, coordinate);
             int toColor = movingLinearGradientColor(startColor, endColor, endPosition + phase);
 
             if (horizontal) {
-                float x = MathHelper.lerp(position, left, right);
-                float width = MathHelper.lerp(endPosition, left, right) - x;
+                float x = Mth.lerp(position, left, right);
+                float width = Mth.lerp(endPosition, left, right) - x;
                 drawHorizontalGradient(context, x, top, width, bottom - top, fromColor, toColor);
             } else {
-                float y = MathHelper.lerp(position, top, bottom);
-                float height = MathHelper.lerp(endPosition, top, bottom) - y;
+                float y = Mth.lerp(position, top, bottom);
+                float height = Mth.lerp(endPosition, top, bottom) - y;
                 drawVerticalGradient(context, left, y, right - left, height, fromColor, toColor);
             }
             position = endPosition;
@@ -175,7 +175,7 @@ final class HudPaint {
     }
 
     static void drawVerticalGradient(
-            DrawContext context,
+            GuiGraphics context,
             float x,
             float y,
             float width,
@@ -191,7 +191,7 @@ final class HudPaint {
     }
 
     static void drawHorizontalGradient(
-            DrawContext context,
+            GuiGraphics context,
             float x,
             float y,
             float width,
@@ -221,7 +221,7 @@ final class HudPaint {
         return vorga.phazeclient.api.system.hud.HudBackgroundGeometryGradients.lerp(first, second, progress);
     }
 
-    static void drawOutlineNoOverlap(DrawContext context, int x, int y, int width, int height, int color) {
+    static void drawOutlineNoOverlap(GuiGraphics context, int x, int y, int width, int height, int color) {
         if (width <= 2 || height <= 2) {
             return;
         }
@@ -233,14 +233,14 @@ final class HudPaint {
         }
     }
 
-    static void drawOuterOutline(DrawContext context, float x, float y, float width, float height, int thickness, int color) {
+    static void drawOuterOutline(GuiGraphics context, float x, float y, float width, float height, int thickness, int color) {
         if (thickness <= 0) {
             return;
         }
-        int innerLeft = MathHelper.floor(x);
-        int innerTop = MathHelper.floor(y);
-        int innerRight = MathHelper.ceil(x + width);
-        int innerBottom = MathHelper.ceil(y + height);
+        int innerLeft = Mth.floor(x);
+        int innerTop = Mth.floor(y);
+        int innerRight = Mth.ceil(x + width);
+        int innerBottom = Mth.ceil(y + height);
 
         int outerLeft = innerLeft - thickness;
         int outerTop = innerTop - thickness;
@@ -271,10 +271,10 @@ final class HudPaint {
         int og = (over >>> 8) & 0xFF;
         int ob = over & 0xFF;
 
-        int outR = MathHelper.clamp(Math.round((or * oa + br * ba * (1.0f - oa)) / outA), 0, 255);
-        int outG = MathHelper.clamp(Math.round((og * oa + bg * ba * (1.0f - oa)) / outA), 0, 255);
-        int outB = MathHelper.clamp(Math.round((ob * oa + bb * ba * (1.0f - oa)) / outA), 0, 255);
-        int outAlpha = MathHelper.clamp(Math.round(outA * 255.0f), 0, 255);
+        int outR = Mth.clamp(Math.round((or * oa + br * ba * (1.0f - oa)) / outA), 0, 255);
+        int outG = Mth.clamp(Math.round((og * oa + bg * ba * (1.0f - oa)) / outA), 0, 255);
+        int outB = Mth.clamp(Math.round((ob * oa + bb * ba * (1.0f - oa)) / outA), 0, 255);
+        int outAlpha = Mth.clamp(Math.round(outA * 255.0f), 0, 255);
         return (outAlpha << 24) | (outR << 16) | (outG << 8) | outB;
     }
 
@@ -291,10 +291,10 @@ final class HudPaint {
         int tg = (target >>> 8) & 0xFF;
         int tb = target & 0xFF;
 
-        int a = MathHelper.clamp(Math.round(ca + (ta - ca) * t), 0, 255);
-        int r = MathHelper.clamp(Math.round(cr + (tr - cr) * t), 0, 255);
-        int g = MathHelper.clamp(Math.round(cg + (tg - cg) * t), 0, 255);
-        int b = MathHelper.clamp(Math.round(cb + (tb - cb) * t), 0, 255);
+        int a = Mth.clamp(Math.round(ca + (ta - ca) * t), 0, 255);
+        int r = Mth.clamp(Math.round(cr + (tr - cr) * t), 0, 255);
+        int g = Mth.clamp(Math.round(cg + (tg - cg) * t), 0, 255);
+        int b = Mth.clamp(Math.round(cb + (tb - cb) * t), 0, 255);
 
         return (a << 24) | (r << 16) | (g << 8) | b;
     }

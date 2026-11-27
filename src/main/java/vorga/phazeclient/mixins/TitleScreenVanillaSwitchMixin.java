@@ -1,12 +1,12 @@
 package vorga.phazeclient.mixins;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,11 +19,11 @@ import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 @Mixin(TitleScreen.class)
 public abstract class TitleScreenVanillaSwitchMixin extends Screen {
     private static final Identifier PHAZE_MENU_SWITCH_ICON =
-            Identifier.of("phaze", "textures/menu/vanilla_main_menu.png");
+            Identifier.fromNamespaceAndPath("phaze", "textures/menu/vanilla_main_menu.png");
     @Unique
-    private ButtonWidget phaze$switchBackButton;
+    private Button phaze$switchBackButton;
 
-    protected TitleScreenVanillaSwitchMixin(Text title) {
+    protected TitleScreenVanillaSwitchMixin(Component title) {
         super(title);
     }
 
@@ -33,23 +33,23 @@ public abstract class TitleScreenVanillaSwitchMixin extends Screen {
             return;
         }
 
-        phaze$switchBackButton = this.addDrawableChild(
-                ButtonWidget.builder(
-                                Text.empty(),
+        phaze$switchBackButton = this.addRenderableWidget(
+                Button.builder(
+                                Component.empty(),
                                 button -> {
                                     MainMenuScreen.setCustomMainMenuEnabled(true);
-                                    if (this.client != null) {
-                                        this.client.setScreen(new MainMenuScreen());
+                                    if (this.minecraft != null) {
+                                        this.minecraft.setScreen(new MainMenuScreen());
                                     }
                                 }
                         )
-                        .dimensions(this.width - 28, -3, 20, 20)
+                        .bounds(this.width - 28, -3, 20, 20)
                         .build()
         );
     }
 
     @Inject(method = "render", at = @At("TAIL"))
-    private void phaze$renderSwitchButtonIcon(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$renderSwitchButtonIcon(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (MainMenuScreen.isCustomMainMenuEnabled() || phaze$switchBackButton == null || !phaze$switchBackButton.visible) {
             return;
         }
@@ -62,7 +62,7 @@ public abstract class TitleScreenVanillaSwitchMixin extends Screen {
         int tint = 0xFFFFFFFF;
         if (!UiMsdfIconAtlas.renderIcon(context, PHAZE_MENU_SWITCH_ICON, iconX, iconY, iconWidth, iconHeight, tint, true)) {
             Render2DUtil.drawTexture(
-                    context.getMatrices(),
+                    context.pose(),
                     PHAZE_MENU_SWITCH_ICON,
                     iconX,
                     iconX + iconWidth,

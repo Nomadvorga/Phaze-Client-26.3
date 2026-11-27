@@ -1,8 +1,7 @@
 package vorga.phazeclient.api.system.colorcorrection;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 import vorga.phazeclient.api.system.motionblur.PostEffectShader;
 import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
 
@@ -13,7 +12,7 @@ public class ColorCorrectionShader {
     public ColorCorrectionShader(ColorCorrection config) {
         this.config = config;
         this.shader = new PostEffectShader(
-                Identifier.of("phazeclient", "color_correction")
+                Identifier.fromNamespaceAndPath("phazeclient", "color_correction")
         );
     }
 

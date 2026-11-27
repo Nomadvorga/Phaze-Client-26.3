@@ -1,9 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -27,7 +23,7 @@ import vorga.phazeclient.implement.menu.components.implement.window.implement.se
 import vorga.phazeclient.implement.messenger.ChatWorld;
 import vorga.phazeclient.implement.waypoints.Waypoint;
 import vorga.phazeclient.implement.waypoints.WaypointStore;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -37,6 +33,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
 
 /**
  * Create / edit dialog for one waypoint, opened from the Waypoints module list
@@ -66,16 +65,16 @@ public class WaypointEditorModal extends AbstractComponent {
     private static final float DIMENSION_SLIDE = 6.0F;
     private static final int DIMENSION_SLIDE_MS = 180;
 
-    private static final Identifier CLOSE_ICON = Identifier.of("phaze", "textures/menu/cross.png");
-    private static final Identifier CHECK_ICON = Identifier.of("phaze", "textures/menu/check.png");
-    private static final Identifier NAME_ICON = Identifier.ofVanilla("textures/edit.png");
-    private static final Identifier COORDS_ICON = Identifier.of("phaze", "textures/modules/coordinates_hud.png");
-    private static final Identifier PIN_ICON = Identifier.of("phaze", "textures/modules/death_coords.png");
-    private static final Identifier DIMENSION_ICON = Identifier.of("phaze", "textures/menu/cube.png");
-    private static final Identifier DISPLAY_ICON = Identifier.of("phaze", "textures/modules/block_overlay.png");
-    private static final Identifier BRUSH_ICON = Identifier.of("phaze", "textures/menu/paintbrush.png");
-    private static final Identifier TRASH_ICON = Identifier.ofVanilla("textures/trash.png");
-    private static final Identifier SHARE_ICON = Identifier.ofVanilla("textures/share.png");
+    private static final Identifier CLOSE_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/cross.png");
+    private static final Identifier CHECK_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/check.png");
+    private static final Identifier NAME_ICON = Identifier.withDefaultNamespace("textures/edit.png");
+    private static final Identifier COORDS_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/modules/coordinates_hud.png");
+    private static final Identifier PIN_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/modules/death_coords.png");
+    private static final Identifier DIMENSION_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/cube.png");
+    private static final Identifier DISPLAY_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/modules/block_overlay.png");
+    private static final Identifier BRUSH_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/paintbrush.png");
+    private static final Identifier TRASH_ICON = Identifier.withDefaultNamespace("textures/trash.png");
+    private static final Identifier SHARE_ICON = Identifier.withDefaultNamespace("textures/share.png");
     private static final String[] DIMENSIONS = {"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"};
 
     private final Animation openAnimation = new DecelerateAnimation().setMs(200).setValue(1);
@@ -131,7 +130,7 @@ public class WaypointEditorModal extends AbstractComponent {
 
     /** A new, unsaved waypoint at the player's position, in the theme's accent colour. */
     public static Waypoint draftHere(String name) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         String dimension = ChatWorld.dimension();
         double x = client.player == null ? 0.0D : client.player.getX();
         double y = client.player == null ? 0.0D : client.player.getY();
@@ -237,7 +236,7 @@ public class WaypointEditorModal extends AbstractComponent {
     /* ---- render -------------------------------------------------------- */
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         if (!open && openAnimation.getOutputFloat() <= 0.001F) return;
         Theme.getInstance().syncLanguage();
         float progress = openAnimation.getOutputFloat();
@@ -246,14 +245,14 @@ public class WaypointEditorModal extends AbstractComponent {
             mouseX = Integer.MIN_VALUE / 4;
             mouseY = Integer.MIN_VALUE / 4;
         }
-        MatrixStack matrices = context.getMatrices();
+        PoseStack matrices = context.pose();
         rectangle.render(ShapeProperties.create(matrices, x, y, width, height)
                 .round(MENU_RADIUS).color(MenuStyle.withAlpha(0xFF000000, alpha * 0.55F)).build());
 
         float mx = modalX();
         float my = modalY();
         float scale = 0.96F + 0.04F * progress;
-        matrices.push();
+        matrices.pushPose();
         matrices.translate(mx + W / 2.0F, my + H / 2.0F, 0.0F);
         matrices.scale(scale, scale, 1.0F);
         matrices.translate(-(mx + W / 2.0F), -(my + H / 2.0F), 0.0F);
@@ -265,12 +264,12 @@ public class WaypointEditorModal extends AbstractComponent {
             renderDisplay(context, mx, my, mouseX, mouseY);
             renderFooter(context, mx, my, mouseX, mouseY);
         } finally {
-            matrices.pop();
+            matrices.popPose();
         }
     }
 
-    private void renderPanel(DrawContext context, float mx, float my) {
-        MatrixStack matrices = context.getMatrices();
+    private void renderPanel(GuiGraphics context, float mx, float my) {
+        PoseStack matrices = context.pose();
         rectangle.render(ShapeProperties.create(matrices, mx, my, W, H).round(RADIUS)
                 .color(MenuStyle.withAlpha(opaque(MenuStyle.PANEL_BG), alpha)).build());
         rectangle.render(ShapeProperties.create(matrices, mx, my, W, H).round(RADIUS)
@@ -282,7 +281,7 @@ public class WaypointEditorModal extends AbstractComponent {
                 .build());
     }
 
-    private void renderHeader(DrawContext context, float mx, float my, int mouseX, int mouseY) {
+    private void renderHeader(GuiGraphics context, float mx, float my, int mouseX, int mouseY) {
         String title = Lang.t(sending ? "waypoints.title_send"
                 : id != 0L || chatCard() ? "waypoints.title_edit" : "waypoints.title_new");
         text(context, MsdfFonts.bold(), title, TITLE_SIZE, mx + PAD, my + 12.0F, MenuStyle.TEXT_PRIMARY);
@@ -294,26 +293,26 @@ public class WaypointEditorModal extends AbstractComponent {
         }
         float hover = hover("close", inside(mouseX, mouseY, close));
         if (hover > 0.0F) {
-            rectangle.render(ShapeProperties.create(context.getMatrices(), close[0], close[1], close[2], close[3])
+            rectangle.render(ShapeProperties.create(context.pose(), close[0], close[1], close[2], close[3])
                     .round(3.5F).color(MenuStyle.withAlpha(MenuStyle.CARD_INNER, alpha * hover)).build());
         }
         UiMsdfIconAtlas.renderIconInkFitted(context, CLOSE_ICON, close[0] + close[2] / 2.0F, close[1] + close[3] / 2.0F,
                 6.5F, 6.5F, MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.TEXT_MUTED, MenuStyle.TEXT_PRIMARY, hover), alpha));
     }
 
-    private void renderName(DrawContext context, float mx, float my) {
+    private void renderName(GuiGraphics context, float mx, float my) {
         sectionLabel(context, NAME_ICON, Lang.t("waypoints.name"), mx + PAD, my + 32.0F);
-        nameField.render(context.getMatrices(), mx + PAD, my + 42.0F, W - PAD * 2.0F,
+        nameField.render(context.pose(), mx + PAD, my + 42.0F, W - PAD * 2.0F,
                 Lang.t("waypoints.name_placeholder"), alpha);
         divider(context, mx + PAD, my + 68.0F, W - PAD * 2.0F);
     }
 
-    private void renderCoordinates(DrawContext context, float mx, float my, int mouseX, int mouseY) {
-        MatrixStack matrices = context.getMatrices();
+    private void renderCoordinates(GuiGraphics context, float mx, float my, int mouseX, int mouseY) {
+        PoseStack matrices = context.pose();
         sectionLabel(context, COORDS_ICON, Lang.t("waypoints.coordinates"), mx + PAD, my + 76.0F);
 
         float[] current = currentButton(mx, my);
-        boolean available = MinecraftClient.getInstance().player != null && WaypointStore.currentWorldKey() != null;
+        boolean available = Minecraft.getInstance().player != null && WaypointStore.currentWorldKey() != null;
         float hover = hover("current", available && inside(mouseX, mouseY, current));
         if (hover > 0.0F) {
             rectangle.render(ShapeProperties.create(matrices, current[0], current[1], current[2], current[3])
@@ -339,8 +338,8 @@ public class WaypointEditorModal extends AbstractComponent {
     }
 
     /** "<  Overworld  >" like the module mode settings: the arrows at the edges cycle, the name slides. */
-    private void renderDimensionSelector(DrawContext context, float[] box, int mouseX, int mouseY) {
-        MatrixStack matrices = context.getMatrices();
+    private void renderDimensionSelector(GuiGraphics context, float[] box, int mouseX, int mouseY) {
+        PoseStack matrices = context.pose();
         rectangle.render(ShapeProperties.create(matrices, box[0], box[1], box[2], box[3])
                 .round(4.0F).thickness(1.5F)
                 .outlineColor(MenuStyle.withAlpha(MenuStyle.BORDER, alpha))
@@ -368,7 +367,7 @@ public class WaypointEditorModal extends AbstractComponent {
         }
     }
 
-    private void dimensionLabelAt(DrawContext context, String value, float areaX, float areaW, float textY,
+    private void dimensionLabelAt(GuiGraphics context, String value, float areaX, float areaW, float textY,
                                   float slide, float opacity) {
         String label = fitBold(dimensionLabel(value), areaW, DIMENSION_TEXT);
         float labelX = areaX + (areaW - MsdfFonts.bold().getWidth(label, DIMENSION_TEXT)) / 2.0F + slide;
@@ -406,7 +405,7 @@ public class WaypointEditorModal extends AbstractComponent {
         dimensionSlide.setDirection(Direction.FORWARDS);
     }
 
-    private void renderDisplay(DrawContext context, float mx, float my, int mouseX, int mouseY) {
+    private void renderDisplay(GuiGraphics context, float mx, float my, int mouseX, int mouseY) {
         sectionLabel(context, DISPLAY_ICON, Lang.t("waypoints.display"), mx + PAD, my + 124.0F);
         float col2 = mx + PAD + LEFT_W / 2.0F + 4.0F;
         check(context, "text", Lang.t("waypoints.show_text"), mx + PAD, my + 140.0F, showText, mouseX, mouseY);
@@ -414,7 +413,7 @@ public class WaypointEditorModal extends AbstractComponent {
         check(context, "beam", Lang.t("waypoints.show_beam"), mx + PAD, my + 156.0F, showBeam, mouseX, mouseY);
         check(context, "distance", Lang.t("waypoints.show_distance"), col2, my + 156.0F, showDistance, mouseX, mouseY);
 
-        MatrixStack matrices = context.getMatrices();
+        PoseStack matrices = context.pose();
         float rightX = rightColumnX(mx);
         text(context, MsdfFonts.bold(), Lang.t("waypoints.color"), SECTION_SIZE, rightX, my + 124.0F, MenuStyle.TEXT_MUTED);
         float[] swatch = swatch(mx, my);
@@ -437,7 +436,7 @@ public class WaypointEditorModal extends AbstractComponent {
                 MenuStyle.centerMsdfTextY(5.6F, change[1], change[3]), changeText);
     }
 
-    private void renderFooter(DrawContext context, float mx, float my, int mouseX, int mouseY) {
+    private void renderFooter(GuiGraphics context, float mx, float my, int mouseX, int mouseY) {
         float footerY = my + H - PAD - BUTTON_H;
         String info = error != null ? error : createdLabel();
         text(context, MsdfFonts.medium(), fit(info, W - PAD * 2.0F - 130.0F, 5.8F), 5.8F, mx + PAD,
@@ -456,15 +455,15 @@ public class WaypointEditorModal extends AbstractComponent {
 
     /* ---- pieces ------------------------------------------------------- */
 
-    private void sectionLabel(DrawContext context, Identifier icon, String label, float labelX, float labelY) {
+    private void sectionLabel(GuiGraphics context, Identifier icon, String label, float labelX, float labelY) {
         UiMsdfIconAtlas.renderIconInkFitted(context, icon, labelX + 3.5F, labelY + SECTION_SIZE / 2.0F - 0.3F,
                 6.5F, 6.5F, MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, alpha));
         text(context, MsdfFonts.bold(), label, SECTION_SIZE, labelX + 10.0F, labelY, MenuStyle.TEXT_PRIMARY);
     }
 
-    private void check(DrawContext context, String key, String label, float checkX, float checkY, boolean on,
+    private void check(GuiGraphics context, String key, String label, float checkX, float checkY, boolean on,
                        int mouseX, int mouseY) {
-        MatrixStack matrices = context.getMatrices();
+        PoseStack matrices = context.pose();
         float hover = hover("check:" + key, MathUtil.isHovered(mouseX, mouseY, checkX, checkY - 2.0F, checkWidth(), CHECK_SIZE + 4.0F));
         float state = state("check:" + key, on);
         int fill = MenuStyle.mix(MenuStyle.mix(MenuStyle.CARD_INNER, 0xFFFFFFFF, hover * 0.05F), MenuStyle.CHIP_ACTIVE, state);
@@ -486,13 +485,13 @@ public class WaypointEditorModal extends AbstractComponent {
         return LEFT_W / 2.0F - 6.0F;
     }
 
-    private void actionButton(DrawContext context, String key, float[] bounds, Identifier icon, String label,
+    private void actionButton(GuiGraphics context, String key, float[] bounds, Identifier icon, String label,
                               int tone, int mouseX, int mouseY) {
         float hover = hover(key, inside(mouseX, mouseY, bounds));
         int base = opaque(MenuStyle.PANEL_BG);
         int fill = MenuStyle.mix(base, tone, 0.18F + hover * 0.14F);
         int border = MenuStyle.mix(base, tone, 0.32F + hover * 0.25F);
-        rectangle.render(ShapeProperties.create(context.getMatrices(), bounds[0], bounds[1], bounds[2], bounds[3])
+        rectangle.render(ShapeProperties.create(context.pose(), bounds[0], bounds[1], bounds[2], bounds[3])
                 .round(4.0F).thickness(1.2F)
                 .outlineColor(MenuStyle.withAlpha(border, alpha))
                 .color(MenuStyle.withAlpha(fill, alpha)).build());
@@ -505,14 +504,14 @@ public class WaypointEditorModal extends AbstractComponent {
                 MenuStyle.centerMsdfTextY(BODY_SIZE, bounds[1], bounds[3]), textColor);
     }
 
-    private void divider(DrawContext context, float lineX, float lineY, float lineW) {
-        rectangle.render(ShapeProperties.create(context.getMatrices(), lineX, lineY, lineW, 0.8F)
+    private void divider(GuiGraphics context, float lineX, float lineY, float lineW) {
+        rectangle.render(ShapeProperties.create(context.pose(), lineX, lineY, lineW, 0.8F)
                 .color(MenuStyle.withAlpha(MenuStyle.BORDER, alpha)).build());
     }
 
-    private void text(DrawContext context, MsdfFont font, String value, float size, float textX, float textY, int color) {
+    private void text(GuiGraphics context, MsdfFont font, String value, float size, float textX, float textY, int color) {
         MsdfRenderer.renderText(font, value, size, MenuStyle.withAlpha(color, alpha),
-                context.getMatrices().peek().getPositionMatrix(), textX, textY, 0.0F);
+                context.pose().last().pose(), textX, textY, 0.0F);
     }
 
     private static String fit(String value, float maxWidth, float size) {
@@ -682,7 +681,7 @@ public class WaypointEditorModal extends AbstractComponent {
     /* ---- actions ------------------------------------------------------ */
 
     private void setToCurrent() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         // A chat card is keyed by server alone and carries its anarchy; a local waypoint's key holds both.
         String key = onSubmit != null ? ChatWorld.serverKey() : WaypointStore.currentWorldKey();
         String here = ChatWorld.dimension();

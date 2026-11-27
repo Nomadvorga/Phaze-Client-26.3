@@ -6,16 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.resource.DefaultResourcePack;
-import net.minecraft.resource.InputSupplier;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.resource.ResourcePackProfile;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
@@ -34,6 +25,14 @@ import java.util.TreeMap;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.VanillaPackResources;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.resources.IoSupplier;
 
 /**
  * One-shot, bounded asset inspection, independent of the enabled resource stack.
@@ -54,7 +53,7 @@ public final class PackPreviewAssets {
     private static final long MAX_CUSTOM_PIXELS = 64L * 1024 * 1024;
     private static final long MAX_CUSTOM_BYTES = 128L * 1024 * 1024;
     private static final AtomicLong SERIAL = new AtomicLong();
-    private static final ResourceType TYPE = ResourceType.CLIENT_RESOURCES;
+    private static final PackType TYPE = PackType.CLIENT_RESOURCES;
     private static final List<String> FIXED_BLOCKS = List.of("dirt", "oak_log", "grass_block_top", "sand");
 
     private PackPreviewAssets() {
@@ -68,23 +67,23 @@ public final class PackPreviewAssets {
     public record Features(boolean animations, boolean lightmap, boolean sounds) {
     }
 
-    static LoadRequest request(MinecraftClient client, String packId) {
+    static LoadRequest request(Minecraft client, String packId) {
         if (client == null || packId == null) {
             throw new IllegalArgumentException("client and packId are required");
         }
-        return new LoadRequest(client, packId, client.getResourcePackManager().getProfile(packId),
-                client.getDefaultResourcePack());
+        return new LoadRequest(client, packId, client.getResourcePackRepository().getPack(packId),
+                client.getVanillaPackResources());
     }
 
-    record LoadRequest(MinecraftClient client, String packId, ResourcePackProfile profile, DefaultResourcePack vanilla) {
+    record LoadRequest(Minecraft client, String packId, Pack profile, VanillaPackResources vanilla) {
         Prepared decode(BooleanSupplier cancelled) {
             Loader loader = new Loader(client, packId, vanilla, cancelled);
-            ResourcePack pack = null;
+            PackResources pack = null;
             try {
                 loader.checkCancelled();
                 if (profile != null) {
                     try {
-                        pack = profile.createResourcePack();
+                        pack = profile.open();
                     } catch (CancellationException e) {
                         throw e;
                     } catch (RuntimeException e) {
@@ -135,13 +134,13 @@ public final class PackPreviewAssets {
                 NativeImage image = images.get(uploaded);
                 long size = (long) image.getWidth() * image.getHeight() * 4;
                 if (bytes + size > maxBytes) break;
-                NativeImageBackedTexture texture = null;
+                DynamicTexture texture = null;
                 try {
-                    texture = new NativeImageBackedTexture(image);
-                    data.client.getTextureManager().registerTexture(data.owned.get(uploaded), texture);
+                    texture = new DynamicTexture(image);
+                    data.client.getTextureManager().register(data.owned.get(uploaded), texture);
                 } catch (RuntimeException | Error e) {
                     if (texture != null) {
-                        data.client.getTextureManager().destroyTexture(data.owned.get(uploaded));
+                        data.client.getTextureManager().release(data.owned.get(uploaded));
                         texture.close();
                     } else {
                         image.close();
@@ -172,7 +171,7 @@ public final class PackPreviewAssets {
             closed = true;
             data.closed = true;
             for (int i = 0; i < uploaded; i++) {
-                data.client.getTextureManager().destroyTexture(data.owned.get(i));
+                data.client.getTextureManager().release(data.owned.get(i));
             }
             for (NativeImage image : images) {
                 if (image != null) image.close();
@@ -182,7 +181,7 @@ public final class PackPreviewAssets {
     }
 
     /** Inspect flags without a client, GPU, enabled packs, or texture uploads. */
-    public static Features inspectFeatures(ResourcePack pack) {
+    public static Features inspectFeatures(PackResources pack) {
         Loader loader = new Loader(pack);
         loader.scan();
         loader.detectFeatures();
@@ -191,7 +190,7 @@ public final class PackPreviewAssets {
 
     /** All collections are immutable. A Sprite's id is valid only until this handle is closed. */
     public static final class Data implements AutoCloseable {
-        private final MinecraftClient client;
+        private final Minecraft client;
         private final String packId;
         private final List<List<Sprite>> blockBatches;
         private final Map<String, Sprite> items;
@@ -252,14 +251,14 @@ public final class PackPreviewAssets {
             if (!closed) {
                 closed = true;
                 for (Identifier id : owned) {
-                    client.getTextureManager().destroyTexture(id);
+                    client.getTextureManager().release(id);
                 }
             }
         }
     }
 
     /** Opens a profile directly even when disabled. Missing/broken profiles still produce vanilla previews. */
-    public static Data load(MinecraftClient client, String packId) {
+    public static Data load(Minecraft client, String packId) {
         try (Prepared prepared = request(client, packId).decode(() -> false)) {
             prepared.upload(Integer.MAX_VALUE, Long.MAX_VALUE);
             return prepared.takeData();
@@ -267,18 +266,18 @@ public final class PackPreviewAssets {
     }
 
     private static final class Loader {
-        private final MinecraftClient client;
+        private final Minecraft client;
         private final String packId;
-        private final DefaultResourcePack vanilla;
+        private final VanillaPackResources vanilla;
         private final BooleanSupplier cancelled;
         private final String texturePrefix = "pack_preview_assets/" + SERIAL.incrementAndGet() + "/";
-        private final TreeMap<Identifier, InputSupplier<InputStream>> resources = new TreeMap<>(Comparator.comparing(Identifier::toString));
+        private final TreeMap<Identifier, IoSupplier<InputStream>> resources = new TreeMap<>(Comparator.comparing(Identifier::toString));
         private final Map<Integer, Integer> widths = new TreeMap<>();
         private final Set<String> measured = new HashSet<>();
         private final List<String> diagnostics = new ArrayList<>();
         private final List<Identifier> owned = new ArrayList<>();
         private final List<NativeImage> images = new ArrayList<>();
-        private ResourcePack pack;
+        private PackResources pack;
         private long customPixels;
         private long customBytesRead;
         private long textureBytes;
@@ -286,14 +285,14 @@ public final class PackPreviewAssets {
         private boolean lightmap;
         private boolean sounds;
 
-        private Loader(MinecraftClient client, String packId, DefaultResourcePack vanilla, BooleanSupplier cancelled) {
+        private Loader(Minecraft client, String packId, VanillaPackResources vanilla, BooleanSupplier cancelled) {
             this.client = client;
             this.packId = packId;
             this.vanilla = vanilla;
             this.cancelled = cancelled;
         }
 
-        private Loader(ResourcePack pack) {
+        private Loader(PackResources pack) {
             this.client = null;
             this.packId = "feature-inspection";
             this.vanilla = null;
@@ -307,14 +306,14 @@ public final class PackPreviewAssets {
             Map<String, Sprite> items = new LinkedHashMap<>();
             for (Map.Entry<String, String> entry : PackPreviewAssetLogic.itemPaths().entrySet()) {
                 checkCancelled();
-                try (Image image = preferred(Identifier.ofVanilla(entry.getValue()), true)) {
+                try (Image image = preferred(Identifier.withDefaultNamespace(entry.getValue()), true)) {
                     items.put(entry.getKey(), register(image));
                 }
             }
             List<Sprite> hearts = loadHearts();
             Map<String, Sprite> particles = new LinkedHashMap<>();
             for (String name : List.of("critical_hit", "enchanted_hit")) {
-                try (Image image = preferred(Identifier.ofVanilla("textures/particle/" + name + ".png"), false)) {
+                try (Image image = preferred(Identifier.withDefaultNamespace("textures/particle/" + name + ".png"), false)) {
                     particles.put(name, register(image));
                 }
             }
@@ -358,7 +357,7 @@ public final class PackPreviewAssets {
                     checkCancelled();
                     // Actual API: the second argument is a namespace, the third is a path prefix.
                     try {
-                        ResourcePack.ResultConsumer collect = (id, supplier) -> {
+                        PackResources.ResourceOutput collect = (id, supplier) -> {
                             checkCancelled();
                             if (!relevant(id.getPath())) {
                                 return;
@@ -378,10 +377,10 @@ public final class PackPreviewAssets {
                         // supported directories explicitly for folder AND ZIP packs.
                         for (String prefix : List.of("textures", "sounds", "optifine/lightmap", "mcpatcher/lightmap")) {
                             checkCancelled();
-                            pack.findResources(TYPE, namespace, prefix, collect);
+                            pack.listResources(TYPE, namespace, prefix, collect);
                         }
-                        Identifier soundsJson = Identifier.of(namespace, "sounds.json");
-                        InputSupplier<InputStream> definitions = pack.open(TYPE, soundsJson);
+                        Identifier soundsJson = Identifier.fromNamespaceAndPath(namespace, "sounds.json");
+                        IoSupplier<InputStream> definitions = pack.getResource(TYPE, soundsJson);
                         if (definitions != null) {
                             collect.accept(soundsJson, definitions);
                         }
@@ -418,7 +417,7 @@ public final class PackPreviewAssets {
                     continue;
                 }
                 String key = id.getNamespace() + ":" + path;
-                candidates.putIfAbsent(key, Identifier.of(key));
+                candidates.putIfAbsent(key, Identifier.parse(key));
             }
             List<Image> selected = new ArrayList<>();
             int changed = 0;
@@ -437,12 +436,12 @@ public final class PackPreviewAssets {
                         }
                         rememberWidth(custom);
                         boolean different;
-                        Identifier canonical = Identifier.of(key);
+                        Identifier canonical = Identifier.parse(key);
                         try (Raw base = raw(canonical, false)) {
                             different = base == null || !Arrays.equals(custom.encoded, base.encoded)
                                     && !PackPreviewAssetLogic.samePixels(custom.pixels.getWidth(), custom.pixels.getHeight(),
-                                    custom.pixels.copyPixelsArgb(), base.pixels.getWidth(), base.pixels.getHeight(),
-                                    base.pixels.copyPixelsArgb());
+                                    custom.pixels.getPixels(), base.pixels.getWidth(), base.pixels.getHeight(),
+                                    base.pixels.getPixels());
                         }
                         if (different) {
                             changed++;
@@ -456,7 +455,7 @@ public final class PackPreviewAssets {
                     // Deliberately vanilla: one to three changed blocks must not leak into this fixed set.
                     List<Sprite> fixed = new ArrayList<>(4);
                     for (String name : FIXED_BLOCKS) {
-                        try (Image image = fallback(Identifier.ofVanilla("textures/block/" + name + ".png"))) {
+                        try (Image image = fallback(Identifier.withDefaultNamespace("textures/block/" + name + ".png"))) {
                             fixed.add(register(image));
                         }
                     }
@@ -491,7 +490,7 @@ public final class PackPreviewAssets {
 
         private Raw customRaw(Identifier canonical) {
             for (String path : PackPreviewAssetLogic.aliases(canonical.getPath())) {
-                Raw raw = raw(Identifier.of(canonical.getNamespace(), path), true);
+                Raw raw = raw(Identifier.fromNamespaceAndPath(canonical.getNamespace(), path), true);
                 if (raw != null) {
                     return raw;
                 }
@@ -509,7 +508,7 @@ public final class PackPreviewAssets {
             NativeImage image = new NativeImage(16, 16, true);
             for (int y = 0; y < 16; y++) {
                 for (int x = 0; x < 16; x++) {
-                    image.setColorArgb(x, y, ((x / 4 + y / 4) & 1) == 0 ? 0xFFFF00FF : 0xFF151515);
+                    image.setPixel(x, y, ((x / 4 + y / 4) & 1) == 0 ? 0xFFFF00FF : 0xFF151515);
                 }
             }
             return new Image(image, 16, 16, false);
@@ -535,7 +534,7 @@ public final class PackPreviewAssets {
                     }
                     // Resolve modern before legacy aliases, independently of enumeration order.
                     for (String alias : PackPreviewAssetLogic.aliases(path)) {
-                        try (Raw raw = raw(Identifier.of(id.getNamespace(), alias), true)) {
+                        try (Raw raw = raw(Identifier.fromNamespaceAndPath(id.getNamespace(), alias), true)) {
                             if (raw != null) {
                                 rememberWidth(raw);
                                 break;
@@ -588,7 +587,7 @@ public final class PackPreviewAssets {
 
         private byte[] bytes(Identifier id, boolean custom, int limit) {
             checkCancelled();
-            ResourcePack source = custom ? pack : vanilla;
+            PackResources source = custom ? pack : vanilla;
             if (source == null) {
                 return null;
             }
@@ -598,9 +597,9 @@ public final class PackPreviewAssets {
                 return null;
             }
             try {
-                InputSupplier<InputStream> supplier = custom ? resources.get(id) : null;
+                IoSupplier<InputStream> supplier = custom ? resources.get(id) : null;
                 if (supplier == null) {
-                    supplier = source.open(TYPE, id);
+                    supplier = source.getResource(TYPE, id);
                 }
                 if (supplier == null) {
                     return null;
@@ -656,7 +655,7 @@ public final class PackPreviewAssets {
         }
 
         private Frame frameInfo(Identifier id, boolean custom, int width, int height) {
-            JsonObject metadata = json(Identifier.of(id.getNamespace(), id.getPath() + ".mcmeta"), custom);
+            JsonObject metadata = json(Identifier.fromNamespaceAndPath(id.getNamespace(), id.getPath() + ".mcmeta"), custom);
             JsonObject animation = animation(metadata);
             int frameWidth = width;
             int frameHeight = height;
@@ -701,7 +700,7 @@ public final class PackPreviewAssets {
             NativeImage result = new NativeImage(width, height, true);
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
-                    result.setColorArgb(x, y, raw.pixels.getColorArgb(f.x + x * f.width / width, f.y + y * f.height / height));
+                    result.setPixel(x, y, raw.pixels.getPixel(f.x + x * f.width / width, f.y + y * f.height / height));
                 }
             }
             return new Image(result, f.width, f.height, custom);
@@ -710,7 +709,7 @@ public final class PackPreviewAssets {
         private Sprite register(Image image) {
             // The decoded copy belongs to Prepared until a texture takes ownership.
             NativeImage copy = new NativeImage(image.pixels.getWidth(), image.pixels.getHeight(), true);
-            Identifier id = Identifier.of("phaze", texturePrefix + owned.size());
+            Identifier id = Identifier.fromNamespaceAndPath("phaze", texturePrefix + owned.size());
             try {
                 copy.copyFrom(image.pixels);
                 images.add(copy);
@@ -740,14 +739,14 @@ public final class PackPreviewAssets {
         }
 
         private Image heartLayer(String name, int legacyX) {
-            Identifier modern = Identifier.ofVanilla("textures/gui/sprites/hud/heart/" + name + ".png");
+            Identifier modern = Identifier.withDefaultNamespace("textures/gui/sprites/hud/heart/" + name + ".png");
             try (Raw custom = raw(modern, true)) {
                 if (custom != null) {
                     return frame(custom, true);
                 }
             }
             // Classic icons.png: empty (16,0), full (52,0), half (61,0), each 9x9 on a 256x256 sheet.
-            try (Raw atlas = raw(Identifier.ofVanilla("textures/gui/icons.png"), true)) {
+            try (Raw atlas = raw(Identifier.withDefaultNamespace("textures/gui/icons.png"), true)) {
                 if (atlas != null && atlas.pixels.getWidth() % 256 == 0 && atlas.pixels.getHeight() % 256 == 0) {
                     int sx = atlas.pixels.getWidth() / 256;
                     int sy = atlas.pixels.getHeight() / 256;
@@ -764,11 +763,11 @@ public final class PackPreviewAssets {
             NativeImage result = new NativeImage(width, height, true);
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
-                    int background = container.pixels.getColorArgb(x * container.pixels.getWidth() / width,
+                    int background = container.pixels.getPixel(x * container.pixels.getWidth() / width,
                             y * container.pixels.getHeight() / height);
-                    int foreground = fill.pixels.getColorArgb(x * fill.pixels.getWidth() / width,
+                    int foreground = fill.pixels.getPixel(x * fill.pixels.getWidth() / width,
                             y * fill.pixels.getHeight() / height);
-                    result.setColorArgb(x, y, PackPreviewAssetLogic.over(background, foreground));
+                    result.setPixel(x, y, PackPreviewAssetLogic.over(background, foreground));
                 }
             }
             return new Image(result, Math.max(container.originalWidth, fill.originalWidth),
@@ -796,7 +795,7 @@ public final class PackPreviewAssets {
                         note("Animation metadata scan limited to " + MAX_CANDIDATES);
                         continue;
                     }
-                    Identifier png = Identifier.of(id.getNamespace(), path.substring(0, path.length() - 7));
+                    Identifier png = Identifier.fromNamespaceAndPath(id.getNamespace(), path.substring(0, path.length() - 7));
                     int[] size = pngSize(header(png, 24));
                     if (size != null) {
                         JsonObject anim = animation(json(id, true));
@@ -812,9 +811,9 @@ public final class PackPreviewAssets {
                 return null;
             }
             try {
-                InputSupplier<InputStream> supplier = resources.get(id);
+                IoSupplier<InputStream> supplier = resources.get(id);
                 if (supplier == null) {
-                    supplier = pack.open(TYPE, id);
+                    supplier = pack.getResource(TYPE, id);
                 }
                 if (supplier != null) {
                     try (InputStream stream = supplier.get()) {

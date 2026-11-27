@@ -1,7 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
 import vorga.phazeclient.api.feature.module.setting.implement.MultiColorSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
@@ -14,6 +12,9 @@ import vorga.phazeclient.implement.menu.components.implement.window.implement.se
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphics;
+
 public class MultiColorComponent extends AbstractSettingComponent {
     private final MultiColorSetting setting;
 
@@ -23,7 +24,7 @@ public class MultiColorComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         var labelFont = GuiFonts.getSize(14, INTER_BOLD);
 
@@ -34,7 +35,7 @@ public class MultiColorComponent extends AbstractSettingComponent {
             return;
         }
 
-        MatrixStack matrix = context.getMatrices();
+        PoseStack matrix = context.pose();
 
         int colorCount = setting.getColorCount();
         height = ROW_HEIGHT;

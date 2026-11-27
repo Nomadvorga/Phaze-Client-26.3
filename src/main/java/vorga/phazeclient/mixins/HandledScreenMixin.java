@@ -1,16 +1,6 @@
 package vorga.phazeclient.mixins;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.component.type.ContainerComponent;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -29,9 +19,19 @@ import vorga.phazeclient.implement.features.modules.other.ShulkerPreview;
 
 import java.util.HashSet;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 
 /**
- * Consolidated mixin for {@link HandledScreen}, merging the previous
+ * Consolidated mixin for {@link AbstractContainerScreen}, merging the previous
  * sibling mixins (ItemScroller, ShulkerPreview, MaceIndicator,
  * ItemHighlighter, HealingHelper).
  * Each original injector is preserved with a unique {@code phaze$}
@@ -42,21 +42,21 @@ import java.util.Set;
  * helper {@link #phaze$paintInventoryFills} that all three call into
  * with their own per-stack colour function.
  */
-@Mixin(HandledScreen.class)
+@Mixin(AbstractContainerScreen.class)
 public abstract class HandledScreenMixin {
 
     // ---------------------------------------------------------------
     // Shared shadows
     // ---------------------------------------------------------------
 
-    @Shadow protected int x;
-    @Shadow protected int y;
+    @Shadow protected int leftPos;
+    @Shadow protected int topPos;
 
-    @Shadow @Nullable protected Slot focusedSlot;
+    @Shadow @Nullable protected Slot hoveredSlot;
 
-    @Shadow @Nullable protected abstract Slot getSlotAt(double x, double y);
+    @Shadow @Nullable protected abstract Slot getHoveredSlot(double x, double y);
 
-    @Shadow protected abstract void onMouseClick(@Nullable Slot slot, int slotId, int button, SlotActionType actionType);
+    @Shadow protected abstract void slotClicked(@Nullable Slot slot, int slotId, int button, ContainerInput actionType);
 
     @Unique
     private static void phaze$resetGuiRenderState() {
@@ -86,7 +86,7 @@ public abstract class HandledScreenMixin {
             phaze$shiftDragActive = false;
             return;
         }
-        if ((Object) this instanceof net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen) {
+        if ((Object) this instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen) {
             phaze$shiftDragActive = false;
             phaze$transferredSlots.clear();
             return;
@@ -138,7 +138,7 @@ public abstract class HandledScreenMixin {
     }
 
     @Inject(method = "render", at = @At("HEAD"))
-    private void phaze$processShiftDragWhileHovering(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$processShiftDragWhileHovering(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         phaze$tryShiftDragTransfer(mouseX, mouseY);
     }
 
@@ -146,17 +146,17 @@ public abstract class HandledScreenMixin {
     // ShulkerPreview: replace vanilla tooltip with a 9x3 grid
     // ---------------------------------------------------------------
 
-    @Inject(method = "drawMouseoverTooltip", at = @At("HEAD"), cancellable = true)
-    private void phaze$suppressShulkerVanillaTooltip(DrawContext context, int mouseX, int mouseY, CallbackInfo ci) {
+    @Inject(method = "renderTooltip", at = @At("HEAD"), cancellable = true)
+    private void phaze$suppressShulkerVanillaTooltip(GuiGraphics context, int mouseX, int mouseY, CallbackInfo ci) {
         ShulkerPreview module = ShulkerPreview.getInstance();
         if (module == null || !module.isEnabled() || !module.shouldShow()) {
             return;
         }
-        if (focusedSlot == null) {
+        if (hoveredSlot == null) {
             return;
         }
-        ItemStack stack = focusedSlot.getStack();
-        ContainerComponent container = module.extractContainer(stack);
+        ItemStack stack = hoveredSlot.getItem();
+        ItemContainerContents container = module.extractContainer(stack);
         if (container == null) {
             return;
         }
@@ -164,16 +164,16 @@ public abstract class HandledScreenMixin {
     }
 
     @Inject(method = "render", at = @At("TAIL"))
-    private void phaze$drawShulkerPreview(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$drawShulkerPreview(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         ShulkerPreview module = ShulkerPreview.getInstance();
         if (module == null || !module.isEnabled() || !module.shouldShow()) {
             return;
         }
-        if (focusedSlot == null) {
+        if (hoveredSlot == null) {
             return;
         }
-        ItemStack stack = focusedSlot.getStack();
-        ContainerComponent container = module.extractContainer(stack);
+        ItemStack stack = hoveredSlot.getItem();
+        ItemContainerContents container = module.extractContainer(stack);
         if (container == null) {
             return;
         }
@@ -185,17 +185,17 @@ public abstract class HandledScreenMixin {
     // ---------------------------------------------------------------
 
     @Inject(method = "render", at = @At("HEAD"))
-    private void phaze$resetStateAtRenderHead(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$resetStateAtRenderHead(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         phaze$resetGuiRenderState();
     }
 
-    @Inject(method = "drawSlot", at = @At("HEAD"))
-    private void phaze$resetStateBeforeSlot(DrawContext context, Slot slot, CallbackInfo ci) {
+    @Inject(method = "renderSlot", at = @At("HEAD"))
+    private void phaze$resetStateBeforeSlot(GuiGraphics context, Slot slot, CallbackInfo ci) {
         phaze$resetGuiRenderState();
     }
 
     @Inject(method = "render", at = @At("RETURN"))
-    private void phaze$drawUtilityHighlights(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$drawUtilityHighlights(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         HealingHelper healing = HealingHelper.getInstance();
         ItemHighlighter highlighter = ItemHighlighter.getInstance();
         MaceIndicator mace = MaceIndicator.getInstance();
@@ -225,26 +225,26 @@ public abstract class HandledScreenMixin {
      */
     @Unique
     private void phaze$paintInventoryUtilityFills(
-            DrawContext context,
+            GuiGraphics context,
             HealingHelper healing,
             ItemHighlighter highlighter,
             MaceIndicator mace
     ) {
-        HandledScreen<?> self = (HandledScreen<?>) (Object) this;
-        ScreenHandler handler = self.getScreenHandler();
+        AbstractContainerScreen<?> self = (AbstractContainerScreen<?>) (Object) this;
+        AbstractContainerMenu handler = self.getMenu();
         if (handler == null) {
             return;
         }
 
-        context.draw();
+        context.flush();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        PlayerInventory playerInventory = client != null && client.player != null ? client.player.getInventory() : null;
+        Minecraft client = Minecraft.getInstance();
+        Inventory playerInventory = client != null && client.player != null ? client.player.getInventory() : null;
         boolean paintedPlayerSlots = false;
         if (playerInventory != null) {
             for (Slot slot : handler.slots) {
@@ -266,30 +266,30 @@ public abstract class HandledScreenMixin {
             }
         }
 
-        context.draw();
+        context.flush();
         RenderSystem.depthMask(true);
         phaze$resetGuiRenderState();
     }
 
     @Unique
-    private boolean phaze$isMainPlayerSlot(Slot slot, PlayerInventory playerInventory) {
+    private boolean phaze$isMainPlayerSlot(Slot slot, Inventory playerInventory) {
         return slot != null
-                && slot.inventory == playerInventory
-                && slot.getIndex() >= 0
-                && slot.getIndex() < 36;
+                && slot.container == playerInventory
+                && slot.getContainerSlot() >= 0
+                && slot.getContainerSlot() < 36;
     }
 
     @Unique
     private void phaze$paintUtilitySlot(
-            DrawContext context,
+            GuiGraphics context,
             Slot slot,
             HealingHelper healing,
             ItemHighlighter highlighter,
             MaceIndicator mace
     ) {
-        ItemStack stack = slot.getStack();
-        int sx = x + slot.x;
-        int sy = y + slot.y;
+        ItemStack stack = slot.getItem();
+        int sx = leftPos + slot.x;
+        int sy = topPos + slot.y;
         if (healing != null) {
             phaze$fillUtilitySlot(context, sx, sy, healing.colorForPreparedStack(stack));
         }
@@ -302,7 +302,7 @@ public abstract class HandledScreenMixin {
     }
 
     @Unique
-    private static void phaze$fillUtilitySlot(DrawContext context, int x, int y, int color) {
+    private static void phaze$fillUtilitySlot(GuiGraphics context, int x, int y, int color) {
         if ((color & 0xFF000000) != 0) {
             context.fill(x, y, x + 16, y + 16, color);
         }
@@ -311,18 +311,18 @@ public abstract class HandledScreenMixin {
     @Unique
     private boolean phaze$tryShiftDragTransfer(double mouseX, double mouseY) {
         ItemScroller mod = ItemScroller.getInstance();
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (mod == null || !mod.isEnabled() || !ServerUtil.isItemScrollerSupported() || client == null || client.getWindow() == null) {
             phaze$shiftDragActive = false;
             return false;
         }
-        if ((Object) this instanceof net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen) {
+        if ((Object) this instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen) {
             phaze$shiftDragActive = false;
             phaze$transferredSlots.clear();
             return false;
         }
 
-        boolean leftPressed = GLFW.glfwGetMouseButton(client.getWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+        boolean leftPressed = GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
         if (!phaze$shiftDragActive || !leftPressed || !Screen.hasShiftDown()) {
             if (!leftPressed) {
                 phaze$shiftDragActive = false;
@@ -336,12 +336,12 @@ public abstract class HandledScreenMixin {
             return false;
         }
 
-        Slot slot = getSlotAt(mouseX, mouseY);
-        if (slot == null || !slot.hasStack()) {
+        Slot slot = getHoveredSlot(mouseX, mouseY);
+        if (slot == null || !slot.hasItem()) {
             return false;
         }
 
-        int transferSlotId = slot.id;
+        int transferSlotId = slot.index;
         if (phaze$transferredSlots.contains(transferSlotId)) {
             return false;
         }
@@ -362,12 +362,12 @@ public abstract class HandledScreenMixin {
             return false;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) {
             return false;
         }
 
-        onMouseClick(slot, slot.id, 0, SlotActionType.QUICK_MOVE);
+        slotClicked(slot, slot.index, 0, ContainerInput.QUICK_MOVE);
         return true;
     }
 }

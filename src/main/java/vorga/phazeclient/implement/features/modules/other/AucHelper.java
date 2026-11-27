@@ -1,8 +1,8 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -88,20 +88,20 @@ public final class AucHelper extends Module {
             return;
         }
 
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null || mc.getNetworkHandler() == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.getConnection() == null) {
             return;
         }
         // Don't fire while the user is typing in a chat / sign / book
         // GUI - that would inject a spurious slash command in the
         // middle of whatever they're authoring.
-        if (mc.currentScreen != null) {
+        if (mc.screen != null) {
             return;
         }
 
-        ItemStack stack = mc.player.getMainHandStack();
+        ItemStack stack = mc.player.getMainHandItem();
         if (stack == null || stack.isEmpty()) {
-            mc.player.sendMessage(Text.literal("§c[Auc Helper] hand is empty"), true);
+            mc.player.displayClientMessage(Component.literal("§c[Auc Helper] hand is empty"), true);
             return;
         }
 
@@ -110,12 +110,12 @@ public final class AucHelper extends Module {
         // search field clean - some servers' tooltips have colour
         // codes baked into custom item names, which would otherwise
         // leak into the auction query as literal '§'-codes.
-        String rawName = stack.getName().getString();
+        String rawName = stack.getHoverName().getString();
         String query = rawName.replaceAll("\u00A7.", "").trim();
         if (query.isEmpty()) {
             return;
         }
 
-        mc.getNetworkHandler().sendChatCommand("ah search " + query);
+        mc.getConnection().sendCommand("ah search " + query);
     }
 }

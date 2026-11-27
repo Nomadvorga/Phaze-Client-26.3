@@ -1,24 +1,9 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.resource.InputSupplier;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.resource.ResourcePackProfile;
-import net.minecraft.resource.ResourcePackSource;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.Util;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.system.hud.BatchedHudBuffer;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -27,16 +12,30 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.ChatFormatting;
+import net.minecraft.util.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackSource;
+import net.minecraft.server.packs.resources.IoSupplier;
 
 public class PackDisplayHud extends RectHudModule {
     private static final PackDisplayHud INSTANCE = new PackDisplayHud();
     public static final int ICON_SIZE = 28;
-    private static final Identifier UNKNOWN_PACK_ICON = Identifier.ofVanilla("textures/misc/unknown_pack.png");
+    private static final Identifier UNKNOWN_PACK_ICON = Identifier.withDefaultNamespace("textures/misc/unknown_pack.png");
     private static final int UNKNOWN_PACK_ICON_SIZE = 128;
     /** Larger pack.png files are downscaled before upload so a huge icon cannot pin megabytes of VRAM. */
     private static final int MAX_ICON_SIZE = 256;
-    private static final Identifier PACK_ICON_TEXTURE = Identifier.of("phaze", "dynamic/pack_display_icon");
-    private static final ResourcePackSource FABRIC_MOD_SOURCE = resolveFabricModSource();
+    private static final Identifier PACK_ICON_TEXTURE = Identifier.fromNamespaceAndPath("phaze", "dynamic/pack_display_icon");
+    private static final PackSource FABRIC_MOD_SOURCE = resolveFabricModSource();
     private static final float TEXT_PADDING = 4.0F;
 
     private String cachedPackName = "Default";
@@ -46,16 +45,16 @@ public class PackDisplayHud extends RectHudModule {
     private String cachedDescription = "";
     private String cachedTextWithDescription = "Default";
     private int cachedDescriptionWidth;
-    private Text cachedNameText = Text.literal("Default");
-    private Text cachedDescriptionText = Text.empty();
-    private List<Text> cachedDescriptionLines = List.of();
+    private Component cachedNameText = Component.literal("Default");
+    private Component cachedDescriptionText = Component.empty();
+    private List<Component> cachedDescriptionLines = List.of();
     private Identifier cachedIcon;
     private Identifier ownedIcon;
     private int cachedIconWidth = 16;
     private int cachedIconHeight = 16;
     private int cachedDrawIconWidth = ICON_SIZE;
     private int cachedDrawIconHeight = ICON_SIZE;
-    private Collection<ResourcePackProfile> observedProfiles;
+    private Collection<Pack> observedProfiles;
     private boolean observedFirst;
     private boolean observedIgnoreServer;
     private boolean textStale = true;
@@ -91,9 +90,9 @@ public class PackDisplayHud extends RectHudModule {
      * ResourcePackManager replaces its enabled list on every change, so an identity
      * check detects a new pack on the next frame without rescanning profiles.
      */
-    private void updatePackName(MinecraftClient client) {
-        if (client == null || client.getResourcePackManager() == null) return;
-        Collection<ResourcePackProfile> profiles = client.getResourcePackManager().getEnabledProfiles();
+    private void updatePackName(Minecraft client) {
+        if (client == null || client.getResourcePackRepository() == null) return;
+        Collection<Pack> profiles = client.getResourcePackRepository().getSelectedPacks();
         boolean first = "Первый".equals(packOrder.getSelected());
         boolean ignoreServer = ignoreServerPack.isValue();
         if (profiles == observedProfiles && first == observedFirst && ignoreServer == observedIgnoreServer) return;
@@ -103,21 +102,21 @@ public class PackDisplayHud extends RectHudModule {
 
         String topCustomPack = "Default";
         String topDescription = "";
-        Text topNameText = Text.literal("Default");
-        Text topDescriptionText = Text.empty();
-        ResourcePackProfile selectedProfile = null;
-        ResourcePackProfile defaultProfile = null;
-        for (ResourcePackProfile profile : profiles) {
+        Component topNameText = Component.literal("Default");
+        Component topDescriptionText = Component.empty();
+        Pack selectedProfile = null;
+        Pack defaultProfile = null;
+        for (Pack profile : profiles) {
             String name = profile.getId();
             if (name.equalsIgnoreCase("vanilla")) {
                 defaultProfile = profile;
             } else {
                 if (isModPack(profile)) continue;
-                if (ignoreServer && (profile.getSource() == ResourcePackSource.SERVER
+                if (ignoreServer && (profile.getPackSource() == PackSource.SERVER
                         || name.toLowerCase(Locale.ROOT).contains("server"))) continue;
-                topCustomPack = profile.getDisplayName().getString();
+                topCustomPack = profile.getTitle().getString();
                 topDescription = profile.getDescription().getString();
-                topNameText = profile.getDisplayName();
+                topNameText = profile.getTitle();
                 topDescriptionText = profile.getDescription();
                 selectedProfile = profile;
                 if (first) break;
@@ -139,28 +138,28 @@ public class PackDisplayHud extends RectHudModule {
             cachedNameText = topNameText;
             cachedDescriptionText = topDescriptionText;
             cachedDescriptionLines = splitDescription(topDescriptionText);
-            cachedTextWidth = client.textRenderer.getWidth(cachedNameText);
+            cachedTextWidth = client.font.width(cachedNameText);
             cachedDescriptionWidth = 0;
-            for (Text line : cachedDescriptionLines) {
-                cachedDescriptionWidth = Math.max(cachedDescriptionWidth, client.textRenderer.getWidth(line));
+            for (Component line : cachedDescriptionLines) {
+                cachedDescriptionWidth = Math.max(cachedDescriptionWidth, client.font.width(line));
             }
             invalidateHud();
         }
     }
 
     /** Built-in packs that Fabric mods contribute ("Fabric Mods", "Fabric Mod "X"") are not user resource packs. */
-    private static boolean isModPack(ResourcePackProfile profile) {
+    private static boolean isModPack(Pack profile) {
         if ("fabric".equals(profile.getId())) return true;
-        ResourcePackSource source = profile.getSource();
+        PackSource source = profile.getPackSource();
         if (source == null) return false;
         return source == FABRIC_MOD_SOURCE || source.getClass().getName().startsWith("net.fabricmc.");
     }
 
-    private static ResourcePackSource resolveFabricModSource() {
+    private static PackSource resolveFabricModSource() {
         try {
             Object source = Class.forName("net.fabricmc.fabric.impl.resource.loader.ModResourcePackCreator")
                     .getField("RESOURCE_PACK_SOURCE").get(null);
-            return source instanceof ResourcePackSource packSource ? packSource : null;
+            return source instanceof PackSource packSource ? packSource : null;
         } catch (ReflectiveOperationException | LinkageError ignored) {
             return null;
         }
@@ -171,7 +170,7 @@ public class PackDisplayHud extends RectHudModule {
         BatchedHudBuffer.INSTANCE.invalidate();
     }
 
-    public String getDisplayText(MinecraftClient client) {
+    public String getDisplayText(Minecraft client) {
         updatePackName(client);
         if (displayDescription.isValue() && !cachedDescription.isBlank()) {
             return cachedTextWithDescription;
@@ -183,22 +182,22 @@ public class PackDisplayHud extends RectHudModule {
         return cachedTextWidth;
     }
 
-    public Text getNameText(MinecraftClient client) {
+    public Component getNameText(Minecraft client) {
         updatePackName(client);
         return cachedNameText;
     }
 
-    public Text getDescriptionText(MinecraftClient client) {
+    public Component getDescriptionText(Minecraft client) {
         updatePackName(client);
         return cachedDescriptionText;
     }
 
-    public boolean hasDescription(MinecraftClient client) {
+    public boolean hasDescription(Minecraft client) {
         updatePackName(client);
         return displayDescription.isValue() && !cachedDescription.isBlank();
     }
 
-    public List<Text> getDescriptionLines(MinecraftClient client) {
+    public List<Component> getDescriptionLines(Minecraft client) {
         updatePackName(client);
         return cachedDescriptionLines;
     }
@@ -209,13 +208,13 @@ public class PackDisplayHud extends RectHudModule {
     }
 
     /** Name and description share the same left edge, with padding beside the icon. */
-    public float getPanelBaseWidth(MinecraftClient client) {
+    public float getPanelBaseWidth(Minecraft client) {
         updatePackName(client);
         int width = hasDescription(client) ? Math.max(cachedTextWidth, cachedDescriptionWidth) : cachedTextWidth;
         return getTextStartX() + width + TEXT_PADDING;
     }
 
-    public Identifier getPackIcon(MinecraftClient client) {
+    public Identifier getPackIcon(Minecraft client) {
         updatePackName(client);
         return displayPackIcon.isValue() ? cachedIcon : null;
     }
@@ -229,9 +228,9 @@ public class PackDisplayHud extends RectHudModule {
     }
 
     /** One draw of the full cached image; fitting is calculated only when the icon changes. */
-    public void drawPackIcon(DrawContext context) {
+    public void drawPackIcon(GuiGraphics context) {
         if (cachedIcon == null || !displayPackIcon.isValue()) return;
-        context.drawTexture(RenderLayer::getGuiTextured, cachedIcon,
+        context.blit(RenderType::guiTextured, cachedIcon,
                 (ICON_SIZE - cachedDrawIconWidth) / 2, (ICON_SIZE - cachedDrawIconHeight) / 2, 0.0F, 0.0F,
                 cachedDrawIconWidth, cachedDrawIconHeight,
                 cachedIconWidth, cachedIconHeight, cachedIconWidth, cachedIconHeight);
@@ -246,16 +245,16 @@ public class PackDisplayHud extends RectHudModule {
     }
 
     /** The current icon stays on screen until its replacement is decoded, so a reload never blanks the widget. */
-    public void onResourcesReloaded(MinecraftClient client) {
+    public void onResourcesReloaded(Minecraft client) {
         observedProfiles = null;
         textStale = true;
         iconStale = true;
         invalidateHud();
     }
 
-    private void releaseOwnedIcon(MinecraftClient client) {
+    private void releaseOwnedIcon(Minecraft client) {
         if (ownedIcon != null) {
-            client.getTextureManager().destroyTexture(ownedIcon);
+            client.getTextureManager().release(ownedIcon);
             ownedIcon = null;
         }
     }
@@ -264,17 +263,17 @@ public class PackDisplayHud extends RectHudModule {
      * Zip access and PNG decoding run on the IO worker; only the GPU upload returns to the
      * render thread. A newer request bumps the generation, so a stale result is closed unused.
      */
-    private void requestIcon(MinecraftClient client, ResourcePackProfile profile) {
+    private void requestIcon(Minecraft client, Pack profile) {
         int generation = ++iconGeneration;
         if (profile == null) {
             applyIcon(client, generation, null);
             return;
         }
-        CompletableFuture.supplyAsync(() -> loadIcon(profile), Util.getIoWorkerExecutor())
+        CompletableFuture.supplyAsync(() -> loadIcon(profile), Util.ioPool())
                 .thenAcceptAsync(image -> applyIcon(client, generation, image), client);
     }
 
-    private void applyIcon(MinecraftClient client, int generation, NativeImage image) {
+    private void applyIcon(Minecraft client, int generation, NativeImage image) {
         if (generation != iconGeneration) {
             if (image != null) image.close();
             return;
@@ -284,7 +283,7 @@ public class PackDisplayHud extends RectHudModule {
             cachedIcon = fallbackIcon();
         } else {
             setIconSize(image.getWidth(), image.getHeight());
-            client.getTextureManager().registerTexture(PACK_ICON_TEXTURE, new NativeImageBackedTexture(image));
+            client.getTextureManager().register(PACK_ICON_TEXTURE, new DynamicTexture(image));
             ownedIcon = PACK_ICON_TEXTURE;
             cachedIcon = PACK_ICON_TEXTURE;
         }
@@ -292,9 +291,9 @@ public class PackDisplayHud extends RectHudModule {
     }
 
     /** Same icon resolution as the vanilla pack screen: the pack's own pack.png, else null for the unknown-pack icon. */
-    private static NativeImage loadIcon(ResourcePackProfile profile) {
-        try (ResourcePack pack = profile.createResourcePack()) {
-            InputSupplier<InputStream> supplier = pack.openRoot("pack.png");
+    private static NativeImage loadIcon(Pack profile) {
+        try (PackResources pack = profile.open()) {
+            IoSupplier<InputStream> supplier = pack.getRootResource("pack.png");
             if (supplier == null) return null;
             NativeImage image;
             try (InputStream stream = supplier.get()) {
@@ -315,7 +314,7 @@ public class PackDisplayHud extends RectHudModule {
         if (longestSide <= MAX_ICON_SIZE) return image;
         int width = Math.max(1, Math.round((float) image.getWidth() * MAX_ICON_SIZE / longestSide));
         int height = Math.max(1, Math.round((float) image.getHeight() * MAX_ICON_SIZE / longestSide));
-        NativeImage scaled = new NativeImage(image.getFormat(), width, height, false);
+        NativeImage scaled = new NativeImage(image.format(), width, height, false);
         try {
             image.resizeSubRectTo(0, 0, image.getWidth(), image.getHeight(), scaled);
             return scaled;
@@ -334,19 +333,19 @@ public class PackDisplayHud extends RectHudModule {
 
     private static boolean isMissingTextureImage(NativeImage image) {
         if (image.getWidth() <= 0 || image.getHeight() <= 0) return true;
-        int first = image.getColorArgb(0, 0) & 0x00FFFFFF;
+        int first = image.getPixel(0, 0) & 0x00FFFFFF;
         if (first != 0x00FF00FF) return false;
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
-                if ((image.getColorArgb(x, y) & 0x00FFFFFF) != first) return false;
+                if ((image.getPixel(x, y) & 0x00FFFFFF) != first) return false;
             }
         }
         return true;
     }
 
-    private static List<Text> splitDescription(Text description) {
-        List<Text> lines = new ArrayList<>();
-        MutableText[] current = {Text.empty()};
+    private static List<Component> splitDescription(Component description) {
+        List<Component> lines = new ArrayList<>();
+        MutableComponent[] current = {Component.empty()};
         description.visit((style, fragment) -> {
             Style activeStyle = style;
             StringBuilder run = new StringBuilder();
@@ -354,18 +353,18 @@ public class PackDisplayHud extends RectHudModule {
                 char character = fragment.charAt(i);
                 if (character == '\u00A7' && i + 1 < fragment.length()) {
                     appendRun(current[0], run, activeStyle);
-                    Formatting formatting = Formatting.byCode(fragment.charAt(++i));
-                    if (formatting == Formatting.RESET) {
+                    ChatFormatting formatting = ChatFormatting.getByCode(fragment.charAt(++i));
+                    if (formatting == ChatFormatting.RESET) {
                         activeStyle = Style.EMPTY;
                     } else if (formatting != null) {
                         activeStyle = formatting.isColor()
-                                ? Style.EMPTY.withColor(formatting) : activeStyle.withFormatting(formatting);
+                                ? Style.EMPTY.withColor(formatting) : activeStyle.applyFormat(formatting);
                     }
                 } else if (character == '\n' || character == '\r') {
                     appendRun(current[0], run, activeStyle);
                     if (character == '\r' && i + 1 < fragment.length() && fragment.charAt(i + 1) == '\n') i++;
                     lines.add(current[0]);
-                    current[0] = Text.empty();
+                    current[0] = Component.empty();
                 } else {
                     run.append(character);
                 }
@@ -377,9 +376,9 @@ public class PackDisplayHud extends RectHudModule {
         return List.copyOf(lines);
     }
 
-    private static void appendRun(MutableText line, StringBuilder run, Style style) {
+    private static void appendRun(MutableComponent line, StringBuilder run, Style style) {
         if (!run.isEmpty()) {
-            line.append(Text.literal(run.toString()).setStyle(style));
+            line.append(Component.literal(run.toString()).setStyle(style));
             run.setLength(0);
         }
     }

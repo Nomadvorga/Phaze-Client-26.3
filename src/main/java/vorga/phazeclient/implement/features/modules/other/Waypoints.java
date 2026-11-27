@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -62,17 +62,17 @@ public class Waypoints extends Module {
         registered = true;
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null || client.world == null) {
+            if (client.player == null || client.level == null) {
                 wasDead = false;
                 return;
             }
-            boolean dead = client.player.isDead() || client.player.getHealth() <= 0.0F;
+            boolean dead = client.player.isDeadOrDying() || client.player.getHealth() <= 0.0F;
             if (dead && !wasDead && isEnabled() && deathWaypoint.isValue()) saveDeath(client);
             wasDead = dead;
         });
     }
 
-    private void saveDeath(MinecraftClient client) {
+    private void saveDeath(Minecraft client) {
         String world = WaypointStore.currentWorldKey();
         String dimension = ChatWorld.dimension();
         if (world == null || dimension == null) return;

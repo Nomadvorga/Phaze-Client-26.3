@@ -1,9 +1,8 @@
 package vorga.phazeclient.api.system.nametag;
 
-import net.minecraft.text.Text;
-
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
 
 public class NametagTextCache {
     private static final Map<String, TextCacheEntry> textCache = new HashMap<>();
@@ -20,7 +19,7 @@ public class NametagTextCache {
         }
     }
 
-    public static float getCachedTextWidth(Text text) {
+    public static float getCachedTextWidth(Component text) {
         String key = text.getString();
         TextCacheEntry entry = textCache.get(key);
         if (entry != null && (System.currentTimeMillis() - entry.timestamp) < CACHE_DURATION) {
@@ -29,7 +28,7 @@ public class NametagTextCache {
         return -1; // Not cached
     }
 
-    public static void cacheTextWidth(Text text, float width) {
+    public static void cacheTextWidth(Component text, float width) {
         String key = text.getString();
         textCache.put(key, new TextCacheEntry(width));
         

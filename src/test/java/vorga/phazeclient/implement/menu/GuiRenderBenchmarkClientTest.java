@@ -2,17 +2,16 @@ package vorga.phazeclient.implement.menu;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.util.ScreenshotRecorder;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.Screen;
 import org.lwjgl.opengl.GL11C;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
 import vorga.phazeclient.implement.features.modules.client.Theme;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.io.File;
 import java.util.Arrays;
 import java.util.Locale;
@@ -29,7 +28,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
     @Override
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
-        Screen saved = context.computeOnClient(client -> client.currentScreen);
+        Screen saved = context.computeOnClient(client -> client.screen);
         try {
             context.runOnClient(client -> {
                 MenuScreen.INSTANCE.openGui();
@@ -66,7 +65,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
     }
 
     /** Pixel A/B of the same scene; legacy twice gives the animation noise floor. */
-    private static void compare(MinecraftClient client, String scene) {
+    private static void compare(Minecraft client, String scene) {
         NativeImage legacy = capture(client, false);
         NativeImage batched = capture(client, true);
         NativeImage legacyAgain = capture(client, false);
@@ -79,9 +78,9 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
                     scene, noise[0], change[0], change[1]);
             if (change[0] > 0) {
                 String name = scene.replace(' ', '-');
-                legacy.writeTo(new File(client.runDirectory, "gui-bench-" + name + "-legacy.png"));
-                batched.writeTo(new File(client.runDirectory, "gui-bench-" + name + "-batched.png"));
-                legacyAgain.writeTo(new File(client.runDirectory, "gui-bench-" + name + "-legacy2.png"));
+                legacy.writeToFile(new File(client.gameDirectory, "gui-bench-" + name + "-legacy.png"));
+                batched.writeToFile(new File(client.gameDirectory, "gui-bench-" + name + "-batched.png"));
+                legacyAgain.writeToFile(new File(client.gameDirectory, "gui-bench-" + name + "-legacy2.png"));
             }
         } catch (java.io.IOException failure) {
             throw new java.io.UncheckedIOException(failure);
@@ -92,10 +91,10 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
         }
     }
 
-    private static NativeImage capture(MinecraftClient client, boolean batched) {
+    private static NativeImage capture(Minecraft client, boolean batched) {
         // Menu blur blends across frames; settle it in this mode before reading pixels.
         for (int i = 0; i < 10; i++) frame(client, batched);
-        return ScreenshotRecorder.takeScreenshot(client.getFramebuffer());
+        return Screenshot.takeScreenshot(client.getMainRenderTarget());
     }
 
     /**
@@ -106,12 +105,12 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
         int count = 0, max = 0;
         for (int y = 0; y < a.getHeight(); y++) {
             for (int x = 0; x < a.getWidth(); x++) {
-                int p = a.getColorArgb(x, y);
-                int d = channelDiff(p, b.getColorArgb(x, y));
+                int p = a.getPixel(x, y);
+                int d = channelDiff(p, b.getPixel(x, y));
                 if (stable != null) {
-                    int s = stable.getColorArgb(x, y);
+                    int s = stable.getPixel(x, y);
                     if (channelDiff(p, s) > 2) continue;
-                    d = Math.min(d, channelDiff(s, b.getColorArgb(x, y)));
+                    d = Math.min(d, channelDiff(s, b.getPixel(x, y)));
                 }
                 if (d > 2) count++;
                 max = Math.max(max, d);
@@ -128,7 +127,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
         return d;
     }
 
-    private static void bench(MinecraftClient client, String scene) {
+    private static void bench(Minecraft client, String scene) {
         compare(client, scene);
         if (Boolean.getBoolean("phaze.guiBench.profile")) {
             // Batched frames only, long enough for a sampling profiler to see the steady state.
@@ -163,7 +162,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
                         + "  legacy : cpu %.3f ms, frame %.3f ms (%.0f fps), rect draws %d, msdf draws %d, GL state snapshots %d%n"
                         + "  batched: cpu %.3f ms, frame %.3f ms (%.0f fps), rect draws %d, msdf draws %d, GL state snapshots %d%n"
                         + "  speedup: %.2fx frame time%n",
-                scene, client.getWindow().getFramebufferWidth(), client.getWindow().getFramebufferHeight(),
+                scene, client.getWindow().getWidth(), client.getWindow().getHeight(),
                 GL11C.glGetString(GL11C.GL_RENDERER),
                 median(cpu[0]), legacyTotal, 1000.0 / legacyTotal, stats[0][0], stats[0][1], stats[0][2],
                 median(cpu[1]), batchedTotal, 1000.0 / batchedTotal, stats[1][0], stats[1][1], stats[1][2],
@@ -171,11 +170,11 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
     }
 
     /** Returns {submission nanos, nanos including glFinish}. */
-    private static long[] frame(MinecraftClient client, boolean batched) {
+    private static long[] frame(Minecraft client, boolean batched) {
         BatchedRectangle.setEnabled(batched);
         GL11C.glFinish();
         long start = System.nanoTime();
-        client.gameRenderer.render(RenderTickCounter.ZERO, true);
+        client.gameRenderer.render(DeltaTracker.ZERO, true);
         long submitted = System.nanoTime();
         GL11C.glFinish();
         return new long[]{submitted - start, System.nanoTime() - start};

@@ -6,28 +6,27 @@
  */
 package vorga.phazeclient.util;
 
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.math.Box;
 import org.joml.Matrix4f;
 import vorga.phazeclient.implement.features.modules.other.HitboxCustomizer;
-
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.awt.Color;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
 
 public class HitboxRenderUtil {
     
     /**
      * Renders thick custom colored hitboxes that visually override vanilla ones
      */
-    public static void drawBox(MatrixStack matrices, VertexConsumer vertices, Entity entity, float yaw) {
+    public static void drawBox(PoseStack matrices, VertexConsumer vertices, Entity entity, float yaw) {
         HitboxCustomizer module = HitboxCustomizer.getInstance();
         if (!module.isEnabled()) {
             return;
         }
 
         // Get entity bounding box in local coordinates
-        Box box = entity.getBoundingBox().offset(-entity.getX(), -entity.getY(), -entity.getZ());
+        AABB box = entity.getBoundingBox().move(-entity.getX(), -entity.getY(), -entity.getZ());
         
         // Get custom color from module
         Color hitboxColor = getCustomColor();
@@ -45,7 +44,7 @@ public class HitboxRenderUtil {
     /**
      * Renders custom colored box with specified colors (for direct DebugRenderer integration)
      */
-    public static void drawCustomBox(MatrixStack matrices, VertexConsumer vertices, Box box, float red, float green, float blue, float alpha) {
+    public static void drawCustomBox(PoseStack matrices, VertexConsumer vertices, AABB box, float red, float green, float blue, float alpha) {
         HitboxCustomizer module = HitboxCustomizer.getInstance();
         if (!module.isEnabled()) {
             return;
@@ -83,26 +82,26 @@ public class HitboxRenderUtil {
     /**
      * Renders thick hitbox by drawing multiple slightly offset boxes
      */
-    private static void renderThickBox(MatrixStack matrices, VertexConsumer vertices, Box box, float red, float green, float blue, float alpha) {
-        Matrix4f matrix = matrices.peek().getPositionMatrix();
+    private static void renderThickBox(PoseStack matrices, VertexConsumer vertices, AABB box, float red, float green, float blue, float alpha) {
+        Matrix4f matrix = matrices.last().pose();
         
         // Render main box
         renderSingleBox(vertices, matrix, box, red, green, blue, alpha);
         
         // Render slightly expanded boxes for thickness
         double offset = 0.001; // Small offset for thickness
-        Box thickBox = box.expand(offset);
+        AABB thickBox = box.inflate(offset);
         renderSingleBox(vertices, matrix, thickBox, red, green, blue, alpha * 0.8f);
         
         // Render another layer for even more visibility
-        Box thickerBox = box.expand(offset * 2);
+        AABB thickerBox = box.inflate(offset * 2);
         renderSingleBox(vertices, matrix, thickerBox, red, green, blue, alpha * 0.6f);
     }
 
     /**
      * Renders a single box outline
      */
-    private static void renderSingleBox(VertexConsumer vertices, Matrix4f matrix, Box box, float red, float green, float blue, float alpha) {
+    private static void renderSingleBox(VertexConsumer vertices, Matrix4f matrix, AABB box, float red, float green, float blue, float alpha) {
         // Draw all 12 edges of the box
         // Bottom face
         line(vertices, matrix, (float)box.minX, (float)box.minY, (float)box.minZ, (float)box.maxX, (float)box.minY, (float)box.minZ, red, green, blue, alpha);
@@ -127,7 +126,7 @@ public class HitboxRenderUtil {
      * Draws a single line between two points
      */
     private static void line(VertexConsumer vertexConsumer, Matrix4f matrix, float x1, float y1, float z1, float x2, float y2, float z2, float red, float green, float blue, float alpha) {
-        vertexConsumer.vertex(matrix, x1, y1, z1).color(red, green, blue, alpha).normal(0.0f, 1.0f, 0.0f);
-        vertexConsumer.vertex(matrix, x2, y2, z2).color(red, green, blue, alpha).normal(0.0f, 1.0f, 0.0f);
+        vertexConsumer.addVertex(matrix, x1, y1, z1).setColor(red, green, blue, alpha).setNormal(0.0f, 1.0f, 0.0f);
+        vertexConsumer.addVertex(matrix, x2, y2, z2).setColor(red, green, blue, alpha).setNormal(0.0f, 1.0f, 0.0f);
     }
 }

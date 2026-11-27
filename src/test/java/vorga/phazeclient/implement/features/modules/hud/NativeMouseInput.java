@@ -23,7 +23,7 @@ final class NativeMouseInput implements AutoCloseable {
         activeContext = context;
         context.getInput().holdMouse(0);
         context.runOnClient(client -> {
-            long window = client.getWindow().getHandle();
+            long window = client.getWindow().getWindow();
             targetWindow = new Pointer(GLFWNativeWin32.glfwGetWin32Window(window));
             postButton(GLFW.GLFW_PRESS);
         });
@@ -50,7 +50,7 @@ final class NativeMouseInput implements AutoCloseable {
         try {
             context.waitFor(client -> {
                 GLFW.glfwPollEvents();
-                return GLFW.glfwGetMouseButton(client.getWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == expected;
+                return GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == expected;
             });
         } catch (AssertionError failure) {
             throw inputFailure(context, expected == GLFW.GLFW_PRESS ? "press" : "release", failure);
@@ -59,11 +59,11 @@ final class NativeMouseInput implements AutoCloseable {
 
     private AssertionError inputFailure(ClientGameTestContext context, String action, AssertionError cause) {
         String state = context.computeOnClient(client -> {
-            long window = client.getWindow().getHandle();
+            long window = client.getWindow().getWindow();
             return "target=" + targetWindow + ", foreground=" + mouse.GetForegroundWindow()
                     + ", glfwFocus=" + GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED)
                     + ", glfwButton=" + GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_LEFT)
-                    + ", hudPointer=" + client.mouse.getX() + "," + client.mouse.getY();
+                    + ", hudPointer=" + client.mouseHandler.xpos() + "," + client.mouseHandler.ypos();
         });
         return new AssertionError("Native test-window mouse " + action + " was not delivered: " + state, cause);
     }

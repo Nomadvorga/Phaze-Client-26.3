@@ -2,14 +2,14 @@ package vorga.phazeclient.api.system.shape.batched;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Defines;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gl.ShaderProgramKey;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormatElement;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.CompiledShaderProgram;
+import net.minecraft.client.renderer.ShaderDefines;
+import net.minecraft.client.renderer.ShaderProgram;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.ARBInstancedArrays;
 import org.lwjgl.opengl.GL;
@@ -56,8 +56,8 @@ public final class GuiBatch {
     private static final String[] ATTRIBUTES = {"Geom0", "Geom1", "Uv", "Color0", "Color1", "Color2", "Color3",
             "ShapeA", "ShapeB", "Params", "OutlineColor", "Clip"};
 
-    private static final ShaderProgramKey SHADER_KEY = new ShaderProgramKey(
-            Identifier.of("phaze", "core/gui_batched"), attributeFormat(), Defines.EMPTY);
+    private static final ShaderProgram SHADER_KEY = new ShaderProgram(
+            Identifier.fromNamespaceAndPath("phaze", "core/gui_batched"), attributeFormat(), ShaderDefines.EMPTY);
 
     private static long data;
     private static int capacity;
@@ -165,7 +165,7 @@ public final class GuiBatch {
         GuiDrawStats.rectDraws++;
         GuiDrawStats.batchInstances += instances;
 
-        ShaderProgram previousShader = RenderSystem.getShader();
+        CompiledShaderProgram previousShader = RenderSystem.getShader();
         float[] previousColor = RenderSystem.getShaderColor().clone();
         int[] previousTextures = new int[MAX_TEXTURES];
         for (int i = 0; i < MAX_TEXTURES; i++) previousTextures[i] = RenderSystem.getShaderTexture(i);
@@ -182,7 +182,7 @@ public final class GuiBatch {
             GlStateManager._activeTexture(GL13.GL_TEXTURE0);
             // Every instance carries its own clip.
             if (scissor) GlStateManager._disableScissorTest();
-            ShaderProgram shader = RenderSystem.setShader(SHADER_KEY);
+            CompiledShaderProgram shader = RenderSystem.setShader(SHADER_KEY);
             if (shader == null) {
                 // Later scopes stay closed, so every renderer falls back to its eager path.
                 supported = false;
@@ -190,16 +190,16 @@ public final class GuiBatch {
                 return;
             }
 
-            BufferRenderer.resetCurrentVertexBuffer();
+            BufferUploader.invalidate();
             if (vao == 0) setupVertexArray();
             GlStateManager._glBindVertexArray(vao);
             GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, vbo);
             GL15C.nglBufferData(GL15C.GL_ARRAY_BUFFER, (long) instances * STRIDE, data, GL15C.GL_STREAM_DRAW);
-            shader.initializeUniforms(VertexFormat.DrawMode.QUADS, RenderSystem.getModelViewMatrix(),
-                    RenderSystem.getProjectionMatrix(), MinecraftClient.getInstance().getWindow());
-            shader.bind();
+            shader.setDefaultUniforms(VertexFormat.Mode.QUADS, RenderSystem.getModelViewMatrix(),
+                    RenderSystem.getProjectionMatrix(), Minecraft.getInstance().getWindow());
+            shader.apply();
             GL31C.glDrawArraysInstanced(GL11C.GL_TRIANGLE_STRIP, 0, 4, instances);
-            shader.unbind();
+            shader.clear();
         } finally {
             GlStateManager._glBindVertexArray(0);
             if (scissor) GlStateManager._enableScissorTest();

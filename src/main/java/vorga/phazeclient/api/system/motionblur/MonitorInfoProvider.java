@@ -1,6 +1,6 @@
 package vorga.phazeclient.api.system.motionblur;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVidMode;
@@ -16,16 +16,16 @@ public class MonitorInfoProvider {
         if (now - lastCheckTime < CHECK_INTERVAL_NS) return;
         lastCheckTime = now;
 
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return;
 
-        long window = mc.getWindow().getHandle();
+        long window = mc.getWindow().getWindow();
         long monitor = GLFW.glfwGetWindowMonitor(window);
 
         if (monitor == 0) {
             monitor = getMonitorFromWindowPosition(window,
-                    mc.getWindow().getWidth(),
-                    mc.getWindow().getHeight());
+                    mc.getWindow().getScreenWidth(),
+                    mc.getWindow().getScreenHeight());
         }
 
         if (monitor != lastMonitorHandle) {

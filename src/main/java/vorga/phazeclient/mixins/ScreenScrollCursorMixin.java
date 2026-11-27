@@ -1,6 +1,6 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.widget.SliderWidget;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -10,10 +10,10 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 
 /**
  * Per-widget scroll-cursor trigger for vanilla sliders.
- * {@link SliderWidget} is the base class for {@code OptionSliderWidget}
+ * {@link AbstractSliderButton} is the base class for {@code OptionSliderWidget}
  * (FOV, render distance, volume, brightness, GUI scale, etc.) - the
  * exact widgets the user reported as not flipping the cursor on
- * scroll. {@link net.minecraft.client.gui.widget.ClickableWidget}
+ * scroll. {@link net.minecraft.client.gui.components.AbstractWidget}
  * itself does NOT override {@code mouseScrolled}, so injecting there
  * silently no-ops; targeting {@code SliderWidget} hits the actual
  * override that consumes the wheel event.
@@ -33,7 +33,7 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
  * is what makes the cursor "return to normal" after the user stops
  * scrolling - the original "анимация зависает" symptom.
  */
-@Mixin(SliderWidget.class)
+@Mixin(AbstractSliderButton.class)
 public abstract class ScreenScrollCursorMixin {
 
     @Inject(method = "mouseScrolled(DDDD)Z", at = @At("HEAD"))

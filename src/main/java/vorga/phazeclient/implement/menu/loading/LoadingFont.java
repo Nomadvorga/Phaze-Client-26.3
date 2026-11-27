@@ -3,9 +3,9 @@ package vorga.phazeclient.implement.menu.loading;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.texture.NativeImage;
 import org.lwjgl.system.MemoryUtil;
 
 import java.io.IOException;
@@ -109,7 +109,7 @@ final class LoadingFont {
                 // Do not use NativeImage.upload(): it changes Minecraft's cached GL state.
                 for (int y = 0; y < font.atlasHeight; y++) {
                     for (int x = 0; x < font.atlasWidth; x++) {
-                        int argb = image.getColorArgb(x, y);
+                        int argb = image.getPixel(x, y);
                         pixels.put((byte) (argb >>> 16)).put((byte) (argb >>> 8))
                                 .put((byte) argb).put((byte) (argb >>> 24));
                     }

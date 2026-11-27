@@ -1,9 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
 import vorga.phazeclient.api.feature.module.setting.implement.WaypointListSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -21,10 +17,13 @@ import vorga.phazeclient.implement.menu.components.implement.other.WaypointEdito
 import vorga.phazeclient.implement.messenger.ChatWorld;
 import vorga.phazeclient.implement.waypoints.Waypoint;
 import vorga.phazeclient.implement.waypoints.WaypointStore;
-
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
 
 /** The current world's saved waypoints: a row each opens the editor, "Add" drafts one at the player. */
 public class WaypointListComponent extends AbstractSettingComponent {
@@ -34,7 +33,7 @@ public class WaypointListComponent extends AbstractSettingComponent {
     private static final float INSET = 6.0F;
     private static final float BUTTON_H = 14.0F;
     private static final int HOVER_MS = 160;
-    private static final Identifier EDIT_ICON = Identifier.ofVanilla("textures/edit.png");
+    private static final Identifier EDIT_ICON = Identifier.withDefaultNamespace("textures/edit.png");
 
     private final Map<Long, Animation> rowHovers = new HashMap<>();
     private final Animation addHover = new DecelerateAnimation().setMs(HOVER_MS).setValue(1);
@@ -58,12 +57,12 @@ public class WaypointListComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         refresh();
         height = HEADER_H + (rows.isEmpty() ? EMPTY_H : rows.size() * ROW_H) + INSET;
         renderSettingCard(context, 0.0F, 0.0F);
-        MatrixStack matrices = context.getMatrices();
+        PoseStack matrices = context.pose();
 
         text(matrices, MsdfFonts.bold(), getSetting().getName(), 6.6F, x + 10.0F,
                 MenuStyle.centerMsdfTextY(6.6F, y, HEADER_H), primaryText());
@@ -102,7 +101,7 @@ public class WaypointListComponent extends AbstractSettingComponent {
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         String here = ChatWorld.dimension();
         MenuScreen menu = MenuScreen.INSTANCE;
         float visibleTop = menu.y + 60.0F;
@@ -115,9 +114,9 @@ public class WaypointListComponent extends AbstractSettingComponent {
         updateLabelHover(mouseX, mouseY);
     }
 
-    private void renderRow(DrawContext context, Waypoint waypoint, float rowX, float rowY, float rowW,
-                           int mouseX, int mouseY, MinecraftClient client, String here) {
-        MatrixStack matrices = context.getMatrices();
+    private void renderRow(GuiGraphics context, Waypoint waypoint, float rowX, float rowY, float rowW,
+                           int mouseX, int mouseY, Minecraft client, String here) {
+        PoseStack matrices = context.pose();
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, rowX, rowY, rowW, ROW_H - 2.0F);
         Animation animation = rowHovers.computeIfAbsent(waypoint.id(), ignored -> new DecelerateAnimation()
                 .setMs(HOVER_MS).setValue(1).setDirectionAndFinish(Direction.BACKWARDS));
@@ -194,9 +193,9 @@ public class WaypointListComponent extends AbstractSettingComponent {
         return MathUtil.isHovered(mouseX, mouseY, bounds[0], bounds[1], bounds[2], bounds[3]);
     }
 
-    private void text(MatrixStack matrices, vorga.phazeclient.api.system.font.msdf.MsdfFont font, String value,
+    private void text(PoseStack matrices, vorga.phazeclient.api.system.font.msdf.MsdfFont font, String value,
                       float size, float textX, float textY, int color) {
-        MsdfRenderer.renderText(font, value, size, color, matrices.peek().getPositionMatrix(), textX, textY, 0.0F);
+        MsdfRenderer.renderText(font, value, size, color, matrices.last().pose(), textX, textY, 0.0F);
     }
 
     private static String fit(String value, float maxWidth, float size) {

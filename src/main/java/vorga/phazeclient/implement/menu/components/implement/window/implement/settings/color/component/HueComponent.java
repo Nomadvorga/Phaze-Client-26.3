@@ -1,8 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component;
 
 import lombok.RequiredArgsConstructor;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.GuiGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
@@ -11,7 +10,9 @@ import vorga.phazeclient.implement.menu.components.AbstractComponent;
 
 import java.awt.*;
 
-import static net.minecraft.util.math.MathHelper.clamp;
+import static net.minecraft.util.Mth.clamp;
+
+import com.mojang.blaze3d.vertex.PoseStack;
 
 @RequiredArgsConstructor
 public class HueComponent extends AbstractComponent {
@@ -22,8 +23,8 @@ public class HueComponent extends AbstractComponent {
 
     
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        MatrixStack matrix = context.getMatrices();
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        PoseStack matrix = context.pose();
 
         X = x + 6;
         Y = y + 10.5F;

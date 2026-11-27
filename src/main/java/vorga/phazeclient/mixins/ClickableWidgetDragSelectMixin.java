@@ -1,10 +1,10 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -14,8 +14,8 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 /**
  * Drag-to-select for vanilla text fields.
  *
- * <p>{@link TextFieldWidget} inherits {@code mouseDragged} from
- * {@link ClickableWidget} and never overrides it - the inherited
+ * <p>{@link EditBox} inherits {@code mouseDragged} from
+ * {@link AbstractWidget} and never overrides it - the inherited
  * method just calls {@code onDrag} which is a no-op. So dragging
  * the mouse inside a text field never updates the selection.
  *
@@ -35,7 +35,7 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
  * private {@code firstCharacterIndex} / {@code drawsBackground}
  * fields without having to mutate the field's encapsulation.
  */
-@Mixin(ClickableWidget.class)
+@Mixin(AbstractWidget.class)
 public abstract class ClickableWidgetDragSelectMixin {
 
     @Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true)
@@ -46,7 +46,7 @@ public abstract class ClickableWidgetDragSelectMixin {
         if (!Animations.getInstance().isComfortableTextSelectionEnabled()) return;
 
         Object self = this;
-        if (!(self instanceof TextFieldWidget tf)) return;
+        if (!(self instanceof EditBox tf)) return;
         if (!tf.active || !tf.visible) return;
         // Auto-focus on drag: vanilla only updates selection while
         // the field is focused, and that flag flips on
@@ -65,7 +65,7 @@ public abstract class ClickableWidgetDragSelectMixin {
         // checking the rendered width minus inner width - matches
         // vanilla's onClick math.
         int x = tf.getX();
-        int relX = MathHelper.floor(mouseX) - x;
+        int relX = Mth.floor(mouseX) - x;
         int outerW = tf.getWidth();
         int innerW = tf.getInnerWidth();
         int inset = (outerW - innerW) / 2;
@@ -74,10 +74,10 @@ public abstract class ClickableWidgetDragSelectMixin {
         }
         if (relX < 0) relX = 0;
 
-        TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+        Font tr = Minecraft.getInstance().font;
         if (tr == null) return;
 
-        String text = tf.getText();
+        String text = tf.getValue();
         if (text == null) text = "";
 
         // Without access to firstCharacterIndex we approximate by
@@ -91,7 +91,7 @@ public abstract class ClickableWidgetDragSelectMixin {
         int best = 0;
         int bestDist = Integer.MAX_VALUE;
         for (int i = 0; i <= text.length(); i++) {
-            int w = tr.getWidth(text.substring(0, i));
+            int w = tr.width(text.substring(0, i));
             int dist = Math.abs(w - relX);
             if (dist < bestDist) {
                 bestDist = dist;
@@ -114,7 +114,7 @@ public abstract class ClickableWidgetDragSelectMixin {
         // actually change, only the cursor moved) so the highlight
         // band the user sees is exactly what {@code getSelectedText}
         // returns when Ctrl+C runs.
-        tf.setSelectionStart(chosen);
+        tf.setCursorPosition(chosen);
         cir.setReturnValue(true);
     }
 }

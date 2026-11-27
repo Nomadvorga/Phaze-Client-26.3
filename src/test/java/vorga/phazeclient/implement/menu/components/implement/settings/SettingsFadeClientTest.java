@@ -1,13 +1,13 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
@@ -46,7 +46,7 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.getOverlay() == null);
-        Screen saved = context.computeOnClient(client -> client.currentScreen);
+        Screen saved = context.computeOnClient(client -> client.screen);
         try {
             for (Case testCase : CASES) {
                 FixtureScreen fixture = context.computeOnClient(client -> new FixtureScreen(testCase));
@@ -89,8 +89,8 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
         int peakBlue = Math.round(channel(COLOR, 0) * channel(COLOR, 24) / 255.0F);
         for (int y = viewport.top() - GUARD; y < viewport.bottom() + GUARD; y++) {
             for (int x = viewport.left() - GUARD; x < viewport.right() + GUARD; x++) {
-                int original = reference.getColorArgb(x, y);
-                int actual = faded.getColorArgb(x, y);
+                int original = reference.getPixel(x, y);
+                int actual = faded.getPixel(x, y);
                 if (!clip.contains(x, y)) {
                     check((actual & 0xFFFFFF) == 0, at(testCase, "ink escaped clip/parent", x, y));
                     if (channel(original, 0) >= peakBlue - 2) clippedInk++;
@@ -115,8 +115,8 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
 
                 // This text was submitted immediately after the label, at the same X
                 // but an integer-pixel Y offset. Leaked fade uniforms affect it too.
-                int plainOriginal = reference.getColorArgb(x, y + PLAIN_STEP);
-                int plainActual = faded.getColorArgb(x, y + PLAIN_STEP);
+                int plainOriginal = reference.getPixel(x, y + PLAIN_STEP);
+                int plainActual = faded.getPixel(x, y + PLAIN_STEP);
                 for (int shift : new int[]{0, 8, 16}) {
                     check(Math.abs(channel(plainActual, shift) - channel(plainOriginal, shift)) <= 1,
                             at(testCase, "post-label plain text inherited fade or scissor", x, y + PLAIN_STEP));
@@ -145,7 +145,7 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
             if (distance < 0 || distance >= fadeWidth) continue;
             int bestY = viewport.top(), bestBlue = 0;
             for (int y = viewport.top(); y < viewport.bottom(); y++) {
-                int blue = channel(reference.getColorArgb(x, y), 0);
+                int blue = channel(reference.getPixel(x, y), 0);
                 if (blue > bestBlue) {
                     bestBlue = blue;
                     bestY = y;
@@ -154,7 +154,7 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
             // Reject AA edges/empty columns, so quantization and coverage cannot
             // manufacture apparent extra levels in an old eight-band renderer.
             if (bestBlue < peakBlue - 1) continue;
-            float ratio = channel(faded.getColorArgb(x, bestY), 0) / (float) bestBlue;
+            float ratio = channel(faded.getPixel(x, bestY), 0) / (float) bestBlue;
             check(Math.abs(ratio - expectedFade(fixture, x + 0.5F)) <= 0.018F,
                     at(fixture.testCase, "interior alpha ratio does not follow smoothstep", x, bestY));
             if (!Float.isNaN(previous)) {
@@ -211,23 +211,23 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
         private boolean reference = true;
 
         private FixtureScreen(Case testCase) {
-            super(Text.literal("Continuous settings label fade fixture"));
+            super(Component.literal("Continuous settings label fade fixture"));
             this.testCase = testCase;
             adapter = GuiFonts.getSize((int) SIZE * 2);
             font = testCase.route() == Route.ADAPTER ? adapter.msdfFont() : MsdfFonts.bold();
         }
 
         @Override
-        public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
             check(!MsdfRenderer.isUsingFallback(), testCase.name() + ": real MSDF shader required");
             context.fill(0, 0, width, height, 0xFF000000);
-            context.draw();
+            context.flush();
             float[] shaderColor = RenderSystem.getShaderColor().clone();
-            MatrixStack matrices = context.getMatrices();
-            matrices.push();
+            PoseStack matrices = context.pose();
+            matrices.pushPose();
             try {
                 RenderSystem.setShaderColor(1, 1, 1, 1);
-                double guiScale = client.getWindow().getScaleFactor();
+                double guiScale = minecraft.getWindow().getGuiScale();
                 int scale = (int) guiScale;
                 check(scale >= 1 && Math.abs(guiScale - scale) < 0.0001,
                         "fixture requires the integer GUI scale used by ScissorManager");
@@ -239,8 +239,8 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
                 viewport = new Clip(left, top, left + pixelWidth, top + pixelHeight);
                 parent = new Clip(left + aligned(18, scale), top + aligned(32, scale),
                         viewport.right() - aligned(18, scale), top + aligned(48, scale));
-                check(client.getWindow().getFramebufferWidth() > viewport.right() + GUARD
-                                && client.getWindow().getFramebufferHeight() > viewport.bottom() + PLAIN_STEP + GUARD,
+                check(minecraft.getWindow().getWidth() > viewport.right() + GUARD
+                                && minecraft.getWindow().getHeight() > viewport.bottom() + PLAIN_STEP + GUARD,
                         "settings fade fixture needs at least " + (viewport.right() + GUARD + 1)
                                 + "x" + (viewport.bottom() + PLAIN_STEP + GUARD + 1) + " framebuffer pixels");
                 matrices.translate(left / (float) scale, top / (float) scale, 0);
@@ -254,25 +254,25 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
                 check(label.state().isOverflowing(), "fixture text must overflow");
                 float textX = testCase.route() == Route.DIRECT ? -8 : testCase.tail() ? -label.state().getOverflow() : 0;
                 if (reference) {
-                    MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, matrices.peek().getPositionMatrix(), textX, TEXT_Y, 0);
+                    MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, matrices.last().pose(), textX, TEXT_Y, 0);
                 } else {
                     renderFaded(context, textX, labelWidth, labelHeight, scale, now);
                 }
 
                 // No intervening MSDF draw may reset the fade before this probe.
-                MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, matrices.peek().getPositionMatrix(),
+                MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, matrices.last().pose(),
                         0, TEXT_Y + PLAIN_STEP / PIXEL_SCALE, 0);
                 check(!MsdfRenderer.isUsingFallback(), testCase.name() + ": drawing did not trigger fallback");
             } finally {
-                matrices.pop();
+                matrices.popPose();
                 RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
             }
         }
 
-        private void renderFaded(DrawContext context, float textX, float labelWidth, float labelHeight,
+        private void renderFaded(GuiGraphics context, float textX, float labelWidth, float labelHeight,
                                  int guiScale, long now) {
-            MatrixStack matrices = context.getMatrices();
-            Matrix4f matrix = matrices.peek().getPositionMatrix();
+            PoseStack matrices = context.pose();
+            Matrix4f matrix = matrices.last().pose();
             ScissorManager scissor = Main.getInstance().getScissorManager();
             if (testCase.parent()) {
                 // Parent is deliberately narrower AND shorter than the label.
@@ -310,7 +310,7 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
                     // A child pop must restore its parent, not disable scissoring.
                     // This magenta guard is outside the parent but inside our scan.
                     context.fill(-2, 0, 0, 3, 0xFFFF00FF);
-                    context.draw();
+                    context.flush();
                 }
             } finally {
                 if (testCase.parent()) scissor.pop();

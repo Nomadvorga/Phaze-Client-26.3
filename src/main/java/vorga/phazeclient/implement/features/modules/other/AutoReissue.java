@@ -1,10 +1,10 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.screen.GenericContainerScreenHandler;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerInput;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
@@ -83,8 +83,8 @@ public final class AutoReissue extends Module {
             return;
         }
 
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player == null || mc.interactionManager == null || mc.getNetworkHandler() == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.gameMode == null || mc.getConnection() == null) {
             return;
         }
 
@@ -113,8 +113,8 @@ public final class AutoReissue extends Module {
             }
             case CLOSING_SCREENS -> {
                 closeAllScreens(mc);
-                if (mc.currentScreen == null && now - stateSinceMs >= SCREEN_CLOSE_SETTLE_MS) {
-                    mc.getNetworkHandler().sendChatCommand("ah");
+                if (mc.screen == null && now - stateSinceMs >= SCREEN_CLOSE_SETTLE_MS) {
+                    mc.getConnection().sendCommand("ah");
                     state = State.WAIT_FIRST_CLICK;
                     stateSinceMs = now;
                 }
@@ -157,49 +157,49 @@ public final class AutoReissue extends Module {
         }
     }
 
-    private static void closeAllScreens(MinecraftClient mc) {
+    private static void closeAllScreens(Minecraft mc) {
         if (mc.player == null) {
             return;
         }
-        if (mc.currentScreen instanceof HandledScreen<?>) {
-            mc.player.closeHandledScreen();
+        if (mc.screen instanceof AbstractContainerScreen<?>) {
+            mc.player.closeContainer();
         }
-        if (mc.currentScreen != null) {
+        if (mc.screen != null) {
             mc.setScreen(null);
         }
     }
 
     private static boolean clickCurrentHandledScreenSlot(
-            MinecraftClient mc,
+            Minecraft mc,
             int rowOneBased,
             int columnOneBased,
             int fallbackSlotId
     ) {
-        if (mc.player == null || mc.interactionManager == null) {
+        if (mc.player == null || mc.gameMode == null) {
             return false;
         }
-        if (!(mc.currentScreen instanceof HandledScreen<?> screen)) {
+        if (!(mc.screen instanceof AbstractContainerScreen<?> screen)) {
             return false;
         }
 
-        var handler = screen.getScreenHandler();
+        var handler = screen.getMenu();
         int slotId = resolveAuctionSlotId(handler, rowOneBased, columnOneBased, fallbackSlotId);
         if (slotId < 0 || slotId >= handler.slots.size()) {
             return false;
         }
 
-        mc.interactionManager.clickSlot(
-                handler.syncId,
+        mc.gameMode.handleInventoryMouseClick(
+                handler.containerId,
                 slotId,
                 0,
-                SlotActionType.PICKUP,
+                ContainerInput.PICKUP,
                 mc.player
         );
         return true;
     }
 
     private static int resolveAuctionSlotId(
-            ScreenHandler handler,
+            AbstractContainerMenu handler,
             int rowOneBased,
             int columnOneBased,
             int fallbackSlotId
@@ -214,9 +214,9 @@ public final class AutoReissue extends Module {
         return fallbackSlotId;
     }
 
-    private static int resolveContainerSlotCount(ScreenHandler handler) {
-        if (handler instanceof GenericContainerScreenHandler genericContainer) {
-            return genericContainer.getRows() * 9;
+    private static int resolveContainerSlotCount(AbstractContainerMenu handler) {
+        if (handler instanceof ChestMenu genericContainer) {
+            return genericContainer.getRowCount() * 9;
         }
         return Math.min(handler.slots.size(), 54);
     }

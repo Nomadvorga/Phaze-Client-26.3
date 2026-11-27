@@ -1,14 +1,14 @@
 package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 
 /**
- * Tints the value returned by {@link ClientWorld#getSkyColor(Vec3d, float)}
+ * Tints the value returned by {@link ClientLevel#getSkyColor(Vec3, float)}
  * so the configured sky tint reaches every renderer that consumes
  * the result: vanilla sky-dome render, {@code BackgroundRenderer.getFogColor},
  * and Iris's {@code skyColor} shader uniform consumed via
@@ -46,16 +46,16 @@ import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
  * returns to callers - including the Iris {@code skyColor} uniform
  * read inside {@code CommonUniforms}.
  */
-@Mixin(value = ClientWorld.class, priority = 1300)
+@Mixin(value = ClientLevel.class, priority = 1300)
 public abstract class ClientWorldSkyCustomizerMixin {
 
     @ModifyReturnValue(method = "getSkyColor", at = @At("RETURN"))
-    private int phaze$tintSkyColor(int original, Vec3d cameraPos, float tickDelta) {
+    private int phaze$tintSkyColor(int original, Vec3 cameraPos, float tickDelta) {
         SkyCustomizer module = SkyCustomizer.getInstance();
         if (module == null || !module.isEnabled()) {
             return original;
         }
-        ClientWorld self = (ClientWorld) (Object) this;
-        return module.applyToSky(original, self.getSkyBrightness(tickDelta));
+        ClientLevel self = (ClientLevel) (Object) this;
+        return module.applyToSky(original, self.getSkyDarken(tickDelta));
     }
 }
