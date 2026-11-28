@@ -28,3 +28,5 @@ build/
 !/gradle/wrapper/gradle-wrapper.jar
 *.zip
 *.rar
+# Bundled cosmetic models are archives.
+!/src/main/resources/assets/phaze/cosmetics/models/*.zip
