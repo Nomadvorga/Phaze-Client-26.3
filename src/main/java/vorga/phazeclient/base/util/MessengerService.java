@@ -1015,78 +1015,111 @@ public final class MessengerService {
             startStream();
             return;
         }
-        if (!bootstrap()) {
-            refreshFriends();
-            refreshRequests();
-            refreshBlocked();
-            refreshConversations();
-            loadGlobalMessages();
+        try {
+            if (!bootstrap()) {
+                step("friends", this::refreshFriends);
+                step("requests", this::refreshRequests);
+                step("blocked", this::refreshBlocked);
+                step("conversations", this::refreshConversations);
+                step("groups", this::refreshGroups);
+                step("global", this::loadGlobalMessages);
+            }
+            step("avatars", this::preloadAvatars);
+        } finally {
+            startStream();
         }
-        preloadAvatars();
-        startStream();
+    }
+
+    /** One part of the messenger state failing to load must not take the parts after it with it. */
+    private static void step(String what, Runnable load) {
+        try {
+            load.run();
+        } catch (Throwable failure) {
+            LOG.warn("Messenger could not load {}: {}", what, failure.toString());
+        }
+    }
+
+    /** Runs {@code read} for every object of {@code root[field]}; a malformed row is skipped, not fatal. */
+    private static void rows(JsonObject root, String field, Consumer<JsonObject> read) {
+        JsonElement array = root.get(field);
+        if (array == null || !array.isJsonArray()) return;
+        int skipped = 0;
+        RuntimeException first = null;
+        for (JsonElement element : array.getAsJsonArray()) {
+            try {
+                read.accept(element.getAsJsonObject());
+            } catch (RuntimeException malformed) {
+                if (first == null) first = malformed;
+                skipped++;
+            }
+        }
+        if (first != null) LOG.warn("Messenger skipped {} malformed '{}' row(s): {}", skipped, field, first.toString());
     }
 
     /** One request for the whole messenger state; false only when the server predates it. */
     private boolean bootstrap() {
         HttpResult result = request("GET", "/api/chat/bootstrap", null, true);
         if (result.status == 401) token = null;
-        if (result.status != 200) return false;
+        if (result.status != 200) {
+            LOG.warn("Messenger bootstrap answered {}", result.status);
+            return false;
+        }
         try {
             JsonObject root = JsonParser.parseString(result.body).getAsJsonObject();
             List<Friend> nextFriends = new ArrayList<>();
             Map<String, Boolean> nextPresence = new java.util.HashMap<>();
             Map<String, ServerInfo> nextServers = new java.util.HashMap<>();
-            for (JsonElement element : root.getAsJsonArray("friends")) {
-                JsonObject row = element.getAsJsonObject();
+            rows(root, "friends", row -> {
                 Friend friend = friendOf(row);
                 nextFriends.add(friend);
                 nextPresence.put(friend.id(), onlineOf(row));
                 ServerInfo server = serverOf(row);
                 if (server != null) nextServers.put(friend.id(), server);
-            }
+            });
             List<FriendRequest> nextRequests = new ArrayList<>();
-            for (JsonElement element : root.getAsJsonArray("requests")) {
-                FriendRequest request = requestOf(element.getAsJsonObject());
+            rows(root, "requests", row -> {
+                FriendRequest request = requestOf(row);
                 if (request != null) nextRequests.add(request);
-            }
+            });
             List<FriendRequest> nextOutgoing = new ArrayList<>();
-            if (root.has("outgoing")) {
-                for (JsonElement element : root.getAsJsonArray("outgoing")) {
-                    FriendRequest request = requestOf(element.getAsJsonObject());
-                    if (request != null) nextOutgoing.add(request);
-                }
-            }
+            rows(root, "outgoing", row -> {
+                FriendRequest request = requestOf(row);
+                if (request != null) nextOutgoing.add(request);
+            });
             List<Friend> nextBlocked = new ArrayList<>();
-            for (JsonElement element : root.getAsJsonArray("blocked")) nextBlocked.add(friendOf(element.getAsJsonObject()));
+            rows(root, "blocked", row -> nextBlocked.add(friendOf(row)));
             Set<String> nextBlockedBy = new HashSet<>();
-            for (JsonElement element : root.getAsJsonArray("blockedBy")) nextBlockedBy.add(element.getAsString());
-            List<Conversation> nextConversations = new ArrayList<>();
-            for (JsonElement element : root.getAsJsonArray("conversations")) {
-                nextConversations.add(conversationOf(element.getAsJsonObject()));
-            }
-            List<Group> nextGroups = new ArrayList<>();
-            if (root.has("groups")) {
-                for (JsonElement element : root.getAsJsonArray("groups")) {
-                    JsonObject row = element.getAsJsonObject();
-                    nextGroups.add(groupOf(row, intOf(row, "unreadCount"), row.get("lastMessage")));
-                    collectMemberPresence(row, nextPresence, nextServers);
+            if (root.has("blockedBy") && root.get("blockedBy").isJsonArray()) {
+                for (JsonElement element : root.getAsJsonArray("blockedBy")) {
+                    if (element.isJsonPrimitive()) nextBlockedBy.add(element.getAsString());
                 }
             }
+            List<Conversation> nextConversations = new ArrayList<>();
+            rows(root, "conversations", row -> nextConversations.add(conversationOf(row)));
+            List<Group> nextGroups = new ArrayList<>();
+            rows(root, "groups", row -> {
+                nextGroups.add(groupOf(row, intOf(row, "unreadCount"), row.get("lastMessage")));
+                collectMemberPresence(row, nextPresence, nextServers);
+            });
             List<GroupInvite> nextInvites = new ArrayList<>();
-            if (root.has("groupInvites")) {
-                for (JsonElement element : root.getAsJsonArray("groupInvites")) nextInvites.add(inviteOf(element.getAsJsonObject()));
-            }
+            rows(root, "groupInvites", row -> nextInvites.add(inviteOf(row)));
             if (root.has("privacy") && root.get("privacy").isJsonObject()) {
                 JsonObject privacy = root.getAsJsonObject("privacy");
-                shareServer = privacy.has("shareServer") && privacy.get("shareServer").getAsBoolean();
+                shareServer = privacy.has("shareServer") && privacy.get("shareServer").isJsonPrimitive()
+                        && privacy.get("shareServer").getAsBoolean();
             }
-            JsonObject history = root.getAsJsonObject("messages");
-            for (Map.Entry<String, JsonElement> entry : history.entrySet()) {
-                messages.put(entry.getKey(), messageList(entry.getValue().getAsJsonArray()));
+            if (root.has("messages") && root.get("messages").isJsonObject()) {
+                for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("messages").entrySet()) {
+                    if (entry.getValue().isJsonArray()) {
+                        messages.put(entry.getKey(), messageList(entry.getValue().getAsJsonArray()));
+                    }
+                }
             }
             messagesVersion++;
-            JsonObject global = root.getAsJsonObject("global");
-            globalMessages = messageList(global.getAsJsonArray("messages"));
+            if (root.has("global") && root.get("global").isJsonObject()) {
+                JsonElement global = root.getAsJsonObject("global").get("messages");
+                if (global != null && global.isJsonArray()) globalMessages = messageList(global.getAsJsonArray());
+            }
 
             presence.keySet().retainAll(nextPresence.keySet());
             presence.putAll(nextPresence);
@@ -1107,7 +1140,7 @@ public final class MessengerService {
             if (selected != null) markRead(selected);
             return true;
         } catch (RuntimeException malformed) {
-            LOG.debug("Messenger bootstrap could not be parsed", malformed);
+            LOG.warn("Messenger bootstrap could not be parsed: {}", malformed.toString());
             return false;
         }
     }
@@ -1198,17 +1231,16 @@ public final class MessengerService {
         if (result.status != 200) return;
         JsonObject root = JsonParser.parseString(result.body).getAsJsonObject();
         List<Group> next = new ArrayList<>();
-        for (JsonElement element : root.getAsJsonArray("groups")) {
-            JsonObject row = element.getAsJsonObject();
+        rows(root, "groups", row -> {
             next.add(groupOf(row, intOf(row, "unreadCount"), row.get("lastMessage")));
             Map<String, Boolean> memberPresence = new java.util.HashMap<>();
             Map<String, ServerInfo> memberServers = new java.util.HashMap<>();
             collectMemberPresence(row, memberPresence, memberServers);
             presence.putAll(memberPresence);
             servers.putAll(memberServers);
-        }
+        });
         List<GroupInvite> nextInvites = new ArrayList<>();
-        for (JsonElement element : root.getAsJsonArray("invites")) nextInvites.add(inviteOf(element.getAsJsonObject()));
+        rows(root, "invites", row -> nextInvites.add(inviteOf(row)));
         synchronized (listLock) {
             groups = List.copyOf(next);
             groupInvites = List.copyOf(nextInvites);
@@ -1716,10 +1748,18 @@ public final class MessengerService {
 
     private static CopyOnWriteArrayList<Message> messageList(JsonArray array) {
         List<Message> parsed = new ArrayList<>(array.size());
+        int skipped = 0;
+        RuntimeException first = null;
         for (JsonElement element : array) {
-            JsonObject message = element.getAsJsonObject();
-            if (message.has("id")) parsed.add(messageOf(message));
+            try {
+                JsonObject message = element.getAsJsonObject();
+                if (message.has("id")) parsed.add(messageOf(message));
+            } catch (RuntimeException malformed) {
+                if (first == null) first = malformed;
+                skipped++;
+            }
         }
+        if (first != null) LOG.warn("Messenger skipped {} malformed message(s): {}", skipped, first.toString());
         int from = Math.max(0, parsed.size() - MAX_LOCAL_MESSAGES);
         return new CopyOnWriteArrayList<>(parsed.subList(from, parsed.size()));
     }
@@ -1729,10 +1769,10 @@ public final class MessengerService {
                 message.get("id").getAsLong(),
                 message.has("sequence") ? message.get("sequence").getAsLong() : 0L,
                 message.get("senderId").getAsString(),
-                message.get("senderUsername").isJsonNull() ? "Unknown" : message.get("senderUsername").getAsString(),
-                message.get("text").getAsString(),
+                textOf(message, "senderUsername", "Unknown"),
+                textOf(message, "text", ""),
                 attachmentOf(message.get("attachment")),
-                message.get("createdAt").getAsLong()
+                longOf(message, "createdAt")
         );
     }
 
@@ -1799,6 +1839,21 @@ public final class MessengerService {
         return new ServerInfo(server.get("name").getAsString(), server.get("address").getAsString());
     }
 
+    /** A string field, or {@code fallback} when it is absent, null or not a plain value. */
+    private static String textOf(JsonObject row, String field, String fallback) {
+        JsonElement value = row.get(field);
+        return value != null && value.isJsonPrimitive() ? value.getAsString() : fallback;
+    }
+
+    private static long longOf(JsonObject row, String field) {
+        JsonElement value = row.get(field);
+        try {
+            return value != null && value.isJsonPrimitive() ? value.getAsLong() : 0L;
+        } catch (NumberFormatException notANumber) {
+            return 0L;
+        }
+    }
+
     private static int intOf(JsonObject row, String field) {
         return row.has(field) && !row.get(field).isJsonNull() ? row.get(field).getAsInt() : 0;
     }
@@ -1821,18 +1876,18 @@ public final class MessengerService {
             for (JsonElement element : row.getAsJsonArray("members")) {
                 JsonObject member = element.getAsJsonObject();
                 members.add(new GroupMember(member.get("id").getAsString(), usernameOf(member),
-                        member.has("role") ? member.get("role").getAsString() : "member"));
+                        textOf(member, "role", "member")));
             }
         }
         JsonObject last = lastMessage != null && lastMessage.isJsonObject() ? lastMessage.getAsJsonObject() : null;
         return new Group(
                 row.get("id").getAsString(),
-                row.get("name").getAsString(),
-                row.get("ownerId").getAsString(),
+                textOf(row, "name", ""),
+                textOf(row, "ownerId", ""),
                 List.copyOf(members),
-                last == null || last.get("senderUsername").isJsonNull() ? null : last.get("senderUsername").getAsString(),
-                last == null ? "" : last.get("text").getAsString(),
-                last == null ? 0L : last.get("createdAt").getAsLong(),
+                last == null ? null : textOf(last, "senderUsername", null),
+                last == null ? "" : textOf(last, "text", ""),
+                last == null ? 0L : longOf(last, "createdAt"),
                 unread
         );
     }
@@ -1845,14 +1900,14 @@ public final class MessengerService {
 
     private static Conversation conversationOf(JsonObject conversation) {
         JsonObject participant = conversation.getAsJsonObject("participant");
-        JsonObject last = conversation.get("lastMessage").isJsonNull()
-                ? null : conversation.getAsJsonObject("lastMessage");
+        JsonElement lastMessage = conversation.get("lastMessage");
+        JsonObject last = lastMessage != null && lastMessage.isJsonObject() ? lastMessage.getAsJsonObject() : null;
         return new Conversation(
                 conversation.get("id").getAsString(),
                 participant.get("id").getAsString(),
                 usernameOf(participant),
-                last == null ? "" : last.get("text").getAsString(),
-                last == null ? 0L : last.get("createdAt").getAsLong(),
+                last == null ? "" : textOf(last, "text", ""),
+                last == null ? 0L : longOf(last, "createdAt"),
                 intOf(conversation, "unreadCount")
         );
     }

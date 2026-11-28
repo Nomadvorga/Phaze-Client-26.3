@@ -2283,6 +2283,15 @@ public class MainMenuScreen extends TitleScreen {
         return super.keyPressed(event);
     }
 
+    /** SDL only delivers typed characters while text input is started; the theme search is not an EditBox. */
+    @Override
+    public void tick() {
+        super.tick();
+        boolean typing = themeSelectorOpen && !themeSelectorSettingsOpen && themeSelectorSearchFocused;
+        if (typing) this.minecraft.textInputManager().startTextInput(this);
+        else this.minecraft.textInputManager().stopTextInput(this);
+    }
+
     @Override
     public boolean charTyped(CharacterEvent event) {
         if (themeSelectorOpen && !themeSelectorSettingsOpen && themeSelectorSearchFocused && !Character.isISOControl(event.codepoint())) {

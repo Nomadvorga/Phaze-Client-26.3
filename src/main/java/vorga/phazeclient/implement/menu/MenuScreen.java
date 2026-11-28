@@ -138,9 +138,26 @@ public class MenuScreen extends Screen implements QuickImports {
                 && !KeyCodes.isMouseDown(KeyCodes.MOUSE_BUTTON_LEFT)) {
             menuDragging = false;
         }
+        keepTextInputActive();
         onClose();
         components.forEach(AbstractComponent::tick);
         super.tick();
+    }
+
+    @Override
+    public void added() {
+        super.added();
+        keepTextInputActive();
+    }
+
+    /**
+     * SDL only delivers typed characters while text input is started, and vanilla starts it per focused
+     * EditBox. The menu's fields are drawn by the mod, so the screen owns text input while it is open;
+     * vanilla stops it when the screen is replaced.
+     */
+    private void keepTextInputActive() {
+        Minecraft client = Minecraft.getInstance();
+        if (client != null && client.gui.screen() == this) client.textInputManager().startTextInput(this);
     }
 
     @Override
