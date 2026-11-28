@@ -3,7 +3,7 @@ package vorga.phazeclient.implement.menu.components.implement.other;
 import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -28,7 +28,7 @@ public class ButtonComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         PoseStack matrix = context.pose();
         String resolved = text == null ? "" : text;
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);

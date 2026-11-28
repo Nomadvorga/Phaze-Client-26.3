@@ -1,6 +1,7 @@
 package vorga.phazeclient.mixins;
 
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -131,7 +132,7 @@ public class ClientPlayerInteractionManagerMixin {
         }
     }
 
-    @Inject(method = "handleInventoryMouseClick", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "handleContainerInput", at = @At("HEAD"), cancellable = true)
     private void phaze$onClickSlot(int syncId, int slotId, int button, ContainerInput actionType, Player player, CallbackInfo ci) {
         if (actionType != ContainerInput.THROW) {
             return;
@@ -153,6 +154,17 @@ public class ClientPlayerInteractionManagerMixin {
             if (lockSlot.isOffhandLocked()) {
                 ci.cancel();
             }
+        }
+    }
+
+    @Inject(method = "dropItem", at = @At("HEAD"), cancellable = true)
+    private void phaze$onDropSelectedItem(LocalPlayer player, boolean entireStack, CallbackInfo ci) {
+        LockSlot lockSlot = LockSlot.getInstance();
+        if (lockSlot == null || !lockSlot.isEnabled()) {
+            return;
+        }
+        if (lockSlot.isHotbarSlotLocked(player.getInventory().getSelectedSlot())) {
+            ci.cancel();
         }
     }
 }

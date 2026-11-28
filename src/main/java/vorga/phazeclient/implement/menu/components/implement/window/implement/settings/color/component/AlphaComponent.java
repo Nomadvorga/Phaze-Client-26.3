@@ -1,17 +1,10 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import vorga.phazeclient.base.util.render.Render2DUtil;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import lombok.RequiredArgsConstructor;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.CoreShaders;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
-import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
@@ -22,6 +15,11 @@ import static net.minecraft.util.Mth.clamp;
 
 @RequiredArgsConstructor
 public class AlphaComponent extends AbstractComponent {
+    /** Texture rotated a quarter turn clockwise: u runs down the quad, v across it. */
+    private static final float[] ROTATED_UV = {0, 0, 1, 0, 1, 1, 0, 1};
+    /** {@link #ROTATED_UV} with v reversed. */
+    private static final float[] ROTATED_FLIPPED_UV = {0, 1, 1, 1, 1, 0, 0, 0};
+
     // Same indicator sizing constant as SaturationComponent so the
     // two sliders remain visually paired; tweaking one without the
     // other would break the symmetry MultiColorComponent's window
@@ -35,7 +33,7 @@ public class AlphaComponent extends AbstractComponent {
 
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         PoseStack matrix = context.pose();
 
         // Vertical alpha strip placed after the hue strip and its
@@ -123,23 +121,7 @@ public class AlphaComponent extends AbstractComponent {
      * dependencies.
      */
     private static void renderVerticalGradientStrip(PoseStack matrix, String texture, float x, float y, float w, float h, int color) {
-        BatchedRectangle.flushIfBatching();
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderTexture(0, Identifier.parse(texture));
-        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
-
-        Matrix4f mat = matrix.last().pose();
-        BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-
-        buf.addVertex(mat, x,     y,     0).setUv(0, 0).setColor(color);
-        buf.addVertex(mat, x,     y + h, 0).setUv(1, 0).setColor(color);
-        buf.addVertex(mat, x + w, y + h, 0).setUv(1, 1).setColor(color);
-        buf.addVertex(mat, x + w, y,     0).setUv(0, 1).setColor(color);
-
-        BufferUploader.drawWithShader(buf.buildOrThrow());
-        RenderSystem.disableBlend();
+        Render2DUtil.drawBlendedQuad(matrix, Identifier.parse(texture), x, y, w, h, ROTATED_UV, color);
     }
 
     /**
@@ -150,22 +132,6 @@ public class AlphaComponent extends AbstractComponent {
      * reorganization.
      */
     private static void renderLeftPointingTriangle(PoseStack matrix, String texture, float x, float y, float w, float h, int color) {
-        BatchedRectangle.flushIfBatching();
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderTexture(0, Identifier.parse(texture));
-        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
-
-        Matrix4f mat = matrix.last().pose();
-        BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-
-        buf.addVertex(mat, x,     y,     0).setUv(0, 1).setColor(color);
-        buf.addVertex(mat, x,     y + h, 0).setUv(1, 1).setColor(color);
-        buf.addVertex(mat, x + w, y + h, 0).setUv(1, 0).setColor(color);
-        buf.addVertex(mat, x + w, y,     0).setUv(0, 0).setColor(color);
-
-        BufferUploader.drawWithShader(buf.buildOrThrow());
-        RenderSystem.disableBlend();
+        Render2DUtil.drawBlendedQuad(matrix, Identifier.parse(texture), x, y, w, h, ROTATED_FLIPPED_UV, color);
     }
 }

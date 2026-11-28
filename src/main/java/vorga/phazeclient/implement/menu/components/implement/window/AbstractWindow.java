@@ -1,8 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.window;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -57,7 +56,7 @@ public abstract class AbstractWindow extends AbstractComponent {
     }
     
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (dragging && draggable) {
             x = mouseX + dragX;
             y = mouseY + dragY;
@@ -70,23 +69,17 @@ public abstract class AbstractWindow extends AbstractComponent {
 
         float scale = scaleAnimation.getOutputFloat();
         float alpha = alphaAnimation.getOutputFloat();
-        context.flush();
         context.pose().pushPose();
         context.pose().translate(0.0F, 0.0F, 280.0F);
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
         MathUtil.scale(context.pose(), x + width / 2, y + height / 2, scale, () -> {
             this.globalAlpha = alpha;
             drawWindow(context, mouseX, mouseY, delta);
         });
         BatchedRectangle.flushIfBatching();
-        context.flush();
-        RenderSystem.depthMask(true);
-        RenderSystem.enableDepthTest();
         context.pose().popPose();
     }
 
-    protected abstract void drawWindow(GuiGraphics context, int mouseX, int mouseY, float delta);
+    protected abstract void drawWindow(PhazeGraphics context, int mouseX, int mouseY, float delta);
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {

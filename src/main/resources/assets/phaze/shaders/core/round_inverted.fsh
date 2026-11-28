@@ -1,11 +1,15 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-uniform vec2 size;
-uniform vec2 location;
-uniform vec4 radius;
-uniform float softness;
+// std140 without padding holes: PhazeQuad.submit passes these floats in this order.
+layout(std140) uniform PhazeParams {
+    vec4 radius;
+    vec2 size;
+    vec2 location;
+    float softness;
+};
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 float roundedBoxSDF(vec2 center, vec2 size, vec4 radius) {
     radius.xy = (center.x > 0.0) ? radius.xy : radius.zw;

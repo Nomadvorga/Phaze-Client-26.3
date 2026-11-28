@@ -1,5 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -407,7 +408,7 @@ public final class Predictions extends Module {
 
     private static boolean hasLoadedFirework(ItemStack stack) {
         return stack.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY)
-                .getItems().stream().anyMatch(projectile -> projectile.is(Items.FIREWORK_ROCKET));
+                .contains(Items.FIREWORK_ROCKET);
     }
 
     /** Vanilla launch velocity without random spread, including the shooter's movement. */
@@ -482,7 +483,7 @@ public final class Predictions extends Module {
 
     int loadedCrossbowProjectileCount(ItemStack stack) {
         return stack.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY)
-                .getItems().size();
+                .size();
     }
 
     /** Cache held trajectories within one world tick; launch changes invalidate the entry. */
@@ -552,7 +553,7 @@ public final class Predictions extends Module {
             ownerVehicle = owner == null ? new Entity[0] : owner.getRootVehicle().getSelfAndPassengers()
                     .filter(EntitySelector.CAN_BE_PICKED).toArray(Entity[]::new);
             blocks = new PredictionBlockAccess(world, CollisionContext.of(projectile != null ? projectile : owner));
-            fluids = new ProjectileFluidSampler(world, blocks, world.dimensionType().ultraWarm());
+            fluids = new ProjectileFluidSampler(world, blocks, world.environmentAttributes().getDimensionValue(EnvironmentAttributes.FAST_LAVA));
             border = world.getWorldBorder();
             pushedByFluids = projectile == null || projectile.isPushedByFluid();
             leftOwner = owner == null || (projectile != null && hasLeftOwner(
@@ -629,7 +630,7 @@ public final class Predictions extends Module {
         // tracking them entirely - the held-hand check already
         // refuses to predict from a held wind charge stack, this
         // mirrors the same rule for in-flight entities.
-        if (projectile instanceof net.minecraft.world.entity.projectile.windcharge.WindCharge) return;
+        if (projectile instanceof net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.WindCharge) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null) return;
         // Only track projectiles WE threw / shot. The local player

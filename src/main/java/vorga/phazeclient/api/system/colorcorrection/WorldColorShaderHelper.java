@@ -1,5 +1,6 @@
 package vorga.phazeclient.api.system.colorcorrection;
 
+import java.nio.ByteBuffer;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import org.lwjgl.opengl.GL20;
 
@@ -22,6 +23,31 @@ public final class WorldColorShaderHelper {
     private static final Int2ObjectOpenHashMap<ProgramState> PROGRAM_STATES = new Int2ObjectOpenHashMap<>();
 
     private WorldColorShaderHelper() {
+    }
+
+    /** Size of {@link #putBlock}: a colour and a parameter vec4 for each of blocks, fluids, players, entities. */
+    public static final int BLOCK_BYTES = RAW_TARGETS.length * 2 * 16;
+
+    /** Writes the std140 members the mod's {@code minecraft:globals.glsl} appends to vanilla's block. */
+    public static void putBlock(ByteBuffer out) {
+        for (WorldColorCorrectionController.Target target : RAW_TARGETS) {
+            if (WorldColorCorrectionController.isTargetActive(target)) {
+                float alpha = WorldColorCorrectionController.supportsAlpha(target)
+                        ? WorldColorCorrectionController.getAlpha(target)
+                        : 1.0F;
+                out.putFloat(WorldColorCorrectionController.getRed(target));
+                out.putFloat(WorldColorCorrectionController.getGreen(target));
+                out.putFloat(WorldColorCorrectionController.getBlue(target));
+                out.putFloat(alpha);
+                out.putFloat(WorldColorCorrectionController.getSaturation(target));
+                out.putFloat(WorldColorCorrectionController.getBrightness(target));
+                out.putFloat(1.0F);
+                out.putFloat(0.0F);
+            } else {
+                out.putFloat(1.0F).putFloat(1.0F).putFloat(1.0F).putFloat(1.0F);
+                out.putFloat(1.0F).putFloat(0.0F).putFloat(0.0F).putFloat(0.0F);
+            }
+        }
     }
 
     public static void uploadTerrainUniformsToCurrentGlProgram() {

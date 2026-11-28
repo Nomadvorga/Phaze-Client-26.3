@@ -24,7 +24,7 @@ import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
  * {@code uniform3d(PER_FRAME, "skyColor", CommonUniforms::getSkyColor)},
  * pointing at a private static helper that returns
  * {@code new Vector3d(ARGB.redFloat(skyColor), greenFloat, blueFloat)}
- * built from {@code client.level.getSkyColor(...)}. Wrapping the
+ * built from the camera's sky colour attribute. Wrapping the
  * helper's return value with {@link ModifyReturnValue} drops our tint
  * straight onto the uniform Iris is about to upload to OpenGL.
  *
@@ -71,7 +71,7 @@ public abstract class IrisSkyColorUniformMixin {
         int working = incoming;
         SkyCustomizer module = SkyCustomizer.getInstance();
         if (module != null && module.isEnabled()) {
-            float brightness = world.getSkyDarken(1.0F);
+            float brightness = SkyCustomizer.skyBrightness(1.0F);
             working = module.applyToSky(incoming, brightness);
         }
 

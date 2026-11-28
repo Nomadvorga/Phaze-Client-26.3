@@ -2,13 +2,10 @@ package vorga.phazeclient.mixins;
 
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -137,52 +134,5 @@ public abstract class ParticleManagerNoRenderMixin {
             }
         }
         return false;
-    }
-
-    /**
-     * Cancel the burst of block-shard particles vanilla emits when a
-     * block finishes breaking. {@code addBlockBreakParticles} is the
-     * single funnel called from {@code WorldRenderer#processWorldEvent}
-     * (event id 2001) so a HEAD cancel covers every break source -
-     * own digging, neighbour break, BUD-style updates, world events.
-     */
-    @Inject(method = "destroy(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
-            at = @At("HEAD"),
-            cancellable = true,
-            require = 0)
-    private void phaze$cancelBreakParticles(BlockPos pos, BlockState state, CallbackInfo ci) {
-        NoRender mod = NoRender.getInstance();
-        if (mod == null || !mod.isEnabled()) {
-            return;
-        }
-        // The broader {@code Particles} toggle already cancels every
-        // particle individually inside addParticle so it doesn't need
-        // to be re-checked here. Only the dedicated break-block toggle
-        // gates this fast-path early-return.
-        if (mod.breakBlockParticles.isValue()) {
-            ci.cancel();
-        }
-    }
-
-    /**
-     * Cancel the smaller per-tick particles that vanilla emits while
-     * a block is being mined (one shard per dig tick, before the
-     * block has actually broken). Distinct from {@link
-     * #phaze$cancelBreakParticles} but visually part of the same
-     * "breaking a block" experience - one toggle controls both so
-     * users don't have to track the engine's internal split.
-     */
-    @Inject(method = "crack(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)V",
-            at = @At("HEAD"),
-            cancellable = true,
-            require = 0)
-    private void phaze$cancelBreakingParticles(BlockPos pos, Direction direction, CallbackInfo ci) {
-        NoRender mod = NoRender.getInstance();
-        if (mod == null || !mod.isEnabled()) {
-            return;
-        }
-        if (mod.breakBlockParticles.isValue()) {
-            ci.cancel();
-        }
     }
 }

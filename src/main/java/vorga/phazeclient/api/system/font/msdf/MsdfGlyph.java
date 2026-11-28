@@ -1,6 +1,5 @@
 package vorga.phazeclient.api.system.font.msdf;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 
@@ -53,20 +52,7 @@ public final class MsdfGlyph {
         return new MsdfGlyph(this, raise);
     }
 
-    public float apply(Matrix4f matrix, VertexConsumer consumer, float size, float x, float y, float z, int color) {
-        y -= this.topPosition * size;
-        float scaledWidth = this.width * size;
-        float scaledHeight = this.height * size;
-
-        consumer.addVertex(matrix, x, y, z).setUv(this.minU, this.minV).setColor(color);
-        consumer.addVertex(matrix, x, y + scaledHeight, z).setUv(this.minU, this.maxV).setColor(color);
-        consumer.addVertex(matrix, x + scaledWidth, y + scaledHeight, z).setUv(this.maxU, this.maxV).setColor(color);
-        consumer.addVertex(matrix, x + scaledWidth, y, z).setUv(this.maxU, this.minV).setColor(color);
-
-        return this.advance * size;
-    }
-
-    /** {@link #apply} for a batch run; glyphs without ink (spaces) emit nothing. */
+    /** Appends the glyph quad to a batch run and returns the advance; glyphs without ink (spaces) emit nothing. */
     float emit(Matrix4f matrix, GuiBatch.Run run, float size, float x, float y, float z, int color) {
         if (this.width > 0.0F && this.height > 0.0F) {
             run.quad(matrix, x, y - this.topPosition * size, this.width * size, this.height * size, z,

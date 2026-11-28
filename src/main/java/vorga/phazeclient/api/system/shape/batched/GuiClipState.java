@@ -1,9 +1,8 @@
 package vorga.phazeclient.api.system.shape.batched;
 
 /**
- * Mirror of the GL scissor state as set through {@link com.mojang.blaze3d.platform.GlStateManager}.
- * Batched GUI vertices copy the clip that is active when they are submitted, so scissor changes
- * no longer have to drain the batch.
+ * The mod's scissor box, in framebuffer pixels with y up. Batched GUI primitives copy the clip that
+ * is active when they are submitted, so scissor changes never have to drain the batch.
  */
 public final class GuiClipState {
     private static boolean enabled;

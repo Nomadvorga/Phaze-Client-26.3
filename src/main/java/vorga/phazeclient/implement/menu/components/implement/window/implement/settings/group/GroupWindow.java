@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group;
 
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.SettingComponentAdder;
@@ -40,7 +40,7 @@ public class GroupWindow extends AbstractWindow {
 
 
     @Override
-    public void drawWindow(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void drawWindow(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         PoseStack matrix = context.pose();
 
         ScissorManager scissorManager = Main.getInstance()

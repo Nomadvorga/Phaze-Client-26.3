@@ -1,6 +1,6 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -74,13 +74,13 @@ public abstract class ScreenCursorMixin {
      * for every screen the client opens, so begin/end frame are now
      * always paired.
      */
-    @Inject(method = "renderWithTooltip", at = @At("HEAD"))
-    private void phaze$cursorBeginFrame(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At("HEAD"))
+    private void phaze$cursorBeginFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         CursorManager.beginFrame();
     }
 
-    @Inject(method = "renderWithTooltip", at = @At("TAIL"))
-    private void phaze$cursorEndFrame(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At("TAIL"))
+    private void phaze$cursorEndFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         CursorManager.endFrame(Animations.getInstance().isDynamicCursorEnabled());
     }
 

@@ -1,12 +1,10 @@
 package vorga.phazeclient.api.system.motionblur;
 
+import com.mojang.blaze3d.platform.Monitor;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.PointerBuffer;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWVidMode;
 
 public class MonitorInfoProvider {
-    private static long lastMonitorHandle = 0;
+    private static int lastMonitorId = Integer.MIN_VALUE;
     private static int lastRefreshRate = 60;
     private static long lastCheckTime = 0;
     private static final long CHECK_INTERVAL_NS = 1_000_000_000L;
@@ -19,56 +17,16 @@ public class MonitorInfoProvider {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return;
 
-        long window = mc.getWindow().getWindow();
-        long monitor = GLFW.glfwGetWindowMonitor(window);
-
-        if (monitor == 0) {
-            monitor = getMonitorFromWindowPosition(window,
-                    mc.getWindow().getScreenWidth(),
-                    mc.getWindow().getScreenHeight());
-        }
-
-        if (monitor != lastMonitorHandle) {
-            lastRefreshRate = detectRefreshRateFromMonitor(monitor);
-            lastMonitorHandle = monitor;
+        // The monitor holding most of the window, which is also the one a fullscreen window is on.
+        Monitor monitor = mc.getWindow().findBestMonitor();
+        int id = monitor != null ? monitor.id() : -1;
+        if (id != lastMonitorId) {
+            lastRefreshRate = monitor != null ? Math.round(monitor.currentMode().getRefreshRate()) : 60;
+            lastMonitorId = id;
         }
     }
 
     public static int getRefreshRate() {
         return lastRefreshRate;
-    }
-
-    private static long getMonitorFromWindowPosition(long window, int windowWidth, int windowHeight) {
-        int[] winX = new int[1];
-        int[] winY = new int[1];
-        GLFW.glfwGetWindowPos(window, winX, winY);
-
-        int windowCenterX = winX[0] + windowWidth / 2;
-        int windowCenterY = winY[0] + windowHeight / 2;
-
-        long monitorResult = GLFW.glfwGetPrimaryMonitor();
-        PointerBuffer monitors = GLFW.glfwGetMonitors();
-        if (monitors != null) {
-            for (int i = 0; i < monitors.limit(); i++) {
-                long m = monitors.get(i);
-                int[] mx = new int[1];
-                int[] my = new int[1];
-                GLFW.glfwGetMonitorPos(m, mx, my);
-                GLFWVidMode mode = GLFW.glfwGetVideoMode(m);
-                if (mode == null) continue;
-
-                if (windowCenterX >= mx[0] && windowCenterX < mx[0] + mode.width() &&
-                        windowCenterY >= my[0] && windowCenterY < my[0] + mode.height()) {
-                    monitorResult = m;
-                    break;
-                }
-            }
-        }
-        return monitorResult;
-    }
-
-    private static int detectRefreshRateFromMonitor(long monitor) {
-        GLFWVidMode vidMode = GLFW.glfwGetVideoMode(monitor);
-        return (vidMode != null) ? vidMode.refreshRate() : 60;
     }
 }

@@ -1,6 +1,9 @@
 package vorga.phazeclient.api.system.font.msdf;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import it.unimi.dsi.fastutil.ints.Int2FloatMap;
 import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -51,17 +54,6 @@ public final class MsdfFont {
     private record WidthKey(String text, float size) {}
     private final Map<WidthKey, Float> widthCache = new HashMap<>(64);
 
-    /**
-     * Latches whether {@link #applyGlyphs} has already pinned the
-     * atlas's GL_TEXTURE_MIN/MAG_FILTER to linear filtering without
-     * mipmaps. Mipmapped MSDF atlases become noticeably soft when the
-     * menu is opened at a non-native GUI scale; resource reloads hide the
-     * problem until the first menu render sets the old mipmapped mode.
-     * Filter modes never change for an MSDF atlas after the first paint,
-     * so we only set them once.
-     */
-    private boolean filterApplied = false;
-
     /** Highest quad top and lowest quad bottom of any glyph, in em above the baseline. */
     private final float planeTop;
     private final float planeBottom;
@@ -101,31 +93,26 @@ public final class MsdfFont {
         return atlas;
     }
 
-    public int getTextureId() {
-        return texture.getId();
+    public GpuTextureView getTextureView() {
+        return texture.getTextureView();
     }
 
-    /** Resource reloads keep this wrapper but recreate/reset the GL atlas. */
+    /**
+     * Linear without mipmaps, whatever the atlas's .mcmeta asks for: a mipmapped MSDF atlas turns
+     * noticeably soft when the menu is opened at a non-native GUI scale.
+     */
+    public GpuSampler getSampler() {
+        GpuSampler own = texture.getSampler();
+        return RenderSystem.getSamplerCache().getSampler(own.getAddressModeU(), own.getAddressModeV(),
+                FilterMode.LINEAR, FilterMode.LINEAR, false);
+    }
+
+    /** Resource reloads keep this wrapper; Minecraft reloads the atlas texture behind it. */
     public void onResourcesReloaded() {
-        filterApplied = false;
-    }
-
-    public void applyGlyphs(Matrix4f matrix, VertexConsumer consumer, String text, float size, float thickness, float spacing, float x, float y, float z, int color) {
-        applyGlyphs(matrix, consumer, null, text, size, thickness, spacing, x, y, z, color);
     }
 
     /** Appends one quad per visible glyph to a {@link GuiBatch} run. */
     public void applyGlyphs(Matrix4f matrix, GuiBatch.Run run, String text, float size, float thickness, float spacing, float x, float y, float z, int color) {
-        applyGlyphs(matrix, null, run, text, size, thickness, spacing, x, y, z, color);
-    }
-
-    private void applyGlyphs(Matrix4f matrix, VertexConsumer consumer, GuiBatch.Run run, String text, float size,
-                             float thickness, float spacing, float x, float y, float z, int color) {
-        if (!filterApplied) {
-            texture.setFilter(true, false);
-            filterApplied = true;
-        }
-
         int previousChar = -1;
         for (int i = 0; i < text.length();) {
             int c = text.codePointAt(i);
@@ -140,10 +127,7 @@ public final class MsdfFont {
                 x += kerning.getOrDefault(c, 0.0F) * size;
             }
 
-            float advance = run != null
-                    ? glyph.emit(matrix, run, size, x, y, z, color)
-                    : glyph.apply(matrix, consumer, size, x, y, z, color);
-            x += advance + thickness + spacing;
+            x += glyph.emit(matrix, run, size, x, y, z, color) + thickness + spacing;
             previousChar = c;
         }
     }

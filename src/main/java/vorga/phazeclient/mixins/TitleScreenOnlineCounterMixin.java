@@ -1,7 +1,8 @@
 package vorga.phazeclient.mixins;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.TitleScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -43,9 +44,9 @@ public abstract class TitleScreenOnlineCounterMixin {
     /** Argb white-on-shadow; matches the vanilla debug overlay tone. */
     private static final int TEXT_COLOR = 0xFFFFFFFF;
 
-    @Inject(method = "render", at = @At("TAIL"))
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void phaze$drawOnlineCounter(
-            GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+            GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) {
             return;
@@ -53,8 +54,8 @@ public abstract class TitleScreenOnlineCounterMixin {
 
         // The main menu is where a "new build is out" announcement is
         // most useful - before the player joins anything.
-        vorga.phazeclient.implement.menu.AnnouncementOverlay.render(context);
-        if (client.screen instanceof MainMenuScreen) {
+        vorga.phazeclient.implement.menu.AnnouncementOverlay.render(PhazeGraphics.of(context));
+        if (client.gui.screen() instanceof MainMenuScreen) {
             return;
         }
 
@@ -64,6 +65,6 @@ public abstract class TitleScreenOnlineCounterMixin {
                 : "Phaze: " + count + " online";
         // Keep the vanilla and Phaze title screens anchored to the same
         // top-left row; switching menu modes must not move the counter.
-        context.drawString(client.font, text, PADDING, PADDING, TEXT_COLOR);
+        PhazeGraphics.of(context).drawString(client.font, text, PADDING, PADDING, TEXT_COLOR);
     }
 }

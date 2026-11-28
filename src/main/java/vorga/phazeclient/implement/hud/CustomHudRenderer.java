@@ -5,8 +5,7 @@ import static vorga.phazeclient.implement.hud.HudMath.*;
 import static vorga.phazeclient.implement.hud.HudPaint.*;
 import static vorga.phazeclient.implement.hud.HudStyle.*;
 import static vorga.phazeclient.implement.hud.HudTextDraw.*;
-import com.mojang.blaze3d.systems.RenderSystem;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.implement.Blur;
 import vorga.phazeclient.api.system.cursor.HudCursorRelay;
@@ -69,14 +68,16 @@ import java.util.Map;
 import java.util.Random;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.Hud;
+import net.minecraft.world.entity.player.Inventory;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -173,7 +174,7 @@ public final class CustomHudRenderer {
             HUD_SESSION, HUD_MEMORY, HUD_TPS, HUD_COMBO, HUD_SERVER_ADDRESS, HUD_TRAP_TIMER,
             HUD_MOVEMENT_SPEED, HUD_WAILA, HUD_HEALTH_INDICATOR, HUD_PACK_DISPLAY, HUD_CONSUMABLE,
             HUD_SCOREBOARD, HUD_BOSS_BAR, HUD_PAPER_DOLL};
-    private static final HudBuffer PHAZE_EDITED_HUD_BUFFER = new HudBuffer(org.lwjgl.opengl.GL11C.GL_LINEAR);
+    private static final HudBuffer PHAZE_EDITED_HUD_BUFFER = new HudBuffer(com.mojang.renderpearl.api.textures.FilterMode.LINEAR);
     private static int isolatedHudIndex = -1;
     private static HudCachedTransform editedHudTransform;
     private static ChatScreen lastHudEditorScreen;
@@ -285,24 +286,20 @@ public final class CustomHudRenderer {
     private static float directionDisplayYaw = Float.NaN;
 
     public static void resetGuiRenderState() {
-        RenderSystem.depthMask(true);
-        RenderSystem.enableDepthTest();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableBlend();
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     private CustomHudRenderer() {}
 
-    public static void beginFrame(Minecraft client, GuiGraphics context) {
+    public static void beginFrame(Minecraft client, PhazeGraphics context) {
         renderedThisFrame = false;
         PHAZE_HUD_PASS.reset();
         HudCursorRelay.reset();
         Blur.INSTANCE.beginCachedFrame();
         // Disabled/invisible widgets must release their guard even on frames without a content capture.
-        boolean editing = client != null && client.screen instanceof ChatScreen
-                && client.options != null && !client.options.hideGui;
-        ChatScreen editor = editing ? (ChatScreen) client.screen : null;
+        boolean editing = client != null && client.gui.screen() instanceof ChatScreen
+                && client.options != null && !client.gui.hud.isHidden();
+        ChatScreen editor = editing ? (ChatScreen) client.gui.screen() : null;
         if (editor != lastHudEditorScreen) {
             for (int index = 0; index < HUD_SNAP_COUNT; index++) clearHudInteraction(index);
             selectIsolatedHud(-1);
@@ -310,7 +307,7 @@ public final class CustomHudRenderer {
             lastHudEditorScreen = editor;
             ScaleSnapOverlay.hide();
             if (client != null && client.getWindow() != null) {
-                wasMouseDown = GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+                wasMouseDown = KeyCodes.isMouseDown(KeyCodes.MOUSE_BUTTON_LEFT);
                 pmWasMouseDown = wasMouseDown;
             }
         }
@@ -344,11 +341,11 @@ public final class CustomHudRenderer {
                 lastHudFramebufferWidth = width;
                 lastHudFramebufferHeight = height;
                 ScaleSnapOverlay.hide();
-                wasMouseDown = GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+                wasMouseDown = KeyCodes.isMouseDown(KeyCodes.MOUSE_BUTTON_LEFT);
                 pmWasMouseDown = wasMouseDown;
             }
             if (!editing) {
-                wasMouseDown = GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+                wasMouseDown = KeyCodes.isMouseDown(KeyCodes.MOUSE_BUTTON_LEFT);
                 pmWasMouseDown = wasMouseDown;
             }
         }
@@ -359,10 +356,10 @@ public final class CustomHudRenderer {
         ExordiumAnimationBridge.beginHudFrame(context);
         if (client != null && client.gui != null) {
             if (BossBarHud.getInstance().isEnabled()) {
-                ((BossBarHudAccess) client.gui.getBossOverlay()).phaze$updateLayout();
+                ((BossBarHudAccess) client.gui.hud.getBossOverlay()).phaze$updateLayout();
             }
             BossBarHud.getInstance().beginFrame(System.nanoTime());
-            if (!BossBarHud.getInstance().isEnabled() || !(client.screen instanceof ChatScreen)) {
+            if (!BossBarHud.getInstance().isEnabled() || !(client.gui.screen() instanceof ChatScreen)) {
                 RECT_DRAGGING[HUD_BOSS_BAR] = false;
                 RECT_RESIZING[HUD_BOSS_BAR] = false;
                 RECT_HOVER_PROGRESS[HUD_BOSS_BAR] = 0.0F;
@@ -370,20 +367,12 @@ public final class CustomHudRenderer {
         }
         HotbarTweaks.advanceSlide();
         if (client != null && client.gui != null
-                && client.gui.getChat() instanceof ChatAnimationFrameAccess access) {
+                && client.gui.hud.getChat() instanceof ChatAnimationFrameAccess access) {
             access.phaze$tickAnimationFrame();
         }
     }
 
-    public static void renderFrame(GuiGraphics context) {
-        // Drain vanilla geometry before establishing our boundary (Exordium may own the target).
-        try {
-            context.flush();
-        } catch (RuntimeException | Error failure) {
-            PHAZE_HUD_PASS.reset();
-            try { Blur.INSTANCE.endCachedFrame(); } catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
-            throw failure;
-        }
+    public static void renderFrame(PhazeGraphics context) {
         try (Render2DState state = Render2DState.capture()) {
             try {
                 renderCustomHud(context);
@@ -392,15 +381,14 @@ public final class CustomHudRenderer {
                     Blur.INSTANCE.endCachedFrame();
                 } finally {
                     PHAZE_HUD_PASS.reset();
-                    context.flush();
                 }
             }
         }
     }
 
-    private static void renderCustomHud(GuiGraphics context) {
+    private static void renderCustomHud(PhazeGraphics context) {
         Minecraft client = Minecraft.getInstance();
-        boolean hudHidden = client == null || client.options == null || client.options.hideGui;
+        boolean hudHidden = client == null || client.options == null || client.gui.hud.isHidden();
 
         // Operator announcements sit above everything else the HUD
         // draws and are deliberately not suppressed by F1: they are
@@ -415,7 +403,6 @@ public final class CustomHudRenderer {
             // cleared/intermediate framebuffer used during Screen rendering.
             boolean hasLiveHudAnimation = !hudHidden && prescanBlurStateFlips();
             if (!hudHidden && hasActiveHudBlurThisFrame) {
-                context.flush();
                 Blur.INSTANCE.captureBaseFrameForBlur();
             }
 
@@ -464,40 +451,13 @@ public final class CustomHudRenderer {
                 // Refresh frames only: draw all HUDs in their original order,
                 // including blur/gradient, into the native-resolution batched FBO.
                 if (shouldRefresh) {
-                    // Flush vanilla's pending deferred draws onto the
-                    // REAL main framebuffer before we switch the bound
-                    // framebuffer to our FBO. {@code InGameHud.render}
-                    // is just {@code layeredDrawer.render}; each layer
-                    // (renderChat in particular) queues
-                    // {@code drawTextWithShadow} / {@code fill} into the
-                    // shared {@code DrawContext} buffer but never
-                    // flushes them itself - vanilla relies on a later
-                    // implicit flush. Without this explicit flush our
-                    // {@code context.draw()} inside the capture phase
-                    // (below) would dump ALL of vanilla's accumulated
-                    // chat draws into the captured FBO, where they get
-                    // stamped onto the throttled cache. On subsequent
-                    // frames the {@code BLIT} overlays that frozen chat
-                    // state - producing the dark "phantom rows" the
-                    // user reported above the live chat and the blink
-                    // when the cache rebuilds at the throttle interval
-                    // (30 ms by default) while real chat updates every
-                    // frame. Flushing here pushes vanilla's chat onto
-                    // the main framebuffer where it belongs, and the
-                    // FBO ends up containing ONLY our own HUD widgets.
-                    context.flush();
                     boolean keepIsolatedBounds = isolatedHudIndex >= 0 && HUD_SNAP_VALID[isolatedHudIndex];
                     Arrays.fill(HUD_SNAP_VALID, false);
                     if (keepIsolatedBounds) HUD_SNAP_VALID[isolatedHudIndex] = true;
                     PHAZE_HUD_PASS.run(HudPassState.Mode.CAPTURE, () -> {
                         try (HudCapture capture = BatchedHudBuffer.INSTANCE.openCapture()) {
                             if (capture == null) return;
-                            try {
-                                renderHudInternal(context);
-                            } finally {
-                                // Also drain partial deferred geometry before abort restores the caller's FBO.
-                                context.flush();
-                            }
+                            renderHudInternal(context);
                             capture.commit();
                         }
                     });
@@ -511,7 +471,7 @@ public final class CustomHudRenderer {
                 // Handles, guides and key feedback stay live, but are never frozen inside either FBO.
                 float inverseGuiScale = 1.0F / Math.max(1.0F, (float) client.getWindow().getGuiScale());
                 renderLiveKeystrokeAnimation(context, client, inverseGuiScale);
-                if (client.screen instanceof ChatScreen) {
+                if (client.gui.screen() instanceof ChatScreen) {
                     renderLiveHudEditor(context, client);
                     renderHudGuides(context, client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight(), inverseGuiScale);
                 }
@@ -520,7 +480,7 @@ public final class CustomHudRenderer {
         Blur.INSTANCE.endCachedFrame();
 
         // Render zoom level outside of HUD check (always fresh, not batched)
-        if (client != null && client.options != null && !client.options.hideGui) {
+        if (client != null && client.options != null && !client.gui.hud.isHidden()) {
             // {@code Window.getScaledWidth/Height} returns the
             // GUI-scale-aware coordinate space that {@code drawText}
             // renders in. The previous version passed the raw
@@ -539,7 +499,7 @@ public final class CustomHudRenderer {
         // Draw the resize readout on the real final framebuffer. Rendering it
         // inside renderHudInternal lets HudOptimizer capture it into its FBO,
         // where it can disappear or update only at the cache refresh rate.
-        if (client != null && client.screen instanceof ChatScreen) {
+        if (client != null && client.gui.screen() instanceof ChatScreen) {
             ScaleSnapOverlay.render(context);
         }
 
@@ -547,11 +507,10 @@ public final class CustomHudRenderer {
         // screen is rendered after InGameHud, so leaving the blur shader or
         // blend state active here makes pause/options buttons and text look
         // blurred after leaving the HUD editor or opening a GUI.
-        context.flush();
         // Outer Render2DState restores the exact pre-Phaze state, not a guessed GUI baseline.
     }
 
-    private static void renderHudInternal(GuiGraphics context) {
+    private static void renderHudInternal(PhazeGraphics context) {
         // First call within the current frame is responsible for global state
         // updates that must run once per frame BEFORE per-HUD logic
         // (delta-time, click tracking, guide reset). A second call (the
@@ -570,7 +529,7 @@ public final class CustomHudRenderer {
         renderedThisFrame = true;
 
         Minecraft client = Minecraft.getInstance();
-        if (client == null || client.options == null || client.options.hideGui) {
+        if (client == null || client.options == null || client.gui.hud.isHidden()) {
             return;
         }
 
@@ -604,12 +563,12 @@ public final class CustomHudRenderer {
         float screenCenterX = screenWidth * 0.5f;
         float screenCenterY = screenHeight * 0.5f;
 
-        boolean chatEditing = client.screen instanceof ChatScreen;
+        boolean chatEditing = client.gui.screen() instanceof ChatScreen;
         double mouseX = client.mouseHandler.xpos();
         double mouseY = client.mouseHandler.ypos();
-        boolean mouseDown = GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-        boolean rightMouseDown = GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
-        boolean gameplayInput = client.screen == null && client.player != null && client.level != null;
+        boolean mouseDown = KeyCodes.isMouseDown(KeyCodes.MOUSE_BUTTON_LEFT);
+        boolean rightMouseDown = KeyCodes.isMouseDown(KeyCodes.MOUSE_BUTTON_RIGHT);
+        boolean gameplayInput = client.gui.screen() == null && client.player != null && client.level != null;
         if (firstCallThisFrame) {
             updateClicksPerSecond(mouseDown, rightMouseDown, gameplayInput);
             updateKeystrokeAnimations(client, mouseDown, rightMouseDown, deltaSeconds);
@@ -911,7 +870,7 @@ public final class CustomHudRenderer {
         }
     }
 
-    private static void renderBufferedHud(GuiGraphics context, RectHudModule module, boolean chatEditing, Runnable renderLogic) {
+    private static void renderBufferedHud(PhazeGraphics context, RectHudModule module, boolean chatEditing, Runnable renderLogic) {
         boolean liveBackground = module.hasActiveBackgroundBlur() || module.hasActiveAnimatedBackground();
         trackBlurStateChange(module, module.hasActiveBackgroundBlur());
         trackGradientStateChange(module, module.hasActiveAnimatedBackground());
@@ -1026,7 +985,7 @@ public final class CustomHudRenderer {
         return anyLiveBackground;
     }
 
-    private static void renderBufferedHud(GuiGraphics context, ArmorHud module, boolean chatEditing, Runnable renderLogic) {
+    private static void renderBufferedHud(PhazeGraphics context, ArmorHud module, boolean chatEditing, Runnable renderLogic) {
         boolean liveBackground = module.hasActiveBackgroundBlur() || module.hasActiveAnimatedBackground();
         trackBlurStateChange(module, module.hasActiveBackgroundBlur());
         trackGradientStateChange(module, module.hasActiveAnimatedBackground());
@@ -1059,7 +1018,7 @@ public final class CustomHudRenderer {
         return deltaSeconds;
     }
 
-    private static void renderBufferedHudInternal(GuiGraphics context, Module module, Runnable renderLogic) {
+    private static void renderBufferedHudInternal(PhazeGraphics context, Module module, Runnable renderLogic) {
         if (!module.isEnabled()) return;
         if (!PHAZE_HUD_PASS.isBatchPass() || isolatedHudIndex < 0
                 || HUD_SNAP_OWNER[isolatedHudIndex] != module) {
@@ -1074,16 +1033,11 @@ public final class CustomHudRenderer {
                 HudOptimizer.getInstance().blurBackgroundFps.getInt());
         if (!PHAZE_EDITED_HUD_BUFFER.shouldUpdate(fps)) return;
 
-        // Only one spare FBO, reused for every widget. Drain neighbours before switching targets.
-        context.flush();
+        // Only one spare texture, reused for every widget.
         HUD_SNAP_VALID[isolatedHudIndex] = false;
         try (HudCapture capture = PHAZE_EDITED_HUD_BUFFER.openCapture()) {
             if (capture == null) return;
-            try {
-                renderLogic.run();
-            } finally {
-                context.flush();
-            }
+            renderLogic.run();
             capture.commit();
         }
         editedHudTransform = HUD_SNAP_VALID[isolatedHudIndex]
@@ -1265,7 +1219,7 @@ public final class CustomHudRenderer {
                 hudPixelScale(HUD_SNAP_OWNER[index], client));
     }
 
-    private static void renderLiveHudEditor(GuiGraphics context, Minecraft client) {
+    private static void renderLiveHudEditor(PhazeGraphics context, Minecraft client) {
         float guiScale = (float) client.getWindow().getGuiScale();
         context.pose().pushPose();
         try {
@@ -1323,7 +1277,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderRectHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             RectHudModule module,
             String text,
@@ -1344,7 +1298,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderRectHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             RectHudModule module,
             String text,
@@ -1516,7 +1470,7 @@ public final class CustomHudRenderer {
         }
 
         if (hudIndex == HUD_BOSS_BAR && chatEditing && !BossBarHud.getInstance().hasLiveBars()) {
-            ((BossBarHudAccess) client.gui.getBossOverlay()).phaze$renderPreview(context);
+            ((BossBarHudAccess) client.gui.hud.getBossOverlay()).phaze$renderPreview(context);
         }
 
         float textY = (baseHeight - 8.0f) / 2.0f;
@@ -1561,7 +1515,6 @@ public final class CustomHudRenderer {
                             module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
                             module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
                             module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
-                    context.flush();
                 }
             } else {
                 int targetBgColor = module.getResolvedBackgroundColor(client);
@@ -1580,7 +1533,6 @@ public final class CustomHudRenderer {
                 if (hudIndex != HUD_KEYSTROKES) {
                     renderSolidHudBackground(context, 0.0F, 0.0F, baseWidth, baseHeight, bgColor,
                             module.cornerRounding.getValue());
-                    context.flush();
                 }
             }
         }
@@ -1647,7 +1599,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderPackDisplayText(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             PackDisplayHud module,
             float x,
@@ -1677,7 +1629,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderArmorHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             ArmorHud module,
             boolean chatEditing,
@@ -1701,7 +1653,7 @@ public final class CustomHudRenderer {
 
         var inventory = client.player.getInventory();
         for (int slot = 3; slot >= 0; slot--) {
-            ItemStack stack = inventory.getArmor(slot);
+            ItemStack stack = inventory.getItem(Inventory.INVENTORY_SIZE + slot);
             if (stack.isEmpty()) {
                 continue;
             }
@@ -1922,7 +1874,6 @@ public final class CustomHudRenderer {
                         module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
                         module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
                         module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
-                context.flush();
             } else {
                 int targetBgColor = module.getResolvedBackgroundColor(client);
                 if (!armorBackgroundColorInitialized) {
@@ -1939,7 +1890,6 @@ public final class CustomHudRenderer {
                 }
                 renderSolidHudBackground(context, 0.0F, 0.0F, baseWidth, baseHeight, bgColor,
                         module.cornerRounding.getValue());
-                context.flush();
             }
         }
 
@@ -2023,7 +1973,7 @@ public final class CustomHudRenderer {
     /**
      * Custom render path for the {@code Consumable} module - rect HUD
      * background reused via {@link RectHudModule#getResolvedBackgroundColor}
-     * but populated with {@link GuiGraphics#renderItem} icons rather
+     * but populated with {@link PhazeGraphics#renderItem} icons rather
      * than text. Mirrors the structure of
      * {@link #renderArmorHud} (drag / resize / hover outline /
      * resize handle) but compresses the parts that don't apply to
@@ -2032,7 +1982,7 @@ public final class CustomHudRenderer {
      * own RECT_DRAGGING slot instead).
      */
     private static void renderConsumableHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             vorga.phazeclient.implement.features.modules.hud.Consumable module,
             int hudIndex,
@@ -2221,7 +2171,6 @@ public final class CustomHudRenderer {
                         module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
                         module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
                         module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
-                context.flush();
             } else {
                 int targetBgColor = module.getResolvedBackgroundColor(client);
                 if (!RECT_BG_COLOR_INITIALIZED[hudIndex]) {
@@ -2237,7 +2186,6 @@ public final class CustomHudRenderer {
                 }
                 renderSolidHudBackground(context, 0.0F, 0.0F, baseWidth, baseHeight, bgColor,
                         module.cornerRounding.getValue());
-                context.flush();
             }
         }
 
@@ -2289,7 +2237,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderCoordinatesHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             CoordinatesHud module,
             boolean chatEditing,
@@ -2461,7 +2409,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderPingHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             PingHud module,
             boolean chatEditing,
@@ -2539,7 +2487,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderSimpleTextHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             RectHudModule module,
             String text,
@@ -2561,7 +2509,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderTrapTimerHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             TrapTimer module,
             Component text,
@@ -2594,13 +2542,12 @@ public final class CustomHudRenderer {
         float textX = 7.0F;
         float textY = (BASE_HEIGHT - 9.0F) * 0.5F;
         context.drawString(client.font, text, Math.round(textX), Math.round(textY), resolveHudTextColor(), module.textShadow.isValue());
-        context.flush();
         context.pose().popPose();
         context.pose().popPose();
     }
 
     private static void renderSessionTimeHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             RectHudModule module,
             String text,
@@ -2634,13 +2581,12 @@ public final class CustomHudRenderer {
         float textX = (baseWidth - textWidth) * 0.5f;
         float textY = (baseHeight - 9.0f) * 0.5f;
         context.drawString(client.font, text, Math.round(textX), Math.round(textY), resolveHudTextColor(), module.textShadow.isValue());
-        context.flush();
         context.pose().popPose();
         context.pose().popPose();
     }
 
     private static void renderScoreboardHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             ScoreboardHud module,
             boolean chatEditing,
@@ -2830,7 +2776,6 @@ public final class CustomHudRenderer {
                         blurHeight
                 );
                 Blur.INSTANCE.registerHudBlurState(HUD_SCOREBOARD, blurStateKey);
-                context.flush();
                 if (blurQuality > 0.0f && blurWidth > 1.5f && blurHeight > 1.5f) {
                     Blur.INSTANCE.renderCached(ShapeProperties.create(context.pose(),
                                     0.0f, backgroundTopLocal, blurWidth, blurHeight)
@@ -2842,7 +2787,6 @@ public final class CustomHudRenderer {
                 }
                 renderScoreboardBackground(module, context, gradientBackground, topInset, rightEdgeLocal, verticalPosLocal,
                         titleBgColor, rowBgColor);
-                context.flush();
             } else {
                 renderScoreboardBackground(module, context, gradientBackground, topInset, rightEdgeLocal, verticalPosLocal,
                         titleBgColor, rowBgColor);
@@ -2881,7 +2825,7 @@ public final class CustomHudRenderer {
 
     private static void renderScoreboardBackground(
             ScoreboardHud module,
-            GuiGraphics context,
+            PhazeGraphics context,
             boolean gradientBackground,
             int topInset,
             int rightEdgeLocal,
@@ -2900,7 +2844,6 @@ public final class CustomHudRenderer {
                     module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
                     module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
                     module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
-            context.flush();
             return;
         }
         if (module.showTitle.isValue()) {
@@ -2914,9 +2857,9 @@ public final class CustomHudRenderer {
     private static boolean shouldBypassHudBatchingForCurrentScreen(Minecraft client) {
         return client != null
                 && client.level != null
-                && client.screen != null
-                && !(client.screen instanceof ChatScreen)
-                && !(client.screen instanceof MenuScreen);
+                && client.gui.screen() != null
+                && !(client.gui.screen() instanceof ChatScreen)
+                && !(client.gui.screen() instanceof MenuScreen);
     }
 
     private static boolean isZeroScoreText(Component scoreText) {
@@ -2947,7 +2890,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderDirectionHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             DirectionHud module,
             boolean chatEditing,
@@ -3077,7 +3020,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderScaledHudTexture(
-            GuiGraphics context,
+            PhazeGraphics context,
             float hudX,
             float hudY,
             float localX,
@@ -3089,12 +3032,12 @@ public final class CustomHudRenderer {
         context.pose().pushPose();
         context.pose().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
         context.pose().scale(scale, scale, 1.0f);
-        context.blit(RenderType::guiTextured, DIRECTION_TRIANGLE_TEXTURE, Math.round(localX), Math.round(localY), 0.0f, 0.0f, width, height, width, height);
+        context.blit(PhazeGraphics.Layer.TEXTURED, DIRECTION_TRIANGLE_TEXTURE, Math.round(localX), Math.round(localY), 0.0f, 0.0f, width, height, width, height);
         context.pose().popPose();
     }
 
     private static void renderKeystrokesHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             KeystrokesHud module,
             boolean chatEditing,
@@ -3148,7 +3091,6 @@ public final class CustomHudRenderer {
             renderKeyButton(context, module, 0, 47, 26, 16, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_LMB] * cachedProgressScale);
             renderKeyButton(context, module, 28, 47, 26, 16, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_RMB] * cachedProgressScale);
         }
-        context.flush();
         context.pose().popPose();
 
         renderKeyLabel(context, client, "W", x, y, 20, 4, 16, KEYSTROKE_PROGRESS[KEYSTROKE_W] * cachedProgressScale, scale, module.textShadow.isValue());
@@ -3162,7 +3104,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderPotionHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             PotionHud module,
             boolean chatEditing,
@@ -3261,10 +3203,9 @@ public final class CustomHudRenderer {
             if (sample) {
                 context.renderItem(new ItemStack(Items.POTION), Math.round(paddingX), Math.round(rowY + 2.0f));
             } else {
-                TextureAtlasSprite sprite = client.getMobEffectTextures().get(effects.get(i).getEffect());
-                context.blitSprite(RenderType::guiTextured, sprite, Math.round(paddingX), Math.round(rowY + 2.0f), Math.round(iconSize), Math.round(iconSize));
+                Identifier sprite = Hud.getMobEffectSprite(effects.get(i).getEffect());
+                context.blitSprite(PhazeGraphics.Layer.TEXTURED, sprite, Math.round(paddingX), Math.round(rowY + 2.0f), Math.round(iconSize), Math.round(iconSize));
             }
-            context.flush();
             context.pose().popPose();
         }
         for (int i = 0; i < rows; i++) {
@@ -3320,8 +3261,8 @@ public final class CustomHudRenderer {
         updateKeystroke(KEYSTROKE_A, client.options.keyLeft.isDown(), deltaSeconds);
         updateKeystroke(KEYSTROKE_S, client.options.keyDown.isDown(), deltaSeconds);
         updateKeystroke(KEYSTROKE_D, client.options.keyRight.isDown(), deltaSeconds);
-        updateKeystroke(KEYSTROKE_LMB, leftMouseDown && client.screen == null, deltaSeconds);
-        updateKeystroke(KEYSTROKE_RMB, rightMouseDown && client.screen == null, deltaSeconds);
+        updateKeystroke(KEYSTROKE_LMB, leftMouseDown && client.gui.screen() == null, deltaSeconds);
+        updateKeystroke(KEYSTROKE_RMB, rightMouseDown && client.gui.screen() == null, deltaSeconds);
         updateKeystroke(KEYSTROKE_SPACE, client.options.keyJump.isDown(), deltaSeconds);
     }
 
@@ -3336,7 +3277,7 @@ public final class CustomHudRenderer {
      * limit; this tiny overlay is the only part submitted every display frame.
      */
     private static void renderLiveKeystrokeAnimation(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             float inverseGuiScale
     ) {
@@ -3372,7 +3313,6 @@ public final class CustomHudRenderer {
         renderLiveKeystrokeButton(context, module, 0, 38, 54, 8, KEYSTROKE_PROGRESS[KEYSTROKE_SPACE]);
         renderLiveKeystrokeButton(context, module, 0, 47, 26, 16, KEYSTROKE_PROGRESS[KEYSTROKE_LMB]);
         renderLiveKeystrokeButton(context, module, 28, 47, 26, 16, KEYSTROKE_PROGRESS[KEYSTROKE_RMB]);
-        context.flush();
         context.pose().popPose();
 
         boolean shadow = module.textShadow.isValue();
@@ -3389,7 +3329,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderLiveKeystrokeButton(
-            GuiGraphics context,
+            PhazeGraphics context,
             KeystrokesHud module,
             int x,
             int y,
@@ -3405,7 +3345,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderLiveKeystrokeLabel(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             String label,
             float hudX,
@@ -3422,7 +3362,7 @@ public final class CustomHudRenderer {
         }
     }
 
-    private static void renderKeystrokeButtonBlur(GuiGraphics context, KeystrokesHud module, float scale) {
+    private static void renderKeystrokeButtonBlur(PhazeGraphics context, KeystrokesHud module, float scale) {
         if (!module.background.isValue()) {
             return;
         }
@@ -3454,14 +3394,14 @@ public final class CustomHudRenderer {
                 .color(0xFFFFFFFF)
                 .build();
     }
-    private static void renderKeyButton(GuiGraphics context, KeystrokesHud module, int x, int y, int width, int height, int idleColor, float progress) {
+    private static void renderKeyButton(PhazeGraphics context, KeystrokesHud module, int x, int y, int width, int height, int idleColor, float progress) {
         int activeOverlay = withAlpha(0xFFFFFF, Math.round(185.0f * progress));
         int color = blendARGB(idleColor, activeOverlay);
         renderSolidHudBackground(context, x, y, width, height, color, module.cornerRounding.getValue());
     }
 
     private static void renderGradientKeyButton(
-            GuiGraphics context,
+            PhazeGraphics context,
             KeystrokesHud module,
             int x,
             int y,
@@ -3476,7 +3416,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderKeyLabel(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             String label,
             float hudX,
@@ -3493,7 +3433,7 @@ public final class CustomHudRenderer {
         renderScaledHudTextColored(context, client, label, hudX, hudY, keyX + (keyWidth - textWidth) * 0.5f, keyY, HUD_TEXT_SIZE, scale, shadow, color);
     }
 
-    private static void renderSpacebarLabel(GuiGraphics context, float hudX, float hudY, float keyX, float keyY, float keyWidth, float keyHeight, float progress, float scale) {
+    private static void renderSpacebarLabel(PhazeGraphics context, float hudX, float hudY, float keyX, float keyY, float keyWidth, float keyHeight, float progress, float scale) {
         int color = progress > 0.45f ? 0x111111 : resolveHudTextColor();
         int lineColor = withAlpha(color, 200);
         float lineWidth = 14.0f;
@@ -3504,7 +3444,6 @@ public final class CustomHudRenderer {
         context.pose().translate(hudX, hudY, HUD_RENDER_Z + 25.0f);
         context.pose().scale(scale, scale, 1.0f);
         context.fill(Math.round(lx), Math.round(ly), Math.round(lx + lineWidth), Math.round(ly + lineThickness), lineColor);
-        context.flush();
         context.pose().popPose();
     }
 
@@ -3602,7 +3541,7 @@ public final class CustomHudRenderer {
                 || InventoryHud.getInstance().isEnabled()
                 || PackDisplayHud.getInstance().isEnabled()
                 || ScoreboardHud.getInstance().isEnabled()
-                || BossBarHud.getInstance().isEnabled() && Minecraft.getInstance().screen instanceof ChatScreen;
+                || BossBarHud.getInstance().isEnabled() && Minecraft.getInstance().gui.screen() instanceof ChatScreen;
     }
 
     private static boolean isAnyHudInteractionActive() {
@@ -3626,7 +3565,7 @@ public final class CustomHudRenderer {
         return value;
     }
 
-    private static void renderHudGuides(GuiGraphics context, float screenWidth, float screenHeight, float inverseGuiScale) {
+    private static void renderHudGuides(PhazeGraphics context, float screenWidth, float screenHeight, float inverseGuiScale) {
         context.pose().pushPose();
         context.pose().scale(inverseGuiScale, inverseGuiScale, 1.0f);
 
@@ -3824,7 +3763,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderMemoryHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             MemoryHud module,
             String text,
@@ -3846,7 +3785,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderTpsHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             TpsHud module,
             String text,
@@ -3868,7 +3807,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderComboHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             ComboCounterHud module,
             String text,
@@ -3890,7 +3829,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderServerAddressHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             ServerAddressHud module,
             String text,
@@ -3925,7 +3864,7 @@ public final class CustomHudRenderer {
     }
 
     private static void renderWailaHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             WailaHud module,
             String text,
@@ -4038,16 +3977,7 @@ public final class CustomHudRenderer {
             context.pose().translate(iconLocalX, iconLocalY, 0.0f);
             float iconDrawScale = effectiveIconSize / 16.0f;
             context.pose().scale(iconDrawScale, iconDrawScale, 1.0f);
-            // Disable blend to prevent blur from affecting icon
-            RenderSystem.disableBlend();
             context.renderItem(icon, 0, 0);
-            context.flush();
-            // Re-enable blend so subsequent HUD elements (hotbar selection,
-            // tab list, chat, etc.) render with proper alpha blending. Without
-            // this the rest of the HUD inherits a blend-off state and looks
-            // noticeably darker/desaturated until something else triggers a
-            // RenderLayer state re-setup (e.g. a context.draw() flush).
-            RenderSystem.enableBlend();
             context.pose().popPose();
         }
 
@@ -4086,7 +4016,7 @@ public final class CustomHudRenderer {
         context.pose().popPose();
     }
 
-    private static void renderZoomLevel(GuiGraphics context, Minecraft client, float screenWidth, float screenHeight) {
+    private static void renderZoomLevel(PhazeGraphics context, Minecraft client, float screenWidth, float screenHeight) {
         if (!Zoom.getInstance().isShowCurrentZoom() || !Zoom.isZoomActive()) {
             return;
         }
@@ -4114,14 +4044,14 @@ public final class CustomHudRenderer {
     // 8) PaperDoll: shared throttled HUD dispatcher
     // ====================================================================
 
-    private static void renderPaperDollHud(GuiGraphics context) {
+    private static void renderPaperDollHud(PhazeGraphics context) {
         PaperDoll module = PaperDoll.getInstance();
         if (module == null || !module.isEnabled()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null || mc.options == null) return;
-        if (mc.options.hideGui) return;
+        if (mc.gui.hud.isHidden()) return;
 
-        boolean chatEditing = mc.screen instanceof ChatScreen;
+        boolean chatEditing = mc.gui.screen() instanceof ChatScreen;
         Entity subject = PaperDollRenderer.subject(mc);
         if (subject == null || !chatEditing && PaperDollRenderer.isHidden(mc, module, subject)) return;
 
@@ -4131,8 +4061,7 @@ public final class CustomHudRenderer {
         float panelW = PaperDoll.BASE_WIDTH * scale;
         float panelH = PaperDoll.BASE_HEIGHT * scale;
 
-        boolean mouseDown = chatEditing && GLFW.glfwGetMouseButton(
-                mc.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+        boolean mouseDown = chatEditing && KeyCodes.isMouseDown(KeyCodes.MOUSE_BUTTON_LEFT);
         double scaleFactor = mc.getWindow().getGuiScale();
         if (scaleFactor <= 0.0) scaleFactor = 1.0;
         float mouseX = (float) (mc.mouseHandler.xpos() / scaleFactor);
@@ -4332,7 +4261,7 @@ public final class CustomHudRenderer {
      * any extra context.
      */
     private static void renderInventoryHud(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             InventoryHud module,
             boolean chatEditing,
@@ -4349,7 +4278,7 @@ public final class CustomHudRenderer {
         if (module == null || !module.isEnabled() || client == null || client.player == null || client.options == null) {
             return;
         }
-        if (client.options.hideGui) {
+        if (client.gui.hud.isHidden()) {
             return;
         }
 
@@ -4523,7 +4452,7 @@ public final class CustomHudRenderer {
         context.pose().scale(scale, scale, 1.0F);
 
         context.blitSprite(
-                RenderType::guiTextured,
+                PhazeGraphics.Layer.TEXTURED,
                 PHAZE_INV_PANEL_SPRITE,
                 0,
                 0,
@@ -4547,7 +4476,6 @@ public final class CustomHudRenderer {
                 }
             }
         }
-        context.flush();
         context.pose().popPose();
 
         if (chatEditing && handleInput && RECT_HOVER_PROGRESS[hudIndex] > 0.05F) {

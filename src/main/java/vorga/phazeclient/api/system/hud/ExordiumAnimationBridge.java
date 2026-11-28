@@ -1,7 +1,5 @@
 package vorga.phazeclient.api.system.hud;
 
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -20,8 +18,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.CompiledShaderProgram;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 
@@ -74,9 +71,14 @@ public final class ExordiumAnimationBridge {
     private static Method exordiumGetModelMethod;
     private static Method exordiumModelDrawMethod;
     private static Object exordiumShaderManager;
-    private static boolean reflectionFailed;
+    /**
+     * Exordium has no release for 26.3, and its cached components were OpenGL textures drawn with its
+     * own GL shader. Until there is a version to hook, the bridge stays in the state it is in without
+     * Exordium installed.
+     */
+    private static boolean reflectionFailed = true;
 
-    private static GuiGraphics frameContext;
+    private static PhazeGraphics frameContext;
     private static boolean lastHotbarEnabled;
     private static boolean lastTabEnabled;
     private static boolean lastChatAnimationEnabled;
@@ -107,7 +109,7 @@ public final class ExordiumAnimationBridge {
     private ExordiumAnimationBridge() {
     }
 
-    public static void beginHudFrame(GuiGraphics context) {
+    public static void beginHudFrame(PhazeGraphics context) {
         frameContext = context;
         DEFERRED.clear();
         hotbarSubmitted = false;
@@ -167,7 +169,7 @@ public final class ExordiumAnimationBridge {
      * listener and releases Exordium's pacing cooldown only when Phaze needs a
      * clean, unanimated source texture.
      */
-    public static void beforeBufferRender(Object instance, GuiGraphics context) {
+    public static void beforeBufferRender(Object instance, PhazeGraphics context) {
         if (instance == null || reflectionFailed) {
             return;
         }
@@ -333,28 +335,17 @@ public final class ExordiumAnimationBridge {
      * and only the other cached textures that require a live transform.
      */
     public static void renderDeferredComponents() {
-        GuiGraphics context = frameContext;
+        PhazeGraphics context = frameContext;
         if (context == null || (!hotbarSubmitted && DEFERRED.isEmpty()) || reflectionFailed) {
             DEFERRED.clear();
             hotbarSubmitted = false;
             return;
         }
 
-        context.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(
-                GlStateManager.SourceFactor.ONE,
-                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA
-        );
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-
         try {
             if (hotbarSubmitted) {
                 renderHotbarSelection(context);
                 // Only the small live selector; the cache was drawn by the normal batch.
-                context.flush();
             }
             for (Map.Entry<Object, String> entry : DEFERRED.entrySet()) {
                 int texture;
@@ -373,23 +364,14 @@ public final class ExordiumAnimationBridge {
                     }
                 }
             }
-            context.flush();
         } finally {
             DEFERRED.clear();
             hotbarSubmitted = false;
-            RenderSystem.setShaderTexture(0, 0);
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            // This hook runs immediately before Exordium's own
-            // MultiStateHolder#apply. Let that captured state restore
-            // blend/depth exactly as they were before the delayed HUD pass.
-            // Unconditionally disabling blend here poisoned the next
-            // component capture and baked opaque black TAB/chat backgrounds
-            // into their cached framebuffers.
         }
     }
 
     public static void recordHotbarSelection(
-            Function<Identifier, RenderType> layerFactory,
+            PhazeGraphics.Layer layerFactory,
             Identifier texture,
             int x,
             int y,
@@ -427,7 +409,7 @@ public final class ExordiumAnimationBridge {
     }
 
     public static void recordTabElement(
-            GuiGraphics context,
+            PhazeGraphics context,
             float x1,
             float y1,
             float x2,
@@ -440,7 +422,7 @@ public final class ExordiumAnimationBridge {
     }
 
     public static void recordChatElement(
-            GuiGraphics context,
+            PhazeGraphics context,
             float x1,
             float y1,
             float x2,
@@ -457,7 +439,7 @@ public final class ExordiumAnimationBridge {
         }
     }
 
-    private static void renderHotbarSelection(GuiGraphics context) {
+    private static void renderHotbarSelection(PhazeGraphics context) {
         HotbarSelector selector = hotbarSelector;
         if (selector == null) {
             return;
@@ -475,7 +457,7 @@ public final class ExordiumAnimationBridge {
         }
     }
 
-    private static void renderPlayerList(GuiGraphics context, int texture) {
+    private static void renderPlayerList(PhazeGraphics context, int texture) {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return;
@@ -501,7 +483,7 @@ public final class ExordiumAnimationBridge {
         drawExordiumTexture(texture, matrix, 1.0F);
     }
 
-    private static void renderChat(GuiGraphics context, int texture) {
+    private static void renderChat(PhazeGraphics context, int texture) {
         Rect component = chatBounds;
         Rect latest = latestChatBounds;
         if (component == null || latest == null) {
@@ -539,7 +521,7 @@ public final class ExordiumAnimationBridge {
      * servers with large player lists.
      */
     public static boolean renderClosingPlayerListFromCache() {
-        GuiGraphics context = frameContext;
+        PhazeGraphics context = frameContext;
         Object buffer = playerListBuffer;
         if (context == null
                 || buffer == null
@@ -559,30 +541,8 @@ public final class ExordiumAnimationBridge {
             return false;
         }
 
-        context.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(
-                GlStateManager.SourceFactor.ONE,
-                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA
-        );
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        try {
-            renderPlayerList(context, texture);
-            context.flush();
-            return true;
-        } finally {
-            RenderSystem.setShaderTexture(0, 0);
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            RenderSystem.depthMask(true);
-            RenderSystem.enableDepthTest();
-            RenderSystem.defaultBlendFunc();
-            // Player-list close can run outside Exordium's delayed pass.
-            // Leave GUI blending enabled for subsequent HUD captures instead
-            // of leaking a disabled blend state into the next frame.
-            RenderSystem.enableBlend();
-        }
+        renderPlayerList(context, texture);
+        return true;
     }
 
     private static boolean shouldSuppressVanillaScoreboard() {
@@ -595,7 +555,7 @@ public final class ExordiumAnimationBridge {
     }
 
     private static void drawTextureMinusHole(
-            GuiGraphics context,
+            PhazeGraphics context,
             int texture,
             Rect component,
             Rect hole,
@@ -627,7 +587,7 @@ public final class ExordiumAnimationBridge {
      * cached rendering and only changes its display transform.
      */
     private static void drawExordiumTextureClipped(
-            GuiGraphics context,
+            PhazeGraphics context,
             int texture,
             Matrix4f matrix,
             float alpha,
@@ -649,40 +609,13 @@ public final class ExordiumAnimationBridge {
         }
     }
 
+    /** Exordium's GL texture, shader and model have no counterpart on 26.3; see {@link #reflectionFailed}. */
     private static void drawExordiumTexture(int texture, Matrix4f matrix, float alpha) {
-        if (texture <= 0 || matrix == null || alpha <= 0.001F || reflectionFailed) {
-            return;
-        }
-        try {
-            resolveExordiumRendererReflection();
-            Object model = exordiumGetModelMethod.invoke(null);
-            Object shaderObject = exordiumGetMultiTextureShaderMethod.invoke(exordiumShaderManager);
-            Object uniformObject = exordiumGetTextureCountUniformMethod.invoke(exordiumShaderManager);
-            if (!(shaderObject instanceof CompiledShaderProgram shader)
-                    || !(uniformObject instanceof Uniform textureCount)
-                    || model == null) {
-                return;
-            }
-
-            RenderSystem.setShader(shader);
-            textureCount.set(1);
-            RenderSystem.setShaderTexture(0, texture);
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, clamp01(alpha));
-            RenderSystem.enableBlend();
-            RenderSystem.blendFunc(
-                    GlStateManager.SourceFactor.ONE,
-                    GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA
-            );
-            exordiumModelDrawMethod.invoke(model, matrix);
-        } catch (Throwable ignored) {
-            reflectionFailed = true;
-        } finally {
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        }
+        reflectionFailed = true;
     }
 
-    private static Matrix4f baseModelViewMatrix(GuiGraphics context) {
-        Matrix4f matrix = new Matrix4f(RenderSystem.getModelViewMatrix());
+    private static Matrix4f baseModelViewMatrix(PhazeGraphics context) {
+        Matrix4f matrix = RenderSystem.getModelViewMatrixCopy();
         if (context != null) {
             matrix.mul(context.pose().last().pose());
         }
@@ -690,7 +623,7 @@ public final class ExordiumAnimationBridge {
     }
 
     private static Rect transformRect(
-            GuiGraphics context,
+            PhazeGraphics context,
             float x1,
             float y1,
             float x2,
@@ -809,7 +742,7 @@ public final class ExordiumAnimationBridge {
     }
 
     private record HotbarSelector(
-            Function<Identifier, RenderType> layerFactory,
+            PhazeGraphics.Layer layerFactory,
             Identifier texture,
             int baseX,
             int y,

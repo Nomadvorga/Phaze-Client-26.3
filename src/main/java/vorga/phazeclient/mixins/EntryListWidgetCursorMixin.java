@@ -10,7 +10,7 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSelectionList;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -63,8 +63,8 @@ public abstract class EntryListWidgetCursorMixin {
     /** Guard so the field walk runs at most once per JVM. */
     private static boolean phaze$lookupDone = false;
 
-    @Inject(method = "renderWidget", at = @At("TAIL"))
-    private void phaze$cursorRequestHand(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractWidgetRenderState", at = @At("TAIL"))
+    private void phaze$cursorRequestHand(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;
         }
@@ -114,7 +114,7 @@ public abstract class EntryListWidgetCursorMixin {
         if (mc == null) {
             return false;
         }
-        Screen s = mc.screen;
+        Screen s = mc.gui.screen();
         return s instanceof SelectWorldScreen || s instanceof JoinMultiplayerScreen;
     }
 

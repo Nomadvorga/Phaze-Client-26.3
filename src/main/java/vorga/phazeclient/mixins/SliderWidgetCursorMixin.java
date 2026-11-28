@@ -1,11 +1,11 @@
 package vorga.phazeclient.mixins;
 
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.implement.features.modules.other.Animations;
 
@@ -30,33 +30,19 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 @Mixin(AbstractSliderButton.class)
 public abstract class SliderWidgetCursorMixin {
 
-    @Inject(method = "onClick(DD)V", at = @At("HEAD"), require = 0)
-    private void phaze$cursorOnClick(double mouseX, double mouseY, CallbackInfo ci) {
+    @Inject(method = "onClick", at = @At("HEAD"), require = 0)
+    private void phaze$cursorOnClick(MouseButtonEvent event, boolean doubleClick, CallbackInfo ci) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;
         }
         CursorManager.beginDrag(CursorManager.SHAPE_HRESIZE);
     }
 
-    @Inject(method = "onRelease(DD)V", at = @At("HEAD"), require = 0)
-    private void phaze$cursorOnRelease(double mouseX, double mouseY, CallbackInfo ci) {
+    @Inject(method = "onRelease", at = @At("HEAD"), require = 0)
+    private void phaze$cursorOnRelease(MouseButtonEvent event, CallbackInfo ci) {
         // No dynamic-cursor gate - if a drag is somehow in progress we
         // want endDrag to clear it cleanly even after the user toggled
         // the feature off mid-drag, so the cursor doesn't get stuck.
         CursorManager.endDrag();
-    }
-
-    @Inject(method = "mouseScrolled(DDDD)Z", at = @At("HEAD"), require = 0)
-    private void phaze$cursorOnScroll(double mouseX, double mouseY,
-                                      double horizontal, double vertical,
-                                      CallbackInfoReturnable<Boolean> cir) {
-        if (!Animations.getInstance().isDynamicCursorEnabled()) {
-            return;
-        }
-        // Slider is a horizontal control - even a vertical wheel tick
-        // should show the ↔ shape because the value moves along X.
-        // Pretend the delta was horizontal so notifyScroll picks the
-        // right shape regardless of which axis the user spun.
-        CursorManager.notifyScroll(horizontal != 0.0 ? horizontal : vertical, 0.0);
     }
 }

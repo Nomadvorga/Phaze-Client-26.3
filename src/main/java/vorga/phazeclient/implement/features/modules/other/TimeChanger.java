@@ -3,6 +3,7 @@ package vorga.phazeclient.implement.features.modules.other;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.level.gamerules.GameRules;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -64,9 +65,9 @@ public final class TimeChanger extends Module {
         if (client.getSingleplayerServer() != null && client.level != null) {
             ServerLevel world = client.getSingleplayerServer().getLevel(client.level.dimension());
             if (world != null) {
-                originalTime = world.getDayTime();
-                originalDaylightCycle = world.getGameRules().getRule(GameRules.RULE_DAYLIGHT).get();
-                world.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, client.getSingleplayerServer());
+                originalTime = world.getOverworldClockTime();
+                originalDaylightCycle = world.getGameRules().get(GameRules.ADVANCE_TIME);
+                world.getGameRules().set(GameRules.ADVANCE_TIME, false, client.getSingleplayerServer());
             }
         }
     }
@@ -80,10 +81,12 @@ public final class TimeChanger extends Module {
             ServerLevel world = client.getSingleplayerServer().getLevel(client.level.dimension());
             if (world != null) {
                 if (originalTime != -1) {
-                    world.setDayTime(originalTime);
+                    long restored = originalTime;
+                    world.registryAccess().get(WorldClocks.OVERWORLD).ifPresent(
+                            clock -> client.getSingleplayerServer().clockManager().setTotalTicks(clock, restored));
                     originalTime = -1;
                 }
-                world.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(originalDaylightCycle, client.getSingleplayerServer());
+                world.getGameRules().set(GameRules.ADVANCE_TIME, originalDaylightCycle, client.getSingleplayerServer());
             }
         }
     }

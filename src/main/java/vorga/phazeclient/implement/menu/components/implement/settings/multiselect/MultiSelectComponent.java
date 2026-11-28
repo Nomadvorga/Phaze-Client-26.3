@@ -19,7 +19,7 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 /**
  * Inline-chip multi-select.
@@ -123,7 +123,7 @@ public class MultiSelectComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         PoseStack matrices = context.pose();
@@ -164,7 +164,7 @@ public class MultiSelectComponent extends AbstractSettingComponent {
         // way to mutate the selection.
     }
 
-    private void renderChips(GuiGraphics context, PoseStack matrices, Matrix4f positionMatrix, ChipLayout layout, int mouseX, int mouseY) {
+    private void renderChips(PhazeGraphics context, PoseStack matrices, Matrix4f positionMatrix, ChipLayout layout, int mouseX, int mouseY) {
         for (int i = 0; i < layout.entries.size(); i++) {
             ChipEntry entry = layout.entries.get(i);
             renderChip(matrices, positionMatrix, entry, mouseX, mouseY);

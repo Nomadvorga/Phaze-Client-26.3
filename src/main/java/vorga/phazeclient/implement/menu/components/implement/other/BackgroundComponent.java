@@ -3,10 +3,10 @@ package vorga.phazeclient.implement.menu.components.implement.other;
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -69,7 +69,7 @@ public class BackgroundComponent extends AbstractComponent {
     private double smoothedConfigScroll;
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         // Apply the language selection from Theme each frame so a
         // mid-session locale flip repaints in the new strings without
         // a restart.
@@ -119,7 +119,7 @@ public class BackgroundComponent extends AbstractComponent {
         }
     }
 
-    private void renderHeader(GuiGraphics context, int mouseX, int mouseY) {
+    private void renderHeader(PhazeGraphics context, int mouseX, int mouseY) {
         String[] labels = {"MODS", "SETTINGS", "COSMETICS", "CONFIGS", "CHAT"};
         boolean settingsActive = isSettingsTabActive();
         boolean cosmeticsActive = isCosmeticsTabActive();
@@ -161,7 +161,7 @@ public class BackgroundComponent extends AbstractComponent {
         return MsdfFonts.bold().getWidth(topTabText(label), TAB_TEXT_SIZE) + TOP_TAB_HORIZONTAL_PADDING;
     }
 
-    public void renderPageTransitionMask(GuiGraphics context, float alpha) {
+    public void renderPageTransitionMask(PhazeGraphics context, float alpha) {
         if (alpha <= 0.001F) {
             return;
         }
@@ -195,7 +195,7 @@ public class BackgroundComponent extends AbstractComponent {
                 .build());
     }
 
-    private float drawTopTab(GuiGraphics context, int mouseX, int mouseY, float tabX, String label, boolean active) {
+    private float drawTopTab(PhazeGraphics context, int mouseX, int mouseY, float tabX, String label, boolean active) {
         PoseStack matrix = context.pose();
         String displayLabel = topTabText(label);
         float tabWidth = getTopTabWidth(label);
@@ -244,7 +244,7 @@ public class BackgroundComponent extends AbstractComponent {
         return id;
     }
 
-    private void renderNewConfigButton(GuiGraphics context, int mouseX, int mouseY) {
+    private void renderNewConfigButton(PhazeGraphics context, int mouseX, int mouseY) {
         PoseStack matrix = context.pose();
         float buttonX = x + 4.0F;
         float buttonY = y + HEADER_HEIGHT + 7.0F;
@@ -271,7 +271,7 @@ public class BackgroundComponent extends AbstractComponent {
         );
     }
 
-    private void renderConfigs(GuiGraphics context, int mouseX, int mouseY) {
+    private void renderConfigs(PhazeGraphics context, int mouseX, int mouseY) {
         PoseStack matrix = context.pose();
         String[] configs = configManager.getConfigList();
         float rowX = configRowX();
@@ -379,7 +379,7 @@ public class BackgroundComponent extends AbstractComponent {
         Main.getInstance().getScissorManager().pop();
     }
 
-    private void renderSidebarFooter(GuiGraphics context, int mouseX, int mouseY) {
+    private void renderSidebarFooter(PhazeGraphics context, int mouseX, int mouseY) {
         PoseStack matrix = context.pose();
         float footerX = x + 4;
         float footerWidth = SIDEBAR_WIDTH - 8;
@@ -473,7 +473,7 @@ public class BackgroundComponent extends AbstractComponent {
             playButtonClickSound();
             Minecraft client = Minecraft.getInstance();
             if (client != null && client.player != null && client.level != null) {
-                client.setScreen(new ChatScreen(""));
+                client.gui.setScreen(new ChatScreen("", false));
             }
             return true;
         }
@@ -543,7 +543,7 @@ public class BackgroundComponent extends AbstractComponent {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (editingConfigName != null) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER) {
+            if (keyCode == KeyCodes.KEY_ENTER) {
                 // Save and finish editing
                 if (!editingText.isEmpty() && !editingText.equals(editingConfigName)) {
                     configManager.renameConfig(editingConfigName, editingText);
@@ -551,12 +551,12 @@ public class BackgroundComponent extends AbstractComponent {
                 editingConfigName = null;
                 editingText = "";
                 return true;
-            } else if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            } else if (keyCode == KeyCodes.KEY_ESCAPE) {
                 // Cancel editing
                 editingConfigName = null;
                 editingText = "";
                 return true;
-            } else if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            } else if (keyCode == KeyCodes.KEY_BACKSPACE) {
                 // Delete last character
                 if (!editingText.isEmpty()) {
                     editingText = editingText.substring(0, editingText.length() - 1);
@@ -768,7 +768,7 @@ public class BackgroundComponent extends AbstractComponent {
      * CONFIGS tab. Hover animates a soft outline glow so the hit
      * target reads even when there's no label text in the chip.
      */
-    private void drawImportPlus(GuiGraphics context, int mouseX, int mouseY, float tabX) {
+    private void drawImportPlus(PhazeGraphics context, int mouseX, int mouseY, float tabX) {
         PoseStack matrix = context.pose();
         float tabY = y + (HEADER_HEIGHT - TOP_TAB_HEIGHT) / 2.0F;
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, tabX, tabY, TOP_TAB_HEIGHT, TOP_TAB_HEIGHT);
@@ -825,7 +825,7 @@ public class BackgroundComponent extends AbstractComponent {
         // 90° internal rotation around (x+width, y) it covers the
         // chip-centred area.
         matrix.translate(chipCx, chipCy, 0.0F);
-        matrix.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(45.0F));
+        matrix.rotate(com.mojang.math.Axis.ZP.rotationDegrees(45.0F));
         matrix.translate(-chipCx, -chipCy, 0.0F);
         image.setTexture("phaze:textures/menu/cross.png")
                 .render(ShapeProperties.create(matrix,

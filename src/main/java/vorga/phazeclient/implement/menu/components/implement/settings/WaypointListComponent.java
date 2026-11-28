@@ -22,7 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
 
 /** The current world's saved waypoints: a row each opens the editor, "Add" drafts one at the player. */
@@ -57,7 +57,7 @@ public class WaypointListComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         refresh();
         height = HEADER_H + (rows.isEmpty() ? EMPTY_H : rows.size() * ROW_H) + INSET;
@@ -114,7 +114,7 @@ public class WaypointListComponent extends AbstractSettingComponent {
         updateLabelHover(mouseX, mouseY);
     }
 
-    private void renderRow(GuiGraphics context, Waypoint waypoint, float rowX, float rowY, float rowW,
+    private void renderRow(PhazeGraphics context, Waypoint waypoint, float rowX, float rowY, float rowW,
                            int mouseX, int mouseY, Minecraft client, String here) {
         PoseStack matrices = context.pose();
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, rowX, rowY, rowW, ROW_H - 2.0F);

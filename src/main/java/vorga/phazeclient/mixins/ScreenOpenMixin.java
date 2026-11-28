@@ -8,6 +8,7 @@
 package vorga.phazeclient.mixins;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -20,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.other.Zoom;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
 
-@Mixin(Minecraft.class)
+@Mixin(Gui.class)
 public class ScreenOpenMixin {
     @Unique
     private boolean phaze$redirectingTitleScreen;
@@ -51,19 +52,19 @@ public class ScreenOpenMixin {
 
     @Inject(method = "setScreen", at = @At("TAIL"))
     private void phaze$replaceCurrentTitleScreenAfterSet(Screen screen, CallbackInfo ci) {
-        Minecraft client = (Minecraft) (Object) this;
+        Gui gui = (Gui) (Object) this;
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }
         if (this.phaze$redirectingTitleScreen
-                || !(client.screen instanceof TitleScreen)
-                || client.screen instanceof MainMenuScreen) {
+                || !(gui.screen() instanceof TitleScreen)
+                || gui.screen() instanceof MainMenuScreen) {
             return;
         }
 
         this.phaze$redirectingTitleScreen = true;
         try {
-            client.setScreen(new MainMenuScreen());
+            gui.setScreen(new MainMenuScreen());
         } finally {
             this.phaze$redirectingTitleScreen = false;
         }
@@ -71,7 +72,7 @@ public class ScreenOpenMixin {
 
     @Inject(method = "setOverlay", at = @At("TAIL"))
     private void phaze$replaceLingeringTitleScreenAfterOverlayClose(Overlay overlay, CallbackInfo ci) {
-        Minecraft client = (Minecraft) (Object) this;
+        Gui gui = (Gui) (Object) this;
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }
@@ -79,14 +80,14 @@ public class ScreenOpenMixin {
             return;
         }
 
-        if (client.screen == null && client.level == null) {
-            client.setScreen(new MainMenuScreen());
+        if (gui.screen() == null && Minecraft.getInstance().level == null) {
+            gui.setScreen(new MainMenuScreen());
             return;
         }
 
-        if (client.screen instanceof TitleScreen
-                && !(client.screen instanceof MainMenuScreen)) {
-            client.setScreen(new MainMenuScreen());
+        if (gui.screen() instanceof TitleScreen
+                && !(gui.screen() instanceof MainMenuScreen)) {
+            gui.setScreen(new MainMenuScreen());
         }
     }
 
@@ -97,7 +98,7 @@ public class ScreenOpenMixin {
         // {@link Zoom#zoomActive} off so the FOV animates back to
         // 1x via the normal zoom-out curve and the session does NOT
         // resume after the GUI closes. The actual unzoom animation
-        // is driven by {@link GameRendererZoomMixin} reading the
+        // is driven by {@link CameraZoomMixin} reading the
         // flag every frame.
         if (screen != null && Zoom.isZoomActive()) {
             Zoom.setZoomActive(false);

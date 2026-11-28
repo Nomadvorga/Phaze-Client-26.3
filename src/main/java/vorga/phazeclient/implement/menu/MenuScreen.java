@@ -1,12 +1,15 @@
 package vorga.phazeclient.implement.menu;
 
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
 import lombok.Getter;
 import lombok.Setter;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.Module;
@@ -15,6 +18,7 @@ import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
 import vorga.phazeclient.api.system.animation.implement.LinearAnimation;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
+import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 import vorga.phazeclient.api.system.shape.implement.Blur;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.math.MathUtil;
@@ -32,7 +36,7 @@ import vorga.phazeclient.implement.menu.components.implement.other.SearchCompone
 import vorga.phazeclient.implement.menu.components.implement.settings.TextComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.multiselect.MultiSelectComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.select.SelectComponent;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -131,7 +135,7 @@ public class MenuScreen extends Screen implements QuickImports {
     public void tick() {
         Minecraft client = Minecraft.getInstance();
         if (menuDragging && client != null && client.getWindow() != null
-                && GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS) {
+                && !KeyCodes.isMouseDown(KeyCodes.MOUSE_BUTTON_LEFT)) {
             menuDragging = false;
         }
         onClose();
@@ -140,11 +144,12 @@ public class MenuScreen extends Screen implements QuickImports {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        PhazeGraphics context = PhazeGraphics.of(graphics);
         updateOverlayMetrics();
         Theme.getInstance().applyMenuTheme();
         updateTopTabTransition();
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
         int overlayMouseX = (int) Math.round(toMenuCoordinateX(mouseX));
         int overlayMouseY = (int) Math.round(toMenuCoordinateY(mouseY));
         width = Math.min(DEFAULT_WIDTH, Math.max(MIN_WIDTH, getOverlayViewportWidth() - SCREEN_MARGIN));
@@ -252,7 +257,7 @@ public class MenuScreen extends Screen implements QuickImports {
         renderCenterGuides(context, mouseX, mouseY);
     }
 
-    private void renderGuiRegionBlur(GuiGraphics context) {
+    private void renderGuiRegionBlur(PhazeGraphics context) {
         float blurRadius = Theme.getInstance().getMenuBlurRadius() * getScaleAnimation();
         if (blurRadius <= 0.0F) {
             return;
@@ -266,7 +271,7 @@ public class MenuScreen extends Screen implements QuickImports {
                 .build());
     }
 
-    private void renderCenterGuides(GuiGraphics context, int mouseX, int mouseY) {
+    private void renderCenterGuides(PhazeGraphics context, int mouseX, int mouseY) {
         Window currentWindow = Minecraft.getInstance().getWindow();
         int windowWidth = currentWindow != null ? currentWindow.getGuiScaledWidth() : getOverlayViewportWidth();
         int windowHeight = currentWindow != null ? currentWindow.getGuiScaledHeight() : getOverlayViewportHeight();
@@ -291,7 +296,7 @@ public class MenuScreen extends Screen implements QuickImports {
             return;
         }
 
-        RenderSystem.disableScissor();
+        GuiClipState.onDisable();
         context.pose().pushPose();
         // Above item/entity depth used inside the menu, still inside the GUI clip range.
         context.pose().translate(0.0F, 0.0F, 5000.0F);
@@ -303,19 +308,18 @@ public class MenuScreen extends Screen implements QuickImports {
             drawGuideLine(context, 0, windowHeight / 2, windowWidth, 1, verticalAlpha);
         }
         context.pose().popPose();
-        context.flush();
     }
 
-    protected void renderMenuBackground(GuiGraphics context) {
+    protected void renderMenuBackground(PhazeGraphics context) {
     }
 
-    protected void renderMenuBackground(GuiGraphics context, int x, int y, int width, int height) {
+    protected void renderMenuBackground(PhazeGraphics context, int x, int y, int width, int height) {
     }
 
     protected void renderBlurredBackground() {
     }
 
-    private void drawGuideLine(GuiGraphics context, float x, float y, float width, float height, float alpha) {
+    private void drawGuideLine(PhazeGraphics context, float x, float y, float width, float height, float alpha) {
         context.fill((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(x + width), (int) Math.ceil(y + height), ColorUtil.getText(alpha));
     }
 
@@ -341,7 +345,7 @@ public class MenuScreen extends Screen implements QuickImports {
 
         Minecraft client = Minecraft.getInstance();
         if (client != null) {
-            client.setScreen(this);
+            client.gui.setScreen(this);
         }
     }
 
@@ -592,7 +596,10 @@ public class MenuScreen extends Screen implements QuickImports {
 
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = KeyCodes.fromMouseButton(event.button());
         updateOverlayMetrics();
         double overlayMouseX = toMenuCoordinateX(mouseX);
         double overlayMouseY = toMenuCoordinateY(mouseY);
@@ -703,12 +710,15 @@ public class MenuScreen extends Screen implements QuickImports {
             SelectComponent.handleGlobalClick(overlayMouseX, overlayMouseY);
             MultiSelectComponent.handleGlobalClick(overlayMouseX, overlayMouseY);
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = KeyCodes.fromMouseButton(event.button());
         updateOverlayMetrics();
         double overlayMouseX = toMenuCoordinateX(mouseX);
         double overlayMouseY = toMenuCoordinateY(mouseY);
@@ -740,11 +750,14 @@ public class MenuScreen extends Screen implements QuickImports {
 
         components.forEach(component -> component.mouseReleased(overlayMouseX, overlayMouseY, button));
         windowManager.mouseReleased(overlayMouseX, overlayMouseY, button);
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = KeyCodes.fromMouseButton(event.button());
         updateOverlayMetrics();
         double overlayMouseX = toMenuCoordinateX(mouseX);
         double overlayMouseY = toMenuCoordinateY(mouseY);
@@ -798,7 +811,7 @@ public class MenuScreen extends Screen implements QuickImports {
         if (!windowManager.mouseDragged(overlayMouseX, overlayMouseY, button, overlayDeltaX, overlayDeltaY)) {
             components.forEach(component -> component.mouseDragged(overlayMouseX, overlayMouseY, button, overlayDeltaX, overlayDeltaY));
         }
-        return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        return super.mouseDragged(event, deltaX, deltaY);
     }
 
     @Override
@@ -863,7 +876,10 @@ public class MenuScreen extends Screen implements QuickImports {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = KeyCodes.fromScancode(event.key());
+        int scanCode = event.key();
+        int modifiers = KeyCodes.fromModifiers(event.modifiers());
         // Modal owns key input while open so Esc closes it and the
         // text field gets every keystroke before menu hotkeys.
         if (waypointEditor.isOpen() && waypointEditor.keyPressed(keyCode, scanCode, modifiers)) {
@@ -891,7 +907,7 @@ public class MenuScreen extends Screen implements QuickImports {
             return true;
         }
 
-        if (keyCode == GLFW.GLFW_KEY_F && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0 && !SearchComponent.typing) {
+        if (keyCode == KeyCodes.KEY_F && (modifiers & KeyCodes.MOD_CONTROL) != 0 && !SearchComponent.typing) {
             SearchComponent.typing = true;
             searchComponent.setText("");
             searchComponent.setCursorPosition(0);
@@ -899,7 +915,7 @@ public class MenuScreen extends Screen implements QuickImports {
             return true;
         }
 
-        if (keyCode == GLFW.GLFW_KEY_V && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
+        if (keyCode == KeyCodes.KEY_V && (modifiers & KeyCodes.MOD_CONTROL) != 0) {
             if (!windowManager.keyPressed(keyCode, scanCode, modifiers)) {
                 components.forEach(component -> component.keyPressed(keyCode, scanCode, modifiers));
             }
@@ -909,12 +925,15 @@ public class MenuScreen extends Screen implements QuickImports {
         if (!windowManager.keyPressed(keyCode, scanCode, modifiers)) {
             components.forEach(component -> component.keyPressed(keyCode, scanCode, modifiers));
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
 
     @Override
-    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+    public boolean keyReleased(KeyEvent event) {
+        int keyCode = KeyCodes.fromScancode(event.key());
+        int scanCode = event.key();
+        int modifiers = KeyCodes.fromModifiers(event.modifiers());
         if (backgroundComponent.keyReleased(keyCode, scanCode, modifiers)) {
             return true;
         }
@@ -926,11 +945,19 @@ public class MenuScreen extends Screen implements QuickImports {
         if (!windowManager.keyReleased(keyCode, scanCode, modifiers)) {
             components.forEach(component -> component.keyReleased(keyCode, scanCode, modifiers));
         }
-        return super.keyReleased(keyCode, scanCode, modifiers);
+        return super.keyReleased(event);
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(CharacterEvent event) {
+        boolean handled = false;
+        for (char chr : Character.toChars(event.codepoint())) {
+            handled |= charTyped(chr, 0);
+        }
+        return handled || super.charTyped(event);
+    }
+
+    private boolean charTyped(char chr, int modifiers) {
         if (waypointEditor.isOpen() && waypointEditor.charTyped(chr, modifiers)) {
             return true;
         }
@@ -951,7 +978,7 @@ public class MenuScreen extends Screen implements QuickImports {
         if (!windowManager.charTyped(chr, modifiers)) {
             components.forEach(component -> component.charTyped(chr, modifiers));
         }
-        return super.charTyped(chr, modifiers);
+        return false;
     }
 
     @Override

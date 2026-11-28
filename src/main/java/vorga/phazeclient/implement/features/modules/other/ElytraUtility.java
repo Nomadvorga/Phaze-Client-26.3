@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
@@ -33,7 +33,7 @@ public final class ElytraUtility extends Module {
 
     public final SectionSetting generalSection = new SectionSetting("General");
     public final BindSetting keybind = new BindSetting("Keybind", "Key to swap elytra/chestplate")
-            .setKey(GLFW.GLFW_KEY_R);
+            .setKey(KeyCodes.KEY_R);
 
     private boolean swapping;
     private long lastActionMs;
@@ -79,19 +79,19 @@ public final class ElytraUtility extends Module {
      * Called by the keyboard mixin when a key is pressed/released.
      */
     public void onBindStateChanged(int code, int action) {
-        if (!isEnabled() || action != GLFW.GLFW_PRESS) {
+        if (!isEnabled() || action != KeyCodes.PRESS) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
         // Allow ElytraSwap inside Creative inventory. For all other
         // screens keep the old guard to avoid accidental swaps in UI.
-        if (mc.screen != null && !(mc.screen instanceof CreativeModeInventoryScreen)) {
+        if (mc.gui.screen() != null && !(mc.gui.screen() instanceof CreativeModeInventoryScreen)) {
             return;
         }
         if (!ServerUtil.isElytraUtilitySupported()) {
             return;
         }
-        if (keybind.getKey() == GLFW.GLFW_KEY_UNKNOWN || code != keybind.getKey()) {
+        if (keybind.getKey() == KeyCodes.KEY_UNKNOWN || code != keybind.getKey()) {
             return;
         }
         beginInventorySwap();
@@ -117,7 +117,7 @@ public final class ElytraUtility extends Module {
 
         swapping = true;
         lastActionMs = now;
-        mc.setScreen(new InventoryScreen(mc.player));
+        mc.gui.setScreen(new InventoryScreen(mc.player));
 
         Thread worker = new Thread(() -> {
             try {
@@ -142,7 +142,7 @@ public final class ElytraUtility extends Module {
         if (mc == null || !mc.player.isCreative()) {
             return;
         }
-        if (mc.screen instanceof CreativeModeInventoryScreen creativeScreen) {
+        if (mc.gui.screen() instanceof CreativeModeInventoryScreen creativeScreen) {
             try {
                 CreativeModeTab inventoryGroup = BuiltInRegistries.CREATIVE_MODE_TAB.getValue(CreativeModeTabs.INVENTORY);
                 if (inventoryGroup == null) {
@@ -174,9 +174,9 @@ public final class ElytraUtility extends Module {
             return;
         }
         int syncId = mc.player.inventoryMenu.containerId;
-        mc.gameMode.handleInventoryMouseClick(syncId, sourceSlotId, 0, ContainerInput.PICKUP, mc.player);
-        mc.gameMode.handleInventoryMouseClick(syncId, CHEST_SLOT_ID, 0, ContainerInput.PICKUP, mc.player);
-        mc.gameMode.handleInventoryMouseClick(syncId, sourceSlotId, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, sourceSlotId, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, CHEST_SLOT_ID, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, sourceSlotId, 0, ContainerInput.PICKUP, mc.player);
     }
 
     private void finishSwap() {
@@ -184,7 +184,7 @@ public final class ElytraUtility extends Module {
         if (mc.player != null) {
             mc.player.closeContainer();
         }
-        mc.setScreen(null);
+        mc.gui.setScreen(null);
         swapping = false;
     }
 

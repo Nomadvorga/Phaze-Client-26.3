@@ -5,18 +5,15 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import org.joml.Matrix4f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
+import vorga.phazeclient.base.util.render.Render2DUtil;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -32,7 +29,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.CoreShaders;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
@@ -83,7 +79,7 @@ public final class SkinAvatarService {
     /** Names exactly as callers pass them; cleared whenever a head arrives. */
     private final Map<String, Integer> lookups = new HashMap<>();
     private DynamicTexture atlas;
-    private int atlasGlId;
+    private GpuSampler atlasSampler;
     private int nextCell = FIRST_USER_CELL;
 
     public static SkinAvatarService getInstance() {
@@ -129,20 +125,10 @@ public final class SkinAvatarService {
         float u1 = u0 + HEAD_SIZE / (float) ATLAS_SIZE;
         float v1 = v0 + HEAD_SIZE / (float) ATLAS_SIZE;
         if (BatchedRectangle.isBatching()) {
-            GuiBatch.texture(atlasGlId).quad(matrix, x, y, size, size, 0.0F, u0, v0, u1, v1, color, 0);
+            GuiBatch.texture(atlas.getTextureView(), atlasSampler).quad(matrix, x, y, size, size, 0.0F, u0, v0, u1, v1, color, 0);
             return;
         }
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderTexture(0, ATLAS_ID);
-        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
-        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        buffer.addVertex(matrix, x, y, 0.0F).setUv(u0, v0).setColor(color);
-        buffer.addVertex(matrix, x, y + size, 0.0F).setUv(u0, v1).setColor(color);
-        buffer.addVertex(matrix, x + size, y + size, 0.0F).setUv(u1, v1).setColor(color);
-        buffer.addVertex(matrix, x + size, y, 0.0F).setUv(u1, v0).setColor(color);
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-        RenderSystem.disableBlend();
+        Render2DUtil.drawBlendedQuad(matrix, atlas.getTextureView(), atlasSampler, x, y, size, size, u0, v0, u1, v1, color);
     }
 
     /** Creates the atlas with the two bundled heads on first use; false if it can not exist. */
@@ -151,11 +137,10 @@ public final class SkinAvatarService {
         Minecraft client = Minecraft.getInstance();
         try {
             NativeImage image = new NativeImage(NativeImage.Format.RGBA, ATLAS_SIZE, ATLAS_SIZE, true);
-            DynamicTexture texture = new DynamicTexture(image);
-            texture.setFilter(true, false);
+            DynamicTexture texture = new DynamicTexture(() -> "Phaze head atlas", image);
             client.getTextureManager().register(ATLAS_ID, texture);
             atlas = texture;
-            atlasGlId = texture.getId();
+            atlasSampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR);
             writeBundled(client, STEVE_SKIN, STEVE_CELL);
             writeBundled(client, ANONYMOUS_SKIN, ANONYMOUS_CELL);
             atlas.upload();
@@ -169,7 +154,7 @@ public final class SkinAvatarService {
 
     private void writeBundled(Minecraft client, Identifier skin, int cell) {
         try (InputStream stream = client.getResourceManager().open(skin);
-             NativeImage image = NativeImage.read(NativeImage.Format.RGBA, stream);
+             NativeImage image = NativeImage.read(stream);
              NativeImage head = composeHead(image)) {
             writeCell(atlas.getPixels(), cell, head);
         } catch (Throwable error) {
@@ -263,7 +248,7 @@ public final class SkinAvatarService {
             Minecraft client = Minecraft.getInstance();
             if (client == null) throw new IllegalStateException("client unavailable");
             NativeImage head;
-            try (NativeImage image = NativeImage.read(NativeImage.Format.RGBA, new ByteArrayInputStream(bytes))) {
+            try (NativeImage image = NativeImage.read(bytes)) {
                 head = composeHead(image);
             }
             client.execute(() -> {

@@ -1,5 +1,7 @@
 package vorga.phazeclient.api.system.font.msdf;
 
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 
@@ -28,15 +30,15 @@ public final class MsdfBatch {
     }
 
     /** Run the caller appends one string's glyph quads to. */
-    static GuiBatch.Run begin(int texture, float range, float thickness, float smoothness,
+    static GuiBatch.Run begin(GpuTextureView texture, GpuSampler sampler, float range, float thickness, float smoothness,
                               float fadeLeft, float fadeRight, float fadeWidth,
                               float fadeLeftStrength, float fadeRightStrength) {
-        return GuiBatch.msdf(texture, range, thickness, smoothness,
+        return GuiBatch.msdf(texture, sampler, range, thickness, smoothness,
                 fadeLeft, fadeRight, fadeWidth, fadeLeftStrength, fadeRightStrength);
     }
 
     /** {@link #begin} for UI icon quads, which share the MSDF shading but use their own atlas. */
-    public static GuiBatch.Run beginIcon(int texture, float range, float thickness, float smoothness) {
-        return GuiBatch.msdf(texture, range, thickness, smoothness, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
+    public static GuiBatch.Run beginIcon(GpuTextureView texture, GpuSampler sampler, float range, float thickness, float smoothness) {
+        return GuiBatch.msdf(texture, sampler, range, thickness, smoothness, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
     }
 }

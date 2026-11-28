@@ -75,6 +75,8 @@ public final class CustomFog extends Module {
         );
     }
 
+    private static boolean skyFogActive;
+
     public static CustomFog getInstance() {
         return INSTANCE;
     }
@@ -104,6 +106,15 @@ public final class CustomFog extends Module {
 
     public boolean isAffectSky() {
         return affectSky.isValue();
+    }
+
+    /** Whether this frame's sky is fogged with the module's own range; set when the frame's fog is built. */
+    public static boolean isSkyFogActive() {
+        return skyFogActive;
+    }
+
+    public static void setSkyFogActive(boolean active) {
+        skyFogActive = active;
     }
 
     /** RGB colour the fog should fade to (alpha is forced to full). */

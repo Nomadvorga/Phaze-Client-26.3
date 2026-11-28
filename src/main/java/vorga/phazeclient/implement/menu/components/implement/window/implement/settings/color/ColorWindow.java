@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color;
 
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component.*;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -41,7 +41,7 @@ public class ColorWindow extends AbstractWindow {
     }
     
     @Override
-    public void drawWindow(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void drawWindow(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         rectangle.render(ShapeProperties.create(context.pose(), x, y, width, height)
                 .round(6).thickness(2).softness(1).outlineColor(applyGlobalAlpha(ColorUtil.getOutline())).color(applyGlobalAlpha(ColorUtil.getMainGuiColor())).build());
 

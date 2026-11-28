@@ -1,26 +1,23 @@
 package vorga.phazeclient.api.system.shape.batched;
 
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.CompiledShaderProgram;
-import net.minecraft.client.renderer.ShaderDefines;
-import net.minecraft.client.renderer.ShaderProgram;
-import net.minecraft.resources.Identifier;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import org.joml.Matrix4f;
-import org.lwjgl.opengl.ARBInstancedArrays;
-import org.lwjgl.opengl.GL;
-import org.lwjgl.opengl.GL11C;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL15C;
-import org.lwjgl.opengl.GL20C;
-import org.lwjgl.opengl.GL31C;
-import org.lwjgl.opengl.GL33C;
-import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.system.MemoryUtil;
+import vorga.phazeclient.api.system.gfx.PhazeDraw;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
+import vorga.phazeclient.api.system.gfx.PhazeStreamBuffer;
+import vorga.phazeclient.api.system.gfx.PhazeTarget;
+
+import java.util.Arrays;
 
 /**
  * One deferred stream of rounded rects, MSDF glyphs/icons and plain textured quads, drawn with a
@@ -31,6 +28,9 @@ import org.lwjgl.system.MemoryUtil;
  * box active at submission ({@link GuiClipState}). Overlap, scissor changes and per-string shader
  * parameters therefore never split the batch. It is drained only before foreign draws and
  * framebuffer work, and when a ninth texture is needed.</p>
+ *
+ * <p>Instances of one frame share one buffer. Draining turns the pending instances into a
+ * {@link Batch} command; the buffer restarts in {@link #beginFrame}.</p>
  */
 public final class GuiBatch {
     public static final int KIND_RECT = 0;
@@ -38,10 +38,10 @@ public final class GuiBatch {
     public static final int KIND_TEXTURE = 2;
     /** Quad UVs rotated a quarter turn, as {@code UiMsdfIconAtlas} legacy-oriented icons are. */
     public static final int UV_SWAP = 1 << 7;
-    private static final int MAX_TEXTURES = 8;
+    private static final int MAX_TEXTURES = PhazePipelines.GUI_BATCH_TEXTURES;
 
     /*
-     * Instance layout (offset: attribute):
+     * Instance layout (offset: attribute), PhazePipelines.GUI_BATCH_INSTANCE:
      *   0  Geom0         origin.xy, edge-s.xy        (GUI space, after the CPU matrix)
      *  16  Geom1         edge-t.xy, z, meta          (meta = kind | slot << 3 | flags)
      *  32  Uv            u0, v0, u1, v1
@@ -53,46 +53,53 @@ public final class GuiBatch {
      * 108  Clip          short4 min.xy, max.xy (framebuffer px, y-up)
      */
     private static final int STRIDE = 116;
-    private static final String[] ATTRIBUTES = {"Geom0", "Geom1", "Uv", "Color0", "Color1", "Color2", "Color3",
-            "ShapeA", "ShapeB", "Params", "OutlineColor", "Clip"};
+    private static final String[] SAMPLERS = new String[MAX_TEXTURES];
 
-    private static final ShaderProgram SHADER_KEY = new ShaderProgram(
-            Identifier.fromNamespaceAndPath("phaze", "core/gui_batched"), attributeFormat(), ShaderDefines.EMPTY);
+    static {
+        if (PhazePipelines.GUI_BATCH_INSTANCE.getVertexSize() != STRIDE) {
+            throw new IllegalStateException("GUI batch instance layout is " + PhazePipelines.GUI_BATCH_INSTANCE.getVertexSize() + " bytes");
+        }
+        for (int i = 0; i < MAX_TEXTURES; i++) SAMPLERS[i] = "Sampler" + i;
+    }
 
     private static long data;
     private static int capacity;
+    /** Instances written this frame; those from {@link #batchStart} on are not drained yet. */
     private static int count;
-    private static final int[] textures = new int[MAX_TEXTURES];
+    private static int batchStart;
+    private static int frame;
+    private static final PhazeStreamBuffer STREAM = new PhazeStreamBuffer("Phaze GUI batch instances", GpuBuffer.USAGE_VERTEX);
+    private static final GpuTextureView[] views = new GpuTextureView[MAX_TEXTURES];
+    private static final GpuSampler[] samplers = new GpuSampler[MAX_TEXTURES];
     private static int textureCount;
-    private static int vao, vbo;
-    private static Boolean supported;
+    private static boolean supported = true;
     private static final Run RUN = new Run();
 
     private GuiBatch() {
     }
 
-    /**
-     * Only binds the attribute names to locations 0..n at link time; instance attributes are
-     * configured by {@link #setupVertexArray}, so the vanilla element is a placeholder.
-     */
-    private static VertexFormat attributeFormat() {
-        VertexFormat.Builder builder = VertexFormat.builder();
-        for (String name : ATTRIBUTES) builder.add(name, VertexFormatElement.POSITION);
-        return builder.build();
-    }
-
-    /** Instanced arrays are core in GL 3.3; Minecraft only guarantees 3.2. */
+    /** False once the batch pipeline failed to compile; every renderer then keeps its eager path. */
     public static boolean isAvailable() {
-        Boolean value = supported;
-        if (value == null) {
-            GLCapabilities caps = GL.getCapabilities();
-            supported = value = caps.OpenGL33 || caps.GL_ARB_instanced_arrays;
-        }
-        return value;
+        return supported;
     }
 
     public static boolean hasPending() {
-        return count > 0;
+        return count > batchStart;
+    }
+
+    /** Restarts the instance buffer. Commands recorded before this call no longer draw. */
+    public static void beginFrame() {
+        count = 0;
+        batchStart = 0;
+        frame++;
+        STREAM.beginFrame();
+        clearSlots();
+    }
+
+    private static void clearSlots() {
+        Arrays.fill(views, 0, textureCount, null);
+        Arrays.fill(samplers, 0, textureCount, null);
+        textureCount = 0;
     }
 
     private static long reserve() {
@@ -106,13 +113,14 @@ public final class GuiBatch {
         return data + (long) count++ * STRIDE;
     }
 
-    /** Slot for {@code texture}; drains the batch first when all eight slots hold other textures. */
-    private static int slot(int texture) {
+    /** Slot for the texture; drains the batch first when all eight slots hold other textures. */
+    private static int slot(GpuTextureView view, GpuSampler sampler) {
         for (int i = 0; i < textureCount; i++) {
-            if (textures[i] == texture) return i;
+            if (views[i] == view && samplers[i] == sampler) return i;
         }
         if (textureCount == MAX_TEXTURES) BatchedRectangle.flush();
-        textures[textureCount] = texture;
+        views[textureCount] = view;
+        samplers[textureCount] = sampler;
         return textureCount++;
     }
 
@@ -141,117 +149,108 @@ public final class GuiBatch {
     }
 
     /** Run of MSDF quads; a {@code fadeWidth} of zero disables the label fade. Valid until the next batch call. */
-    public static Run msdf(int texture, float range, float thickness, float smoothness,
+    public static Run msdf(GpuTextureView texture, GpuSampler sampler, float range, float thickness, float smoothness,
                            float fadeLeft, float fadeRight, float fadeWidth,
                            float fadeLeftStrength, float fadeRightStrength) {
-        int slot = slot(texture);
+        int slot = slot(texture, sampler);
         return RUN.begin(KIND_MSDF | slot << 3, fadeLeft, fadeRight, fadeWidth, range,
                 fadeLeftStrength, fadeRightStrength, thickness, smoothness);
     }
 
     /** Run of textured quads drawn like {@code POSITION_TEX_COLOR}: texture times color. */
-    public static Run texture(int texture) {
-        int slot = slot(texture);
+    public static Run texture(GpuTextureView texture, GpuSampler sampler) {
+        int slot = slot(texture, sampler);
         return RUN.begin(KIND_TEXTURE | slot << 3, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
-    /** Draws every pending primitive. Callers go through {@link BatchedRectangle#flush}. */
+    /** Submits every pending primitive as one draw. Callers go through {@link BatchedRectangle#flush}. */
     static void draw() {
-        int instances = count;
+        int first = batchStart;
+        int instances = count - first;
         int slots = textureCount;
-        count = 0;
-        textureCount = 0;
-        if (instances == 0) return;
+        batchStart = count;
+        if (instances == 0) {
+            clearSlots();
+            return;
+        }
         GuiDrawStats.rectDraws++;
         GuiDrawStats.batchInstances += instances;
 
-        CompiledShaderProgram previousShader = RenderSystem.getShader();
-        float[] previousColor = RenderSystem.getShaderColor().clone();
-        int[] previousTextures = new int[MAX_TEXTURES];
-        for (int i = 0; i < MAX_TEXTURES; i++) previousTextures[i] = RenderSystem.getShaderTexture(i);
-        boolean scissor = GuiClipState.isEnabled();
-        try {
-            for (int i = 0; i < MAX_TEXTURES; i++) {
-                RenderSystem.setShaderTexture(i, i < slots ? textures[i] : slots > 0 ? textures[0] : 0);
-            }
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.enableDepthTest();
-            RenderSystem.disableCull();
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-            // Every instance carries its own clip.
-            if (scissor) GlStateManager._disableScissorTest();
-            CompiledShaderProgram shader = RenderSystem.setShader(SHADER_KEY);
-            if (shader == null) {
-                // Later scopes stay closed, so every renderer falls back to its eager path.
-                supported = false;
-                System.err.println("[Phaze/GuiBatch] Disabled: shader " + SHADER_KEY + " failed to load");
-                return;
-            }
-
-            BufferUploader.invalidate();
-            if (vao == 0) setupVertexArray();
-            GlStateManager._glBindVertexArray(vao);
-            GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, vbo);
-            GL15C.nglBufferData(GL15C.GL_ARRAY_BUFFER, (long) instances * STRIDE, data, GL15C.GL_STREAM_DRAW);
-            shader.setDefaultUniforms(VertexFormat.Mode.QUADS, RenderSystem.getModelViewMatrix(),
-                    RenderSystem.getProjectionMatrix(), Minecraft.getInstance().getWindow());
-            shader.apply();
-            GL31C.glDrawArraysInstanced(GL11C.GL_TRIANGLE_STRIP, 0, 4, instances);
-            shader.clear();
-        } finally {
-            GlStateManager._glBindVertexArray(0);
-            if (scissor) GlStateManager._enableScissorTest();
-            for (int i = 0; i < MAX_TEXTURES; i++) RenderSystem.setShaderTexture(i, previousTextures[i]);
-            RenderSystem.setShader(previousShader);
-            RenderSystem.setShaderColor(previousColor[0], previousColor[1], previousColor[2], previousColor[3]);
-            RenderSystem.enableCull();
-            RenderSystem.disableBlend();
-        }
+        Batch batch = new Batch(frame, first, instances, Arrays.copyOf(views, slots), Arrays.copyOf(samplers, slots));
+        clearSlots();
+        PhazeGfx.submit(batch);
     }
 
-    private static void setupVertexArray() {
-        vao = GlStateManager._glGenVertexArrays();
-        vbo = GlStateManager._glGenBuffers();
-        GlStateManager._glBindVertexArray(vao);
-        GlStateManager._glBindBuffer(GL15C.GL_ARRAY_BUFFER, vbo);
-        attribute(0, 4, GL11C.GL_FLOAT, false, 0);
-        attribute(1, 4, GL11C.GL_FLOAT, false, 16);
-        attribute(2, 4, GL11C.GL_FLOAT, false, 32);
-        for (int i = 0; i < 4; i++) attribute(3 + i, 4, GL11C.GL_UNSIGNED_BYTE, true, 48 + 4 * i);
-        attribute(7, 4, GL11C.GL_FLOAT, false, 64);
-        attribute(8, 4, GL11C.GL_FLOAT, false, 80);
-        attribute(9, 2, GL11C.GL_FLOAT, false, 96);
-        attribute(10, 4, GL11C.GL_UNSIGNED_BYTE, true, 104);
-        attribute(11, 4, GL11C.GL_SHORT, false, 108);
-    }
-
-    private static void attribute(int location, int size, int type, boolean normalized, int offset) {
-        GL20C.glEnableVertexAttribArray(location);
-        GL20C.glVertexAttribPointer(location, size, type, normalized, STRIDE, offset);
-        if (GL.getCapabilities().OpenGL33) GL33C.glVertexAttribDivisor(location, 1);
-        else ARBInstancedArrays.glVertexAttribDivisorARB(location, 1);
+    /** Buffer range of {@code instances} instances from {@code first}, uploading what this frame has not sent yet. */
+    private static GpuBufferSlice upload(int first, int instances) {
+        GpuBuffer buffer = STREAM.mirror(data, (long) count * STRIDE, (long) capacity * STRIDE);
+        return buffer.slice((long) first * STRIDE, (long) instances * STRIDE);
     }
 
     /** Drops pending primitives without drawing them. */
     public static void discard() {
-        count = 0;
-        textureCount = 0;
+        count = batchStart;
+        STREAM.truncate((long) count * STRIDE);
+        clearSlots();
     }
 
-    /** Releases the GL objects and the instance buffer; the next batch recreates them. */
+    /** Releases the GPU buffer and the instance memory; the next batch recreates them. */
     public static void close() {
-        discard();
-        if (vao != 0) {
-            GlStateManager._glDeleteVertexArrays(vao);
-            GlStateManager._glDeleteBuffers(vbo);
-            vao = vbo = 0;
-        }
+        beginFrame();
+        STREAM.close();
         if (data != 0L) {
             MemoryUtil.nmemFree(data);
             data = 0L;
             capacity = 0;
+        }
+    }
+
+    /** One instanced draw of {@code count} instances from {@code first} of the frame's buffer. */
+    private static final class Batch implements PhazeDraw {
+        private final int frame, first, count;
+        private final GpuTextureView[] views;
+        private final GpuSampler[] samplers;
+        private CompiledRenderPipeline pipeline;
+        private GpuBufferSlice instances;
+        private GpuTextureView unusedView;
+        private GpuSampler unusedSampler;
+
+        Batch(int frame, int first, int count, GpuTextureView[] views, GpuSampler[] samplers) {
+            this.frame = frame;
+            this.first = first;
+            this.count = count;
+            this.views = views;
+            this.samplers = samplers;
+        }
+
+        @Override
+        public boolean prepare(PhazeTarget target) {
+            if (frame != GuiBatch.frame || !supported) return false;
+            RenderPipeline definition = PhazePipelines.GUI_BATCHED.forTarget(target);
+            pipeline = RenderSystem.getCompiledPipelineNullable(definition);
+            if (pipeline == null) {
+                // Later scopes stay closed, so every renderer falls back to its eager path.
+                supported = false;
+                System.err.println("[Phaze/GuiBatch] Disabled: pipeline " + definition + " failed to compile");
+                return false;
+            }
+            instances = upload(first, count);
+            // Every declared sampler has to be bound; unused slots repeat the first texture.
+            unusedView = views.length > 0 ? views[0] : PhazeGfx.whiteTexture();
+            unusedSampler = views.length > 0 ? samplers[0] : RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+            return true;
+        }
+
+        @Override
+        public void draw(RenderPass pass, PhazeTarget target) {
+            pass.setPipeline(pipeline);
+            for (int i = 0; i < MAX_TEXTURES; i++) {
+                boolean used = i < views.length;
+                pass.setUniform(SAMPLERS[i], used ? views[i] : unusedView, used ? samplers[i] : unusedSampler);
+            }
+            pass.setVertexBuffer(0, instances);
+            // firstInstance stays 0: the OpenGL backend needs ARB_base_instance otherwise.
+            pass.draw(4, count, 0, 0);
         }
     }
 

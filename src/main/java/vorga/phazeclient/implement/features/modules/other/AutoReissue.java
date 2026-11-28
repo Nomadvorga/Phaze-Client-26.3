@@ -113,7 +113,7 @@ public final class AutoReissue extends Module {
             }
             case CLOSING_SCREENS -> {
                 closeAllScreens(mc);
-                if (mc.screen == null && now - stateSinceMs >= SCREEN_CLOSE_SETTLE_MS) {
+                if (mc.gui.screen() == null && now - stateSinceMs >= SCREEN_CLOSE_SETTLE_MS) {
                     mc.getConnection().sendCommand("ah");
                     state = State.WAIT_FIRST_CLICK;
                     stateSinceMs = now;
@@ -161,11 +161,11 @@ public final class AutoReissue extends Module {
         if (mc.player == null) {
             return;
         }
-        if (mc.screen instanceof AbstractContainerScreen<?>) {
+        if (mc.gui.screen() instanceof AbstractContainerScreen<?>) {
             mc.player.closeContainer();
         }
-        if (mc.screen != null) {
-            mc.setScreen(null);
+        if (mc.gui.screen() != null) {
+            mc.gui.setScreen(null);
         }
     }
 
@@ -178,7 +178,7 @@ public final class AutoReissue extends Module {
         if (mc.player == null || mc.gameMode == null) {
             return false;
         }
-        if (!(mc.screen instanceof AbstractContainerScreen<?> screen)) {
+        if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
             return false;
         }
 
@@ -188,7 +188,7 @@ public final class AutoReissue extends Module {
             return false;
         }
 
-        mc.gameMode.handleInventoryMouseClick(
+        mc.gameMode.handleContainerInput(
                 handler.containerId,
                 slotId,
                 0,

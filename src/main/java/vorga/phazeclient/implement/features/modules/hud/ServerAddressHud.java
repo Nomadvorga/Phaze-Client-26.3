@@ -5,7 +5,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import java.io.ByteArrayInputStream;
 import java.util.Arrays;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.FaviconTexture;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -154,7 +154,7 @@ public final class ServerAddressHud extends RectHudModule {
      * the vanilla {@code unknown_server.png} placeholder so the icon
      * slot is never empty.
      */
-    public void renderServerIcon(GuiGraphics context, float rectX, float rectY, float rectHeight, float inverseGuiScale) {
+    public void renderServerIcon(PhazeGraphics context, float rectX, float rectY, float rectHeight, float inverseGuiScale) {
         if (!displayServerIcon.isValue()) {
             return;
         }
@@ -187,7 +187,7 @@ public final class ServerAddressHud extends RectHudModule {
         context.pose().pushPose();
         context.pose().scale(inverseGuiScale, inverseGuiScale, 1.0f);
         context.blit(
-                RenderType::guiTextured,
+                PhazeGraphics.Layer.TEXTURED,
                 textureId,
                 iconX, iconY,
                 0.0F, 0.0F,

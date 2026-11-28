@@ -183,7 +183,7 @@ public final class PhazeAnnouncements {
         playSound(client, sound);
 
         if (chatText != null && !chatText.isBlank() && client.player != null) {
-            client.player.displayClientMessage(buildChatMessage(chatText), false);
+            client.player.sendSystemMessage(buildChatMessage(chatText));
         }
     }
 
@@ -239,7 +239,7 @@ public final class PhazeAnnouncements {
             result.append(Component.literal(url).setStyle(Style.EMPTY
                     .withColor(ChatFormatting.AQUA)
                     .withUnderlined(true)
-                    .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))));
+                    .withClickEvent(new ClickEvent.OpenUrl(java.net.URI.create(url)))));
             cursor = matcher.end();
         }
         if (cursor < raw.length()) {

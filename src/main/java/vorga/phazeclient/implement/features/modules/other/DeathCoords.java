@@ -114,7 +114,7 @@ public final class DeathCoords extends Module {
     private void recordDeath(Minecraft client, LocalPlayer player) {
         BlockPos pos = player.blockPosition();
         String dim = client.level != null
-                ? client.level.dimension().location().getPath()
+                ? client.level.dimension().identifier().getPath()
                 : "unknown";
         boolean shortFmt = "Short".equalsIgnoreCase(format.getSelected());
         String line = shortFmt
@@ -130,7 +130,7 @@ public final class DeathCoords extends Module {
             // ClientPlayerEntity.sendMessage(text, false) prints a
             // client-only message - the server doesn't receive it.
             String colored = colorMessage.isValue() ? "§c" + chatLine : chatLine;
-            client.gui.getChat().addMessage(Component.literal(colored));
+            client.gui.hud.getChat().addClientSystemMessage(Component.literal(colored));
         }
         if (!"Chat".equalsIgnoreCase(mode)) {
             // Clipboard variant gets just the raw coords (no prefix /

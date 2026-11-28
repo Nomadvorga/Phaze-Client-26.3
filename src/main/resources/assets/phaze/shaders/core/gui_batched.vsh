@@ -1,4 +1,8 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
+
+#include <minecraft:dynamictransforms.glsl>
+#include <minecraft:projection.glsl>
 
 // One instance per batched GUI primitive, expanded into a 4-vertex triangle strip.
 // Meta (Geom1.w): kind | texture slot << 3 | UV swap << 7.
@@ -9,35 +13,32 @@
 //            ShapeB = fade strength left, right + thickness, smoothness
 // Clip is the scissor box active at submission.
 
-in vec4 Geom0;
-in vec4 Geom1;
-in vec4 Uv;
-in vec4 Color0;
-in vec4 Color1;
-in vec4 Color2;
-in vec4 Color3;
-in vec4 ShapeA;
-in vec4 ShapeB;
-in vec2 Params;
-in vec4 OutlineColor;
-in vec4 Clip;
+layout(location = 0) in vec4 Geom0;
+layout(location = 1) in vec4 Geom1;
+layout(location = 2) in vec4 Uv;
+layout(location = 3) in vec4 Color0;
+layout(location = 4) in vec4 Color1;
+layout(location = 5) in vec4 Color2;
+layout(location = 6) in vec4 Color3;
+layout(location = 7) in vec4 ShapeA;
+layout(location = 8) in vec4 ShapeB;
+layout(location = 9) in vec2 Params;
+layout(location = 10) in vec4 OutlineColor;
+layout(location = 11) in ivec4 Clip;
 
-uniform mat4 ModelViewMat;
-uniform mat4 ProjMat;
-
-out vec4 vColor;
-out vec2 vTexCoord;
-out vec2 vGlobalPos;
-flat out vec4 vShapeA;
-flat out vec4 vShapeB;
-flat out vec4 vShapeC;
-flat out vec4 vOutlineColor;
-flat out vec4 vClip;
+layout(location = 0) out vec4 vColor;
+layout(location = 1) out vec2 vTexCoord;
+layout(location = 2) out vec2 vGlobalPos;
+layout(location = 3) flat out vec4 vShapeA;
+layout(location = 4) flat out vec4 vShapeB;
+layout(location = 5) flat out vec4 vShapeC;
+layout(location = 6) flat out vec4 vOutlineColor;
+layout(location = 7) flat out vec4 vClip;
 
 void main() {
     // Strip order (0,1) (0,0) (1,1) (1,0): both triangles share the (0,0)-(1,1) diagonal,
     // the split the indexed quads of the eager renderers use.
-    vec2 st = vec2(float(gl_VertexID >> 1), float(1 - (gl_VertexID & 1)));
+    vec2 st = vec2(float(gl_VertexIndex >> 1), float(1 - (gl_VertexIndex & 1)));
     vec2 position = Geom0.xy + st.x * Geom0.zw + st.y * Geom1.xy;
 
     int meta = int(Geom1.w + 0.5);
@@ -50,6 +51,6 @@ void main() {
     vShapeB = ShapeB;
     vShapeC = vec4(float(meta & 7), float((meta >> 3) & 15), Params);
     vOutlineColor = OutlineColor;
-    vClip = Clip;
+    vClip = vec4(Clip);
     gl_Position = ProjMat * ModelViewMat * vec4(position, Geom1.z, 1.0);
 }

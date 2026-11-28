@@ -3,7 +3,7 @@ package vorga.phazeclient.implement.menu.components.implement.settings.select;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -43,7 +43,7 @@ public class SelectedButton extends AbstractComponent {
 
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         PoseStack matrices = context.pose();
         isHovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
 
@@ -83,7 +83,7 @@ public class SelectedButton extends AbstractComponent {
     }
 
 
-    public void renderTargetHudTooltip(GuiGraphics context) {
+    public void renderTargetHudTooltip(PhazeGraphics context) {
     }
 
     private boolean isTargetHudStyleSetting() {

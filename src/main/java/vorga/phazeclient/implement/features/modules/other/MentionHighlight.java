@@ -234,7 +234,7 @@ public final class MentionHighlight extends Module {
         // pinging the user every time they typed.
         Minecraft mcc = Minecraft.getInstance();
         String selfName = (mcc != null && mcc.player != null)
-                ? mcc.player.getGameProfile().getName()
+                ? mcc.player.getGameProfile().name()
                 : null;
         if (selfName != null && !selfName.isEmpty() && isSelfAuthored(flat, selfName)) {
             return original;
@@ -298,7 +298,7 @@ public final class MentionHighlight extends Module {
         // either changes; cheap because chat doesn't churn settings.
         Minecraft mc = Minecraft.getInstance();
         String username = (mc != null && mc.player != null && matchUsername.isValue())
-                ? mc.player.getGameProfile().getName()
+                ? mc.player.getGameProfile().name()
                 : null;
         String extras = extraTriggers.getText();
         String key = (username == null ? "" : username) + "\u0000" + (extras == null ? "" : extras);

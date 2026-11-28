@@ -4,9 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.Setting;
@@ -93,7 +93,7 @@ public class ModuleComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         // Always run lifecycle bookkeeping first so the rest of the
         // menu (mouseClicked, isHover) sees consistent component
         // bounds whether or not the cache short-circuits the draw.
@@ -245,7 +245,7 @@ public class ModuleComponent extends AbstractComponent {
      * orthographic projection that {@link CardSnapshotCache#beginCapture}
      * sets up.
      */
-    private void renderViaCache(GuiGraphics context, int mouseX, int mouseY, float delta, boolean inSearchMode) {
+    private void renderViaCache(PhazeGraphics context, int mouseX, int mouseY, float delta, boolean inSearchMode) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
             renderImmediate(context, mouseX, mouseY, delta, inSearchMode);
@@ -339,7 +339,7 @@ public class ModuleComponent extends AbstractComponent {
      * - left in place because they're idempotent and the helpers
      * stay independent of caller order.
      */
-    private void renderImmediate(GuiGraphics context, int mouseX, int mouseY, float delta, boolean inSearchMode) {
+    private void renderImmediate(PhazeGraphics context, int mouseX, int mouseY, float delta, boolean inSearchMode) {
         float offsetX = visualX - x;
         float offsetY = visualY - y;
 
@@ -415,7 +415,7 @@ public class ModuleComponent extends AbstractComponent {
         context.pose().popPose();
     }
 
-    private void renderOptionsRow(GuiGraphics context, int mouseX, int mouseY, float optionsY, boolean standaloneRow, boolean inSearchMode) {
+    private void renderOptionsRow(PhazeGraphics context, int mouseX, int mouseY, float optionsY, boolean standaloneRow, boolean inSearchMode) {
         boolean hasSettings = hasSettings();
         int baseRowColor = hasSettings
                 ? MenuStyle.CARD_OPTIONS
@@ -465,7 +465,7 @@ public class ModuleComponent extends AbstractComponent {
         }
     }
 
-    private void renderStateRow(GuiGraphics context, float enabledY, float hoverProgress) {
+    private void renderStateRow(PhazeGraphics context, float enabledY, float hoverProgress) {
         boolean locked = module.isServerLocked();
         int stateColor;
         String stateText;
@@ -640,7 +640,7 @@ public class ModuleComponent extends AbstractComponent {
         return MenuScreen.INSTANCE != null && MenuScreen.INSTANCE.getCategory() == ModuleCategory.SEARCH;
     }
 
-    private void drawBind(GuiGraphics context, float renderX, float renderY) {
+    private void drawBind(PhazeGraphics context, float renderX, float renderY) {
         String bindName = StringUtil.getBindName(module.getKey());
         String name = binding ? "(" + bindName + ") ..." : bindName;
         float stringWidth = MsdfFonts.bold().getWidth(name, BIND_TEXT_SIZE);
@@ -664,21 +664,21 @@ public class ModuleComponent extends AbstractComponent {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        int key = keyCode == GLFW.GLFW_KEY_DELETE ? -1 : keyCode;
+        int key = keyCode == KeyCodes.KEY_DELETE ? -1 : keyCode;
         if (binding && module.isCanBind()) {
             module.setKey(key);
             binding = false;
             return true;
         }
 
-        if (keyCode == GLFW.GLFW_KEY_C && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
+        if (keyCode == KeyCodes.KEY_C && (modifiers & KeyCodes.MOD_CONTROL) != 0) {
             if (isHovered) {
                 copyModuleConfig();
                 return true;
             }
         }
 
-        if (keyCode == GLFW.GLFW_KEY_V && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
+        if (keyCode == KeyCodes.KEY_V && (modifiers & KeyCodes.MOD_CONTROL) != 0) {
             pasteModuleConfig();
         }
 
@@ -715,8 +715,7 @@ public class ModuleComponent extends AbstractComponent {
                 return;
             }
 
-            long windowHandle = client.getWindow().getWindow();
-            GLFW.glfwSetClipboardString(windowHandle, jsonString);
+            Minecraft.getInstance().keyboardHandler.setClipboard(jsonString);
         } catch (Exception ignored) {
         }
     }
@@ -734,8 +733,7 @@ public class ModuleComponent extends AbstractComponent {
                 return;
             }
 
-            long windowHandle = client.getWindow().getWindow();
-            String jsonString = GLFW.glfwGetClipboardString(windowHandle);
+            String jsonString = Minecraft.getInstance().keyboardHandler.getClipboard();
 
             if (jsonString == null || jsonString.trim().isEmpty()) {
                 return;

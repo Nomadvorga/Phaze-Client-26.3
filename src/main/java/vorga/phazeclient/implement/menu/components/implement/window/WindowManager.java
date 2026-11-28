@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.window;
 
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.other.ModuleDescriptionComponent;
 import vorga.phazeclient.implement.menu.MenuScreen;
@@ -46,7 +46,7 @@ public class WindowManager extends AbstractComponent {
 
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         List<AbstractWindow> toRemove = new ArrayList<>();
 
         // Snapshot the menu with its content drawn but before any window is
@@ -70,7 +70,7 @@ public class WindowManager extends AbstractComponent {
         renderWindowHoverDescriptions(context, mouseX, mouseY, delta);
     }
     
-    private void renderWindowHoverDescriptions(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    private void renderWindowHoverDescriptions(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         MenuScreen menuScreen = MenuScreen.INSTANCE;
         ModuleDescriptionComponent descriptionComponent = menuScreen.getModuleDescriptionComponent();
 
@@ -92,7 +92,7 @@ public class WindowManager extends AbstractComponent {
     }
     
     private void handleWindowHoverDescriptions(AbstractWindow window, ModuleDescriptionComponent descriptionComponent, 
-                                            int mouseX, int mouseY, GuiGraphics context, float delta) {
+                                            int mouseX, int mouseY, PhazeGraphics context, float delta) {
         if (window instanceof GroupWindow) {
             GroupWindow groupWindow =
                 (GroupWindow) window;

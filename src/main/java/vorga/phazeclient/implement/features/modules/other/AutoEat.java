@@ -101,7 +101,7 @@ public final class AutoEat extends Module {
         // physical bite tick to its natural completion below - the bite
         // is server-tick driven and would resolve weirdly if we cancelled
         // it mid-use just because the user opened their inventory.
-        boolean screenOpen = mc.screen != null;
+        boolean screenOpen = mc.gui.screen() != null;
 
         int hunger = mc.player.getFoodData().getFoodLevel();
         int threshold = hungerThreshold.getInt();
@@ -154,7 +154,7 @@ public final class AutoEat extends Module {
         }
 
         Inventory inventory = mc.player.getInventory();
-        previousSlot = inventory.selected;
+        previousSlot = inventory.getSelectedSlot();
         selectHotbarSlot(mc, foodSlot);
         InteractionResult result = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
         if (result.consumesAction()) {
@@ -175,7 +175,7 @@ public final class AutoEat extends Module {
         if (mc == null || mc.player == null) {
             return;
         }
-        mc.player.getInventory().selected = slot;
+        mc.player.getInventory().setSelectedSlot(slot);
         if (mc.getConnection() != null) {
             mc.getConnection().send(new ServerboundSetCarriedItemPacket(slot));
         }

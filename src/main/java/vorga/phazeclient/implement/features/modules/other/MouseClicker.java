@@ -81,7 +81,7 @@ public final class MouseClicker extends Module {
 
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null || client.level == null
-                || client.gameMode == null || client.screen != null) {
+                || client.gameMode == null || client.gui.screen() != null) {
             stopBlockBreaking(client);
             return;
         }

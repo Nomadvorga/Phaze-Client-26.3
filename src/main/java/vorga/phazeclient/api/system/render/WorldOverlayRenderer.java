@@ -1,38 +1,37 @@
 package vorga.phazeclient.api.system.render;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import com.mojang.blaze3d.vertex.*;
-import net.minecraft.client.renderer.*;
-import net.minecraft.client.renderer.CompiledShaderProgram;
-import net.minecraft.client.renderer.CoreShaders;
-import net.minecraft.client.renderer.FogParameters;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL14;
-import org.lwjgl.opengl.GL30;
-import vorga.phazeclient.implement.features.modules.other.*;
-import vorga.phazeclient.mixins.OverlayLayerAccessor;
-import vorga.phazeclient.mixins.OverlayLayerParametersAccessor;
-import vorga.phazeclient.mixins.OverlayTextureAccessor;
+import vorga.phazeclient.api.system.gfx.PhazeCommand;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
+import vorga.phazeclient.api.system.gfx.PhazeMeshData;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
+import vorga.phazeclient.api.system.gfx.PhazeTarget;
+import vorga.phazeclient.api.system.gfx.PhazeUniforms;
+import vorga.phazeclient.implement.features.modules.other.FTHelperRenderer;
+import vorga.phazeclient.implement.features.modules.other.HolyWorldHelperRenderer;
+import vorga.phazeclient.implement.features.modules.other.PredictionsRenderer;
+import vorga.phazeclient.mixins.GameRendererAccessor;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Client geometry is buffered separately, then drawn after the world's framebuffer passes. */
@@ -47,7 +46,11 @@ public final class WorldOverlayRenderer {
 
     private WorldOverlayRenderer() {}
 
-    public static void beginFrame(Matrix4f view, Matrix4f projection, Camera worldCamera, DeltaTracker counter) {
+    /**
+     * Starts the frame's recording, when the level is extracted: debug geometry is emitted then, entity and
+     * block geometry while the level is drawn. Everything recorded is camera relative.
+     */
+    public static void beginRecording() {
         for (var iterator = BATCHES.entrySet().iterator(); iterator.hasNext();) {
             Batch batch = iterator.next().getValue();
             batch.discard();
@@ -57,12 +60,22 @@ public final class WorldOverlayRenderer {
             }
         }
         frame++;
-        VIEW.set(view);
-        PROJECTION.set(projection);
-        camera = worldCamera.getPosition();
-        tickCounter = counter;
         recording = true;
     }
+
+    /** The matrices the frame's level is drawn with, and its camera; set before the level is drawn. */
+    public static void setFrame(Matrix4f view, Matrix4f projection, Camera worldCamera, DeltaTracker counter) {
+        VIEW.set(view);
+        PROJECTION.set(projection);
+        camera = worldCamera.position();
+        tickCounter = counter;
+    }
+
+    /** The level's view matrix of this frame; read only. */
+    public static Matrix4f view() { return VIEW; }
+
+    /** The level's projection matrix of this frame; read only. */
+    public static Matrix4f projection() { return PROJECTION; }
 
     public static boolean isRecording() { return recording && !IrisCompat.isShadowPass(); }
 
@@ -92,71 +105,45 @@ public final class WorldOverlayRenderer {
         if (failure instanceof Error error) throw error;
     }
 
-    public static BufferBuilder buffer(VertexFormat.Mode mode, VertexFormat format, float width, boolean depth) {
-        return buffer(new Key(mode, format, null, width, depth));
+    /**
+     * Translucent {@code POSITION_COLOR} quads with camera-relative vertices. With {@code depth} they are hidden
+     * behind nearer geometry; without it they show through everything.
+     */
+    public static BufferBuilder quads(boolean depth) {
+        return buffer(new Key(Kind.QUADS, depth));
+    }
+
+    /** {@link #quads} as independent triangles, drawn in submission order. */
+    public static BufferBuilder triangles(boolean depth) {
+        return buffer(new Key(Kind.TRIANGLES, depth));
+    }
+
+    /** Lines in vanilla's line format: every vertex carries its color, normal and line width. */
+    public static BufferBuilder lines(boolean depth) {
+        return buffer(new Key(Kind.LINES, depth));
+    }
+
+    /** One pixel wide {@code POSITION_COLOR} line segments, two vertices each. */
+    public static BufferBuilder thinLines(boolean depth) {
+        return buffer(new Key(Kind.THIN_LINES, depth));
     }
 
     private static BufferBuilder buffer(Key key) {
         Batch batch = BATCHES.computeIfAbsent(key, ignored -> new Batch());
         batch.lastUsed = frame;
-        if (batch.builder == null) batch.builder = new BufferBuilder(batch.allocator, key.mode, key.format);
+        if (batch.builder == null) batch.builder = new BufferBuilder(batch.allocator, key.kind.topology, key.kind.format);
         return batch.builder;
     }
 
-    /** Compatibility adapter for vanilla model/font APIs, not the world's entity provider.
-     * RenderLayer is used only for layout/texture metadata; its draw phases are never run. */
-    public static final MultiBufferSource CONSUMERS = layer -> {
-        RenderType.CompositeState phases = ((OverlayLayerAccessor) layer).phaze$getPhases();
-        Identifier texture = ((OverlayTextureAccessor) ((OverlayLayerParametersAccessor) (Object) phases)
-                .phaze$getTexture()).phaze$getId().orElse(null);
-        boolean depth = !layer.toString().contains("see_through");
-        return buffer(new Key(layer.mode(), layer.format(), texture, 1, depth));
-    };
-
-    public static MultiBufferSource consumers(MultiBufferSource vanilla) {
-        return isRecording() ? CONSUMERS : vanilla;
-    }
-
-    /** Same position as soup-visuals: after WorldRenderer returns, before the hand pass. */
+    /** Same position as soup-visuals: after the level renderer returns, before the hand pass. No render pass is open there. */
     public static void draw() {
         if (!recording) return;
         Minecraft client = Minecraft.getInstance();
-        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
-        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-        boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-        boolean polygon = GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL);
-        float polygonFactor = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_FACTOR);
-        float polygonUnits = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_UNITS);
-        int depthFunction = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
-        int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-        int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int[] viewport = new int[4];
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
-        ProjectionType projectionType = RenderSystem.getProjectionType();
-        int sourceRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
-        int targetRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
-        int sourceAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
-        int targetAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
-        float lineWidth = RenderSystem.getShaderLineWidth();
-        float[] color = RenderSystem.getShaderColor().clone();
-        FogParameters fog = RenderSystem.getShaderFog();
-        CompiledShaderProgram shader = RenderSystem.getShader();
-        int texture = RenderSystem.getShaderTexture(0);
-        RenderSystem.getModelViewStack().pushMatrix();
+        List<PhazeCommand> commands = new ArrayList<>();
+        List<PhazeCommand> outer = PhazeGfx.record(commands);
+        float[] color = PhazeGfx.getShaderColor().clone();
         try {
-            // WorldRenderer/Iris has finished compositing clouds, water and shaderpack targets.
-            client.getMainRenderTarget().bindWrite(false);
-            // Vanilla entity/debug matrices contain local transforms only: the camera
-            // rotation lives in ModelViewMat. Keep the same contract for queued
-            // hitboxes/ranges AND late helper geometry, without applying VIEW twice.
-            RenderSystem.getModelViewStack().set(VIEW);
-            RenderSystem.setProjectionMatrix(PROJECTION, ProjectionType.PERSPECTIVE);
-            RenderSystem.setShaderColor(1, 1, 1, 1);
-            RenderSystem.setShaderFog(FogParameters.NO_FOG);
-            RenderSystem.disablePolygonOffset();
-            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            PhazeGfx.setShaderColor(1, 1, 1, 1);
             PoseStack matrices = new PoseStack();
             FTHelperRenderer.renderHighlight(matrices, camera, tickCounter);
             FTHelperRenderer.renderSnowballs(matrices, camera, tickCounter);
@@ -167,25 +154,16 @@ public final class WorldOverlayRenderer {
         } finally {
             recording = false;
             for (Batch batch : BATCHES.values()) batch.discard();
-            RenderSystem.getModelViewStack().popMatrix();
-            RenderSystem.setProjectionMatrix(projection, projectionType);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
-            RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-            RenderSystem.setShader(shader);
-            RenderSystem.setShaderTexture(0, texture);
-            RenderSystem.setShaderFog(fog);
-            RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);
-            RenderSystem.lineWidth(lineWidth);
-            RenderSystem.depthMask(depthMask);
-            RenderSystem.depthFunc(depthFunction);
-            RenderSystem.polygonOffset(polygonFactor, polygonUnits);
-            if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
-            if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
-            if (polygon) RenderSystem.enablePolygonOffset(); else RenderSystem.disablePolygonOffset();
-            RenderSystem.blendFuncSeparate(sourceRgb, targetRgb, sourceAlpha, targetAlpha);
-            if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
+            PhazeGfx.record(outer);
+            PhazeGfx.setShaderColor(color[0], color[1], color[2], color[3]);
         }
+        // The level and any shader pack have finished compositing into the main target. Vanilla entity and
+        // debug matrices hold local transforms only, the camera rotation lives in the model-view matrix:
+        // queued hitboxes and ranges and the late helper geometry keep that contract, with the level's
+        // view and projection.
+        RenderTarget main = client.gameRenderer.mainRenderTarget();
+        PhazeGfx.run(commands, new PhazeTarget(main.getColorTextureView(), main.getDepthTextureView(),
+                RenderSystem.getDynamicUniforms().writeTransform(VIEW), PhazeUniforms.write(PROJECTION.get(new float[16]))));
     }
 
     public static void flush() {
@@ -196,47 +174,48 @@ public final class WorldOverlayRenderer {
     }
 
     private static void flush(boolean lines) {
+        GpuBufferSlice noFog = null;
         for (var entry : BATCHES.entrySet()) {
             Key key = entry.getKey();
             Batch batch = entry.getValue();
-            if (key.isLines() != lines || batch.builder == null) continue;
-            try (MeshData built = batch.end(key)) {
-                if (built == null) continue;
-                RenderSystem.enableBlend();
-                RenderSystem.defaultBlendFunc();
-                RenderSystem.disableCull();
-                if (key.depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
-                RenderSystem.depthMask(false);
-                RenderSystem.lineWidth(key.width);
-                RenderSystem.setShaderColor(1, 1, 1, 1);
-                RenderSystem.setShaderFog(FogParameters.NO_FOG);
-                if (key.depth && !lines && key.format == DefaultVertexFormat.POSITION_COLOR) {
-                    // Replace the old RenderLayer view bias without executing its
-                    // Iris phases. Ground-aligned fills must not z-fight with terrain.
-                    RenderSystem.polygonOffset(-1, -1);
-                    RenderSystem.enablePolygonOffset();
-                } else {
-                    RenderSystem.disablePolygonOffset();
-                }
-                if (key.texture != null) {
-                    RenderSystem.setShaderTexture(0, key.texture);
-                    // Shaders bind attributes by their own layout: font glyphs are Position, Color, UV0,
-                    // and the POSITION_TEX_COLOR program would read their texture coordinates as colour.
-                    RenderSystem.setShader(key.format == DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP
-                            ? CoreShaders.RENDERTYPE_TEXT_SEE_THROUGH : CoreShaders.POSITION_TEX_COLOR);
-                } else {
-                    RenderSystem.setShader(key.format == DefaultVertexFormat.POSITION_COLOR_NORMAL
-                            ? CoreShaders.RENDERTYPE_LINES : CoreShaders.POSITION_COLOR);
-                }
-                BufferUploader.drawWithShader(built);
+            if (key.kind.lines != lines || batch.builder == null) continue;
+            MeshData built = batch.end(key);
+            if (built == null) continue;
+            boolean fogged = key.kind == Kind.LINES;
+            if (fogged && noFog == null) {
+                noFog = ((GameRendererAccessor) Minecraft.getInstance().gameRenderer).phaze$fogRenderer()
+                        .getBuffer(FogRenderer.FogMode.NONE);
             }
+            PhazeMeshData.submit(built, key.pipeline(), fogged ? noFog : null);
         }
     }
 
-    private record Key(VertexFormat.Mode mode, VertexFormat format, Identifier texture, float width, boolean depth) {
-        private boolean isLines() {
-            return mode == VertexFormat.Mode.LINES || mode == VertexFormat.Mode.LINE_STRIP
-                    || mode == VertexFormat.Mode.DEBUG_LINES || mode == VertexFormat.Mode.DEBUG_LINE_STRIP;
+    private enum Kind {
+        QUADS(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR, false),
+        TRIANGLES(PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR, false),
+        LINES(PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH, true),
+        THIN_LINES(PrimitiveTopology.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR, true);
+
+        private final PrimitiveTopology topology;
+        private final VertexFormat format;
+        private final boolean lines;
+
+        Kind(PrimitiveTopology topology, VertexFormat format, boolean lines) {
+            this.topology = topology;
+            this.format = format;
+            this.lines = lines;
+        }
+    }
+
+    private record Key(Kind kind, boolean depth) {
+        /** Fills that are depth tested are biased toward the camera: ground-aligned fills must not z-fight with terrain. */
+        private RenderPipeline pipeline() {
+            return switch (kind) {
+                case QUADS -> depth ? PhazePipelines.WORLD_QUADS_BIASED : PhazePipelines.WORLD_QUADS_XRAY;
+                case TRIANGLES -> depth ? PhazePipelines.WORLD_TRIANGLES_BIASED : PhazePipelines.WORLD_TRIANGLES_XRAY;
+                case LINES -> depth ? PhazePipelines.WORLD_LINES : PhazePipelines.WORLD_LINES_XRAY;
+                case THIN_LINES -> depth ? PhazePipelines.WORLD_THIN_LINES : PhazePipelines.WORLD_THIN_LINES_XRAY;
+            };
         }
     }
 
@@ -249,7 +228,7 @@ public final class WorldOverlayRenderer {
             MeshData built = builder.build();
             builder = null;
             try {
-                if (built != null && key.mode == VertexFormat.Mode.QUADS && key.format == DefaultVertexFormat.POSITION_COLOR) {
+                if (built != null && key.kind == Kind.QUADS) {
                     // Vertices are camera-relative: sort translucent box faces back
                     // to front, including boxes belonging to different entities.
                     built.sortQuads(allocator, VertexSorting.DISTANCE_TO_ORIGIN);

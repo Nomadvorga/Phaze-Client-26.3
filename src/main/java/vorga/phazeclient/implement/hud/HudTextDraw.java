@@ -5,7 +5,7 @@ import vorga.phazeclient.implement.features.modules.client.Settings;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.util.Mth;
 
 import static vorga.phazeclient.implement.hud.HudInfoText.*;
@@ -46,7 +46,7 @@ final class HudTextDraw {
         return width;
     }
 
-    static void renderHudTextWithAlpha(GuiGraphics context, Minecraft client, String text, float x, float y, float textSize, boolean shadow, int alpha) {
+    static void renderHudTextWithAlpha(PhazeGraphics context, Minecraft client, String text, float x, float y, float textSize, boolean shadow, int alpha) {
         renderHudTextColoredWithAlpha(context, client, text, x, y, textSize, shadow, resolveHudTextColor() & 0x00FFFFFF, alpha);
     }
 
@@ -58,21 +58,21 @@ final class HudTextDraw {
         return theme.getHudTextColor();
     }
 
-    static void renderHudTextColoredWithAlpha(GuiGraphics context, Minecraft client, String text, float x, float y, float textSize, boolean shadow, int rgbColor, int alpha) {
+    static void renderHudTextColoredWithAlpha(PhazeGraphics context, Minecraft client, String text, float x, float y, float textSize, boolean shadow, int rgbColor, int alpha) {
         int textColor = (Mth.clamp(alpha, 0, 255) << 24) | (rgbColor & 0x00FFFFFF);
         context.drawString(client.font, text, Math.round(x), Math.round(y), textColor, shadow);
     }
 
-    static void renderHudText(GuiGraphics context, Minecraft client, String text, float x, float y, float msdfSize, boolean shadow) {
+    static void renderHudText(PhazeGraphics context, Minecraft client, String text, float x, float y, float msdfSize, boolean shadow) {
         renderHudTextWithAlpha(context, client, text, x, y, msdfSize, shadow, 255);
     }
 
-    static void renderHudTextColored(GuiGraphics context, Minecraft client, String text, float x, float y, float msdfSize, boolean shadow, int rgbColor) {
+    static void renderHudTextColored(PhazeGraphics context, Minecraft client, String text, float x, float y, float msdfSize, boolean shadow, int rgbColor) {
         renderHudTextColoredWithAlpha(context, client, text, x, y, msdfSize, shadow, rgbColor, 255);
     }
 
     static void renderScaledHudText(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             String text,
             float hudX,
@@ -91,7 +91,7 @@ final class HudTextDraw {
     }
 
     static void renderScaledHudTextWithAlpha(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             String text,
             float hudX,
@@ -111,7 +111,7 @@ final class HudTextDraw {
     }
 
     static void renderScaledHudTextColored(
-            GuiGraphics context,
+            PhazeGraphics context,
             Minecraft client,
             String text,
             float hudX,

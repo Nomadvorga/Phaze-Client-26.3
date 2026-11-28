@@ -8,19 +8,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.resources.Identifier;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import java.util.IdentityHashMap;
 
 /**
  * 3D Skins renderer that operates in pure additive/subtractive mode:
- * 1. preRender: Hides the vanilla 2D second layers on the model so vanilla does not draw them.
- * 2. postRender: Renders clean extruded 3D voxels attached directly to the model's limb transforms.
+ * 1. preRender: Switches the vanilla 2D second layers off in the render state, which is where the model takes
+ *    their visibility from when it is drawn.
+ * 2. postRender: Submits clean extruded 3D voxels attached directly to the model's limb transforms.
  *
  * This completely avoids mutating ModelPart.cuboids lists, guaranteeing 100% compatibility
  * with Sodium, Iris, ImmediatelyFast, and Entity Culling.
@@ -30,15 +30,12 @@ public final class ThreeDSkinsHelper {
     private static boolean activeForCurrentEntity = false;
     private static ThreeDSkinsVoxelizer.BakedSkinLayers currentBaked = null;
     private static boolean currentIsSlim = false;
-    private static final IdentityHashMap<ModelPart, Boolean> originalVisibility = new IdentityHashMap<>();
 
     private ThreeDSkinsHelper() {}
 
     public static void preRender(PlayerModel model, AvatarRenderState state) {
         activeForCurrentEntity = false;
         currentBaked = null;
-        originalVisibility.clear();
-
         if (model == null || state == null) return;
 
         ThreeDSkins module = ThreeDSkins.getInstance();
@@ -58,7 +55,7 @@ public final class ThreeDSkinsHelper {
             if (dx * dx + dy * dy + dz * dz > maxDist * maxDist) return;
         }
 
-        Identifier skinId = state.skin != null ? state.skin.texture() : null;
+        Identifier skinId = state.skin != null ? state.skin.body().texturePath() : null;
         if (skinId == null) return;
 
         ThreeDSkinsVoxelizer.BakedSkinLayers baked = ThreeDSkinsVoxelizer.get(skinId);
@@ -66,31 +63,31 @@ public final class ThreeDSkinsHelper {
 
         activeForCurrentEntity = true;
         currentBaked = baked;
-        currentIsSlim = state.skin != null && state.skin.model() == PlayerSkin.Model.SLIM;
+        currentIsSlim = state.skin != null && state.skin.model() == PlayerModelType.SLIM;
 
         // Hide vanilla flat 2D layers that are replaced by 3D voxels
         if (module.hat3D.isValue() && !baked.hat.isEmpty()) {
-            hide(model.hat);
+            state.showHat = false;
         }
         if (module.jacket3D.isValue() && !baked.jacket.isEmpty()) {
-            hide(model.jacket);
+            state.showJacket = false;
         }
         if (module.sleeves3D.isValue()) {
             List<ThreeDSkinsVoxelizer.VoxelQuad> leftSleeve = currentIsSlim ? baked.leftSleeveSlim : baked.leftSleeveWide;
             List<ThreeDSkinsVoxelizer.VoxelQuad> rightSleeve = currentIsSlim ? baked.rightSleeveSlim : baked.rightSleeveWide;
             if (leftSleeve != null && !leftSleeve.isEmpty()) {
-                hide(model.leftSleeve);
+                state.showLeftSleeve = false;
             }
             if (rightSleeve != null && !rightSleeve.isEmpty()) {
-                hide(model.rightSleeve);
+                state.showRightSleeve = false;
             }
         }
         if (module.pants3D.isValue()) {
             if (!baked.leftPants.isEmpty()) {
-                hide(model.leftPants);
+                state.showLeftPants = false;
             }
             if (!baked.rightPants.isEmpty()) {
-                hide(model.rightPants);
+                state.showRightPants = false;
             }
         }
     }
@@ -99,12 +96,11 @@ public final class ThreeDSkinsHelper {
             PlayerModel model,
             AvatarRenderState state,
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
+            SubmitNodeCollector collector,
             int light,
             int overlay
     ) {
         if (!activeForCurrentEntity || currentBaked == null || model == null || state == null) {
-            restoreVisibility();
             activeForCurrentEntity = false;
             currentBaked = null;
             return;
@@ -112,15 +108,13 @@ public final class ThreeDSkinsHelper {
 
         ThreeDSkins module = ThreeDSkins.getInstance();
         if (module == null || !module.isEnabled()) {
-            restoreVisibility();
             activeForCurrentEntity = false;
             currentBaked = null;
             return;
         }
 
-        Identifier skinId = state.skin != null ? state.skin.texture() : null;
+        Identifier skinId = state.skin != null ? state.skin.body().texturePath() : null;
         if (skinId == null) {
-            restoreVisibility();
             activeForCurrentEntity = false;
             currentBaked = null;
             return;
@@ -129,14 +123,14 @@ public final class ThreeDSkinsHelper {
         // Skin pixels are binary alpha, not blended glass. Cutout keeps the
         // pass in the opaque/cutout pipeline and avoids the expensive sorted
         // translucent queue for every player in a crowd.
-        VertexConsumer consumer = vertexConsumers.getBuffer(RenderType.entityCutoutNoCull(skinId));
+        RenderType renderType = RenderTypes.entityCutout(skinId);
 
         // 1. Hat (attached to head)
         if (module.hat3D.isValue() && !currentBaked.hat.isEmpty()) {
             matrices.pushPose();
             transformPart(matrices, model.head);
             matrices.scale(1.0f / 16.0f, 1.0f / 16.0f, 1.0f / 16.0f);
-            renderQuads(consumer, matrices, currentBaked.hat, light, overlay);
+            submitQuads(collector, renderType, matrices, currentBaked.hat, light, overlay);
             matrices.popPose();
         }
 
@@ -145,7 +139,7 @@ public final class ThreeDSkinsHelper {
             matrices.pushPose();
             transformPart(matrices, model.body);
             matrices.scale(1.0f / 16.0f, 1.0f / 16.0f, 1.0f / 16.0f);
-            renderQuads(consumer, matrices, currentBaked.jacket, light, overlay);
+            submitQuads(collector, renderType, matrices, currentBaked.jacket, light, overlay);
             matrices.popPose();
         }
 
@@ -156,7 +150,7 @@ public final class ThreeDSkinsHelper {
                 matrices.pushPose();
                 model.rightArm.translateAndRotate(matrices);
                 matrices.scale(1.0f / 16.0f, 1.0f / 16.0f, 1.0f / 16.0f);
-                renderQuads(consumer, matrices, rightSleeve, light, overlay);
+                submitQuads(collector, renderType, matrices, rightSleeve, light, overlay);
                 matrices.popPose();
             }
 
@@ -165,7 +159,7 @@ public final class ThreeDSkinsHelper {
                 matrices.pushPose();
                 model.leftArm.translateAndRotate(matrices);
                 matrices.scale(1.0f / 16.0f, 1.0f / 16.0f, 1.0f / 16.0f);
-                renderQuads(consumer, matrices, leftSleeve, light, overlay);
+                submitQuads(collector, renderType, matrices, leftSleeve, light, overlay);
                 matrices.popPose();
             }
         }
@@ -176,7 +170,7 @@ public final class ThreeDSkinsHelper {
                 matrices.pushPose();
                 model.rightLeg.translateAndRotate(matrices);
                 matrices.scale(1.0f / 16.0f, 1.0f / 16.0f, 1.0f / 16.0f);
-                renderQuads(consumer, matrices, currentBaked.rightPants, light, overlay);
+                submitQuads(collector, renderType, matrices, currentBaked.rightPants, light, overlay);
                 matrices.popPose();
             }
 
@@ -184,24 +178,13 @@ public final class ThreeDSkinsHelper {
                 matrices.pushPose();
                 model.leftLeg.translateAndRotate(matrices);
                 matrices.scale(1.0f / 16.0f, 1.0f / 16.0f, 1.0f / 16.0f);
-                renderQuads(consumer, matrices, currentBaked.leftPants, light, overlay);
+                submitQuads(collector, renderType, matrices, currentBaked.leftPants, light, overlay);
                 matrices.popPose();
             }
         }
 
-        restoreVisibility();
         activeForCurrentEntity = false;
         currentBaked = null;
-    }
-
-    private static void hide(ModelPart part) {
-        originalVisibility.putIfAbsent(part, part.visible);
-        part.visible = false;
-    }
-
-    private static void restoreVisibility() {
-        originalVisibility.forEach((part, visible) -> part.visible = visible);
-        originalVisibility.clear();
     }
 
     /** ModelPart#rotate applies only orientation; vanilla render also applies
@@ -216,26 +199,29 @@ public final class ThreeDSkinsHelper {
         part.translateAndRotate(matrices);
     }
 
-    private static void renderQuads(
-            VertexConsumer consumer,
+    private static void submitQuads(
+            SubmitNodeCollector collector,
+            RenderType renderType,
             PoseStack matrices,
             List<ThreeDSkinsVoxelizer.VoxelQuad> quads,
             int light,
             int overlay
     ) {
-        PoseStack.Pose entry = matrices.last();
-        Matrix4f posMatrix = entry.pose();
-
-        for (ThreeDSkinsVoxelizer.VoxelQuad quad : quads) {
-            Vector3f normal = quad.normal();
-            for (ThreeDSkinsVoxelizer.VoxelVertex v : quad.vertices()) {
-                consumer.addVertex(posMatrix, v.x(), v.y(), v.z())
-                        .setColor(0xFFFFFFFF)
-                        .setUv(v.u(), v.v())
-                        .setOverlay(overlay)
-                        .setLight(light)
-                        .setNormal(entry, normal.x(), normal.y(), normal.z());
+        collector.submitCustomGeometry(matrices, renderType, (entry, consumer) -> {
+            Matrix4f posMatrix = entry.pose();
+            Vector3f position = new Vector3f();
+            Vector3f normal = new Vector3f();
+            for (int i = 0, size = quads.size(); i < size; i++) {
+                ThreeDSkinsVoxelizer.VoxelQuad quad = quads.get(i);
+                Vector3f faceNormal = quad.normal();
+                // One normal per face, and whole vertices: the buffer writes those in one go.
+                entry.transformNormal(faceNormal.x(), faceNormal.y(), faceNormal.z(), normal);
+                for (ThreeDSkinsVoxelizer.VoxelVertex v : quad.vertices()) {
+                    posMatrix.transformPosition(v.x(), v.y(), v.z(), position);
+                    consumer.addVertex(position.x, position.y, position.z, 0xFFFFFFFF, v.u(), v.v(), overlay, light,
+                            normal.x, normal.y, normal.z);
+                }
             }
-        }
+        });
     }
 }

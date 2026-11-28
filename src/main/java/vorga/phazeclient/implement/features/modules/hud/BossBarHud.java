@@ -12,7 +12,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.components.LerpingBossEvent;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.Component;
@@ -173,7 +173,7 @@ public final class BossBarHud extends RectHudModule {
         layoutDirty = true;
     }
 
-    public void applyTransform(GuiGraphics context) {
+    public void applyTransform(PhazeGraphics context) {
         float guiScale = guiScale();
         context.pose().translate(getHudX() / guiScale, getHudY() / guiScale, 0.0F);
         context.pose().scale(getHudScale(), getHudScale(), 1.0F);
@@ -183,7 +183,7 @@ public final class BossBarHud extends RectHudModule {
     public void beginFrame(long nowNanos) {
         Minecraft client = Minecraft.getInstance();
         boolean rainbow = isEnabled() && renderHealth.isValue() && colorMode.isSelected("Rainbow")
-                && (liveBars || client != null && client.screen instanceof ChatScreen);
+                && (liveBars || client != null && client.gui.screen() instanceof ChatScreen);
         if (rainbow) {
             if (lastHueNanos >= 0) {
                 rainbowHue = advanceRainbowHue(rainbowHue, nowNanos - lastHueNanos, rainbowSpeed.getValue());
@@ -213,7 +213,7 @@ public final class BossBarHud extends RectHudModule {
         boolean health = renderHealth.isValue();
         boolean text = renderText.isValue();
         boolean rainbow = colorMode.isSelected("Rainbow");
-        boolean chat = client != null && client.screen instanceof ChatScreen;
+        boolean chat = client != null && client.gui.screen() instanceof ChatScreen;
         float x = getHudX(), y = getHudY(), scale = getHudScale(), guiScale = guiScale();
         int customColor = fillColor.getColor();
         float speed = rainbowSpeed.getValue();

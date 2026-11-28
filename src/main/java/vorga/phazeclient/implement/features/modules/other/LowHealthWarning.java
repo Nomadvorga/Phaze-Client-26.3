@@ -1,9 +1,10 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import vorga.phazeclient.api.system.gfx.PhazeTextures;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -101,7 +102,7 @@ public class LowHealthWarning extends Module {
         activeHeartbeatVolume = -1.0f;
     }
 
-    public boolean render(GuiGraphics context) {
+    public boolean render(PhazeGraphics context) {
         if (!isEnabled()) {
             stopHeartbeat();
             return false;
@@ -162,12 +163,12 @@ public class LowHealthWarning extends Module {
     }
 
     /** One complete mask stretched over the viewport, never repeated in screen-sized UVs. */
-    static void drawVignette(GuiGraphics context, int argb, float opacity) {
+    static void drawVignette(PhazeGraphics context, int argb, float opacity) {
         int alpha = Math.round(Mth.clamp(opacity, 0.0f, 1.0f) * (argb >>> 24));
         if (alpha == 0) return;
         ensureVignetteMask(Minecraft.getInstance());
         int tint = (alpha << 24) | (argb & 0x00FFFFFF);
-        context.blit(RenderType::guiTexturedOverlay, VIGNETTE_MASK, 0, 0, 0.0f, 0.0f,
+        context.blit(PhazeGraphics.Layer.TEXTURED_OVERLAY, VIGNETTE_MASK, 0, 0, 0.0f, 0.0f,
                 context.guiWidth(), context.guiHeight(),
                 MASK_SIZE, MASK_SIZE, MASK_SIZE, MASK_SIZE, tint);
     }
@@ -187,9 +188,7 @@ public class LowHealthWarning extends Module {
                 image.setPixel(x, y, ARGB.colorFromFloat(alpha, 1.0f, 1.0f, 1.0f));
             }
         }
-        DynamicTexture texture = new DynamicTexture(image);
-        texture.setClamp(true);
-        texture.setFilter(true, false);
+        DynamicTexture texture = PhazeTextures.dynamic("Phaze low health vignette", image, true, true);
         client.getTextureManager().register(VIGNETTE_MASK, texture);
         vignetteMaskReady = true;
     }

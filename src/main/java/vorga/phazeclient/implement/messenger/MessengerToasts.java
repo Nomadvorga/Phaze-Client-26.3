@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 
 /**
@@ -55,7 +55,7 @@ public final class MessengerToasts implements QuickImports {
         MessengerService.getInstance().setNoticeListener(INSTANCE::offer);
     }
 
-    public static void render(GuiGraphics context) {
+    public static void render(PhazeGraphics context) {
         INSTANCE.draw(context);
     }
 
@@ -116,11 +116,11 @@ public final class MessengerToasts implements QuickImports {
     /** The conversation on screen in the open messenger, or null. */
     private static String openConversation() {
         Minecraft client = Minecraft.getInstance();
-        if (!(client.screen instanceof MenuScreen menu) || !menu.isMessengerViewOpen()) return null;
+        if (!(client.gui.screen() instanceof MenuScreen menu) || !menu.isMessengerViewOpen()) return null;
         return MessengerService.getInstance().getSelectedConversation();
     }
 
-    private void draw(GuiGraphics context) {
+    private void draw(PhazeGraphics context) {
         Minecraft client = Minecraft.getInstance();
         long now = System.currentTimeMillis();
         visible.removeIf(toast -> now - toast.shownAt() > LIFETIME_MS);
@@ -130,7 +130,7 @@ public final class MessengerToasts implements QuickImports {
                 visible.add(new Toast(next.username(), next.title(), next.body(), now));
             }
         }
-        if (visible.isEmpty() || client.options.hideGui || client.screen instanceof MenuScreen) return;
+        if (visible.isEmpty() || client.gui.hud.isHidden() || client.gui.screen() instanceof MenuScreen) return;
 
         float screenW = client.getWindow().getGuiScaledWidth();
         float y = MARGIN;

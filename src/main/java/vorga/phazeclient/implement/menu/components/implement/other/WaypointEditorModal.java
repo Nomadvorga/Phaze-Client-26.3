@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -236,7 +236,7 @@ public class WaypointEditorModal extends AbstractComponent {
     /* ---- render -------------------------------------------------------- */
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (!open && openAnimation.getOutputFloat() <= 0.001F) return;
         Theme.getInstance().syncLanguage();
         float progress = openAnimation.getOutputFloat();
@@ -268,7 +268,7 @@ public class WaypointEditorModal extends AbstractComponent {
         }
     }
 
-    private void renderPanel(GuiGraphics context, float mx, float my) {
+    private void renderPanel(PhazeGraphics context, float mx, float my) {
         PoseStack matrices = context.pose();
         rectangle.render(ShapeProperties.create(matrices, mx, my, W, H).round(RADIUS)
                 .color(MenuStyle.withAlpha(opaque(MenuStyle.PANEL_BG), alpha)).build());
@@ -281,7 +281,7 @@ public class WaypointEditorModal extends AbstractComponent {
                 .build());
     }
 
-    private void renderHeader(GuiGraphics context, float mx, float my, int mouseX, int mouseY) {
+    private void renderHeader(PhazeGraphics context, float mx, float my, int mouseX, int mouseY) {
         String title = Lang.t(sending ? "waypoints.title_send"
                 : id != 0L || chatCard() ? "waypoints.title_edit" : "waypoints.title_new");
         text(context, MsdfFonts.bold(), title, TITLE_SIZE, mx + PAD, my + 12.0F, MenuStyle.TEXT_PRIMARY);
@@ -300,14 +300,14 @@ public class WaypointEditorModal extends AbstractComponent {
                 6.5F, 6.5F, MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.TEXT_MUTED, MenuStyle.TEXT_PRIMARY, hover), alpha));
     }
 
-    private void renderName(GuiGraphics context, float mx, float my) {
+    private void renderName(PhazeGraphics context, float mx, float my) {
         sectionLabel(context, NAME_ICON, Lang.t("waypoints.name"), mx + PAD, my + 32.0F);
         nameField.render(context.pose(), mx + PAD, my + 42.0F, W - PAD * 2.0F,
                 Lang.t("waypoints.name_placeholder"), alpha);
         divider(context, mx + PAD, my + 68.0F, W - PAD * 2.0F);
     }
 
-    private void renderCoordinates(GuiGraphics context, float mx, float my, int mouseX, int mouseY) {
+    private void renderCoordinates(PhazeGraphics context, float mx, float my, int mouseX, int mouseY) {
         PoseStack matrices = context.pose();
         sectionLabel(context, COORDS_ICON, Lang.t("waypoints.coordinates"), mx + PAD, my + 76.0F);
 
@@ -338,7 +338,7 @@ public class WaypointEditorModal extends AbstractComponent {
     }
 
     /** "<  Overworld  >" like the module mode settings: the arrows at the edges cycle, the name slides. */
-    private void renderDimensionSelector(GuiGraphics context, float[] box, int mouseX, int mouseY) {
+    private void renderDimensionSelector(PhazeGraphics context, float[] box, int mouseX, int mouseY) {
         PoseStack matrices = context.pose();
         rectangle.render(ShapeProperties.create(matrices, box[0], box[1], box[2], box[3])
                 .round(4.0F).thickness(1.5F)
@@ -367,7 +367,7 @@ public class WaypointEditorModal extends AbstractComponent {
         }
     }
 
-    private void dimensionLabelAt(GuiGraphics context, String value, float areaX, float areaW, float textY,
+    private void dimensionLabelAt(PhazeGraphics context, String value, float areaX, float areaW, float textY,
                                   float slide, float opacity) {
         String label = fitBold(dimensionLabel(value), areaW, DIMENSION_TEXT);
         float labelX = areaX + (areaW - MsdfFonts.bold().getWidth(label, DIMENSION_TEXT)) / 2.0F + slide;
@@ -405,7 +405,7 @@ public class WaypointEditorModal extends AbstractComponent {
         dimensionSlide.setDirection(Direction.FORWARDS);
     }
 
-    private void renderDisplay(GuiGraphics context, float mx, float my, int mouseX, int mouseY) {
+    private void renderDisplay(PhazeGraphics context, float mx, float my, int mouseX, int mouseY) {
         sectionLabel(context, DISPLAY_ICON, Lang.t("waypoints.display"), mx + PAD, my + 124.0F);
         float col2 = mx + PAD + LEFT_W / 2.0F + 4.0F;
         check(context, "text", Lang.t("waypoints.show_text"), mx + PAD, my + 140.0F, showText, mouseX, mouseY);
@@ -436,7 +436,7 @@ public class WaypointEditorModal extends AbstractComponent {
                 MenuStyle.centerMsdfTextY(5.6F, change[1], change[3]), changeText);
     }
 
-    private void renderFooter(GuiGraphics context, float mx, float my, int mouseX, int mouseY) {
+    private void renderFooter(PhazeGraphics context, float mx, float my, int mouseX, int mouseY) {
         float footerY = my + H - PAD - BUTTON_H;
         String info = error != null ? error : createdLabel();
         text(context, MsdfFonts.medium(), fit(info, W - PAD * 2.0F - 130.0F, 5.8F), 5.8F, mx + PAD,
@@ -455,13 +455,13 @@ public class WaypointEditorModal extends AbstractComponent {
 
     /* ---- pieces ------------------------------------------------------- */
 
-    private void sectionLabel(GuiGraphics context, Identifier icon, String label, float labelX, float labelY) {
+    private void sectionLabel(PhazeGraphics context, Identifier icon, String label, float labelX, float labelY) {
         UiMsdfIconAtlas.renderIconInkFitted(context, icon, labelX + 3.5F, labelY + SECTION_SIZE / 2.0F - 0.3F,
                 6.5F, 6.5F, MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, alpha));
         text(context, MsdfFonts.bold(), label, SECTION_SIZE, labelX + 10.0F, labelY, MenuStyle.TEXT_PRIMARY);
     }
 
-    private void check(GuiGraphics context, String key, String label, float checkX, float checkY, boolean on,
+    private void check(PhazeGraphics context, String key, String label, float checkX, float checkY, boolean on,
                        int mouseX, int mouseY) {
         PoseStack matrices = context.pose();
         float hover = hover("check:" + key, MathUtil.isHovered(mouseX, mouseY, checkX, checkY - 2.0F, checkWidth(), CHECK_SIZE + 4.0F));
@@ -485,7 +485,7 @@ public class WaypointEditorModal extends AbstractComponent {
         return LEFT_W / 2.0F - 6.0F;
     }
 
-    private void actionButton(GuiGraphics context, String key, float[] bounds, Identifier icon, String label,
+    private void actionButton(PhazeGraphics context, String key, float[] bounds, Identifier icon, String label,
                               int tone, int mouseX, int mouseY) {
         float hover = hover(key, inside(mouseX, mouseY, bounds));
         int base = opaque(MenuStyle.PANEL_BG);
@@ -504,12 +504,12 @@ public class WaypointEditorModal extends AbstractComponent {
                 MenuStyle.centerMsdfTextY(BODY_SIZE, bounds[1], bounds[3]), textColor);
     }
 
-    private void divider(GuiGraphics context, float lineX, float lineY, float lineW) {
+    private void divider(PhazeGraphics context, float lineX, float lineY, float lineW) {
         rectangle.render(ShapeProperties.create(context.pose(), lineX, lineY, lineW, 0.8F)
                 .color(MenuStyle.withAlpha(MenuStyle.BORDER, alpha)).build());
     }
 
-    private void text(GuiGraphics context, MsdfFont font, String value, float size, float textX, float textY, int color) {
+    private void text(PhazeGraphics context, MsdfFont font, String value, float size, float textX, float textY, int color) {
         MsdfRenderer.renderText(font, value, size, MenuStyle.withAlpha(color, alpha),
                 context.pose().last().pose(), textX, textY, 0.0F);
     }
@@ -633,16 +633,16 @@ public class WaypointEditorModal extends AbstractComponent {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!open) return false;
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (keyCode == KeyCodes.KEY_ESCAPE) {
             close();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+        if (keyCode == KeyCodes.KEY_ENTER || keyCode == KeyCodes.KEY_KP_ENTER) {
             save();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_TAB) {
-            cycleFocus((modifiers & GLFW.GLFW_MOD_SHIFT) != 0);
+        if (keyCode == KeyCodes.KEY_TAB) {
+            cycleFocus((modifiers & KeyCodes.MOD_SHIFT) != 0);
             return true;
         }
         MessengerTextField focused = focusedField();

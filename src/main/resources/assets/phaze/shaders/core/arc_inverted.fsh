@@ -1,13 +1,17 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-uniform float radius;
-uniform float thickness;
-uniform float start;
-uniform float end;
-uniform vec2 size;
-uniform vec2 location;
+// std140 without padding holes: PhazeQuad.submit passes these floats in this order.
+layout(std140) uniform PhazeParams {
+    vec2 size;
+    vec2 location;
+    float radius;
+    float thickness;
+    float start;
+    float end;
+};
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 #define PI 3.141592653589793
 #define RAD 0.0174533

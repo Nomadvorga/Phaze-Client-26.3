@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -11,10 +10,11 @@ import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.Locale;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.TntRenderState;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
 
 public class TntCountdown extends Module {
@@ -68,7 +68,7 @@ public class TntCountdown extends Module {
         return "trap_timer.png";
     }
 
-    public static void renderTimer(TntRenderState state, PoseStack matrices, MultiBufferSource vertexConsumers, Quaternionf cameraRotation, Font textRenderer) {
+    public static void renderTimer(TntRenderState state, PoseStack matrices, SubmitNodeCollector collector, Quaternionf cameraRotation, Font textRenderer) {
         float fuse = state.fuseRemainingInTicks;
         TntCountdown module = getInstance();
         if (module == null || !module.showText.isValue()) return;
@@ -84,18 +84,18 @@ public class TntCountdown extends Module {
                 ? state.nameTagAttachment
                 : new Vec3(0.0, 1.0, 0.0);
         matrices.translate(labelPos.x, labelPos.y + 0.5, labelPos.z);
-        matrices.mulPose(cameraRotation);
+        matrices.rotate(cameraRotation);
         float s = 0.025f * module.scale.getValue();
         matrices.scale(s, -s, s);
 
         // Same two-layer submission as vanilla name labels: the see-through layer
         // keeps the countdown readable behind blocks, the normal layer draws it crisp.
-        Matrix4f matrix = matrices.last().pose();
+        FormattedCharSequence line = text.getVisualOrderText();
         int background = module.showBackground.isValue() ? 0x90000000 : 0;
-        textRenderer.drawInBatch(text, x, 0.0f, color, false, matrix, vertexConsumers,
-                Font.DisplayMode.SEE_THROUGH, background, LightTexture.FULL_BRIGHT);
-        textRenderer.drawInBatch(text, x, 0.0f, color, false, matrix, vertexConsumers,
-                Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+        collector.submitText(matrices, x, 0.0f, line, false,
+                Font.DisplayMode.SEE_THROUGH, LightCoordsUtil.FULL_BRIGHT, color, background, 0);
+        collector.submitText(matrices, x, 0.0f, line, false,
+                Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT, color, 0, 0);
 
         matrices.popPose();
     }

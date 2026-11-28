@@ -3,7 +3,7 @@ package vorga.phazeclient.implement.features.modules.other;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
@@ -80,11 +80,11 @@ public final class AucHelper extends Module {
         if (!isEnabled()) {
             return;
         }
-        if (action != GLFW.GLFW_PRESS) {
+        if (action != KeyCodes.PRESS) {
             return;
         }
         int bound = keybind.getKey();
-        if (bound == GLFW.GLFW_KEY_UNKNOWN || bound != key) {
+        if (bound == KeyCodes.KEY_UNKNOWN || bound != key) {
             return;
         }
 
@@ -95,13 +95,13 @@ public final class AucHelper extends Module {
         // Don't fire while the user is typing in a chat / sign / book
         // GUI - that would inject a spurious slash command in the
         // middle of whatever they're authoring.
-        if (mc.screen != null) {
+        if (mc.gui.screen() != null) {
             return;
         }
 
         ItemStack stack = mc.player.getMainHandItem();
         if (stack == null || stack.isEmpty()) {
-            mc.player.displayClientMessage(Component.literal("§c[Auc Helper] hand is empty"), true);
+            mc.player.sendOverlayMessage(Component.literal("§c[Auc Helper] hand is empty"));
             return;
         }
 

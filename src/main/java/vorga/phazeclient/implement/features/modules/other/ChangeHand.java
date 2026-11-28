@@ -3,7 +3,7 @@ package vorga.phazeclient.implement.features.modules.other;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.HumanoidArm;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
@@ -269,14 +269,14 @@ public final class ChangeHand extends Module {
             return;
         }
         int bound = keybind.getKey();
-        if (bound == GLFW.GLFW_KEY_UNKNOWN || code != bound) {
+        if (bound == KeyCodes.KEY_UNKNOWN || code != bound) {
             return;
         }
-        if (action != GLFW.GLFW_PRESS) {
+        if (action != KeyCodes.PRESS) {
             return;
         }
         Minecraft client = Minecraft.getInstance();
-        if (client != null && client.screen != null) {
+        if (client != null && client.gui.screen() != null) {
             return;
         }
         flipMainArm();

@@ -1,5 +1,6 @@
 package vorga.phazeclient.base.util.input;
 
+import net.minecraft.client.input.InputQuirks;
 import com.mojang.blaze3d.platform.InputConstants;
 import org.lwjgl.sdl.SDLMouse;
 
@@ -274,6 +275,17 @@ public final class KeyCodes {
         if ((modifiers & InputConstants.MOD_CAPS_LOCK) != 0) result |= MOD_CAPS_LOCK;
         if ((modifiers & InputConstants.MOD_NUM_LOCK) != 0) result |= MOD_NUM_LOCK;
         return result;
+    }
+
+    public static boolean hasShiftDown() {
+        return isKeyDown(KEY_LEFT_SHIFT) || isKeyDown(KEY_RIGHT_SHIFT);
+    }
+
+    /** The editing shortcut modifier: Command on macOS, Control elsewhere. */
+    public static boolean hasControlDown() {
+        return InputQuirks.REPLACE_CTRL_KEY_WITH_CMD_KEY
+                ? isKeyDown(KEY_LEFT_SUPER) || isKeyDown(KEY_RIGHT_SUPER)
+                : isKeyDown(KEY_LEFT_CONTROL) || isKeyDown(KEY_RIGHT_CONTROL);
     }
 
     public static boolean isKeyDown(int key) {

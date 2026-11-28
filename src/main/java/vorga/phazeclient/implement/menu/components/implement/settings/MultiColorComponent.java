@@ -13,7 +13,7 @@ import vorga.phazeclient.implement.menu.components.implement.window.implement.se
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public class MultiColorComponent extends AbstractSettingComponent {
     private final MultiColorSetting setting;
@@ -24,7 +24,7 @@ public class MultiColorComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         var labelFont = GuiFonts.getSize(14, INTER_BOLD);
 

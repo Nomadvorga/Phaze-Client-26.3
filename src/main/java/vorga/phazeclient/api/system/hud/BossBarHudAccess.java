@@ -1,9 +1,9 @@
 package vorga.phazeclient.api.system.hud;
 
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public interface BossBarHudAccess {
     void phaze$updateLayout();
 
-    void phaze$renderPreview(GuiGraphics context);
+    void phaze$renderPreview(PhazeGraphics context);
 }

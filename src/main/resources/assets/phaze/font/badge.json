@@ -6,6 +6,15 @@
         "\uE000": 8,
         "\uE001": 8
       }
+    },
+    {
+      "type": "bitmap",
+      "file": "phaze:font/world_badges.png",
+      "ascent": 7,
+      "height": 8,
+      "chars": [
+        "\uE002\uE003"
+      ]
     }
   ]
 }

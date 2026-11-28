@@ -1,6 +1,7 @@
 package vorga.phazeclient.base.util.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import vorga.phazeclient.api.system.shape.batched.GuiClipState;
+import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import org.joml.Matrix4f;
@@ -49,7 +50,7 @@ public class ScissorManager implements QuickImports {
         if (!scissorStack.isEmpty()) {
             freeScissors.addFirst(scissorStack.pop());
             if (scissorStack.isEmpty()) {
-                RenderSystem.disableScissor();
+                GuiClipState.onDisable();
             } else {
                 setScissor(scissorStack.peek());
             }
@@ -71,7 +72,11 @@ public class ScissorManager implements QuickImports {
         int width = Math.max(0, right - left);
         int height = Math.max(0, bottom - top);
 
-        RenderSystem.enableScissor(x, y, width, height);
+        // There is no global scissor any more: batched primitives copy this box when they are
+        // submitted and clip themselves in the shader.
+        GuiDrawStats.scissorChanges++;
+        GuiClipState.onBox(x, y, width, height);
+        GuiClipState.onEnable();
     }
 
     private static class Scissor {

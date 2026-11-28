@@ -76,8 +76,8 @@ public final class HolyWorldFeatureControlService {
             return;
         }
 
-        PayloadTypeRegistry.playC2S().register(HolyWorldPayload.ID, HolyWorldPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(HolyWorldPayload.ID, HolyWorldPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(HolyWorldPayload.ID, HolyWorldPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(HolyWorldPayload.ID, HolyWorldPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(HolyWorldPayload.ID, (payload, context) -> {
             String json = payload.json();
             context.client().execute(() -> handlePayload(json));

@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -11,11 +10,11 @@ import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
-import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 import vorga.phazeclient.api.system.snapshot.CardSnapshotCache;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.core.Main;
+import vorga.phazeclient.implement.cosmetics.CosmeticsPreviewPicture;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState;
 import vorga.phazeclient.implement.menu.MenuStyle;
@@ -30,10 +29,12 @@ import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
 
@@ -82,14 +83,9 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     private final Set<String> livePreviewFallback = new HashSet<>();
     /** First-time snapshot captures allowed per frame; spreads scroll spikes. */
     private int catalogCaptureBudget;
-    private static final long PLAYER_PREVIEW_REFRESH_NS = 1_000_000_000L / 60L;
     private static final float PLAYER_PREVIEW_HALF_WIDTH = 170.0F;
     private static final float PLAYER_PREVIEW_ABOVE = 150.0F;
     private static final float PLAYER_PREVIEW_BELOW = 30.0F;
-    private final Object playerPreviewCacheKey = new Object();
-    private long lastPlayerPreviewCaptureNs;
-    private boolean playerPreviewValidated;
-    private boolean livePlayerPreview;
 
     public CosmeticsViewComponent() {
         pageAnimation.setDirectionAndFinish(Direction.BACKWARDS);
@@ -140,7 +136,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (!shouldRender()) return;
 
         // Hand prewarmed (background-decoded) assets to the GL side a couple
@@ -160,7 +156,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderTitle(GuiGraphics context, Layout layout) {
+    private void renderTitle(PhazeGraphics context, Layout layout) {
         PoseStack matrices = context.pose();
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), Lang.t("cosmetics.title"), TITLE_SIZE, applyGlobalAlpha(MenuStyle.TEXT_PRIMARY),
@@ -173,7 +169,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         );
     }
 
-    private void renderCategories(GuiGraphics context, Layout layout, int mouseX, int mouseY) {
+    private void renderCategories(PhazeGraphics context, Layout layout, int mouseX, int mouseY) {
         String[] labels = {"ALL", "WINGS", "CAPES", "HATS", "PETS"};
         float rowY = layout.cardsTop;
         for (String label : labels) {
@@ -202,7 +198,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
     }
 
-    private void drawCategoryGlyph(GuiGraphics context, String label, float x, float y, int color) {
+    private void drawCategoryGlyph(PhazeGraphics context, String label, float x, float y, int color) {
         Identifier icon = switch (label) {
             case "WINGS" -> ICON_WINGS;
             case "CAPES" -> ICON_CAPES;
@@ -224,7 +220,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         };
     }
 
-    private void renderCatalog(GuiGraphics context, Layout layout, int mouseX, int mouseY) {
+    private void renderCatalog(PhazeGraphics context, Layout layout, int mouseX, int mouseY) {
         List<CatalogItem> items = allCatalogItems();
         List<VisibleCard> visibleCards = new ArrayList<>(8);
         float cardGap = 6.0F;
@@ -309,7 +305,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                     card.x, card.y, card.width, card.height
             );
         }
-        context.flush();
 
         // Submit text and markers after models so thumbnails cannot cover UI.
         for (VisibleCard card : visibleCards) {
@@ -342,7 +337,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
 
         BatchedRectangle.flushIfBatching();
-        RenderSystem.disableDepthTest();
         context.pose().pushPose();
         context.pose().translate(0.0F, 0.0F, 600.0F);
         for (VisibleCard card : visibleCards) {
@@ -355,7 +349,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         Main.getInstance().getScissorManager().pop();
     }
 
-    private void renderEquippedBadge(GuiGraphics context, float cardX, float cardY, float cardW) {
+    private void renderEquippedBadge(PhazeGraphics context, float cardX, float cardY, float cardW) {
         String worn = Lang.t("cosmetics.equipped");
         float badgeW = MsdfFonts.bold().getWidth(worn, 3.9F) + 8.0F;
         float badgeX = cardX + cardW - badgeW - 4.0F;
@@ -388,7 +382,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         };
     }
 
-    private void renderCatalogModelPreview(GuiGraphics context, String selection,
+    private void renderCatalogModelPreview(PhazeGraphics context, String selection,
                                            float cardX, float cardY, float cardW, float cardH) {
         if (globalAlpha < 0.02F) return;
         float previewX = cardX + 4.0F;
@@ -436,20 +430,18 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             boolean captureCompleted = false;
             CardSnapshotCache.beginCapture(snapshot, previewW, previewH);
             try {
-                // Use a genuinely card-local DrawContext. Mutating the
-                // page's shared MatrixStack was not sufficient because its
-                // provider retained the outer GUI pass state; that produced
-                // transparent snapshots even for plain cape textures.
-                GuiGraphics captureContext = new GuiGraphics(
-                        client,
-                        client.renderBuffers().bufferSource()
-                );
-                rendered = CosmeticsRenderer.renderCatalogModel(
-                        captureContext, selection,
-                        0.0F, 0.0F, previewW, previewH,
-                        1.0F
-                );
-                captureContext.flush();
+                PoseStack capturePose = context.pose();
+                capturePose.pushPose();
+                capturePose.setIdentity();
+                try {
+                    rendered = CosmeticsRenderer.renderCatalogModel(
+                            context, selection,
+                            0.0F, 0.0F, previewW, previewH,
+                            1.0F
+                    );
+                } finally {
+                    capturePose.popPose();
+                }
                 captureCompleted = true;
             } finally {
                 CardSnapshotCache.endCapture(captureCompleted && rendered);
@@ -471,13 +463,13 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     }
 
     private static void captureCatalogSnapshots(
-            GuiGraphics context,
+            PhazeGraphics context,
             List<PendingCatalogSnapshot> pending
     ) {
         if (pending.isEmpty()) return;
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null
-                || client.getMainRenderTarget() == null) return;
+                || client.gameRenderer.mainRenderTarget() == null) return;
         float framebufferScale = (float) client.getWindow().getGuiScale();
         int framebufferHeight = client.getWindow().getHeight();
         for (PendingCatalogSnapshot capture : pending) {
@@ -504,13 +496,13 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             int srcY = Math.max(0, framebufferHeight - srcTop - srcHeight);
             CardSnapshotCache.copyRegionFromFramebuffer(
                     capture.snapshot,
-                    client.getMainRenderTarget(),
+                    client.gameRenderer.mainRenderTarget(),
                     srcX, srcY, srcWidth, srcHeight
             );
         }
     }
 
-    private void drawWingThumbnail(GuiGraphics context, float centerX, float centerY,
+    private void drawWingThumbnail(PhazeGraphics context, float centerX, float centerY,
                                    int primary, int accent, boolean muted) {
         int feather = applyGlobalAlpha(muted ? MenuStyle.mix(primary, MenuStyle.CARD_DISABLED, 0.65F) : primary);
         int frame = applyGlobalAlpha(muted ? MenuStyle.mix(accent, MenuStyle.CARD_DISABLED, 0.65F) : accent);
@@ -528,7 +520,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderPreview(GuiGraphics context, Layout layout, int mouseX, int mouseY) {
+    private void renderPreview(PhazeGraphics context, Layout layout, int mouseX, int mouseY) {
         float panelX = layout.previewX;
         float panelY = layout.top;
         float panelH = layout.contentHeight;
@@ -625,7 +617,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         );
     }
 
-    private void renderPlayerPreview(GuiGraphics context, float centerX, float bottomY) {
+    private void renderPlayerPreview(PhazeGraphics context, float centerX, float bottomY) {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer player = client.player;
         if (player == null || !CosmeticsState.getInstance().isAvailable(previewSelection)) {
@@ -642,119 +634,54 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             return;
         }
 
-        // Render the player directly. The former screen-region cache copied
-        // the panel/world background together with the entity and clipped wide
-        // wings to PREVIEW_WIDTH, which caused the rectangular seam. Card
-        // models are cached separately, so this one live entity is no longer
-        // multiplied by every catalog item.
-        BatchedRectangle.flushIfBatching();
         renderPlayerPreviewEntity(
                 context, player, centerX, bottomY, globalAlpha
         );
     }
 
     private void renderPlayerPreviewEntity(
-            GuiGraphics context,
+            PhazeGraphics context,
             LocalPlayer player,
             float centerX,
             float bottomY,
             float alpha
     ) {
         BatchedRectangle.flushIfBatching();
-        boolean scissorEnabled = GuiClipState.isEnabled();
-        int scissorX = GuiClipState.boxX(), scissorY = GuiClipState.boxY();
-        int scissorWidth = GuiClipState.boxWidth(), scissorHeight = GuiClipState.boxHeight();
-        if (scissorEnabled) {
-            // Wide cosmetics are deliberately allowed to extend beyond the
-            // preview panel. A parent GUI scissor otherwise hides them until
-            // the animated page/card boundary happens to move past a wing.
-            RenderSystem.disableScissor();
-        }
-        try {
-            Minecraft client = Minecraft.getInstance();
-            if (livePlayerPreview || client.getWindow() == null) {
-                drawPlayerPreviewEntity(context, player, centerX, bottomY, alpha);
-                return;
-            }
-            // The player plus an imported cosmetic is the most expensive thing in
-            // the menu; it is redrawn into a transparent snapshot at a fixed rate
-            // (or at once on selection/rotation changes) and blitted otherwise.
-            float boxX = centerX - PLAYER_PREVIEW_HALF_WIDTH;
-            float boxY = bottomY - PLAYER_PREVIEW_ABOVE;
-            float boxW = PLAYER_PREVIEW_HALF_WIDTH * 2.0F;
-            float boxH = PLAYER_PREVIEW_ABOVE + PLAYER_PREVIEW_BELOW;
-            float framebufferScale = (float) client.getWindow().getGuiScale();
-            CardSnapshotCache.Snapshot snapshot = CardSnapshotCache.getOrCreate(
-                    playerPreviewCacheKey,
-                    Math.max(1, Math.round(boxW * framebufferScale)),
-                    Math.max(1, Math.round(boxH * framebufferScale)),
-                    true
-            );
-            int hash = 31 * previewSelection.toLowerCase(Locale.ROOT).hashCode() + Float.floatToIntBits(previewYaw);
-            long now = System.nanoTime();
-            if (!snapshot.populated || snapshot.hash != hash
-                    || now - lastPlayerPreviewCaptureNs >= PLAYER_PREVIEW_REFRESH_NS) {
-                boolean captured = false;
-                CardSnapshotCache.beginCapture(snapshot, boxW, boxH);
-                try {
-                    GuiGraphics captureContext = new GuiGraphics(
-                            client, client.renderBuffers().bufferSource()
-                    );
-                    drawPlayerPreviewEntity(captureContext, player, centerX - boxX, bottomY - boxY, 1.0F);
-                    captureContext.flush();
-                    captured = true;
-                } finally {
-                    CardSnapshotCache.endCapture(captured);
-                }
-                snapshot.hash = hash;
-                lastPlayerPreviewCaptureNs = now;
-                if (!playerPreviewValidated) {
-                    playerPreviewValidated = true;
-                    if (!CardSnapshotCache.hasVisiblePixels(snapshot)) {
-                        // A shader pipeline redirected the capture; stay live.
-                        livePlayerPreview = true;
-                        drawPlayerPreviewEntity(context, player, centerX, bottomY, alpha);
-                        return;
-                    }
-                }
-            }
-            CardSnapshotCache.blitPremultiplied(context, snapshot, boxX, boxY, boxW, boxH, alpha);
-        } finally {
-            if (scissorEnabled) {
-                RenderSystem.enableScissor(scissorX, scissorY, scissorWidth, scissorHeight);
-            }
-        }
-    }
-
-    private void drawPlayerPreviewEntity(
-            GuiGraphics context,
-            LocalPlayer player,
-            float centerX,
-            float bottomY,
-            float alpha
-    ) {
-        Quaternionf bodyRotation = new Quaternionf()
-                .rotateZ((float) Math.PI)
-                .rotateY((float) Math.toRadians(previewYaw));
         // Keep the player at one size for every yaw. Wide cosmetics may extend
         // outside the preview panel, so fitting their rotated bounds by
         // shrinking the whole player is unnecessary.
         float previewScale = 43.0F;
+        String selection = previewSelection;
+        float yaw = previewYaw;
+        EntityRenderState[] extracted = new EntityRenderState[1];
         Pose previousPose = player.getPose();
         try {
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
             player.setPose(Pose.STANDING);
-            CosmeticsRenderer.renderPreview(previewSelection, alpha, previewYaw, () ->
-                    InventoryScreen.renderEntityInInventory(
-                            context, centerX, bottomY, previewScale,
-                            new Vector3f(0.0F, 0.0F, 0.0F),
-                            bodyRotation, new Quaternionf(), player
-                    )
-            );
+            CosmeticsRenderer.renderPreview(selection, alpha, yaw, () ->
+                    extracted[0] = Minecraft.getInstance().getEntityRenderDispatcher().extractEntity(player, 1.0F));
         } finally {
             player.setPose(previousPose);
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         }
+        EntityRenderState state = extracted[0];
+        state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+        state.shadowPieces.clear();
+        state.outlineColor = 0;
+
+        int x0 = Mth.floor(centerX - PLAYER_PREVIEW_HALF_WIDTH);
+        int x1 = Mth.ceil(centerX + PLAYER_PREVIEW_HALF_WIDTH);
+        int y0 = Mth.floor(bottomY - PLAYER_PREVIEW_ABOVE);
+        int y1 = Mth.ceil(bottomY + PLAYER_PREVIEW_BELOW);
+        float feetFromCentre = (centerX - (x0 + x1) * 0.5F) / previewScale;
+        float feetFromBottom = (bottomY - y1) / previewScale;
+        Quaternionf bodyRotation = new Quaternionf()
+                .rotateZ((float) Math.PI)
+                .rotateY((float) Math.toRadians(yaw));
+        // Wide cosmetics are deliberately allowed to extend beyond the
+        // preview panel, so the picture ignores the parent clip box.
+        context.pictureInPicture((pose, scissor) -> new CosmeticsPreviewPicture(
+                state, selection, yaw, alpha, feetFromCentre, feetFromBottom, bodyRotation,
+                x0, y0, x1, y1, previewScale, pose, null,
+                PictureInPictureRenderState.getBounds(x0, y0, x1, y1, pose, null)));
     }
 
     private static List<String> wrapPreviewName(String text, float size, float maxWidth) {
@@ -779,7 +706,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         return List.of(first.toString(), second.toString());
     }
 
-    private void drawMotionSlider(GuiGraphics context, Layout layout, float sliderY, int mouseX) {
+    private void drawMotionSlider(PhazeGraphics context, Layout layout, float sliderY, int mouseX) {
         CosmeticsState state = CosmeticsState.getInstance();
         float percentValue = layout.sliderWidth * state.getWingMotion() / 16.0F;
         float difference = Mth.clamp(mouseX - layout.sliderX, 0.0F, layout.sliderWidth);
@@ -833,7 +760,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     }
 
     private void drawPetFollowSlider(
-            GuiGraphics context,
+            PhazeGraphics context,
             Layout layout,
             float sliderY,
             int mouseX

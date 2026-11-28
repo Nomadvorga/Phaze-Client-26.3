@@ -1,7 +1,8 @@
 package vorga.phazeclient.mixins;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -39,7 +40,7 @@ public abstract class TitleScreenVanillaSwitchMixin extends Screen {
                                 button -> {
                                     MainMenuScreen.setCustomMainMenuEnabled(true);
                                     if (this.minecraft != null) {
-                                        this.minecraft.setScreen(new MainMenuScreen());
+                                        this.minecraft.gui.setScreen(new MainMenuScreen());
                                     }
                                 }
                         )
@@ -48,13 +49,14 @@ public abstract class TitleScreenVanillaSwitchMixin extends Screen {
         );
     }
 
-    @Inject(method = "render", at = @At("TAIL"))
-    private void phaze$renderSwitchButtonIcon(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void phaze$renderSwitchButtonIcon(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (MainMenuScreen.isCustomMainMenuEnabled() || phaze$switchBackButton == null || !phaze$switchBackButton.visible) {
             return;
         }
 
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        PhazeGraphics context = PhazeGraphics.of(graphics);
+        PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         float iconHeight = 22.0F;
         float iconWidth = iconHeight * Math.max(1.0F, UiMsdfIconAtlas.resolveAspectRatio(PHAZE_MENU_SWITCH_ICON));
         float iconX = phaze$switchBackButton.getX() + (phaze$switchBackButton.getWidth() - iconWidth) / 2.0F;
@@ -78,6 +80,6 @@ public abstract class TitleScreenVanillaSwitchMixin extends Screen {
                     tint
             );
         }
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 }

@@ -12,16 +12,16 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.api.system.hud.BossBarColorContext;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.hud.BossBarHudAccess;
 
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.components.LerpingBossEvent;
 import net.minecraft.network.chat.Component;
@@ -36,8 +36,8 @@ public abstract class BossBarHudMixin implements BossBarHudAccess {
     @Shadow @Final private Map<UUID, LerpingBossEvent> events;
     @Shadow @Final private static Identifier[] BAR_PROGRESS_SPRITES;
 
-    @Invoker("drawBar")
-    protected abstract void phaze$renderBossBar(GuiGraphics context, int x, int y, BossEvent bossBar);
+    @Invoker("extractBar")
+    protected abstract void phaze$renderBossBar(GuiGraphicsExtractor context, int x, int y, BossEvent bossBar);
 
     @Unique private LerpingBossEvent phaze$preview;
 
@@ -46,38 +46,39 @@ public abstract class BossBarHudMixin implements BossBarHudAccess {
         vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().updateLayout(minecraft, events.values());
     }
 
-    @WrapMethod(method = "render")
-    private void phaze$renderTransformed(GuiGraphics context, Operation<Void> original) {
+    @WrapMethod(method = "extractRenderState")
+    private void phaze$renderTransformed(GuiGraphicsExtractor context, Operation<Void> original) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
         if (!module.isEnabled() || events.isEmpty()) {
             original.call(context);
             return;
         }
         phaze$updateLayout();
-        context.pose().pushPose();
+        PhazeGraphics graphics = PhazeGraphics.of(context);
+        graphics.pose().pushPose();
         try {
-            module.applyTransform(context);
+            module.applyTransform(graphics);
             original.call(context);
         } finally {
-            context.pose().popPose();
+            graphics.pose().popPose();
         }
     }
 
-    @WrapWithCondition(method = "render", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/gui/components/BossHealthOverlay;drawBar(Lnet/minecraft/client/gui/GuiGraphics;IILnet/minecraft/world/BossEvent;)V"), require = 1)
-    private boolean phaze$renderHealth(BossHealthOverlay hud, GuiGraphics context, int x, int y, BossEvent bar) {
+    @WrapWithCondition(method = "extractRenderState", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/client/gui/components/BossHealthOverlay;extractBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IILnet/minecraft/world/BossEvent;)V"), require = 1)
+    private boolean phaze$renderHealth(BossHealthOverlay hud, GuiGraphicsExtractor context, int x, int y, BossEvent bar) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
         return !module.isEnabled() || module.renderHealth.isValue();
     }
 
-    @WrapOperation(method = "render", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/gui/GuiGraphics;drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)I"), require = 1)
-    private int phaze$renderText(GuiGraphics context, Font renderer, Component text, int x, int y, int color, Operation<Integer> original) {
+    @WrapWithCondition(method = "extractRenderState", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V"), require = 1)
+    private boolean phaze$renderText(GuiGraphicsExtractor context, Font renderer, Component text, int x, int y, int color) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
-        return !module.isEnabled() || module.renderText.isValue() ? original.call(context, renderer, text, x, y, color) : 0;
+        return !module.isEnabled() || module.renderText.isValue();
     }
 
-    @WrapOperation(method = "render", at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/client/gui/Font;width(Lnet/minecraft/network/chat/FormattedText;)I"), require = 1)
     private int phaze$measureText(Font renderer, FormattedText text, Operation<Integer> original) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
@@ -85,32 +86,32 @@ public abstract class BossBarHudMixin implements BossBarHudAccess {
         return module.renderText.isValue() ? module.getNameWidth(renderer, text) : 0;
     }
 
-    @WrapMethod(method = "drawBar(Lnet/minecraft/client/gui/GuiGraphics;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V")
-    private void phaze$tintProgress(GuiGraphics context, int x, int y, BossEvent bar, int width,
-                                   Identifier[] textures, Identifier[] notchedTextures, Operation<Void> original) {
+    /**
+     * The progress pass is drawn in the module's fill color: the bar itself from the white sprite, so the color
+     * is not multiplied by a vanilla one, and the notches on top of it tinted as they are.
+     */
+    @WrapOperation(method = "extractBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIII)V"), require = 2)
+    private void phaze$tintProgress(GuiGraphicsExtractor context, RenderPipeline pipeline, Identifier texture,
+                                    int spriteWidth, int spriteHeight, int textureX, int textureY, int x, int y, int width, int height,
+                                    Operation<Void> original, @Local(argsOnly = true, ordinal = 0) Identifier[] textures) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
-        int previous = BossBarColorContext.setTint(textures == BAR_PROGRESS_SPRITES && module.isEnabled()
-                ? module.getActiveFillColor() : 0xFFFFFFFF);
-        try {
-            original.call(context, x, y, bar, width, textures, notchedTextures);
-        } finally {
-            BossBarColorContext.setTint(previous);
+        if (textures != BAR_PROGRESS_SPRITES || !module.isEnabled()) {
+            original.call(context, pipeline, texture, spriteWidth, spriteHeight, textureX, textureY, x, y, width, height);
+            return;
         }
-    }
-
-    @ModifyArg(method = "drawBar(Lnet/minecraft/client/gui/GuiGraphics;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Ljava/util/function/Function;Lnet/minecraft/resources/Identifier;IIIIIIII)V", ordinal = 0), index = 1, require = 1)
-    private Identifier phaze$neutralProgressTexture(Identifier texture, @Local(argsOnly = true, ordinal = 0) Identifier[] textures) {
-        if (textures == BAR_PROGRESS_SPRITES && vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().isEnabled()) {
-            for (Identifier vanilla : BAR_PROGRESS_SPRITES) {
-                if (texture.equals(vanilla)) return BAR_PROGRESS_SPRITES[BossEvent.BossBarColor.WHITE.ordinal()];
+        for (Identifier vanilla : BAR_PROGRESS_SPRITES) {
+            if (texture.equals(vanilla)) {
+                texture = BAR_PROGRESS_SPRITES[BossEvent.BossBarColor.WHITE.ordinal()];
+                break;
             }
         }
-        return texture;
+        context.blitSprite(pipeline, texture, spriteWidth, spriteHeight, textureX, textureY, x, y, width, height,
+                module.getActiveFillColor());
     }
 
     @Override
-    public void phaze$renderPreview(GuiGraphics context) {
+    public void phaze$renderPreview(PhazeGraphics context) {
         var module = vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance();
         if (!events.isEmpty() || !module.isEnabled()) return;
         if (phaze$preview == null) {
@@ -121,7 +122,7 @@ public abstract class BossBarHudMixin implements BossBarHudAccess {
         try {
             module.applyTransform(context);
             int centerX = context.guiWidth() / 2;
-            if (module.renderHealth.isValue()) phaze$renderBossBar(context, centerX - 91, 12, phaze$preview);
+            if (module.renderHealth.isValue()) phaze$renderBossBar(context.vanilla(), centerX - 91, 12, phaze$preview);
             if (module.renderText.isValue()) {
                 Component name = phaze$preview.getName();
                 context.drawString(minecraft.font, name, centerX - module.getNameWidth(minecraft.font, name) / 2, 3, 0xFFFFFFFF);

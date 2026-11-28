@@ -8,7 +8,7 @@ import java.util.Date;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -58,7 +58,7 @@ public final class BetterF3Renderer {
     private BetterF3Renderer() {
     }
 
-    public static void render(GuiGraphics context) {
+    public static void render(PhazeGraphics context) {
         BetterF3 module = BetterF3.getInstance();
         if (module == null || !module.isEnabled()) return;
         Minecraft mc = Minecraft.getInstance();
@@ -120,7 +120,7 @@ public final class BetterF3Renderer {
         }
         if (module.showBiome.isValue()) {
             String biome = mc.level.getBiome(pos).unwrapKey()
-                    .map(k -> k.location().toString())
+                    .map(k -> k.identifier().toString())
                     .orElse("unknown");
             rows.add(line("Biome", biome, VALUE_DEFAULT));
         }
@@ -131,7 +131,7 @@ public final class BetterF3Renderer {
         }
         if (module.showDimension.isValue()) {
             rows.add(line("Dimension",
-                    mc.level.dimension().location().toString(),
+                    mc.level.dimension().identifier().toString(),
                     VALUE_DEFAULT));
         }
         if (module.showServer.isValue()) {

@@ -1,11 +1,6 @@
 package vorga.phazeclient.mixins;
 
-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.BetterF3;
 import vorga.phazeclient.implement.features.modules.other.BetterF3Renderer;
 import vorga.phazeclient.implement.features.modules.other.FakeFps;
@@ -15,14 +10,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
 
 /**
  * Consolidated {@link DebugScreenOverlay} mixin: BetterF3 layout replacement,
- * StreamerMode coord masking, FakeFps line rewrite. Three
- * independent injectors at different points (HEAD/RETURN); merged
- * into one file because all three share the same target class.
+ * StreamerMode coord masking, FakeFps line rewrite, all applied where the
+ * overlay draws its two text columns.
  */
 @Mixin(DebugScreenOverlay.class)
 public abstract class DebugHudMixin {
@@ -40,61 +37,39 @@ public abstract class DebugHudMixin {
      *  rewrites. Compiled once at class init. */
     private static final Pattern PHAZE_FPS_PREFIX = Pattern.compile("^\\d+\\s*fps");
 
-    /** Replace only the text columns; vanilla keeps rendering the F3+1/2/3 charts. */
-    @Inject(method = "drawGameInformation", at = @At("HEAD"), cancellable = true, require = 1)
-    private void phaze$replaceDebugText(GuiGraphics context, CallbackInfo ci) {
-        BetterF3 module = BetterF3.getInstance();
-        if (module == null || !module.isEnabled()) {
-            return;
-        }
-        BetterF3Renderer.render(context);
-        ci.cancel();
-    }
-
-    @Inject(method = "drawSystemInformation", at = @At("HEAD"), cancellable = true, require = 1)
-    private void phaze$hideVanillaRightText(GuiGraphics context, CallbackInfo ci) {
+    /**
+     * Both text columns pass through here. BetterF3 replaces them, vanilla keeps rendering the F3+1/2/3
+     * charts; otherwise StreamerMode masks the coordinate lines and FakeFps rewrites the fps line.
+     */
+    @WrapMethod(method = "extractLines")
+    private void phaze$debugText(GuiGraphicsExtractor context, List<String> lines, boolean alignLeft, int scaledScreenWidth,
+                                 Operation<Void> original) {
         BetterF3 module = BetterF3.getInstance();
         if (module != null && module.isEnabled()) {
-            ci.cancel();
+            if (alignLeft) BetterF3Renderer.render(PhazeGraphics.of(context));
+            return;
         }
+        original.call(context, phaze$rewriteFpsLine(phaze$maskCoordinates(lines)), alignLeft, scaledScreenWidth);
     }
 
-    /**
-     * StreamerMode + FakeFps post-process the left-text list. Both
-     * features fire on the same RETURN; we walk the list once and
-     * apply both transforms in sequence. Order matters: FakeFps
-     * rewrites the {@code "<n> fps"} prefix on the first matching
-     * line, StreamerMode replaces matching coord lines with a
-     * fixed {@code "Label: hidden"} - they target different lines
-     * so there's no interaction.
-     */
-    @Inject(method = "getGameInformation", at = @At("RETURN"), cancellable = true)
-    private void phaze$maskCoordinates(CallbackInfoReturnable<List<String>> cir) {
+    private static List<String> phaze$maskCoordinates(List<String> original) {
         StreamerMode streamer = StreamerMode.getInstance();
-        if (streamer == null || !streamer.isHideCoordinatesEnabled()) {
-            return;
-        }
-        List<String> original = cir.getReturnValue();
-        if (original == null || original.isEmpty()) {
-            return;
+        if (streamer == null || !streamer.isHideCoordinatesEnabled() || original == null || original.isEmpty()) {
+            return original;
         }
         List<String> masked = new ArrayList<>(original.size());
         for (String line : original) {
             masked.add(phaze$maskLine(line));
         }
-        cir.setReturnValue(masked);
+        return masked;
     }
 
-    @ModifyReturnValue(method = "getGameInformation", at = @At("RETURN"))
-    private List<String> phaze$rewriteFpsLine(List<String> original) {
+    private static List<String> phaze$rewriteFpsLine(List<String> original) {
         FakeFps module = FakeFps.getInstance();
         if (module == null || !module.isEnabled() || original == null || original.isEmpty()) {
             return original;
         }
-        // Defensive copy so we never mutate vanilla's list (the
-        // StreamerMode inject above already may have replaced it,
-        // but ModifyReturnValue runs on the final return value
-        // regardless).
+        // Defensive copy so we never mutate vanilla's list.
         List<String> patched = new ArrayList<>(original);
         for (int i = 0; i < patched.size(); i++) {
             String line = patched.get(i);

@@ -1,6 +1,7 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.components.AbstractScrollArea;
 import net.minecraft.client.gui.components.AbstractSelectionList;
 import org.spongepowered.asm.mixin.Mixin;
@@ -113,21 +114,19 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
      * blast radius of a missed clear is one frame at worst).
      */
     @Inject(method = "mouseDragged", at = @At("HEAD"), require = 0)
-    private void phaze$dragHead(double mouseX, double mouseY, int button,
-                                double deltaX, double deltaY,
+    private void phaze$dragHead(MouseButtonEvent event, double deltaX, double deltaY,
                                 CallbackInfoReturnable<Boolean> cir) {
         phaze$insideMouseDragged = true;
     }
 
     @Inject(method = "mouseDragged", at = @At("RETURN"), require = 0)
-    private void phaze$dragTail(double mouseX, double mouseY, int button,
-                                double deltaX, double deltaY,
+    private void phaze$dragTail(MouseButtonEvent event, double deltaX, double deltaY,
                                 CallbackInfoReturnable<Boolean> cir) {
         phaze$insideMouseDragged = false;
     }
 
-    @Inject(method = "renderScrollbar", at = @At("HEAD"))
-    private void phaze$tickDecay(GuiGraphics context, CallbackInfo ci) {
+    @Inject(method = "extractScrollbar", at = @At("HEAD"))
+    private void phaze$tickDecay(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
         if (!phaze$shouldApply()) {
             return;
         }

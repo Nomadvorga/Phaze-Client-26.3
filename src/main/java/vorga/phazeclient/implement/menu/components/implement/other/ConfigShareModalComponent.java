@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -17,7 +17,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.io.File;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 /**
  * Compact share-key / rename modal. Two modes share the same panel:
@@ -161,7 +161,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
     /* ============================================================ */
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (!open && openAnimation.getOutputFloat() <= 0.001F) {
             return;
         }
@@ -269,7 +269,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         return "";
     }
 
-    private void renderHeader(GuiGraphics context, float modalX, float modalY, float fadeAlpha) {
+    private void renderHeader(PhazeGraphics context, float modalX, float modalY, float fadeAlpha) {
         PoseStack matrix = context.pose();
         String title = titleText();
         String sub = subText();
@@ -300,7 +300,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         return buttonsY(modalY) - STATUS_TEXT_SIZE - 5.0F;
     }
 
-    private void renderInput(GuiGraphics context, int mouseX, int mouseY,
+    private void renderInput(PhazeGraphics context, int mouseX, int mouseY,
                              float modalX, float modalY, float fadeAlpha) {
         PoseStack matrix = context.pose();
         float ix = modalX + PAD_X;
@@ -363,7 +363,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         }
     }
 
-    private void renderButtons(GuiGraphics context, int mouseX, int mouseY,
+    private void renderButtons(PhazeGraphics context, int mouseX, int mouseY,
                                float modalX, float modalY, float fadeAlpha) {
         PoseStack matrix = context.pose();
         float by = buttonsY(modalY);
@@ -421,7 +421,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
                 labelX, labelY, 0.0F);
     }
 
-    private void renderStatus(GuiGraphics context, float modalX, float modalY, float fadeAlpha) {
+    private void renderStatus(PhazeGraphics context, float modalX, float modalY, float fadeAlpha) {
         if (statusMessage == null || statusMessage.isEmpty()) return;
         int color = statusError ? 0xFFE05050 : MenuStyle.ACCENT_GREEN;
         MsdfRenderer.renderText(
@@ -480,17 +480,17 @@ public class ConfigShareModalComponent extends AbstractComponent {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!open) return false;
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (keyCode == KeyCodes.KEY_ESCAPE) {
             playButtonClickSound();
             close();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+        if (keyCode == KeyCodes.KEY_ENTER || keyCode == KeyCodes.KEY_KP_ENTER) {
             triggerPrimary();
             return true;
         }
         if (!inputFocused) return false;
-        if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !inputText.isEmpty()) {
+        if (keyCode == KeyCodes.KEY_BACKSPACE && !inputText.isEmpty()) {
             inputText = inputText.substring(0, inputText.length() - 1);
             return true;
         }
@@ -499,10 +499,10 @@ public class ConfigShareModalComponent extends AbstractComponent {
         // count field drops everything but digits, and a paste of an
         // import code into IMPORT lower-cases / strips bad chars
         // automatically.
-        boolean ctrl = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
-        boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
-        boolean isPasteCombo = (ctrl && keyCode == GLFW.GLFW_KEY_V)
-                || (shift && keyCode == GLFW.GLFW_KEY_INSERT);
+        boolean ctrl = (modifiers & KeyCodes.MOD_CONTROL) != 0;
+        boolean shift = (modifiers & KeyCodes.MOD_SHIFT) != 0;
+        boolean isPasteCombo = (ctrl && keyCode == KeyCodes.KEY_V)
+                || (shift && keyCode == KeyCodes.KEY_INSERT);
         if (isPasteCombo) {
             String pasted = readClipboard();
             if (pasted == null || pasted.isEmpty()) return true;

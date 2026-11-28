@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -77,7 +77,7 @@ public class ValueComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         boolean isModified = setting.isModified();

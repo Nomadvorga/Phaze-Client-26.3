@@ -3,7 +3,7 @@ package vorga.phazeclient.implement.menu.components.implement.other;
 import com.mojang.math.Axis;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.EaseInOutAnimation;
@@ -21,7 +21,7 @@ public class SettingComponent extends AbstractComponent {
     private final Animation rotationAnimation = new EaseInOutAnimation().setMs(600).setValue(1);
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         float buttonSize = 11.0F;
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, x, y, buttonSize, buttonSize);
         if (hovered) {
@@ -48,7 +48,7 @@ public class SettingComponent extends AbstractComponent {
 
         context.pose().pushPose();
         context.pose().translate(centerX, centerY, 0);
-        context.pose().mulPose(Axis.ZP.rotationDegrees(rotationAngle));
+        context.pose().rotate(Axis.ZP.rotationDegrees(rotationAngle));
         context.pose().translate(-centerX, -centerY, 0);
 
         image.setTexture("textures/settings.png").render(

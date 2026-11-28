@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.server.packs.resources.ReloadInstance;
 import net.minecraft.util.Mth;
@@ -27,9 +27,9 @@ public abstract class SplashOverlayMixin {
     @Shadow private float currentProgress;
     @Shadow private long fadeOutStart;
 
-    @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V",
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",
             at = @At("HEAD"), cancellable = true, require = 1)
-    private void phaze$renderLoadingScreen(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void phaze$renderLoadingScreen(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!MenuUiSettings.isCustomLoadingScreenEnabled()) return;
         ci.cancel();
         long now = Util.getMillis();
@@ -45,22 +45,25 @@ public abstract class SplashOverlayMixin {
             onFinish.accept(failure);
             // Failure recovery can install a different reload overlay. Do not
             // draw over it or later clear it on behalf of this completed one.
-            if (minecraft.getOverlay() != (Object) this) return;
-            if (minecraft.screen != null) {
-                minecraft.screen.init(minecraft, context.guiWidth(), context.guiHeight());
+            if (minecraft.gui.overlay() != (Object) this) return;
+            if (minecraft.gui.screen() != null) {
+                minecraft.gui.screen().init(context.guiWidth(), context.guiHeight());
             }
         }
 
         float alpha = 1.0F;
         if (fadeOutStart != -1L) {
             float elapsed = (now - fadeOutStart) / 1000.0F;
-            if (minecraft.screen != null) {
-                minecraft.screen.render(context, 0, 0, delta);
+            if (minecraft.gui.screen() != null) {
+                minecraft.gui.screen().extractRenderStateWithTooltipAndSubtitles(context, 0, 0, delta);
+            } else {
+                minecraft.gui.hud.extractDeferredSubtitles();
             }
+            context.nextStratum();
             // A short full-opacity hold shows the completed bar before fading.
             alpha = 1.0F - Mth.clamp((elapsed - 0.2F) / 0.4F, 0.0F, 1.0F);
             if (elapsed >= 0.6F) {
-                if (minecraft.getOverlay() == (Object) this) minecraft.setOverlay(null);
+                if (minecraft.gui.overlay() == (Object) this) minecraft.gui.setOverlay(null);
                 return;
             }
             currentProgress = 1.0F;
@@ -71,7 +74,6 @@ public abstract class SplashOverlayMixin {
 
         // No ResourceManager / Minecraft ShaderLoader / vanilla text or fills.
         // Bundled atlases and our own programs are available even at progress 0.
-        context.flush();
         BootstrapLoadingRenderer.render(minecraft.getWindow().getWidth(),
                 minecraft.getWindow().getHeight(), currentProgress, alpha);
     }

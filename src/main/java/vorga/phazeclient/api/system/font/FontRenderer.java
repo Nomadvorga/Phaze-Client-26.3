@@ -1,8 +1,5 @@
 package vorga.phazeclient.api.system.font;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.chars.Char2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
@@ -13,13 +10,16 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import vorga.phazeclient.api.system.font.entry.DrawEntry;
 import vorga.phazeclient.api.system.font.glyph.Glyph;
 import vorga.phazeclient.api.system.font.glyph.GlyphMap;
+import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
+import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.color.ColorUtil;
 import vorga.phazeclient.base.util.math.MathUtil;
@@ -30,8 +30,6 @@ import org.joml.Matrix4f;
 
 import java.awt.*;
 
-import static com.mojang.renderpearl.api.vertex.VertexFormat.Mode.QUADS;
-import static com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR;
 
 @Setter
 @Accessors(chain = true)
@@ -304,49 +302,31 @@ public class FontRenderer implements QuickImports {
     }
 
     private void drawGlyphs(PoseStack matrix, double x, double y) {
-        // All FontRenderer.drawXxx variants funnel through here for the
-        // actual GPU submission; flushing the BatchedRectangle queue
-        // before the glyph BufferBuilder begins keeps draw order
-        // consistent (text on top of rects) and avoids double-open
-        // tessellator state.
-        vorga.phazeclient.api.system.shape.batched.BatchedRectangle.flushIfBatching();
-
         matrix.pushPose();
         matrix.translate(x, y - 3F, 0);
         matrix.scale(0.5F, 0.5F, 1);
         Matrix4f matrix4f = matrix.last().pose();
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
+        // Glyph quads join the GUI batch as plain textured quads (texture times color), in page order,
+        // so they keep their place between the rectangles submitted before and after them.
         for (Identifier identifier : GLYPH_PAGE_CACHE.keySet()) {
-            RenderSystem.setShaderTexture(0, identifier);
-        BufferBuilder buffer = tessellator().begin(QUADS, POSITION_TEX_COLOR);
+            AbstractTexture page = Minecraft.getInstance().getTextureManager().getTexture(identifier);
+            GuiBatch.Run run = GuiBatch.texture(page.getTextureView(), page.getSampler());
             for (DrawEntry drawEntry : GLYPH_PAGE_CACHE.get(identifier)) {
-                float x1 = drawEntry.atX();
-                float y1 = drawEntry.atY();
-
                 Glyph glyph = drawEntry.toDraw();
                 GlyphMap glyphMap = glyph.owner();
-
-                float width = glyph.width();
-                float height = glyph.height();
 
                 float u1 = (float) glyph.u() / glyphMap.width;
                 float v1 = (float) glyph.v() / glyphMap.height;
                 float u2 = (float) (glyph.u() + glyph.width()) / glyphMap.width;
                 float v2 = (float) (glyph.v() + glyph.height()) / glyphMap.height;
 
-                int color = drawEntry.color();
-
-                buffer.addVertex(matrix4f, x1 + 0, y1 + height, 0).setUv(u1, v2).setColor(color);
-                buffer.addVertex(matrix4f, x1 + width, y1 + height, 0).setUv(u2, v2).setColor(color);
-                buffer.addVertex(matrix4f, x1 + width, y1 + 0, 0).setUv(u2, v1).setColor(color);
-                buffer.addVertex(matrix4f, x1 + 0, y1 + 0, 0).setUv(u1, v1).setColor(color);
+                run.quad(matrix4f, drawEntry.atX(), drawEntry.atY(), glyph.width(), glyph.height(), 0.0F,
+                        u1, v1, u2, v2, ColorUtil.multShaderColor(drawEntry.color()), 0);
             }
-            BufferUploader.drawWithShader(buffer.buildOrThrow());
         }
-        RenderSystem.disableBlend();
+        // Outside a batching scope nothing would drain the batch later.
+        if (!BatchedRectangle.isBatching()) BatchedRectangle.flush();
         matrix.popPose();
     }
 

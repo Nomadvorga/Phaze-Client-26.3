@@ -1,5 +1,6 @@
 package vorga.phazeclient.implement.messenger;
 
+import net.minecraft.client.multiplayer.ClientLevel;
 import com.google.gson.JsonObject;
 import vorga.phazeclient.base.util.MessengerPrefs;
 import vorga.phazeclient.base.util.MessengerService;
@@ -11,7 +12,6 @@ import java.util.HexFormat;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
-import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -111,7 +111,7 @@ public final class ChatWorld {
 
     public static String dimension() {
         Minecraft client = Minecraft.getInstance();
-        return client.level == null ? null : client.level.dimension().location().toString();
+        return client.level == null ? null : client.level.dimension().identifier().toString();
     }
 
     /** The player's block position on a multiplayer server, or null in singleplayer and menus. */
@@ -182,7 +182,7 @@ public final class ChatWorld {
         MessengerService service = MessengerService.getInstance();
         // The menu can be closed without its close path (setScreen(null)); nothing is on screen then.
         if (service.getSelectedConversation() != null
-                && !(client.screen instanceof vorga.phazeclient.implement.menu.MenuScreen)) {
+                && !(client.gui.screen() instanceof vorga.phazeclient.implement.menu.MenuScreen)) {
             service.selectConversation(null);
         }
         boolean onServer = client.level != null && serverKey() != null;
@@ -193,7 +193,7 @@ public final class ChatWorld {
         }
 
         while (pingKey.consumeClick()) {
-            if (client.screen == null) sendPing(client);
+            if (client.gui.screen() == null) sendPing(client);
         }
     }
 
@@ -215,9 +215,9 @@ public final class ChatWorld {
         client.execute(() -> {
             if (client.level != null) {
                 boolean singleplayer = client.isLocalServer();
-                client.level.disconnect();
-                if (singleplayer) client.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")));
-                else client.disconnect();
+                client.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
+                if (singleplayer) client.disconnectWithSavingScreen();
+                else client.disconnectWithProgressScreen();
             }
             ServerData info = new ServerData(name == null ? address : name, address, ServerData.Type.OTHER);
             ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(address), info, false, null);

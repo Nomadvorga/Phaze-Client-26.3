@@ -2,7 +2,7 @@ package vorga.phazeclient.mixins;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.layers.WingsLayer;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -22,10 +22,10 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsSyncService;
  */
 @Mixin(WingsLayer.class)
 public abstract class ElytraFeatureRendererMixin {
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "submit", at = @At("HEAD"), cancellable = true)
     private void phaze$hideElytraBehindCosmetic(
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
+            SubmitNodeCollector collector,
             int light,
             HumanoidRenderState state,
             float limbAngle,

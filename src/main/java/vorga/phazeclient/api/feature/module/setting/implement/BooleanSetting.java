@@ -3,7 +3,7 @@ package vorga.phazeclient.api.feature.module.setting.implement;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 
 import java.util.function.Consumer;
@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 public class BooleanSetting extends Setting {
     private boolean value;
     private Boolean defaultValue;
-    private int key = GLFW.GLFW_KEY_UNKNOWN;
+    private int key = KeyCodes.KEY_UNKNOWN;
     private int type = 1;
     private Consumer<Boolean> onChangeCallback;
 

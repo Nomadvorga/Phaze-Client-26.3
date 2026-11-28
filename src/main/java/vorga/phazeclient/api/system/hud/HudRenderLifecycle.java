@@ -1,6 +1,7 @@
 package vorga.phazeclient.api.system.hud;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import vorga.phazeclient.api.system.shape.implement.Blur;
@@ -27,11 +28,10 @@ public final class HudRenderLifecycle {
                         try {
                             BatchedRectangle.cleanup();
                         } finally {
-                            HudBuffer.resetCaptureTarget();
                             try {
-                                Render2DBuffers.cleanup();
-                            } finally {
                                 GuiBatch.close();
+                            } finally {
+                                PhazeGfx.close();
                             }
                         }
                     }

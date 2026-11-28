@@ -13,7 +13,10 @@ import vorga.phazeclient.implement.features.modules.client.Theme;
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
+import vorga.phazeclient.base.util.input.KeyCodes;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -49,9 +52,9 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        PhazeGraphics context = PhazeGraphics.of(graphics);
         Theme.getInstance().applyMenuTheme();
-        renderBackground(context, mouseX, mouseY, delta);
 
         hoveredSlot = null;
 
@@ -104,7 +107,6 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
 
         renderInventoryRows(context, mouseX, mouseY, inventory, gridX, storageY, 9, 27, true);
         renderInventoryRows(context, mouseX, mouseY, inventory, gridX, hotbarY, 0, 9, false);
-        context.flush();
 
         float footerY = panelY + panelHeight - FOOTER_HEIGHT;
         rectangle.render(ShapeProperties.create(context.pose(), panelX + 1.0F, footerY, panelWidth - 2.0F, FOOTER_HEIGHT - 1.0F)
@@ -135,13 +137,13 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
         subtitleFont.drawString(context.pose(), trimToWidth(subtitleFont, footerSubtitle, panelWidth - PANEL_PADDING * 2.0F), textX, footerY + 16.0F, MenuStyle.TEXT_MUTED);
     }
 
-    private void renderInventoryRows(GuiGraphics context, int mouseX, int mouseY, Inventory inventory, float startX, float startY, int startIndex, int slotCount, boolean storage) {
+    private void renderInventoryRows(PhazeGraphics context, int mouseX, int mouseY, Inventory inventory, float startX, float startY, int startIndex, int slotCount, boolean storage) {
         int rows = storage ? STORAGE_ROWS : HOTBAR_ROWS;
 
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < GRID_COLUMNS; column++) {
                 int slotIndex = startIndex + row * GRID_COLUMNS + column;
-                ItemStack stack = inventory.items.get(slotIndex);
+                ItemStack stack = inventory.getNonEquipmentItems().get(slotIndex);
                 float slotX = startX + column * SLOT_SIZE;
                 float slotY = startY + row * SLOT_SIZE;
                 boolean hovered = MathUtil.isHovered(mouseX, mouseY, slotX, slotY, SLOT_SIZE - 1.0F, SLOT_SIZE - 1.0F);
@@ -165,7 +167,6 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
                     context.renderItemDecorations(Minecraft.getInstance().font, stack,
                             Math.round(slotX + 1.0F), Math.round(slotY + 1.0F), "");
                     if (stack.getCount() > 1) {
-                        context.flush();
                         var countFont = GuiFonts.getSize(16);
                         String count = Integer.toString(stack.getCount());
                         float countX = slotX + 18.0F - countFont.getStringWidth(count);
@@ -183,9 +184,12 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = KeyCodes.fromMouseButton(event.button());
         if (button != 0) {
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.mouseClicked(event, doubleClick);
         }
 
         if (!MathUtil.isHovered(mouseX, mouseY, panelX, panelY, panelWidth, panelHeight)) {
@@ -201,13 +205,13 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
             return true;
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
     public void onClose() {
         if (minecraft != null) {
-            minecraft.setScreen(parent);
+            minecraft.gui.setScreen(parent);
         }
     }
 
@@ -217,7 +221,7 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
     }
 
     @Override
-    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
     }
 
     private void playClick() {

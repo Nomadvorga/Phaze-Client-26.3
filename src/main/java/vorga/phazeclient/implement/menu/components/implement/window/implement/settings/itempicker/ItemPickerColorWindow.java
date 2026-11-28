@@ -1,15 +1,9 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.itempicker;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import vorga.phazeclient.base.util.render.Render2DUtil;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.CoreShaders;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.setting.implement.ItemPickerSetting;
@@ -27,6 +21,9 @@ import static net.minecraft.util.Mth.clamp;
 
 @Getter
 public final class ItemPickerColorWindow extends AbstractWindow {
+    /** The whole texture, upright: u across the quad, v down it. */
+    private static final float[] UPRIGHT_UV = {0, 0, 0, 1, 1, 1, 1, 0};
+
     private static final Identifier HUE_TEXTURE = Identifier.parse("textures/color_picker/hue.png");
 
     public static final float WINDOW_WIDTH = 126.0F;
@@ -60,7 +57,7 @@ public final class ItemPickerColorWindow extends AbstractWindow {
     }
 
     @Override
-    protected void drawWindow(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    protected void drawWindow(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         PoseStack matrices = context.pose();
         Matrix4f positionMatrix = matrices.last().pose();
 
@@ -252,21 +249,7 @@ public final class ItemPickerColorWindow extends AbstractWindow {
     }
 
     private static void renderHorizontalHueTexture(PoseStack matrices, float x, float y, float width, float height, int color) {
-        BatchedRectangle.flushIfBatching();
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderTexture(0, HUE_TEXTURE);
-        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
-
-        Matrix4f matrix = matrices.last().pose();
-        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        buffer.addVertex(matrix, x, y, 0.0F).setUv(0.0F, 0.0F).setColor(color);
-        buffer.addVertex(matrix, x, y + height, 0.0F).setUv(0.0F, 1.0F).setColor(color);
-        buffer.addVertex(matrix, x + width, y + height, 0.0F).setUv(1.0F, 1.0F).setColor(color);
-        buffer.addVertex(matrix, x + width, y, 0.0F).setUv(1.0F, 0.0F).setColor(color);
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-        RenderSystem.disableBlend();
+        Render2DUtil.drawBlendedQuad(matrices, HUE_TEXTURE, x, y, width, height, UPRIGHT_UV, color);
     }
 
     private static int opaque(int color) {

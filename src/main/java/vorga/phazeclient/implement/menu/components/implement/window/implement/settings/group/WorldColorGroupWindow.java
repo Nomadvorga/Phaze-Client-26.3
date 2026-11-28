@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group;
 
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.setting.Setting;
@@ -44,7 +44,7 @@ public final class WorldColorGroupWindow extends AbstractWindow {
     }
 
     @Override
-    protected void drawWindow(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    protected void drawWindow(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         PoseStack matrices = context.pose();
         Matrix4f positionMatrix = matrices.last().pose();
         ScissorManager scissorManager = Main.getInstance().getScissorManager();

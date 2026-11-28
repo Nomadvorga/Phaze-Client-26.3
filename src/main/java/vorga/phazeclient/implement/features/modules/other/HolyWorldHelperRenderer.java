@@ -1,14 +1,15 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import org.joml.Matrix4f;
+import vorga.phazeclient.api.system.gfx.PhazeMeshData;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
 import vorga.phazeclient.api.system.render.Render3DUtil;
+import vorga.phazeclient.mixins.GameRendererAccessor;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -16,13 +17,15 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 public final class HolyWorldHelperRenderer {
     private static final float TRAP_RADIUS = 3.5F;
+    private static final float OUTLINE_WIDTH = 2.0F;
+    private static final ByteBufferBuilder GEOMETRY_BUFFER = new ByteBufferBuilder(16_384);
     private static final float TRAP_SHELL_THICKNESS = 1.0F;
     private static final boolean[][][] TRAP_SHELL = createTrapShell();
     private static final boolean[][][] UNDERGROUND_TRAP = createUndergroundTrap();
@@ -243,35 +246,21 @@ public final class HolyWorldHelperRenderer {
         float blue = (color & 255) / 255.0F;
         float fillAlpha = alpha * fillOpacity;
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableCull();
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(false);
-
+        // Depth tested without depth writes; the fill is biased toward the camera so it does not z-fight with blocks.
         if (fillAlpha > 0.0F) {
-            RenderSystem.setShader(CoreShaders.POSITION_COLOR);
-            RenderSystem.polygonOffset(-1.0F, -1.0F);
-            RenderSystem.enablePolygonOffset();
-            BufferBuilder fill = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            BufferBuilder fill = new BufferBuilder(GEOMETRY_BUFFER, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR);
             for (FaceBox face : geometry.faces) {
                 addFace(fill, matrix, face, offsetX, offsetY, offsetZ, red, green, blue, fillAlpha);
             }
-            BufferUploader.drawWithShader(fill.buildOrThrow());
-            RenderSystem.disablePolygonOffset();
+            PhazeMeshData.submit(fill.buildOrThrow(), PhazePipelines.WORLD_QUADS_BIASED, null);
         }
 
-        RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
-        RenderSystem.lineWidth(2.0F);
-        BufferBuilder outline = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
+        BufferBuilder outline = new BufferBuilder(GEOMETRY_BUFFER, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
         for (Edge edge : geometry.edges) {
             addLine(outline, entry, edge, offsetX, offsetY, offsetZ, red, green, blue, alpha);
         }
-        BufferUploader.drawWithShader(outline.buildOrThrow());
-
-        RenderSystem.depthMask(true);
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
+        PhazeMeshData.submit(outline.buildOrThrow(), PhazePipelines.WORLD_LINES,
+                ((GameRendererAccessor) Minecraft.getInstance().gameRenderer).phaze$fogRenderer().getBuffer(FogRenderer.FogMode.NONE));
     }
 
     private static boolean isOutsideTrap(int x, int y, int z) {
@@ -336,9 +325,9 @@ public final class HolyWorldHelperRenderer {
                                 float r, float g, float b, float a) {
         Matrix4f matrix = entry.pose();
         buffer.addVertex(matrix, edge.startX + offsetX, edge.startY + offsetY, edge.startZ + offsetZ)
-                .setColor(r, g, b, a).setNormal(entry, edge.normalX, edge.normalY, edge.normalZ);
+                .setColor(r, g, b, a).setNormal(entry, edge.normalX, edge.normalY, edge.normalZ).setLineWidth(OUTLINE_WIDTH);
         buffer.addVertex(matrix, edge.endX + offsetX, edge.endY + offsetY, edge.endZ + offsetZ)
-                .setColor(r, g, b, a).setNormal(entry, edge.normalX, edge.normalY, edge.normalZ);
+                .setColor(r, g, b, a).setNormal(entry, edge.normalX, edge.normalY, edge.normalZ).setLineWidth(OUTLINE_WIDTH);
     }
 
     private record Geometry(FaceBox[] faces, Edge[] edges) {

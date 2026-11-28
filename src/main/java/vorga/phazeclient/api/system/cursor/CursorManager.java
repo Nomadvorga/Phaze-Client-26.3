@@ -1,10 +1,11 @@
 package vorga.phazeclient.api.system.cursor;
 
 import net.minecraft.client.Minecraft;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.cursor.CursorType;
+import com.mojang.blaze3d.platform.cursor.CursorTypes;
 
 /**
- * Per-frame GLFW cursor switcher backing the Animations ➔ Dynamic Cursor
+ * Per-frame cursor switcher backing the Animations ➔ Dynamic Cursor
  * toggle. Modeled after the way modern UIs (1.21.11+ included) flip the
  * pointer to a hand on clickable elements and an I-beam on text inputs:
  * each frame the renderer "requests" what cursor the hovered element
@@ -16,7 +17,7 @@ import org.lwjgl.glfw.GLFW;
  *       {@link #SHAPE_ARROW}. Called from {@code ScreenCursorMixin} HEAD.</li>
  *   <li>Hovered widgets call {@link #requestHand()} or
  *       {@link #requestBeam()} during their render pass.</li>
- *   <li>{@link #endFrame()} commits the highest-priority request to GLFW
+ *   <li>{@link #endFrame()} commits the highest-priority request to the window
  *       via {@code glfwSetCursor}, and only when the shape differs from
  *       the last applied one - avoids OS-level cursor churn at 60 fps.
  *       Called from {@code ScreenCursorMixin} TAIL.</li>
@@ -47,21 +48,20 @@ import org.lwjgl.glfw.GLFW;
  */
 public final class CursorManager {
 
-    /** GLFW standard cursor shape codes. Cached locally so callers
-     *  don't have to import GLFW. */
-    public static final int SHAPE_ARROW = GLFW.GLFW_ARROW_CURSOR;
-    public static final int SHAPE_HAND = GLFW.GLFW_HAND_CURSOR;
-    public static final int SHAPE_BEAM = GLFW.GLFW_IBEAM_CURSOR;
+    /** Cursor shape codes; the values are the mod's own. */
+    public static final int SHAPE_ARROW = 0x36001;
+    public static final int SHAPE_HAND = 0x36004;
+    public static final int SHAPE_BEAM = 0x36002;
     /** Disabled / blocked action cursor. */
-    public static final int SHAPE_NOT_ALLOWED = GLFW.GLFW_NOT_ALLOWED_CURSOR;
+    public static final int SHAPE_NOT_ALLOWED = 0x3600A;
     /** Move / reposition cursor for draggable HUDs. */
-    public static final int SHAPE_MOVE = GLFW.GLFW_RESIZE_ALL_CURSOR;
+    public static final int SHAPE_MOVE = 0x36009;
     /** Vertical resize (the ↕ "изменение вертикальных размеров" shape).
      *  Used while the user spins the wheel vertically. */
-    public static final int SHAPE_VRESIZE = GLFW.GLFW_VRESIZE_CURSOR;
+    public static final int SHAPE_VRESIZE = 0x36006;
     /** Horizontal resize (the ↔ "изменение горизонтальных размеров"
      *  shape). Used for shift-scroll / horizontal-wheel gestures. */
-    public static final int SHAPE_HRESIZE = GLFW.GLFW_HRESIZE_CURSOR;
+    public static final int SHAPE_HRESIZE = 0x36005;
 
     /**
      * Time (nanoseconds) the scroll-resize cursor lingers after the
@@ -73,19 +73,6 @@ public final class CursorManager {
      */
     private static final long SCROLL_OVERRIDE_NANOS = 150L * 1_000_000L;
 
-    /** Lazily-created GLFW cursor handles. {@code 0L} means "not yet
-     *  created" (or "creation failed - skip"); we retry on every
-     *  request because GLFW's standard-cursor creation is cheap and
-     *  early failures on some Linux setups self-heal once the windowing
-     *  system finishes warming up. */
-    private static long arrowCursor = 0L;
-    private static long handCursor = 0L;
-    private static long beamCursor = 0L;
-    private static long notAllowedCursor = 0L;
-    private static long moveCursor = 0L;
-    private static long vResizeCursor = 0L;
-    private static long hResizeCursor = 0L;
-
     /** Most recently requested shape this frame. Reset at frame start. */
     private static int requestedShape = SHAPE_ARROW;
     /** Priority of {@link #requestedShape}; higher wins within the frame. */
@@ -93,7 +80,8 @@ public final class CursorManager {
     /** Last shape committed to the OS. Used to skip redundant
      *  glfwSetCursor calls. {@code -1} forces the first commit through
      *  even when the request matches the (uninitialized) ARROW default. */
-    private static int lastAppliedShape = -1;
+    /** The shape the mod wants on screen; vanilla picks its own cursor every frame, see {@link #reapply}. */
+    private static int desiredShape = SHAPE_ARROW;
     /** True while at least one Screen is open this frame. We use this
      *  to gate {@link #endFrame()} - on an in-game-no-GUI frame we
      *  leave the cursor alone so the F1-screenshot / camera-grab paths
@@ -258,7 +246,7 @@ public final class CursorManager {
     }
 
     /**
-     * Commit the most-recent request to GLFW. Called at the end of
+     * Commit the most-recent request to the window. Called at the end of
      * {@code Screen.render}; if the {@code Dynamic Cursor} animation
      * setting is off, callers should pass {@code false} for
      * {@code dynamicEnabled} so we restore the system default and
@@ -321,66 +309,35 @@ public final class CursorManager {
     }
 
     private static void applyShape(int shape) {
-        if (shape == lastAppliedShape) {
-            return;
-        }
-        long handle = windowHandle();
-        if (handle == 0L) {
-            return;
-        }
-        long cursor = cursorFor(shape);
-        // glfwSetCursor with NULL returns the OS default arrow, which
-        // is exactly what we want when the requested shape's creation
-        // failed (cursor == 0L) or the user just turned the feature
-        // off.
-        GLFW.glfwSetCursor(handle, cursor);
-        lastAppliedShape = shape;
+        desiredShape = shape;
+        select(shape);
     }
 
-    private static long cursorFor(int shape) {
+    /**
+     * Vanilla selects the cursor its own widgets asked for at the end of every GUI frame, the default one when
+     * none did. A shape the mod has committed is put back after that; the plain arrow leaves vanilla's choice.
+     */
+    public static void reapply() {
+        if (desiredShape != SHAPE_ARROW) select(desiredShape);
+    }
+
+    private static void select(int shape) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getWindow() == null) {
+            return;
+        }
+        mc.getWindow().selectCursor(cursorFor(shape));
+    }
+
+    private static CursorType cursorFor(int shape) {
         return switch (shape) {
-            case SHAPE_HAND -> {
-                if (handCursor == 0L) {
-                    handCursor = GLFW.glfwCreateStandardCursor(SHAPE_HAND);
-                }
-                yield handCursor;
-            }
-            case SHAPE_BEAM -> {
-                if (beamCursor == 0L) {
-                    beamCursor = GLFW.glfwCreateStandardCursor(SHAPE_BEAM);
-                }
-                yield beamCursor;
-            }
-            case SHAPE_NOT_ALLOWED -> {
-                if (notAllowedCursor == 0L) {
-                    notAllowedCursor = GLFW.glfwCreateStandardCursor(SHAPE_NOT_ALLOWED);
-                }
-                yield notAllowedCursor;
-            }
-            case SHAPE_MOVE -> {
-                if (moveCursor == 0L) {
-                    moveCursor = GLFW.glfwCreateStandardCursor(SHAPE_MOVE);
-                }
-                yield moveCursor;
-            }
-            case SHAPE_VRESIZE -> {
-                if (vResizeCursor == 0L) {
-                    vResizeCursor = GLFW.glfwCreateStandardCursor(SHAPE_VRESIZE);
-                }
-                yield vResizeCursor;
-            }
-            case SHAPE_HRESIZE -> {
-                if (hResizeCursor == 0L) {
-                    hResizeCursor = GLFW.glfwCreateStandardCursor(SHAPE_HRESIZE);
-                }
-                yield hResizeCursor;
-            }
-            default -> {
-                if (arrowCursor == 0L) {
-                    arrowCursor = GLFW.glfwCreateStandardCursor(SHAPE_ARROW);
-                }
-                yield arrowCursor;
-            }
+            case SHAPE_HAND -> CursorTypes.POINTING_HAND;
+            case SHAPE_BEAM -> CursorTypes.IBEAM;
+            case SHAPE_NOT_ALLOWED -> CursorTypes.NOT_ALLOWED;
+            case SHAPE_MOVE -> CursorTypes.RESIZE_ALL;
+            case SHAPE_VRESIZE -> CursorTypes.RESIZE_NS;
+            case SHAPE_HRESIZE -> CursorTypes.RESIZE_EW;
+            default -> CursorType.DEFAULT;
         };
     }
 
@@ -393,13 +350,5 @@ public final class CursorManager {
         }
         requestedShape = shape;
         requestedPriority = priority;
-    }
-
-    private static long windowHandle() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getWindow() == null) {
-            return 0L;
-        }
-        return mc.getWindow().getWindow();
     }
 }

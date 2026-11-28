@@ -2,7 +2,7 @@ package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.implement.menu.MenuStyle;
@@ -64,7 +64,7 @@ public final class ScaleSnapOverlay {
         valueText = null;
     }
 
-    public static void render(GuiGraphics context) {
+    public static void render(PhazeGraphics context) {
         String value = valueText;
         if (value == null) {
             return;

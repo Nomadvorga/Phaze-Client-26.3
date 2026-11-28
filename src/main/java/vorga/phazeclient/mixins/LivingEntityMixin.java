@@ -1,5 +1,6 @@
 package vorga.phazeclient.mixins;
 
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -19,15 +20,15 @@ public class LivingEntityMixin {
     @Inject(method = "handleDamageEvent", at = @At("HEAD"))
     private void phaze$onDamaged(DamageSource source, CallbackInfo ci) {
         LivingEntity self = (LivingEntity) (Object) this;
-        if (!self.level().isClientSide) return;
+        if (!self.level().isClientSide()) return;
         if (!(self instanceof Player)) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !mc.player.equals(self)) return;
         ComboCounterHud.getInstance().onHitByEnemy();
     }
 
-    @Inject(method = "getCurrentSwingDuration", at = @At("RETURN"), cancellable = true)
-    private void phaze$modifySwingDuration(CallbackInfoReturnable<Integer> cir) {
+    @Inject(method = "getModifiedSwingDuration", at = @At("RETURN"), cancellable = true)
+    private void phaze$modifySwingDuration(SwingAnimation animation, CallbackInfoReturnable<Integer> cir) {
         OldAnimations mod = OldAnimations.getInstance();
         if (mod == null || !mod.isEnabled()) return;
         LivingEntity self = (LivingEntity) (Object) this;

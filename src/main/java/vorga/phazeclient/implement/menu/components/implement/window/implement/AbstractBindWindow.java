@@ -2,8 +2,8 @@ package vorga.phazeclient.implement.menu.components.implement.window.implement;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.RequiredArgsConstructor;
-import net.minecraft.client.gui.GuiGraphics;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.api.system.localization.LocalizationManager;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -26,7 +26,7 @@ public abstract class AbstractBindWindow extends AbstractWindow {
     protected abstract void setType(int type);
 
     @Override
-    public void drawWindow(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void drawWindow(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         PoseStack matrix = context.pose();
 
         rectangle.render(ShapeProperties.create(matrix, x, y, width, height)
@@ -73,7 +73,7 @@ public abstract class AbstractBindWindow extends AbstractWindow {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        int key = keyCode == GLFW.GLFW_KEY_DELETE ? -1 : keyCode;
+        int key = keyCode == KeyCodes.KEY_DELETE ? -1 : keyCode;
         if (binding) {
             setKey(key);
             binding = false;

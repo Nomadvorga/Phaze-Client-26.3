@@ -2,7 +2,7 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
 /** Compact, row-local preview; assets never come from the enabled pack stack. */
@@ -32,7 +32,7 @@ public final class PackPreviewRenderer {
         CACHE.beginFrame();
     }
 
-    public static boolean render(GuiGraphics context, String packId, int x, int y, int width, int height) {
+    public static boolean render(PhazeGraphics context, String packId, int x, int y, int width, int height) {
         if (packId == null || packId.isEmpty() || width <= 0 || height <= 0) {
             return false;
         }
@@ -89,14 +89,14 @@ public final class PackPreviewRenderer {
         return true;
     }
 
-    private static void drawStatus(GuiGraphics context, String label, String value, int x, int y, int color) {
+    private static void drawStatus(PhazeGraphics context, String label, String value, int x, int y, int color) {
         var font = Minecraft.getInstance().font;
         context.drawString(font, label, x, y, 0xFFFFFFFF, false);
         context.drawString(font, value, x + font.width(label), y, color, false);
     }
 
-    private static void drawIcon(GuiGraphics context, PackPreviewAssets.Sprite sprite, int x, int y) {
-        context.blit(RenderType::guiTextured, sprite.id(), x, y, 0.0f, 0.0f,
+    private static void drawIcon(PhazeGraphics context, PackPreviewAssets.Sprite sprite, int x, int y) {
+        context.blit(PhazeGraphics.Layer.TEXTURED, sprite.id(), x, y, 0.0f, 0.0f,
                 ICON_SIZE, ICON_SIZE, sprite.width(), sprite.height(), sprite.width(), sprite.height());
     }
 }

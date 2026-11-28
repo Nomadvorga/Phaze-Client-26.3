@@ -1,9 +1,10 @@
 package vorga.phazeclient.mixins;
 
+import vorga.phazeclient.implement.features.modules.other.AspectRatio;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.material.FogType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -12,7 +13,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -49,7 +49,7 @@ public abstract class CameraMixin {
     /** SmoothCamera: low-pass filter the camera-side rotation only.
      *  Mouse input (changeLookDirection) is untouched, so the player's
      *  real yaw/pitch and the packets sent to the server stay raw. */
-    @ModifyArgs(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Camera;setRotation(FF)V"))
+    @ModifyArgs(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
     private void phaze$smoothCameraRotation(Args args) {
         SmoothCamera module = SmoothCamera.getInstance();
         if (module == null || !module.isEnabled()) {
@@ -166,9 +166,9 @@ public abstract class CameraMixin {
 
 
     /** FreeLook: forces vanilla's {@code setRotation(yaw, pitch)} call
-     *  inside {@code update} to use the FreeLook module's drift values
+     *  inside {@code alignWithEntity} to use the FreeLook module's drift values
      *  instead of the player's actual look angles. */
-    @ModifyArgs(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Camera;setRotation(FF)V"))
+    @ModifyArgs(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
     private void phaze$freeLookRotation(Args args) {
         FreeLook freeLook = FreeLook.getInstance();
         if (freeLook == null || !freeLook.isEnabled() || !freeLook.isActive()) {
@@ -180,9 +180,8 @@ public abstract class CameraMixin {
 
     /** Smooth-F5 step 1: tick the interpolator at HEAD so subsequent
      *  hooks read current state. */
-    @Inject(method = "setup", at = @At("HEAD"))
-    private void phaze$tickSmoothF5(BlockGetter area, Entity focusedEntity, boolean thirdPerson,
-                                    boolean inverseView, float tickDelta, CallbackInfo ci) {
+    @Inject(method = "alignWithEntity", at = @At("HEAD"))
+    private void phaze$tickSmoothF5(float tickDelta, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
         Animations animations = Animations.getInstance();
         if (mc == null || mc.options == null || animations == null) {
@@ -191,23 +190,24 @@ public abstract class CameraMixin {
         animations.tickSmoothF5(mc.options.getCameraType());
     }
 
-    /** Smooth-F5 step 2: force {@code thirdPerson=true} while the
+    /** Smooth-F5 step 2: keep the camera detached while the
      *  interpolator is mid-slide so vanilla still goes through the
      *  third-person camera path even when the perspective field has
      *  flipped to {@code FIRST_PERSON}. */
-    @ModifyVariable(method = "setup", at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private boolean phaze$forceThirdPersonDuringSlide(boolean thirdPerson) {
+    @ModifyExpressionValue(method = "alignWithEntity",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/CameraType;isFirstPerson()Z"))
+    private boolean phaze$forceThirdPersonDuringSlide(boolean firstPerson) {
         Animations animations = Animations.getInstance();
         if (animations == null || !animations.isSmoothF5Enabled()) {
-            return thirdPerson;
+            return firstPerson;
         }
-        return thirdPerson || animations.isF5AnimationActive();
+        return firstPerson && !animations.isF5AnimationActive();
     }
 
     /** Smooth-F5 step 3: substitute the live interpolated distance
      *  for vanilla's fixed {@code BASE_CAMERA_DISTANCE} (4.0F) when
      *  it calls {@code clipToSpace}. */
-    @ModifyArg(method = "setup",
+    @ModifyArg(method = "alignWithEntity",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float phaze$smoothCameraDistance(float distance) {
         Animations animations = Animations.getInstance();
@@ -215,6 +215,24 @@ public abstract class CameraMixin {
             return distance;
         }
         return animations.currentF5Distance();
+    }
+
+    /** AspectRatio: the world projection is as wide as the chosen ratio instead of the window's. */
+    @ModifyArgs(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setupPerspective(FFFFF)V"))
+    private void phaze$overrideAspect(Args args) {
+        AspectRatio module = AspectRatio.getInstance();
+        if (module == null || !module.isEnabled()) {
+            return;
+        }
+        args.set(3, module.getRatio() * (float) args.get(4));
+    }
+
+    /** AspectRatio: chunks and entities are culled against the same, possibly wider, view. */
+    @ModifyArg(method = "createProjectionMatrixForCulling",
+            at = @At(value = "INVOKE", target = "Lorg/joml/Matrix4f;perspective(FFFFZ)Lorg/joml/Matrix4f;"), index = 1)
+    private float phaze$overrideCullingAspect(float aspect) {
+        AspectRatio module = AspectRatio.getInstance();
+        return module == null || !module.isEnabled() ? aspect : module.getRatio();
     }
 
     /** NoFluid: rewrite the {@code getSubmersionType} return value

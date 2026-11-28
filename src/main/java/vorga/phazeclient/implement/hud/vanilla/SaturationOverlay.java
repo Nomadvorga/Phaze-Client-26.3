@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.hud.vanilla;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -18,7 +18,7 @@ public final class SaturationOverlay {
 
     private SaturationOverlay() {}
 
-    public static void renderStatusBars(GuiGraphics context) {
+    public static void renderStatusBars(PhazeGraphics context) {
         if (!Saturation.getInstance().isEnabled()) return;
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
@@ -32,7 +32,7 @@ public final class SaturationOverlay {
         drawSaturation(context, saturationLevel, 0, 1.0F, right, top);
     }
 
-    public static void beforeAirBubbles(GuiGraphics context) {
+    public static void beforeAirBubbles(PhazeGraphics context) {
         if (shouldLiftBubbles()) {
             context.pose().pushPose();
             context.pose().translate(0.0F, -BUBBLE_LIFT_PX, 0.0F);
@@ -40,7 +40,7 @@ public final class SaturationOverlay {
         }
     }
 
-    public static void afterAirBubbles(GuiGraphics context) {
+    public static void afterAirBubbles(PhazeGraphics context) {
         if (bubblesLifted) {
             context.pose().popPose();
             bubblesLifted = false;
@@ -53,7 +53,7 @@ public final class SaturationOverlay {
         return "Second Hunger Bar".equals(sat.style.getSelected());
     }
 
-    private static void drawSaturation(GuiGraphics context, float saturationLevel, float saturationGained, float alpha, int right, int top) {
+    private static void drawSaturation(PhazeGraphics context, float saturationLevel, float saturationGained, float alpha, int right, int top) {
         if (saturationLevel + saturationGained < 0) return;
         int alphaColor = ColorHelper.argbFromRGBA(1.0F, 1.0F, 1.0F, alpha);
         float modifiedSaturation = Math.max(0, Math.min(saturationLevel + saturationGained, 20));
@@ -77,14 +77,14 @@ public final class SaturationOverlay {
                     foodTexture = TextureHelper.FOOD_HALF_TEXTURE;
                 }
                 if (foodTexture == null) continue;
-                context.blitSprite(RenderType::guiTextured, TextureHelper.FOOD_EMPTY_TEXTURE, x, saturationTop, ICON_SIZE, ICON_SIZE);
-                context.blitSprite(RenderType::guiTextured, foodTexture, x, saturationTop, ICON_SIZE, ICON_SIZE);
+                context.blitSprite(PhazeGraphics.Layer.TEXTURED, TextureHelper.FOOD_EMPTY_TEXTURE, x, saturationTop, ICON_SIZE, ICON_SIZE);
+                context.blitSprite(PhazeGraphics.Layer.TEXTURED, foodTexture, x, saturationTop, ICON_SIZE, ICON_SIZE);
             } else {
                 int u = 0;
                 if (effectiveSaturationOfBar >= 1) u = 3 * ICON_SIZE;
                 else if (effectiveSaturationOfBar > .5) u = 2 * ICON_SIZE;
                 else if (effectiveSaturationOfBar > .25) u = ICON_SIZE;
-                context.blit(RenderType::guiTextured, TextureHelper.MOD_ICONS, x, top, u, 0, ICON_SIZE, ICON_SIZE, 256, 256, alphaColor);
+                context.blit(PhazeGraphics.Layer.TEXTURED, TextureHelper.MOD_ICONS, x, top, u, 0, ICON_SIZE, ICON_SIZE, 256, 256, alphaColor);
             }
         }
     }

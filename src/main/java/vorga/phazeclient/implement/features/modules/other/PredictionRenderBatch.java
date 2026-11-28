@@ -1,23 +1,26 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.List;
-import net.minecraft.client.renderer.CoreShaders;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
+import vorga.phazeclient.api.system.gfx.PhazeMeshData;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
+import vorga.phazeclient.mixins.GameRendererAccessor;
 
 /** Three independent late-world draws for ALL held/live paths, halos and marker bodies. */
 final class PredictionRenderBatch implements AutoCloseable {
@@ -134,9 +137,9 @@ final class PredictionRenderBatch implements AutoCloseable {
     }
 
     private void segment(double sx, double sy, double sz, double ex, double ey, double ez, int a, int b) {
-        if (lines == null) lines = new BufferBuilder(lineAllocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-        vertex(lines, (float) sx, (float) sy, (float) sz).setColor(a).setNormal(normal.x, normal.y, normal.z);
-        vertex(lines, (float) ex, (float) ey, (float) ez).setColor(b).setNormal(normal.x, normal.y, normal.z);
+        if (lines == null) lines = new BufferBuilder(lineAllocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
+        vertex(lines, (float) sx, (float) sy, (float) sz).setColor(a).setNormal(normal.x, normal.y, normal.z).setLineWidth(width);
+        vertex(lines, (float) ex, (float) ey, (float) ez).setColor(b).setNormal(normal.x, normal.y, normal.z).setLineWidth(width);
     }
 
     void sphere(float x, float y, float z, float radius, int color) {
@@ -183,7 +186,7 @@ final class PredictionRenderBatch implements AutoCloseable {
 
     void glow(float x, float y, float z, float radius, int color) {
         if ((color >>> 24) == 0) return;
-        if (glows == null) glows = new BufferBuilder(glowAllocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        if (glows == null) glows = new BufferBuilder(glowAllocator, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         float rx = right.x * radius, ry = right.y * radius, rz = right.z * radius;
         float ux = up.x * radius, uy = up.y * radius, uz = up.z * radius;
         vertex(glows, x - rx - ux, y - ry - uy, z - rz - uz).setUv(0, 1).setColor(color);
@@ -193,7 +196,7 @@ final class PredictionRenderBatch implements AutoCloseable {
     }
 
     private BufferBuilder markerBuffer() {
-        if (markers == null) markers = new BufferBuilder(markerAllocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        if (markers == null) markers = new BufferBuilder(markerAllocator, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR);
         return markers;
     }
 
@@ -204,45 +207,28 @@ final class PredictionRenderBatch implements AutoCloseable {
         return buffer;
     }
 
+    /** Depth tested, never written to depth: lines, then additive halos, then the marker bodies. */
     void draw() {
         if (lines == null && markers == null && glows == null) return;
         try {
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthMask(false);
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.disableCull();
-            if (lines != null) {
-                RenderSystem.lineWidth(width);
-                RenderSystem.setShader(CoreShaders.RENDERTYPE_LINES);
-                try (MeshData built = endLines()) {
-                    if (built != null) BufferUploader.drawWithShader(built);
-                }
+            Minecraft client = Minecraft.getInstance();
+            MeshData builtLines = endLines();
+            if (builtLines != null) {
+                PhazeMeshData.submit(builtLines, PhazePipelines.WORLD_LINES,
+                        ((GameRendererAccessor) client.gameRenderer).phaze$fogRenderer().getBuffer(FogRenderer.FogMode.NONE));
             }
-            if (glows != null) {
-                RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
-                RenderSystem.setShaderTexture(0, GLOW_TEXTURE);
-                RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
-                try (MeshData built = endGlows()) {
-                    if (built != null) BufferUploader.drawWithShader(built);
-                }
+            MeshData builtGlows = endGlows();
+            if (builtGlows != null) {
+                AbstractTexture glow = client.getTextureManager().getTexture(GLOW_TEXTURE);
+                PhazeMeshData.submit(builtGlows, PhazePipelines.WORLD_TEXTURED_GLOW, null, glow.getTextureView(), glow.getSampler());
             }
-            if (markers != null) {
-                RenderSystem.defaultBlendFunc();
+            MeshData builtMarkers = endMarkers();
+            if (builtMarkers != null) {
                 // Same outward sphere winding and back-face culling as the original renderer.
-                if (sphere) RenderSystem.enableCull();
-                RenderSystem.setShader(CoreShaders.POSITION_COLOR);
-                try (MeshData built = endMarkers()) {
-                    if (built != null) BufferUploader.drawWithShader(built);
-                }
+                PhazeMeshData.submit(builtMarkers, sphere ? PhazePipelines.WORLD_QUADS_CULLED : PhazePipelines.WORLD_QUADS, null);
             }
         } finally {
             discard();
-            RenderSystem.depthMask(true);
-            RenderSystem.enableDepthTest();
-            RenderSystem.enableCull();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.disableBlend();
         }
     }
 

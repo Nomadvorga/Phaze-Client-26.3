@@ -213,7 +213,7 @@ public final class TabEditor extends Module {
         if (!isEnabled() || !highlightOwnName.isValue() || name == null || client == null || client.player == null) {
             return name;
         }
-        String nickname = client.player.getGameProfile().getName();
+        String nickname = client.player.getGameProfile().name();
         if (!isSelf(entry) && !containsWord(name.getString(), nickname)) {
             return name;
         }
@@ -262,7 +262,7 @@ public final class TabEditor extends Module {
         if (client == null || client.player == null) {
             return shown;
         }
-        int index = indexOfSelf(shown, client.player.getUUID(), client.player.getGameProfile().getName());
+        int index = indexOfSelf(shown, client.player.getUUID(), client.player.getGameProfile().name());
         if (index == 0) {
             return shown;
         }
@@ -284,10 +284,10 @@ public final class TabEditor extends Module {
 
     private static int indexOfSelf(List<PlayerInfo> entries, UUID uuid, String nickname) {
         for (int i = 0; i < entries.size(); i++) {
-            if (uuid.equals(entries.get(i).getProfile().getId())) return i;
+            if (uuid.equals(entries.get(i).getProfile().id())) return i;
         }
         for (int i = 0; i < entries.size(); i++) {
-            if (nickname.equalsIgnoreCase(entries.get(i).getProfile().getName())) return i;
+            if (nickname.equalsIgnoreCase(entries.get(i).getProfile().name())) return i;
         }
         for (int i = 0; i < entries.size(); i++) {
             Component display = entries.get(i).getTabListDisplayName();
@@ -298,7 +298,7 @@ public final class TabEditor extends Module {
 
     private static PlayerInfo findByUuid(Collection<PlayerInfo> entries, UUID uuid) {
         for (PlayerInfo entry : entries) {
-            if (uuid.equals(entry.getProfile().getId())) return entry;
+            if (uuid.equals(entry.getProfile().id())) return entry;
         }
         return null;
     }
@@ -308,8 +308,8 @@ public final class TabEditor extends Module {
         if (entry == null || client == null || client.player == null) {
             return false;
         }
-        return client.player.getUUID().equals(entry.getProfile().getId())
-                || client.player.getGameProfile().getName().equalsIgnoreCase(entry.getProfile().getName());
+        return client.player.getUUID().equals(entry.getProfile().id())
+                || client.player.getGameProfile().name().equalsIgnoreCase(entry.getProfile().name());
     }
 
     static boolean containsWord(String text, String word) {

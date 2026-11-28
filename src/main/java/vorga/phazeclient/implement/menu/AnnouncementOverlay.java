@@ -8,7 +8,7 @@ import vorga.phazeclient.base.util.PhazeAnnouncements;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 /**
  * Draws operator announcements as a stack of cards near the top of the
@@ -70,7 +70,7 @@ public final class AnnouncementOverlay {
     private AnnouncementOverlay() {
     }
 
-    public static void render(GuiGraphics context) {
+    public static void render(PhazeGraphics context) {
         List<PhazeAnnouncements.Banner> banners = PhazeAnnouncements.activeBanners();
         if (banners.isEmpty()) {
             return;

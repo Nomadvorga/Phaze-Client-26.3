@@ -90,6 +90,10 @@ public final class CosmeticsState {
     private static final long FILE_EXISTS_RECHECK_MS = 1000L;
     private final java.util.Map<Path, Boolean> fileExists = new java.util.HashMap<>();
     private long fileExistsCheckedMs = Long.MIN_VALUE / 2;
+    private final java.util.Map<String, Resolved> resolved = new java.util.HashMap<>();
+
+    private record Resolved(CosmeticEntry entry, CosmeticType type) {
+    }
 
     private CosmeticsState() {
         installBundledModels();
@@ -254,6 +258,7 @@ public final class CosmeticsState {
                 .thenComparing(CosmeticEntry::name, String.CASE_INSENSITIVE_ORDER));
         catalog = List.copyOf(discovered);
         fileExists.clear();
+        resolved.clear();
     }
 
     public synchronized Path resolveModelPath(String cosmetic) {
@@ -263,22 +268,37 @@ public final class CosmeticsState {
 
     public synchronized CosmeticEntry resolveEntry(String cosmetic) {
         if (cosmetic == null) return null;
-        for (CosmeticEntry entry : catalog) {
-            if (entry.name().equalsIgnoreCase(cosmetic) && fileExists(entry.file())) {
-                return entry;
-            }
-        }
-        return null;
+        return resolve(cosmetic).entry();
     }
 
-    /** Rendering asks per card and per frame; one disk stat per file per second is enough. */
-    private boolean fileExists(Path file) {
+    /**
+     * Rendering asks several times per cosmetic and per frame. The answer for a name only changes with
+     * the catalog or the files on disk, and one disk stat per file per second is enough.
+     */
+    private Resolved resolve(String cosmetic) {
         long now = Util.getMillis();
         if (now - fileExistsCheckedMs >= FILE_EXISTS_RECHECK_MS) {
             fileExists.clear();
+            resolved.clear();
             fileExistsCheckedMs = now;
         }
-        return fileExists.computeIfAbsent(file, Files::isRegularFile);
+        Resolved cached = resolved.get(cosmetic);
+        if (cached == null) {
+            CosmeticEntry found = null;
+            for (CosmeticEntry entry : catalog) {
+                if (entry.name().equalsIgnoreCase(cosmetic) && fileExists.computeIfAbsent(entry.file(), Files::isRegularFile)) {
+                    found = entry;
+                    break;
+                }
+            }
+            cached = new Resolved(found, classify(found, cosmetic));
+            resolved.put(cosmetic, cached);
+        }
+        return cached;
+    }
+
+    private synchronized CosmeticType resolveType(String cosmetic) {
+        return resolve(cosmetic).type();
     }
 
     public Path cosmeticsDirectory() {
@@ -551,7 +571,11 @@ public final class CosmeticsState {
     }
 
     public static CosmeticType typeOf(String cosmetic) {
-        CosmeticEntry entry = INSTANCE == null ? null : INSTANCE.resolveEntry(cosmetic);
+        if (INSTANCE == null || cosmetic == null) return classify(null, cosmetic);
+        return INSTANCE.resolveType(cosmetic);
+    }
+
+    private static CosmeticType classify(CosmeticEntry entry, String cosmetic) {
         String fileName = entry == null
                 ? (cosmetic == null ? "" : cosmetic)
                 : entry.file().getFileName().toString();

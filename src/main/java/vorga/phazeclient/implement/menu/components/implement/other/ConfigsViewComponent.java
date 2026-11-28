@@ -22,7 +22,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -208,7 +208,7 @@ public class ConfigsViewComponent extends AbstractComponent {
     /* ============================================================ */
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (!open && openAnim.getOutputFloat() <= 0.001F) return;
         // Combine the menu's open/close fade (globalAlpha, set by
         // MenuScreen each frame) with our own configs-view open/close
@@ -234,7 +234,7 @@ public class ConfigsViewComponent extends AbstractComponent {
         }
     }
 
-    private void renderRows(GuiGraphics context, int mouseX, int mouseY,
+    private void renderRows(PhazeGraphics context, int mouseX, int mouseY,
                             float listX, float listY, float listW, float listBottom,
                             float fadeAlpha) {
         PoseStack matrix = context.pose();
@@ -773,7 +773,7 @@ public class ConfigsViewComponent extends AbstractComponent {
             return closing && fade.getOutputFloat() <= 0.001F;
         }
 
-        void render(GuiGraphics context, int mouseX, int mouseY, float menuFadeAlpha) {
+        void render(PhazeGraphics context, int mouseX, int mouseY, float menuFadeAlpha) {
             PoseStack matrix = context.pose();
             float a = fade.getOutputFloat() * menuFadeAlpha;
             if (a <= 0.001F) return;

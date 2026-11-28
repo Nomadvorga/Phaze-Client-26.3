@@ -32,10 +32,10 @@
 package vorga.phazeclient.implement.hitrange;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.util.Mth;
@@ -79,13 +79,15 @@ public final class HitRangeCircleRenderer {
      * and lays down vertices at {@code (dx, dy, dz)}.
      */
     public static void drawCircle(PoseStack matrices, AvatarRenderState state, float modelOffsetY) {
-        drawCircle(matrices, state.x, state.y, state.z, state.id, state.name, modelOffsetY);
+        drawCircle(matrices, state.x, state.y, state.z, state.id, null, modelOffsetY);
     }
 
     /**
      * {@code modelOffsetY} is the renderer position offset already baked into {@code matrices}
      * (vanilla lowers a sneaking player's model); it is cancelled so the ring stays at the hitbox feet.
      * Self rendering doesn't need to rebuild vanilla's full player/item/armor render state.
+     *
+     * @param name the player's profile name, or null to look it up by {@code id} when it is needed
      */
     public static void drawCircle(PoseStack matrices, double x, double y, double z,
                                   int id, String name, float modelOffsetY) {
@@ -100,7 +102,7 @@ public final class HitRangeCircleRenderer {
         if (config.randomColors.isValue()) {
             // Hash the display name into an opaque-ARGB color. Same name
             // -> same color across frames -> visually stable per player.
-            color = name.hashCode() | 0xFF000000;
+            color = (name != null ? name : profileName(id)).hashCode() | 0xFF000000;
         } else if (
                 config.colorWhenInRange.isValue()
                         && id != player.getId()
@@ -114,21 +116,26 @@ public final class HitRangeCircleRenderer {
         HitRange.Mode mode = config.mode();
         switch (mode) {
             case LINE -> {
-                if ((color >>> 24) != 0) drawCircleLines(matrices, buffer(VertexFormat.Mode.DEBUG_LINES), dy, color);
+                if ((color >>> 24) != 0) drawCircleLines(matrices, WorldOverlayRenderer.thinLines(true), dy, color);
             }
             case THICK -> {
-                if ((color >>> 24) != 0) drawCircleQuad(matrices, buffer(VertexFormat.Mode.QUADS), dy, color);
+                if ((color >>> 24) != 0) drawCircleQuad(matrices, WorldOverlayRenderer.quads(true), dy, color);
             }
             case FILLED -> {
                 ResolvedCircleColors resolvedColors = resolveColors(config, mode, color);
                 if (((resolvedColors.fillArgb() >>> 24) & 0xFF) > 0) {
-                    drawCircleTriangles(matrices, buffer(VertexFormat.Mode.TRIANGLES), dy, resolvedColors.fillArgb());
+                    drawCircleTriangles(matrices, WorldOverlayRenderer.triangles(true), dy, resolvedColors.fillArgb());
                 }
                 if (((resolvedColors.outlineArgb() >>> 24) & 0xFF) > 0) {
-                    drawCircleLines(matrices, buffer(VertexFormat.Mode.DEBUG_LINES), dy + FILLED_OUTLINE_Y_EPSILON, resolvedColors.outlineArgb());
+                    drawCircleLines(matrices, WorldOverlayRenderer.thinLines(true), dy + FILLED_OUTLINE_Y_EPSILON, resolvedColors.outlineArgb());
                 }
             }
         }
+    }
+
+    private static String profileName(int id) {
+        ClientLevel level = Minecraft.getInstance().level;
+        return level != null && level.getEntity(id) instanceof Player player ? player.getGameProfile().name() : "";
     }
 
     /** Same strict squared-distance comparison as Vec3d.isInRange, without temporary Vec3ds. */
@@ -146,10 +153,6 @@ public final class HitRangeCircleRenderer {
         int fillAlpha = (color >>> 24) & 0xFF;
         int outlineAlpha = Mth.clamp(Math.round(config.outlineOpacity.getValue() * 255.0F), 0, 255);
         return new ResolvedCircleColors((fillAlpha << 24) | rgb, (outlineAlpha << 24) | rgb);
-    }
-
-    private static BufferBuilder buffer(VertexFormat.Mode mode) {
-        return WorldOverlayRenderer.buffer(mode, DefaultVertexFormat.POSITION_COLOR, 1, true);
     }
 
     private static void drawCircleLines(PoseStack matrices, BufferBuilder vertices, float dy, int argb) {

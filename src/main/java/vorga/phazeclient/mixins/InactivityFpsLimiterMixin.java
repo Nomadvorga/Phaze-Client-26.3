@@ -23,7 +23,7 @@ public class InactivityFpsLimiterMixin {
         // Apply the menu FPS cap to every out-of-world GUI (main menu,
         // singleplayer, multiplayer, mod menu, etc.) but never while a
         // world is loaded, even if the player opens pause / inventory.
-        if (this.minecraft.level != null || this.minecraft.screen == null) {
+        if (this.minecraft.level != null || this.minecraft.gui.screen() == null) {
             return;
         }
 

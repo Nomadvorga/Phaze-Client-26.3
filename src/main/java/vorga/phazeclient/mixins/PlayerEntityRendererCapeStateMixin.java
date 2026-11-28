@@ -1,8 +1,10 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.core.ClientAsset;
+import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,15 +22,16 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsState;
 @Mixin(AvatarRenderer.class)
 public abstract class PlayerEntityRendererCapeStateMixin {
     @Inject(
-            method = "extractRenderState(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
+            method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
             at = @At("RETURN")
     )
     private void phaze$installCapeState(
-            AbstractClientPlayer player,
+            Avatar avatar,
             AvatarRenderState state,
             float tickDelta,
             CallbackInfo ci
     ) {
+        if (!(avatar instanceof Player player)) return;
         String selection = CosmeticsRenderer.capeSelectionFor(player);
         if (!state.showCape
                 || !CosmeticsState.isCape(selection)
@@ -38,26 +41,26 @@ public abstract class PlayerEntityRendererCapeStateMixin {
 
         PlayerSkin original = state.skin;
         state.skin = new PlayerSkin(
-                original.texture(),
-                original.textureUrl(),
-                texture,
-                original.elytraTexture(),
+                original.body(),
+                new ClientAsset.ResourceTexture(texture, texture),
+                original.elytra(),
                 original.model(),
                 original.secure()
         );
     }
 
     @Inject(
-            method = "extractRenderState(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
+            method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
             at = @At("RETURN")
     )
     private void phaze$applyOldAnimationsThirdPerson(
-            AbstractClientPlayer player,
+            Avatar avatar,
             AvatarRenderState state,
             float tickDelta,
             CallbackInfo ci
     ) {
-        if (vorga.phazeclient.implement.features.modules.other.OldAnimations.isSwordBlockingActive(player)) {
+        if (avatar instanceof Player player
+                && vorga.phazeclient.implement.features.modules.other.OldAnimations.isSwordBlockingActive(player)) {
             if (state.mainArm == net.minecraft.world.entity.HumanoidArm.RIGHT) {
                 state.rightArmPose = net.minecraft.client.model.HumanoidModel.ArmPose.BLOCK;
                 if (state.leftArmPose == net.minecraft.client.model.HumanoidModel.ArmPose.BLOCK) {

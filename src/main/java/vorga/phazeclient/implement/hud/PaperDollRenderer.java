@@ -2,18 +2,19 @@ package vorga.phazeclient.implement.hud;
 
 import org.joml.Quaternionf;
 import vorga.phazeclient.implement.features.modules.hud.PaperDoll;
-import vorga.phazeclient.mixins.AbstractClientPlayerEntityAccessor;
-import com.mojang.blaze3d.platform.Lighting;
+import vorga.phazeclient.mixins.ClientAvatarStateAccessor;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
-import java.util.function.Consumer;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -27,12 +28,10 @@ public final class PaperDollRenderer {
     private static final long AUTO_HIDE_LINGER_MS = 500L;
     private static final float RADIANS = (float) (Math.PI / 180.0);
     private static final int MAX_ENTITIES = 8;
+    /** Blocks of picture kept around the entities' boxes for limbs, wings, held items and the tilt. */
+    private static final float PICTURE_MARGIN = 2.0F;
 
-    private static final Quaternionf ORIENTATION = new Quaternionf();
-    private static final Quaternionf TILT = new Quaternionf();
-    private static final Quaternionf CAMERA = new Quaternionf();
     private static final Snapshot[] SNAPSHOTS = new Snapshot[MAX_ENTITIES];
-    private static final Consumer<MultiBufferSource> RENDER_ALL = PaperDollRenderer::renderAll;
 
     static {
         for (int i = 0; i < MAX_ENTITIES; i++) SNAPSHOTS[i] = new Snapshot();
@@ -41,9 +40,6 @@ public final class PaperDollRenderer {
     private static int count;
     private static boolean drawing;
     private static long visibleUntilMs;
-    private static PoseStack renderMatrices;
-    private static EntityRenderDispatcher renderDispatcher;
-    private static float renderTickDelta;
 
     private PaperDollRenderer() {
     }
@@ -60,7 +56,7 @@ public final class PaperDollRenderer {
     /** Visibility rules that only apply outside the HUD editor. */
     public static boolean isHidden(Minecraft client, PaperDoll doll, Entity subject) {
         if (doll.hideDuringF3.isValue() && client.getDebugOverlay().showDebugScreen()) return true;
-        if (doll.hideDuringScreens.isValue() && client.screen != null) return true;
+        if (doll.hideDuringScreens.isValue() && client.gui.screen() != null) return true;
         if (doll.hideInF5.isValue() && !client.options.getCameraType().isFirstPerson()) return true;
         if (doll.autoHide.isValue() && subject instanceof LivingEntity living) {
             long now = Util.getMillis();
@@ -75,7 +71,7 @@ public final class PaperDollRenderer {
 
     private static boolean isBusy(LivingEntity entity) {
         return entity.isCrouching() || entity.isSprinting() || entity.isFallFlying() || entity.isVisuallySwimming()
-                || entity.isPassenger() || entity.isBlocking() || entity.isUsingItem() || entity.swinging
+                || entity.isPassenger() || entity.isBlocking() || entity.isUsingItem() || entity.isSwinging()
                 || entity.hurtTime > 0 || entity.isOnFire() || entity.isInPowderSnow;
     }
 
@@ -84,7 +80,7 @@ public final class PaperDollRenderer {
      * @param feetY GUI y of the subject's feet
      * @param size  GUI pixels per block
      */
-    public static void draw(GuiGraphics context, PaperDoll doll, Entity subject,
+    public static void draw(PhazeGraphics context, PaperDoll doll, Entity subject,
                             float feetX, float feetY, float size, float tickDelta) {
         float turn = (float) Math.atan(-doll.lookingSides.getValue() / 40.0F);
         float tilt = (float) Math.atan(doll.lookingUpDown.getValue() / 40.0F);
@@ -109,9 +105,12 @@ public final class PaperDollRenderer {
         double rootZ = Mth.lerp(tickDelta, root.zo, root.getZ());
         double subjectY = Mth.lerp(tickDelta, subject.yo, subject.getY());
 
-        Minecraft client = Minecraft.getInstance();
-        EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
-        PoseStack matrices = context.pose();
+        EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+        EntityRenderState[] states = new EntityRenderState[count];
+        double[] offsets = new double[count * 3];
+        float reach = 0.0F;
+        float above = 0.0F;
+        float below = 0.0F;
         int captured = 0;
         drawing = true;
         try {
@@ -121,34 +120,22 @@ public final class PaperDollRenderer {
                 snapshot.capture();
                 double dx = Mth.lerp(tickDelta, entity.xo, entity.getX()) - rootX;
                 double dz = Mth.lerp(tickDelta, entity.zo, entity.getZ()) - rootZ;
-                snapshot.offsetX = dx * cos - dz * sin;
-                snapshot.offsetZ = dx * sin + dz * cos;
-                snapshot.offsetY = Mth.lerp(tickDelta, entity.yo, entity.getY()) - subjectY;
+                double offsetX = dx * cos - dz * sin;
+                double offsetZ = dx * sin + dz * cos;
+                double offsetY = Mth.lerp(tickDelta, entity.yo, entity.getY()) - subjectY;
                 pose(snapshot, doll, yaw, bodyYaw, fixedPitch);
-            }
 
-            matrices.pushPose();
-            try {
-                matrices.translate(feetX, feetY, HudStyle.PAPER_DOLL_RENDER_Z);
-                matrices.scale(size, size, -size);
-                TILT.rotationX(-tilt * 20.0F * RADIANS);
-                ORIENTATION.rotationZ((float) Math.PI).mul(TILT);
-                matrices.mulPose(ORIENTATION);
-                TILT.conjugate(CAMERA).rotateY((float) Math.PI);
-
-                Lighting.setupForEntityInInventory();
-                dispatcher.overrideCameraOrientation(CAMERA);
-                dispatcher.setRenderShadow(false);
-                renderMatrices = matrices;
-                renderDispatcher = dispatcher;
-                renderTickDelta = tickDelta;
-                context.drawSpecial(RENDER_ALL);
-            } finally {
-                renderMatrices = null;
-                renderDispatcher = null;
-                dispatcher.setRenderShadow(true);
-                matrices.popPose();
-                Lighting.setupFor3DItems();
+                EntityRenderState state = dispatcher.extractEntity(entity, tickDelta);
+                state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+                state.shadowPieces.clear();
+                state.outlineColor = 0;
+                states[captured] = state;
+                offsets[captured * 3] = offsetX;
+                offsets[captured * 3 + 1] = offsetY;
+                offsets[captured * 3 + 2] = offsetZ;
+                reach = Math.max(reach, (float) Math.hypot(offsetX, offsetZ) + entity.getBbWidth() * 0.75F);
+                above = Math.max(above, (float) offsetY + entity.getBbHeight());
+                below = Math.max(below, (float) -offsetY);
             }
         } finally {
             for (int i = captured - 1; i >= 0; i--) SNAPSHOTS[i].restore();
@@ -156,13 +143,33 @@ public final class PaperDollRenderer {
             count = 0;
             drawing = false;
         }
+
+        int x0 = Mth.floor(feetX - (reach + PICTURE_MARGIN) * size);
+        int x1 = Mth.ceil(feetX + (reach + PICTURE_MARGIN) * size);
+        int y0 = Mth.floor(feetY - (above + PICTURE_MARGIN) * size);
+        int y1 = Mth.ceil(feetY + (below + PICTURE_MARGIN) * size);
+        Quaternionf tiltRotation = new Quaternionf().rotationX(-tilt * 20.0F * RADIANS);
+        Quaternionf rotation = new Quaternionf().rotationZ((float) Math.PI).mul(tiltRotation);
+        Quaternionf camera = tiltRotation.conjugate(new Quaternionf()).rotateY((float) Math.PI);
+        float feetFromCentre = (feetX - (x0 + x1) * 0.5F) / size;
+        float feetFromBottom = (feetY - y1) / size;
+        context.pictureInPicture((pose, scissor) -> new PaperDollPicture(
+                states, offsets, feetFromCentre, feetFromBottom, rotation, camera, x0, y0, x1, y1, size,
+                pose, scissor, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, pose, scissor)));
     }
 
-    private static void renderAll(MultiBufferSource consumers) {
-        for (int i = 0; i < count; i++) {
-            Snapshot snapshot = SNAPSHOTS[i];
-            renderDispatcher.render(snapshot.entity, snapshot.offsetX, snapshot.offsetY, snapshot.offsetZ,
-                    renderTickDelta, renderMatrices, consumers, LightTexture.FULL_BRIGHT);
+    static void submit(EntityRenderDispatcher dispatcher, PaperDollPicture picture, CameraRenderState camera,
+                       PoseStack poseStack, SubmitNodeCollector collector) {
+        EntityRenderState[] entities = picture.entities();
+        double[] offsets = picture.offsets();
+        drawing = true;
+        try {
+            for (int i = 0; i < entities.length; i++) {
+                dispatcher.submit(entities[i], camera, offsets[i * 3], offsets[i * 3 + 1], offsets[i * 3 + 2],
+                        poseStack, collector);
+            }
+        } finally {
+            drawing = false;
         }
     }
 
@@ -199,7 +206,7 @@ public final class PaperDollRenderer {
         Entity entity = snapshot.entity;
         boolean pitchLocked = doll.pitchLocked();
         if (entity instanceof AbstractClientPlayer player) {
-            ((AbstractClientPlayerEntityAccessor) player).phaze$setLastVelocity(Vec3.ZERO);
+            ((ClientAvatarStateAccessor) player.avatarState()).phaze$setLastVelocity(Vec3.ZERO);
         }
         if (entity instanceof LivingEntity living) {
             boolean gliding = living.isFallFlying();
@@ -241,9 +248,6 @@ public final class PaperDollRenderer {
         float prevHeadYaw;
         Vec3 velocity;
         Vec3 lastVelocity;
-        double offsetX;
-        double offsetY;
-        double offsetZ;
 
         void capture() {
             yaw = entity.getYRot();
@@ -258,7 +262,7 @@ public final class PaperDollRenderer {
                 prevHeadYaw = living.yHeadRotO;
             }
             lastVelocity = entity instanceof AbstractClientPlayer player
-                    ? ((AbstractClientPlayerEntityAccessor) player).phaze$getLastVelocity() : null;
+                    ? ((ClientAvatarStateAccessor) player.avatarState()).phaze$getLastVelocity() : null;
         }
 
         void restore() {
@@ -274,7 +278,7 @@ public final class PaperDollRenderer {
                 living.yHeadRotO = prevHeadYaw;
             }
             if (entity instanceof AbstractClientPlayer player) {
-                ((AbstractClientPlayerEntityAccessor) player).phaze$setLastVelocity(lastVelocity);
+                ((ClientAvatarStateAccessor) player.avatarState()).phaze$setLastVelocity(lastVelocity);
             }
             velocity = null;
             lastVelocity = null;

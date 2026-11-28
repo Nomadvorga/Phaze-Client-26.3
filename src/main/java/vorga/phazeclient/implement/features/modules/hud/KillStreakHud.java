@@ -3,7 +3,7 @@ package vorga.phazeclient.implement.features.modules.hud;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -76,10 +76,10 @@ public class KillStreakHud extends RectHudModule {
         });
     }
 
-    public void render(GuiGraphics context) {
+    public void render(PhazeGraphics context) {
         if (!isEnabled()) return;
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || (client.options != null && client.options.hideGui)) return;
+        if (client.player == null || (client.options != null && client.gui.hud.isHidden())) return;
 
         String textStr = "Streak: " + streak;
         int textWidth = client.font.width(textStr);

@@ -1,5 +1,6 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
+import vorga.phazeclient.api.system.gfx.PhazeTextures;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.system.hud.BatchedHudBuffer;
@@ -15,14 +16,14 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.ChatFormatting;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackMetadataResources;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.IoSupplier;
@@ -228,9 +229,9 @@ public class PackDisplayHud extends RectHudModule {
     }
 
     /** One draw of the full cached image; fitting is calculated only when the icon changes. */
-    public void drawPackIcon(GuiGraphics context) {
+    public void drawPackIcon(PhazeGraphics context) {
         if (cachedIcon == null || !displayPackIcon.isValue()) return;
-        context.blit(RenderType::guiTextured, cachedIcon,
+        context.blit(PhazeGraphics.Layer.TEXTURED, cachedIcon,
                 (ICON_SIZE - cachedDrawIconWidth) / 2, (ICON_SIZE - cachedDrawIconHeight) / 2, 0.0F, 0.0F,
                 cachedDrawIconWidth, cachedDrawIconHeight,
                 cachedIconWidth, cachedIconHeight, cachedIconWidth, cachedIconHeight);
@@ -283,7 +284,7 @@ public class PackDisplayHud extends RectHudModule {
             cachedIcon = fallbackIcon();
         } else {
             setIconSize(image.getWidth(), image.getHeight());
-            client.getTextureManager().register(PACK_ICON_TEXTURE, new DynamicTexture(image));
+            client.getTextureManager().register(PACK_ICON_TEXTURE, PhazeTextures.dynamic("Phaze pack icon", image));
             ownedIcon = PACK_ICON_TEXTURE;
             cachedIcon = PACK_ICON_TEXTURE;
         }
@@ -292,12 +293,12 @@ public class PackDisplayHud extends RectHudModule {
 
     /** Same icon resolution as the vanilla pack screen: the pack's own pack.png, else null for the unknown-pack icon. */
     private static NativeImage loadIcon(Pack profile) {
-        try (PackResources pack = profile.open()) {
+        try (PackMetadataResources pack = profile.openMetadata()) {
             IoSupplier<InputStream> supplier = pack.getRootResource("pack.png");
             if (supplier == null) return null;
             NativeImage image;
             try (InputStream stream = supplier.get()) {
-                image = NativeImage.read(NativeImage.Format.RGBA, stream);
+                image = NativeImage.read(stream);
             }
             if (isMissingTextureImage(image)) {
                 image.close();
@@ -357,7 +358,7 @@ public class PackDisplayHud extends RectHudModule {
                     if (formatting == ChatFormatting.RESET) {
                         activeStyle = Style.EMPTY;
                     } else if (formatting != null) {
-                        activeStyle = formatting.isColor()
+                        activeStyle = formatting.ordinal() <= ChatFormatting.WHITE.ordinal()
                                 ? Style.EMPTY.withColor(formatting) : activeStyle.applyFormat(formatting);
                     }
                 } else if (character == '\n' || character == '\r') {

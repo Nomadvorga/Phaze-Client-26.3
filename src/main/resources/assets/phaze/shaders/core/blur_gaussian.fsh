@@ -1,15 +1,19 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-in vec2 texCoord;
+layout(location = 0) in vec2 texCoord;
 
 uniform sampler2D Sampler0;
-uniform vec2 Direction;
-uniform vec2 TexelSize;
-uniform int Support;
-uniform float Sigma;
-uniform float Brightness;
+// std140 without padding holes: Blur passes these values in this order.
+layout(std140) uniform PhazeParams {
+    vec2 Direction;
+    vec2 TexelSize;
+    float Sigma;
+    float Brightness;
+    int Support;
+};
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
     float sigma = max(Sigma, 0.0001);

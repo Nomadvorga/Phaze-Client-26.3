@@ -1,7 +1,6 @@
 package vorga.phazeclient.api.system.colorcorrection;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.resources.Identifier;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
 import vorga.phazeclient.api.system.motionblur.PostEffectShader;
 import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
 
@@ -11,18 +10,8 @@ public class ColorCorrectionShader {
 
     public ColorCorrectionShader(ColorCorrection config) {
         this.config = config;
-        this.shader = new PostEffectShader(
-                Identifier.fromNamespaceAndPath("phazeclient", "color_correction")
-        );
+        this.shader = new PostEffectShader(PhazePipelines.COLOR_CORRECTION, false);
     }
-
-    private float lastBrightness = Float.NaN;
-    private float lastContrast = Float.NaN;
-    private float lastSaturation = Float.NaN;
-    private float lastHue = Float.NaN;
-    private float lastGamma = Float.NaN;
-    private float lastTemperature = Float.NaN;
-    private float lastVibrance = Float.NaN;
 
     /**
      * True when every parameter sits at the value that makes its stage in
@@ -57,64 +46,14 @@ public class ColorCorrectionShader {
         // output and gives the whole pass back.
         if (isIdentity()) return;
 
-        float brightness = config.getBrightness();
-        float contrast = config.getContrast();
-        float saturation = config.getSaturation();
-        float hue = config.getHue();
-        float gamma = config.getGamma();
-        float temperature = config.getTemperature();
-        float vibrance = config.getVibrance();
-
-        // Each setUniformValue walks every pass of the effect and looks the
-        // uniform up by name, so re-sending unchanged values is pure overhead.
-        if (brightness != lastBrightness) {
-            shader.setUniformValue("Brightness", brightness);
-            lastBrightness = brightness;
-        }
-        if (contrast != lastContrast) {
-            shader.setUniformValue("Contrast", contrast);
-            lastContrast = contrast;
-        }
-        if (saturation != lastSaturation) {
-            shader.setUniformValue("Saturation", saturation);
-            lastSaturation = saturation;
-        }
-        if (hue != lastHue) {
-            shader.setUniformValue("Hue", hue);
-            lastHue = hue;
-        }
-        if (gamma != lastGamma) {
-            shader.setUniformValue("Gamma", gamma);
-            lastGamma = gamma;
-        }
-        if (temperature != lastTemperature) {
-            shader.setUniformValue("Temperature", temperature);
-            lastTemperature = temperature;
-        }
-        if (vibrance != lastVibrance) {
-            shader.setUniformValue("Vibrance", vibrance);
-            lastVibrance = vibrance;
-        }
-
-        shader.render(0.0f);
-
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(515);
-        RenderSystem.depthMask(true);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        // The parameter block of color_correction.fsh, in its declaration order.
+        shader.render(new float[]{
+                config.getBrightness(), config.getContrast(), config.getSaturation(), config.getHue(),
+                config.getGamma(), config.getTemperature(), config.getVibrance()
+        });
     }
 
     public void reload() {
         shader.reload();
-        // Program rebuilt: every uniform is back at its default, so the
-        // skip-if-unchanged guards above must not suppress the next upload.
-        lastBrightness = Float.NaN;
-        lastContrast = Float.NaN;
-        lastSaturation = Float.NaN;
-        lastHue = Float.NaN;
-        lastGamma = Float.NaN;
-        lastTemperature = Float.NaN;
-        lastVibrance = Float.NaN;
     }
 }

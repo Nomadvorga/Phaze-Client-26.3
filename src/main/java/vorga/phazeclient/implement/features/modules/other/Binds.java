@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
@@ -124,10 +124,10 @@ public final class Binds extends Module {
      * for "send pair of messages on one key" macros).
      */
     public void onKey(int key, int action) {
-        if (!isEnabled() || action != GLFW.GLFW_PRESS) {
+        if (!isEnabled() || action != KeyCodes.PRESS) {
             return;
         }
-        if (key == GLFW.GLFW_KEY_UNKNOWN) {
+        if (key == KeyCodes.KEY_UNKNOWN) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -139,7 +139,7 @@ public final class Binds extends Module {
         // player is typing in chat would interrupt their draft and
         // is the most common "why did my bind misbehave" footgun
         // for macro mods that don't gate this.
-        if (mc.screen != null) {
+        if (mc.gui.screen() != null) {
             return;
         }
         for (BindSlot slot : slots) {
@@ -201,10 +201,9 @@ public final class Binds extends Module {
                 // client. Log to chat so the user sees why their
                 // bind didn't fire instead of silent failure.
                 if (mc.player != null) {
-                    mc.player.displayClientMessage(
+                    mc.player.sendSystemMessage(
                             Component.literal("[Phaze Binds] failed: " + t.getMessage())
-                                    .withStyle(ChatFormatting.RED),
-                            false
+                                    .withStyle(ChatFormatting.RED)
                     );
                 }
             }

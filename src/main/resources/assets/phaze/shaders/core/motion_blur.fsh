@@ -1,0 +1,106 @@
+#version 330
+#extension GL_ARB_separate_shader_objects : require
+
+// std140 without padding holes: the motion blur passes these values in this order.
+layout(std140) uniform PhazeParams {
+    mat4 mvInverse;
+    mat4 projInverse;
+    mat4 prevModelView;
+    mat4 prevProjection;
+    vec3 cameraPos;
+    float BlendFactor;
+    vec3 prevCameraPos;
+    float inverseSamples;
+    vec2 view_res;
+    float handDepthThreshold;
+    int motionBlurSamples;
+    int halfSamples;
+    int blurAlgorithm;
+};
+
+// Sampler0: the frame. Sampler1: its depth, which is reversed (1 at the camera, 0 far away).
+uniform sampler2D Sampler0;
+uniform sampler2D Sampler1;
+
+layout(location = 0) in vec2 texCoord;
+
+layout(location = 0) out vec4 fragColor;
+
+#define rcp(x) (1.0 / (x))
+
+vec3 reproject(vec3 screen_pos) {
+#ifdef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE
+    vec3 ndc = vec3(screen_pos.xy * 2.0 - 1.0, screen_pos.z);
+#else
+    vec3 ndc = screen_pos * 2.0 - 1.0;
+#endif
+    vec4 view_pos4 = projInverse * vec4(ndc, 1.0);
+    vec3 view_pos = view_pos4.xyz / view_pos4.w;
+
+    vec3 world_pos = (mvInverse * vec4(view_pos, 1.0)).xyz + (cameraPos - prevCameraPos);
+    vec4 prev_proj = prevProjection * (prevModelView * vec4(world_pos, 1.0));
+
+    return (prev_proj.xyz / prev_proj.w) * 0.5 + 0.5;
+}
+
+vec2 clampLength(vec2 velocity) {
+    float lenSq = dot(velocity, velocity);
+    return (lenSq > 0.16) ? velocity * (0.4 * inversesqrt(lenSq)) : velocity;
+}
+
+float noise(vec2 pos) {
+    return fract(52.9829189 * fract(0.06711056 * pos.x + 0.00583715 * pos.y));
+}
+
+void main() {
+    float depth = texture(Sampler1, texCoord).r;
+    
+    // Исключаем руки из размытия
+    // Руки рендерятся с depth близким к 0 (очень близко к камере)
+    // Используем настраиваемый порог для точной настройки
+    if (depth > 1.0 - handDepthThreshold) {
+        fragColor = texture(Sampler0, texCoord);
+        return;
+    }
+    
+    vec2 velocity = texCoord - reproject(vec3(texCoord, depth)).xy;
+    velocity = clampLength(velocity);
+
+    vec2 totalOffset = BlendFactor * velocity;
+
+    // Ранний выход при пренебрежимо малом смещении.
+    //
+    // Выборки распределены по отрезку длиной totalOffset вокруг texCoord.
+    // Если весь этот отрезок короче четверти пикселя, все выборки попадают
+    // в один и тот же тексель, и цикл просто пересчитывает исходный пиксель:
+    // sqrt(sum(c*c) / N) == c. Порог намеренно консервативный - разница
+    // заведомо ниже кванта 1/255, поэтому качество не страдает, а
+    // неподвижная камера перестаёт стоить целого прохода с выборками.
+    vec2 spanPixels = totalOffset * view_res;
+    if (dot(spanPixels, spanPixels) < 0.0625) {
+        fragColor = vec4(texture(Sampler0, texCoord).rgb, 1.0);
+        return;
+    }
+
+    vec2 baseStep = totalOffset * inverseSamples;
+
+    vec3 color_sum = vec3(0.0);
+    vec2 seed = texCoord * view_res;
+
+    bool centerBlur = blurAlgorithm != 0;
+    for (int i = 0; i < motionBlurSamples; ++i) {
+        float fi = float(i);
+
+        float jitter = noise(seed + vec2(fi, fi * 1.4));
+        float offset_centered = fi - halfSamples;
+        float sample_index = centerBlur ? offset_centered : fi;
+        float sample_offset = sample_index + jitter;
+
+        vec2 pos = texCoord + sample_offset * baseStep;
+        vec3 sampleColor = texture(Sampler0, pos).rgb;
+
+        color_sum += sampleColor * sampleColor;
+    }
+    fragColor = vec4(sqrt(color_sum * inverseSamples), 1.0);
+}
+

@@ -1,5 +1,7 @@
 package vorga.phazeclient.mixins;
 
+import net.minecraft.client.input.MouseButtonInfo;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Final;
@@ -31,9 +33,11 @@ public class MouseZoomMixin {
     @Shadow
     private double accumulatedDY;
 
-    @Inject(method = "onPress", at = @At("HEAD"))
-    private void phaze$onMouseButton(long window, int button, int action, int mods, CallbackInfo ci) {
-        if (window == minecraft.getWindow().getWindow()) {
+    @Inject(method = "onButton", at = @At("HEAD"))
+    private void phaze$onMouseButton(long window, MouseButtonInfo rawButtonInfo, int rawAction, CallbackInfo ci) {
+        int button = KeyCodes.fromMouseButton(rawButtonInfo.button());
+        int action = KeyCodes.fromAction(rawAction);
+        if (window == minecraft.getWindow().handle()) {
             FreeLook freeLook = FreeLook.getInstance();
             if (freeLook != null && freeLook.isEnabled()) {
                 freeLook.onBindStateChanged(button, action);
@@ -47,7 +51,7 @@ public class MouseZoomMixin {
             return;
         }
 
-        if (Minecraft.getInstance().screen != null) {
+        if (Minecraft.getInstance().gui.screen() != null) {
             return;
         }
 
@@ -121,7 +125,7 @@ public class MouseZoomMixin {
             return x;
         }
 
-        if (Minecraft.getInstance().screen != null) {
+        if (Minecraft.getInstance().gui.screen() != null) {
             cinematic$smoothX = 0;
             return x;
         }
@@ -159,7 +163,7 @@ public class MouseZoomMixin {
             return y;
         }
 
-        if (Minecraft.getInstance().screen != null) {
+        if (Minecraft.getInstance().gui.screen() != null) {
             cinematic$smoothY = 0;
             return y;
         }

@@ -1,14 +1,15 @@
 package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.LightmapRenderStateExtractor;
+import net.minecraft.client.renderer.state.LightmapRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import vorga.phazeclient.implement.features.modules.other.Bright;
 
 /**
  * Implements the actual brightness override for the {@link Bright}
- * module. {@link LightTexture#updateLightTexture(float)} reads the gamma
+ * module. {@link LightmapRenderStateExtractor#extract(LightmapRenderState, float)} reads the gamma
  * {@code SimpleOption} via {@code getValue()} (boxed {@link Double})
  * and feeds it into the lightmap curve; we intercept that boxed value
  * with MixinExtras' {@link ModifyExpressionValue} and substitute a
@@ -24,11 +25,11 @@ import vorga.phazeclient.implement.features.modules.other.Bright;
  * state is off, so vanilla brightness control behaves normally when
  * the module is disabled.
  */
-@Mixin(LightTexture.class)
+@Mixin(LightmapRenderStateExtractor.class)
 public class LightmapTextureManagerBrightMixin {
 
     @ModifyExpressionValue(
-            method = "updateLightTexture(F)V",
+            method = "extract(Lnet/minecraft/client/renderer/state/LightmapRenderState;F)V",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;"

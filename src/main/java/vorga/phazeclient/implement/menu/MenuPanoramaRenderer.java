@@ -1,10 +1,10 @@
 package vorga.phazeclient.implement.menu;
 
-import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.renderer.CubeMap;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.gui.PanoramaRenderState;
+import net.minecraft.client.renderer.texture.CubeMapTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -13,20 +13,39 @@ public final class MenuPanoramaRenderer {
     private static final Identifier OVERLAY_TEXTURE = Identifier.withDefaultNamespace("textures/gui/title/background/panorama_overlay.png");
     private static volatile int resourceGeneration = 0;
 
+    /** The cube map of the panorama extracted for the frame being drawn; the GUI renderer takes it. */
+    private static CubeMap frameCubeMap;
+
     private final CubeMap cubeMap;
-    private final Identifier[] faceTextures;
+    private final Identifier cubeMapBase;
+    private final boolean resourceBacked;
+    private boolean registered;
     private long lastFrameTimeNs = -1L;
     private int preparedResourceGeneration = Integer.MIN_VALUE;
     private float pitch;
 
+    /** A panorama whose six faces are resources named {@code <cubeMapBase>_0.png} to {@code _5.png}. */
     public MenuPanoramaRenderer(Identifier cubeMapBase) {
-        this.cubeMap = new CubeMap(cubeMapBase);
-        this.faceTextures = IntStream.range(0, 6)
-                .mapToObj(face -> cubeMapBase.withPath(cubeMapBase.getPath() + "_" + face + ".png"))
-                .toArray(Identifier[]::new);
+        this(cubeMapBase, true);
     }
 
-    public void render(GuiGraphics context, int width, int height, float alpha) {
+    /**
+     * @param resourceBacked false when the caller registers the cube map texture at {@code cubeMapBase} itself
+     */
+    public MenuPanoramaRenderer(Identifier cubeMapBase, boolean resourceBacked) {
+        this.cubeMap = new CubeMap(cubeMapBase);
+        this.cubeMapBase = cubeMapBase;
+        this.resourceBacked = resourceBacked;
+    }
+
+    /** The mod panorama extracted this frame, or null when vanilla's own cube map is to be drawn. */
+    public static CubeMap takeFrameCubeMap() {
+        CubeMap cubeMap = frameCubeMap;
+        frameCubeMap = null;
+        return cubeMap;
+    }
+
+    public void render(PhazeGraphics context, int width, int height) {
         Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return;
@@ -42,11 +61,11 @@ public final class MenuPanoramaRenderer {
         float speedMultiplier = (float) (MenuUiSettings.getInstance().getPanoramaSpeed() / 1000.0D);
         this.pitch = wrapOnce(this.pitch + dtSeconds * 72.0F * speedMultiplier, 360.0F);
 
-        context.flush();
-        this.cubeMap.render(client, 10.0F, -this.pitch, alpha);
-        context.flush();
+        // Drawn by the GUI renderer under every GUI element, where vanilla draws its own panorama.
+        client.gameRenderer.gameRenderState().guiRenderState.panoramaRenderState = new PanoramaRenderState(-this.pitch);
+        frameCubeMap = this.cubeMap;
         context.blit(
-                RenderType::guiTextured,
+                PhazeGraphics.Layer.TEXTURED,
                 OVERLAY_TEXTURE,
                 0,
                 0,
@@ -58,7 +77,7 @@ public final class MenuPanoramaRenderer {
                 128,
                 16,
                 128,
-                ARGB.white(alpha)
+                ARGB.white(1.0F)
         );
     }
 
@@ -82,8 +101,10 @@ public final class MenuPanoramaRenderer {
             return;
         }
         textureManager.getTexture(OVERLAY_TEXTURE);
-        for (Identifier faceTexture : this.faceTextures) {
-            textureManager.getTexture(faceTexture);
+        if (this.resourceBacked && !this.registered) {
+            // Registered once: the texture manager reloads it with the resources from then on.
+            textureManager.registerAndLoad(this.cubeMapBase, new CubeMapTexture(this.cubeMapBase));
+            this.registered = true;
         }
         this.preparedResourceGeneration = resourceGeneration;
         this.lastFrameTimeNs = -1L;

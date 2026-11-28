@@ -72,6 +72,6 @@ public final class ItemPickupLogger extends Module {
                 .withStyle(ChatFormatting.GOLD)
                 .append(itemName)
                 .append(Component.literal(" x" + amount).withStyle(ChatFormatting.GRAY));
-        mc.gui.getChat().addMessage(message);
+        mc.gui.hud.getChat().addClientSystemMessage(message);
     }
 }

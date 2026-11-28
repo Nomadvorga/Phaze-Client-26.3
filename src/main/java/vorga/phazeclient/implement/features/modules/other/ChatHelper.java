@@ -163,7 +163,7 @@ public final class ChatHelper extends Module {
         if (client == null || client.gui == null) {
             return;
         }
-        ChatComponent hud = client.gui.getChat();
+        ChatComponent hud = client.gui.hud.getChat();
         if (hud == null) {
             return;
         }

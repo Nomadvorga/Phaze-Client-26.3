@@ -1,11 +1,11 @@
 package vorga.phazeclient.api.system.shape.batched;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.joml.Vector4i;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.hud.Render2DState;
 import vorga.phazeclient.base.util.color.ColorUtil;
@@ -228,7 +228,7 @@ public final class BatchedRectangle {
         float windowHeight = renderTargetFbHeightOverride > 0.0F
                 ? renderTargetFbHeightOverride
                 : mc.getWindow().getHeight();
-        float globalAlpha = RenderSystem.getShaderColor()[3];
+        float globalAlpha = PhazeGfx.getShaderColor()[3];
 
         Matrix4f matrix = shape.getMatrix().last().pose();
         Vector3f basePos = matrix.transformPosition(shape.getX(), shape.getY(), 0, SCRATCH_BASE_POS).mul(scale);

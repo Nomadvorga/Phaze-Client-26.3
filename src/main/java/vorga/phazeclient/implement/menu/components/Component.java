@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.menu.components;
 
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public interface Component {
-    void render(GuiGraphics context, int mouseX, int mouseY, float delta);
+    void render(PhazeGraphics context, int mouseX, int mouseY, float delta);
 
     void tick();
 

@@ -1,6 +1,7 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
@@ -37,8 +38,8 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
 @Mixin(AbstractWidget.class)
 public abstract class ClickableWidgetMixin {
 
-    @Inject(method = "render", at = @At("TAIL"))
-    private void phaze$cursorRequestHand(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void phaze$cursorRequestHand(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;
         }
@@ -66,8 +67,7 @@ public abstract class ClickableWidgetMixin {
     }
 
     @Inject(method = "mouseDragged", at = @At("HEAD"))
-    private void phaze$cursorOnDrag(double mouseX, double mouseY,
-                                    int button, double deltaX, double deltaY,
+    private void phaze$cursorOnDrag(MouseButtonEvent event, double deltaX, double deltaY,
                                     CallbackInfoReturnable<Boolean> cir) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;

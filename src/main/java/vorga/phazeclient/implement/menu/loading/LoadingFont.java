@@ -4,19 +4,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.platform.TextureUtil;
-import com.mojang.blaze3d.systems.RenderSystem;
-import org.lwjgl.system.MemoryUtil;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import vorga.phazeclient.api.system.gfx.PhazeTextures;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
-
-import static org.lwjgl.opengl.GL32C.*;
 
 /** The two fixed word meshes in em units, backed by independently owned atlas textures. */
 final class LoadingFont {
@@ -30,7 +26,7 @@ final class LoadingFont {
     final float range;
     final int atlasWidth;
     final int atlasHeight;
-    private int texture;
+    private DynamicTexture texture;
 
     private LoadingFont(JsonObject data, String word) {
         JsonObject atlas = data.getAsJsonObject("atlas");
@@ -99,64 +95,29 @@ final class LoadingFont {
         } catch (RuntimeException | IOException exception) {
             throw new IOException("Cannot read bootstrap MSDF metadata " + base + ".json", exception);
         }
-        try (InputStream stream = BootstrapLoadingRenderer.resource(base + ".png");
-             NativeImage image = NativeImage.read(NativeImage.Format.RGBA, stream)) {
+        NativeImage image = null;
+        try (InputStream stream = BootstrapLoadingRenderer.resource(base + ".png")) {
+            image = NativeImage.read(stream);
             if (image.getWidth() != font.atlasWidth || image.getHeight() != font.atlasHeight) {
                 throw new IOException("Atlas dimensions disagree with JSON: " + base);
             }
-            ByteBuffer pixels = MemoryUtil.memAlloc(Math.multiplyExact(Math.multiplyExact(font.atlasWidth, font.atlasHeight), 4));
-            try {
-                // Do not use NativeImage.upload(): it changes Minecraft's cached GL state.
-                for (int y = 0; y < font.atlasHeight; y++) {
-                    for (int x = 0; x < font.atlasWidth; x++) {
-                        int argb = image.getPixel(x, y);
-                        pixels.put((byte) (argb >>> 16)).put((byte) (argb >>> 8))
-                                .put((byte) argb).put((byte) (argb >>> 24));
-                    }
-                }
-                pixels.flip();
-                font.texture = TextureUtil.generateTextureId();
-                if (font.texture == 0) throw new IOException("Cannot allocate bootstrap atlas " + base);
-                // Keep Minecraft's texture-unit cache in sync. The bootstrap
-                // atlas lives on a reserved unit, away from Minecraft's
-                // primary block/item sampler on unit 0.
-                RenderSystem.activeTexture(LoadingGlState.ATLAS_TEXTURE_UNIT);
-                RenderSystem.bindTexture(font.texture);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-                glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-                glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-                glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-                glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
-                glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
-                // Linear RGBA8 is essential: sRGB decoding would corrupt the distance field.
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, font.atlasWidth, font.atlasHeight,
-                        0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-                if (glGetTexLevelParameteri(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH) != font.atlasWidth) {
-                    throw new IOException("OpenGL did not allocate bootstrap atlas " + base);
-                }
-            } finally {
-                MemoryUtil.memFree(pixels);
-            }
+            // Linear RGBA8 is essential: sRGB decoding would corrupt the distance field.
+            font.texture = PhazeTextures.dynamic("Phaze loading atlas " + name, image, true, true);
             return font;
         } catch (RuntimeException | IOException | Error exception) {
-            font.close();
+            if (font.texture != null) font.close();
+            else if (image != null) image.close();
             throw new IOException("Cannot upload bootstrap MSDF atlas " + base + ".png", exception);
         }
     }
 
-    int texture() {
+    DynamicTexture texture() {
         return texture;
     }
 
     void close() {
-        // Deletion also invalidates GlStateManager's cached bindings on every unit.
-        // A raw delete can make a later bind of a reused GL name incorrectly a no-op.
-        if (texture != 0) TextureUtil.releaseTextureId(texture);
-        texture = 0;
+        if (texture != null) texture.close();
+        texture = null;
     }
 
     private static float value(JsonObject object, String name) {

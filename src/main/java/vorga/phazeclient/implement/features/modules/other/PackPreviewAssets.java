@@ -1,5 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import vorga.phazeclient.api.system.gfx.PhazeTextures;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -30,7 +31,6 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.VanillaPackResources;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.IoSupplier;
 
@@ -72,10 +72,21 @@ public final class PackPreviewAssets {
             throw new IllegalArgumentException("client and packId are required");
         }
         return new LoadRequest(client, packId, client.getResourcePackRepository().getPack(packId),
-                client.getVanillaPackResources());
+                client.getVanillaPackResources().fullResources());
     }
 
-    record LoadRequest(Minecraft client, String packId, Pack profile, VanillaPackResources vanilla) {
+    /**
+     * The profile's resources as one pack. A file or folder pack opens as a single entry; only the built-in pack
+     * opens as several layers, and {@code vanilla} is the view over all of them.
+     */
+    private static PackResources open(Pack profile, PackResources vanilla) {
+        List<PackResources> layers = profile.open().toList();
+        if (layers.size() == 1) return layers.get(0);
+        for (PackResources layer : layers) layer.close();
+        return layers.isEmpty() ? null : vanilla;
+    }
+
+    record LoadRequest(Minecraft client, String packId, Pack profile, PackResources vanilla) {
         Prepared decode(BooleanSupplier cancelled) {
             Loader loader = new Loader(client, packId, vanilla, cancelled);
             PackResources pack = null;
@@ -83,7 +94,7 @@ public final class PackPreviewAssets {
                 loader.checkCancelled();
                 if (profile != null) {
                     try {
-                        pack = profile.open();
+                        pack = open(profile, vanilla);
                     } catch (CancellationException e) {
                         throw e;
                     } catch (RuntimeException e) {
@@ -136,7 +147,7 @@ public final class PackPreviewAssets {
                 if (bytes + size > maxBytes) break;
                 DynamicTexture texture = null;
                 try {
-                    texture = new DynamicTexture(image);
+                    texture = PhazeTextures.dynamic("Phaze pack preview", image);
                     data.client.getTextureManager().register(data.owned.get(uploaded), texture);
                 } catch (RuntimeException | Error e) {
                     if (texture != null) {
@@ -268,7 +279,7 @@ public final class PackPreviewAssets {
     private static final class Loader {
         private final Minecraft client;
         private final String packId;
-        private final VanillaPackResources vanilla;
+        private final PackResources vanilla;
         private final BooleanSupplier cancelled;
         private final String texturePrefix = "pack_preview_assets/" + SERIAL.incrementAndGet() + "/";
         private final TreeMap<Identifier, IoSupplier<InputStream>> resources = new TreeMap<>(Comparator.comparing(Identifier::toString));
@@ -285,7 +296,7 @@ public final class PackPreviewAssets {
         private boolean lightmap;
         private boolean sounds;
 
-        private Loader(Minecraft client, String packId, VanillaPackResources vanilla, BooleanSupplier cancelled) {
+        private Loader(Minecraft client, String packId, PackResources vanilla, BooleanSupplier cancelled) {
             this.client = client;
             this.packId = packId;
             this.vanilla = vanilla;

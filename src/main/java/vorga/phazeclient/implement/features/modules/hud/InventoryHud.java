@@ -89,7 +89,7 @@ public final class InventoryHud extends RectHudModule {
      * (bottom-right). Mirrors {@code drawInventoryHud}'s row-major
      * iteration. Stacks are kept by identity reference - we only
      * read {@link ItemStack#isEmpty()} / {@link ItemStack#getCount()} /
-     * {@link net.minecraft.client.gui.GuiGraphics#renderItem} from
+     * {@link vorga.phazeclient.api.system.gfx.PhazeGraphics#renderItem} from
      * them, all of which tolerate concurrent reads against the same
      * instance.
      *
@@ -115,7 +115,7 @@ public final class InventoryHud extends RectHudModule {
         if (mc == null || mc.player == null) {
             return;
         }
-        int tick = mc.gui != null ? mc.gui.getGuiTicks() : 0;
+        int tick = mc.gui != null ? mc.gui.hud.getGuiTicks() : 0;
         if (tick == lastSnapshotTick) {
             return;
         }
@@ -123,7 +123,7 @@ public final class InventoryHud extends RectHudModule {
         LocalPlayer player = mc.player;
         Inventory inv = player.getInventory();
         for (int i = 0; i < 27; i++) {
-            ItemStack stack = inv.items.get(9 + i);
+            ItemStack stack = inv.getNonEquipmentItems().get(9 + i);
             SNAPSHOT[i] = stack;
             OVERLAY_FLAGS[i] = computeOverlayFlag(stack, mc, player);
         }

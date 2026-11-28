@@ -1,7 +1,7 @@
 package vorga.phazeclient.base.util.other;
 
 import lombok.experimental.UtilityClass;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.font.Fonts;
 import vorga.phazeclient.base.QuickImports;
 
@@ -33,62 +33,62 @@ public class StringUtil implements QuickImports {
     private static Map<Integer, String> buildSpecialKeyNames() {
         Map<Integer, String> m = new HashMap<>();
         // Whitespace / line breaks
-        m.put(GLFW.GLFW_KEY_SPACE, "SPACE");
-        m.put(GLFW.GLFW_KEY_ENTER, "ENTER");
-        m.put(GLFW.GLFW_KEY_TAB, "TAB");
-        m.put(GLFW.GLFW_KEY_BACKSPACE, "BACKSPACE");
-        m.put(GLFW.GLFW_KEY_ESCAPE, "ESC");
+        m.put(KeyCodes.KEY_SPACE, "SPACE");
+        m.put(KeyCodes.KEY_ENTER, "ENTER");
+        m.put(KeyCodes.KEY_TAB, "TAB");
+        m.put(KeyCodes.KEY_BACKSPACE, "BACKSPACE");
+        m.put(KeyCodes.KEY_ESCAPE, "ESC");
         // Editing
-        m.put(GLFW.GLFW_KEY_INSERT, "INSERT");
-        m.put(GLFW.GLFW_KEY_DELETE, "DELETE");
-        m.put(GLFW.GLFW_KEY_HOME, "HOME");
-        m.put(GLFW.GLFW_KEY_END, "END");
-        m.put(GLFW.GLFW_KEY_PAGE_UP, "PG UP");
-        m.put(GLFW.GLFW_KEY_PAGE_DOWN, "PG DN");
+        m.put(KeyCodes.KEY_INSERT, "INSERT");
+        m.put(KeyCodes.KEY_DELETE, "DELETE");
+        m.put(KeyCodes.KEY_HOME, "HOME");
+        m.put(KeyCodes.KEY_END, "END");
+        m.put(KeyCodes.KEY_PAGE_UP, "PG UP");
+        m.put(KeyCodes.KEY_PAGE_DOWN, "PG DN");
         // Arrows
-        m.put(GLFW.GLFW_KEY_LEFT, "LEFT");
-        m.put(GLFW.GLFW_KEY_RIGHT, "RIGHT");
-        m.put(GLFW.GLFW_KEY_UP, "UP");
-        m.put(GLFW.GLFW_KEY_DOWN, "DOWN");
+        m.put(KeyCodes.KEY_LEFT, "LEFT");
+        m.put(KeyCodes.KEY_RIGHT, "RIGHT");
+        m.put(KeyCodes.KEY_UP, "UP");
+        m.put(KeyCodes.KEY_DOWN, "DOWN");
         // Locks + sys
-        m.put(GLFW.GLFW_KEY_CAPS_LOCK, "CAPS");
-        m.put(GLFW.GLFW_KEY_SCROLL_LOCK, "SCROLL");
-        m.put(GLFW.GLFW_KEY_NUM_LOCK, "NUM LOCK");
-        m.put(GLFW.GLFW_KEY_PRINT_SCREEN, "PRT SC");
-        m.put(GLFW.GLFW_KEY_PAUSE, "PAUSE");
-        m.put(GLFW.GLFW_KEY_MENU, "MENU");
+        m.put(KeyCodes.KEY_CAPS_LOCK, "CAPS");
+        m.put(KeyCodes.KEY_SCROLL_LOCK, "SCROLL");
+        m.put(KeyCodes.KEY_NUM_LOCK, "NUM LOCK");
+        m.put(KeyCodes.KEY_PRINT_SCREEN, "PRT SC");
+        m.put(KeyCodes.KEY_PAUSE, "PAUSE");
+        m.put(KeyCodes.KEY_MENU, "MENU");
         // Modifiers (the whole reason this rewrite exists - default
         // glfwGetKeyName returns null for these, so users saw "KEY_342").
-        m.put(GLFW.GLFW_KEY_LEFT_SHIFT, "LSHIFT");
-        m.put(GLFW.GLFW_KEY_LEFT_CONTROL, "LCTRL");
-        m.put(GLFW.GLFW_KEY_LEFT_ALT, "LALT");
-        m.put(GLFW.GLFW_KEY_LEFT_SUPER, "LSUPER");
-        m.put(GLFW.GLFW_KEY_RIGHT_SHIFT, "RSHIFT");
-        m.put(GLFW.GLFW_KEY_RIGHT_CONTROL, "RCTRL");
-        m.put(GLFW.GLFW_KEY_RIGHT_ALT, "RALT");
-        m.put(GLFW.GLFW_KEY_RIGHT_SUPER, "RSUPER");
+        m.put(KeyCodes.KEY_LEFT_SHIFT, "LSHIFT");
+        m.put(KeyCodes.KEY_LEFT_CONTROL, "LCTRL");
+        m.put(KeyCodes.KEY_LEFT_ALT, "LALT");
+        m.put(KeyCodes.KEY_LEFT_SUPER, "LSUPER");
+        m.put(KeyCodes.KEY_RIGHT_SHIFT, "RSHIFT");
+        m.put(KeyCodes.KEY_RIGHT_CONTROL, "RCTRL");
+        m.put(KeyCodes.KEY_RIGHT_ALT, "RALT");
+        m.put(KeyCodes.KEY_RIGHT_SUPER, "RSUPER");
         // Punctuation (hard-coded so we never fall through to
         // glfwGetKeyName on a non-Latin layout where it would return
         // Cyrillic or similar). Values match the US QWERTY printable.
-        m.put(GLFW.GLFW_KEY_APOSTROPHE, "'");
-        m.put(GLFW.GLFW_KEY_COMMA, ",");
-        m.put(GLFW.GLFW_KEY_MINUS, "-");
-        m.put(GLFW.GLFW_KEY_PERIOD, ".");
-        m.put(GLFW.GLFW_KEY_SLASH, "/");
-        m.put(GLFW.GLFW_KEY_SEMICOLON, ";");
-        m.put(GLFW.GLFW_KEY_EQUAL, "=");
-        m.put(GLFW.GLFW_KEY_LEFT_BRACKET, "[");
-        m.put(GLFW.GLFW_KEY_BACKSLASH, "\\");
-        m.put(GLFW.GLFW_KEY_RIGHT_BRACKET, "]");
-        m.put(GLFW.GLFW_KEY_GRAVE_ACCENT, "`");
+        m.put(KeyCodes.KEY_APOSTROPHE, "'");
+        m.put(KeyCodes.KEY_COMMA, ",");
+        m.put(KeyCodes.KEY_MINUS, "-");
+        m.put(KeyCodes.KEY_PERIOD, ".");
+        m.put(KeyCodes.KEY_SLASH, "/");
+        m.put(KeyCodes.KEY_SEMICOLON, ";");
+        m.put(KeyCodes.KEY_EQUAL, "=");
+        m.put(KeyCodes.KEY_LEFT_BRACKET, "[");
+        m.put(KeyCodes.KEY_BACKSLASH, "\\");
+        m.put(KeyCodes.KEY_RIGHT_BRACKET, "]");
+        m.put(KeyCodes.KEY_GRAVE_ACCENT, "`");
         // Numpad operators / non-digit numpad keys
-        m.put(GLFW.GLFW_KEY_KP_DECIMAL, "NP .");
-        m.put(GLFW.GLFW_KEY_KP_DIVIDE, "NP /");
-        m.put(GLFW.GLFW_KEY_KP_MULTIPLY, "NP *");
-        m.put(GLFW.GLFW_KEY_KP_SUBTRACT, "NP -");
-        m.put(GLFW.GLFW_KEY_KP_ADD, "NP +");
-        m.put(GLFW.GLFW_KEY_KP_ENTER, "NP ENT");
-        m.put(GLFW.GLFW_KEY_KP_EQUAL, "NP =");
+        m.put(KeyCodes.KEY_KP_DECIMAL, "NP .");
+        m.put(KeyCodes.KEY_KP_DIVIDE, "NP /");
+        m.put(KeyCodes.KEY_KP_MULTIPLY, "NP *");
+        m.put(KeyCodes.KEY_KP_SUBTRACT, "NP -");
+        m.put(KeyCodes.KEY_KP_ADD, "NP +");
+        m.put(KeyCodes.KEY_KP_ENTER, "NP ENT");
+        m.put(KeyCodes.KEY_KP_EQUAL, "NP =");
         return m;
     }
 
@@ -137,21 +137,21 @@ public class StringUtil implements QuickImports {
 
         // A-Z / 0-9 via direct ASCII mapping - forces English glyphs even
         // when the OS keyboard layout would paint a different character.
-        if (key >= GLFW.GLFW_KEY_A && key <= GLFW.GLFW_KEY_Z) {
+        if (key >= KeyCodes.KEY_A && key <= KeyCodes.KEY_Z) {
             return String.valueOf((char) key);
         }
-        if (key >= GLFW.GLFW_KEY_0 && key <= GLFW.GLFW_KEY_9) {
+        if (key >= KeyCodes.KEY_0 && key <= KeyCodes.KEY_9) {
             return String.valueOf((char) key);
         }
 
         // F1..F25 - contiguous block, just offset off F1's code.
-        if (key >= GLFW.GLFW_KEY_F1 && key <= GLFW.GLFW_KEY_F25) {
-            return "F" + (key - GLFW.GLFW_KEY_F1 + 1);
+        if (key >= KeyCodes.KEY_F1 && key <= KeyCodes.KEY_F25) {
+            return "F" + (key - KeyCodes.KEY_F1 + 1);
         }
 
         // Numpad digits
-        if (key >= GLFW.GLFW_KEY_KP_0 && key <= GLFW.GLFW_KEY_KP_9) {
-            return "NP " + (key - GLFW.GLFW_KEY_KP_0);
+        if (key >= KeyCodes.KEY_KP_0 && key <= KeyCodes.KEY_KP_9) {
+            return "NP " + (key - KeyCodes.KEY_KP_0);
         }
 
         // Named keys (modifiers, navigation, punctuation, numpad ops...)

@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.category;
 
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.Module;
@@ -92,7 +92,7 @@ public class CategoryComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         MenuScreen menuScreen = MenuScreen.INSTANCE;
 
         this.mouseX = mouseX;
@@ -258,7 +258,7 @@ public class CategoryComponent extends AbstractComponent {
         return super.charTyped(chr, modifiers);
     }
 
-    private void drawCategoryTab(GuiGraphics context, PoseStack matrix, int mouseX, int mouseY) {
+    private void drawCategoryTab(PhazeGraphics context, PoseStack matrix, int mouseX, int mouseY) {
         boolean isSelected = MenuScreen.INSTANCE.getCategory() == category;
         selectionAnimation.setDirection(isSelected ? Direction.FORWARDS : Direction.BACKWARDS);
 
@@ -431,7 +431,7 @@ public class CategoryComponent extends AbstractComponent {
         return false;
     }
 
-    private void renderTooltips(GuiGraphics context) {
+    private void renderTooltips(PhazeGraphics context) {
         ModuleDescriptionComponent descriptionComponent = MenuScreen.INSTANCE.getModuleDescriptionComponent();
         if (descriptionComponent != null) {
             descriptionComponent.hide();

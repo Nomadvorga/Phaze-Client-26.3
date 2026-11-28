@@ -1,11 +1,10 @@
 package vorga.phazeclient.mixins;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.player.PlayerModel;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.CapeLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
@@ -41,10 +40,10 @@ public abstract class CapeFeatureRendererMixin
         super(context);
     }
 
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "submit", at = @At("HEAD"), cancellable = true)
     private void phaze$renderCape(
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
+            SubmitNodeCollector collector,
             int light,
             AvatarRenderState state,
             float limbAngle,
@@ -66,14 +65,12 @@ public abstract class CapeFeatureRendererMixin
             if (wavy) {
                 matrices.pushPose();
                 getParentModel().body.translateAndRotate(matrices);
-                WavyCapeRenderer.renderWavyCape(matrices, vertexConsumers, texture, light, state);
+                WavyCapeRenderer.renderWavyCape(matrices, collector, texture, light, state);
                 matrices.popPose();
             } else {
                 matrices.pushPose();
-                VertexConsumer vertices = vertexConsumers.getBuffer(RenderType.entitySolid(texture));
-                getParentModel().copyPropertiesTo(model);
-                model.setupAnim(state);
-                model.renderToBuffer(matrices, vertices, light, OverlayTexture.NO_OVERLAY);
+                collector.submitModel(model, state, matrices, RenderTypes.entitySolid(texture), light,
+                        OverlayTexture.NO_OVERLAY, state.outlineColor);
                 matrices.popPose();
             }
             return;
@@ -82,11 +79,11 @@ public abstract class CapeFeatureRendererMixin
         // 2. Vanilla / Official Cape with WavyCapes enabled
         if (wavy) {
             PlayerSkin skinTextures = state.skin;
-            if (skinTextures != null && skinTextures.capeTexture() != null) {
+            if (skinTextures != null && skinTextures.cape() != null) {
                 ci.cancel();
                 matrices.pushPose();
                 getParentModel().body.translateAndRotate(matrices);
-                WavyCapeRenderer.renderWavyCape(matrices, vertexConsumers, skinTextures.capeTexture(), light, state);
+                WavyCapeRenderer.renderWavyCape(matrices, collector, skinTextures.cape().texturePath(), light, state);
                 matrices.popPose();
             }
         }

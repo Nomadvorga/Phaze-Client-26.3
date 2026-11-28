@@ -1,7 +1,8 @@
 package vorga.phazeclient.mixins;
 
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.KeyboardHandler;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -37,7 +38,7 @@ import vorga.phazeclient.implement.features.modules.other.Zoom;
  *       let one cancellation block another module from observing
  *       the same key tick - bad for binds that need to coexist
  *       (e.g. Zoom + Binds on different keys).</li>
- *   <li>{@code ChunkAnimatorReset} hooks {@code processF3(I)Z} -
+ *   <li>{@code ChunkAnimatorReset} hooks {@code handleDebugKeys} -
  *       a different vanilla method - and uses
  *       {@code CallbackInfoReturnable<Boolean>}, which is
  *       structurally incompatible with the other handlers' {@code
@@ -52,7 +53,7 @@ import vorga.phazeclient.implement.features.modules.other.Zoom;
  * its own state - so the undefined order is fine. The only
  * cross-module interaction is "did one of them cancel?", and
  * that's a one-way signal: if AutoSwap or Zoom cancels, vanilla
- * doesn't run the rest of {@code onKey} but the other HEAD
+ * doesn't run the rest of {@code keyPress} but the other HEAD
  * injectors have already fired.
  */
 @Mixin(KeyboardHandler.class)
@@ -62,7 +63,9 @@ public abstract class KeyboardMixin {
      *  trigger. Not cancellable - the action is a chat-side-effect,
      *  not a keymap replacement. */
     @Inject(method = "keyPress", at = @At("HEAD"))
-    private void phaze$onKeyAucHelper(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
+    private void phaze$onKeyAucHelper(long window, int rawAction, KeyEvent event, CallbackInfo ci) {
+        int key = KeyCodes.fromScancode(event.key());
+        int action = KeyCodes.fromAction(rawAction);
         AucHelper.getInstance().onBindPressed(key, action);
     }
 
@@ -70,12 +73,14 @@ public abstract class KeyboardMixin {
      *  swap and CANCELS the vanilla key dispatch so the bind key
      *  doesn't double-fire its normal binding. */
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
-    private void phaze$onKeyAutoSwap(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
+    private void phaze$onKeyAutoSwap(long window, int rawAction, KeyEvent event, CallbackInfo ci) {
+        int key = KeyCodes.fromScancode(event.key());
+        int action = KeyCodes.fromAction(rawAction);
         if (!AutoSwap.getInstance().isEnabled() || !AutoSwap.getInstance().canActivateInGame()) {
             return;
         }
         int bindKey = AutoSwap.getInstance().keybind.getKey();
-        if (bindKey == key && bindKey != GLFW.GLFW_KEY_UNKNOWN && action == GLFW.GLFW_PRESS) {
+        if (bindKey == key && bindKey != KeyCodes.KEY_UNKNOWN && action == KeyCodes.PRESS) {
             AutoSwap.getInstance().activateDirectSwap();
             ci.cancel();
         }
@@ -86,21 +91,27 @@ public abstract class KeyboardMixin {
      *  a chat message is a side effect, the user's other binds on
      *  the same key (rare, but allowed) should still fire. */
     @Inject(method = "keyPress", at = @At("HEAD"))
-    private void phaze$onKeyBinds(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
+    private void phaze$onKeyBinds(long window, int rawAction, KeyEvent event, CallbackInfo ci) {
+        int key = KeyCodes.fromScancode(event.key());
+        int action = KeyCodes.fromAction(rawAction);
         Binds.getInstance().onKey(key, action);
     }
 
     /** FastSwap: item-specific hotkeys that jump to the first
      *  matching stack already present in the hotbar. */
     @Inject(method = "keyPress", at = @At("HEAD"))
-    private void phaze$onKeyFastSwap(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
+    private void phaze$onKeyFastSwap(long window, int rawAction, KeyEvent event, CallbackInfo ci) {
+        int key = KeyCodes.fromScancode(event.key());
+        int action = KeyCodes.fromAction(rawAction);
         FastSwap.getInstance().onKey(key, action);
     }
 
     /** ElytraUtility: forwards every key edge to the module's bind
      *  state machine. */
     @Inject(method = "keyPress", at = @At("HEAD"))
-    private void phaze$onKeyElytraUtility(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
+    private void phaze$onKeyElytraUtility(long window, int rawAction, KeyEvent event, CallbackInfo ci) {
+        int key = KeyCodes.fromScancode(event.key());
+        int action = KeyCodes.fromAction(rawAction);
         ElytraUtility module = ElytraUtility.getInstance();
         if (module == null) {
             return;
@@ -115,7 +126,9 @@ public abstract class KeyboardMixin {
      * keybind shares it).
      */
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
-    private void phaze$onKeyZoom(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
+    private void phaze$onKeyZoom(long window, int rawAction, KeyEvent event, CallbackInfo ci) {
+        int key = KeyCodes.fromScancode(event.key());
+        int action = KeyCodes.fromAction(rawAction);
         FreeLook freeLook = FreeLook.getInstance();
         if (freeLook != null && freeLook.isEnabled()) {
             freeLook.onBindStateChanged(key, action);
@@ -127,7 +140,7 @@ public abstract class KeyboardMixin {
         }
 
         int bindKey = Zoom.getInstance().keybind.getKey();
-        if (bindKey == key && bindKey != GLFW.GLFW_KEY_UNKNOWN) {
+        if (bindKey == key && bindKey != KeyCodes.KEY_UNKNOWN) {
             // Block zoom activation while any GUI is open. Without
             // this guard the user could press the bind inside the
             // chat, our own menu, the inventory, or even on Esc
@@ -139,8 +152,8 @@ public abstract class KeyboardMixin {
             // semantics already implemented in {@link
             // vorga.phazeclient.mixins.ScreenOpenMixin}).
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-            boolean inGui = mc != null && mc.screen != null;
-            if (action == GLFW.GLFW_PRESS) {
+            boolean inGui = mc != null && mc.gui.screen() != null;
+            if (action == KeyCodes.PRESS) {
                 if (Zoom.getInstance().isEnabled() && !inGui) {
                     if (Zoom.getInstance().isHold()) {
                         Zoom.setZoomActive(true);
@@ -149,7 +162,7 @@ public abstract class KeyboardMixin {
                     }
                 }
                 ci.cancel();
-            } else if (action == GLFW.GLFW_RELEASE) {
+            } else if (action == KeyCodes.RELEASE) {
                 if (Zoom.getInstance().isEnabled() && Zoom.getInstance().isHold() && !inGui) {
                     Zoom.setZoomActive(false);
                 }
@@ -160,20 +173,20 @@ public abstract class KeyboardMixin {
 
     /**
      * ChunkAnimator F3+A reset hook. Different target method
-     * ({@code processF3(I)Z}) and different return signal
+     * ({@code handleDebugKeys}) and different return signal
      * ({@code CallbackInfoReturnable<Boolean>}), so it shares the
-     * file but not the injector with the {@code onKey} handlers
+     * file but not the injector with the {@code keyPress} handlers
      * above. Mixin merges all of them into the same transformed
      * Keyboard class regardless.
      */
     @Inject(
-            method = "handleDebugKeys(I)Z",
+            method = "handleDebugKeys(Lnet/minecraft/client/input/KeyEvent;)Z",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/LevelRenderer;allChanged()V"
+                    target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;allChanged()V"
             )
     )
-    private void phaze$chunkAnimatorOnF3A(int key, CallbackInfoReturnable<Boolean> cir) {
+    private void phaze$chunkAnimatorOnF3A(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
         ChunkAnimator.getInstance().onF3AReload();
     }
 }

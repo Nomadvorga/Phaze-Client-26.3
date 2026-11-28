@@ -25,9 +25,10 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
  * </ul>
  *
  * <p>Logic mirrors the upstream {@code padej.soup.other.AspectRatio}
- * port. The projection-matrix override itself lives in
- * {@link vorga.phazeclient.mixins.GameRendererAspectRatioMixin} which
- * calls {@link #getRatio()} once per projection-matrix recomputation.
+ * port. The projection overrides live in
+ * {@link vorga.phazeclient.mixins.CameraMixin} (world and culling) and
+ * {@link vorga.phazeclient.mixins.GameRendererMixin} (held item), which
+ * call {@link #getRatio()} when those projections are set up.
  */
 public final class AspectRatio extends Module {
     private static final AspectRatio INSTANCE = new AspectRatio();

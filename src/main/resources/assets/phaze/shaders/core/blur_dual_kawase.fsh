@@ -1,13 +1,17 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-in vec2 texCoord;
+layout(location = 0) in vec2 texCoord;
 
 uniform sampler2D Sampler0;
-uniform vec2 TexelSize;
-uniform float Offset;
-uniform int Downsample;
+// std140 without padding holes: Blur passes these values in this order.
+layout(std140) uniform PhazeParams {
+    vec2 TexelSize;
+    float Offset;
+    int Downsample;
+};
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 vec3 sampleDown(vec2 uv, vec2 o) {
     // 5-tap weighted downsample, smooth and cheap.

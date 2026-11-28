@@ -3,17 +3,15 @@ package vorga.phazeclient.base.util;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -50,12 +48,20 @@ public final class PhazeBadgeUtil {
      * our own keeps the slot's width fixed under server resource packs that resize spaces, and
      * lets a rendered line say by itself whether, and which, badge it carries.
      */
-    public static final Identifier BADGE_FONT = Identifier.fromNamespaceAndPath("phaze", "badge");
+    public static final FontDescription BADGE_FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath("phaze", "badge"));
     public static final int NO_BADGE = 0;
     public static final int USER_BADGE = 1;
     public static final int CODE_BADGE = 2;
     private static final char USER_MARK = '\uE000';
     private static final char CODE_MARK = '\uE001';
+    /**
+     * The slot of a world nametag, where nothing can be drawn over the text afterwards: the badge is a glyph of
+     * the font itself. {@code textures/font/world_badges.png} holds the 16px user and code badges one texel
+     * (half a unit) further left, which puts the icon where it sits in the slot and makes the glyph advance by 8.
+     */
+    private static final char WORLD_USER_MARK = '\uE002';
+    private static final char WORLD_CODE_MARK = '\uE003';
+    private static final Pattern SLOT_MARKS = Pattern.compile("[\\uE000-\\uE003]");
     private static final Pattern LEADING_TAGS = Pattern.compile("^(?:\\[[^\\]]*]\\s*)+");
     /** Render-thread scratch for {@link #badgeAt}, so the per-frame check allocates nothing. */
     private static int firstMark;
@@ -106,6 +112,17 @@ public final class PhazeBadgeUtil {
             prefixed.append(Component.literal(" ".repeat(extraSpaces)));
         }
         return prefixed.append(text);
+    }
+
+    /** {@link #withBadge} for a nametag in the world, where the slot draws the badge itself, unshadowed. */
+    public static Component withWorldBadge(Component text, boolean codeBadge) {
+        if (text == null || hasBadge(text)) {
+            return text;
+        }
+        Style style = Style.EMPTY.withFont(BADGE_FONT).withColor(0xFFFFFF).withoutShadow();
+        return Component.empty()
+                .append(Component.literal(String.valueOf(codeBadge ? WORLD_CODE_MARK : WORLD_USER_MARK)).setStyle(style))
+                .append(text);
     }
 
     /**
@@ -228,11 +245,11 @@ public final class PhazeBadgeUtil {
         return (color & 0xFF000000) | 0x00FFFFFF;
     }
 
-    public static void drawGuiBadge(GuiGraphics context, float x, float y, float size, int color) {
+    public static void drawGuiBadge(PhazeGraphics context, float x, float y, float size, int color) {
         drawGuiBadge(context, x, y, size, color, false);
     }
 
-    public static void drawGuiBadge(GuiGraphics context, float x, float y, float size, int color, boolean codeBadge) {
+    public static void drawGuiBadge(PhazeGraphics context, float x, float y, float size, int color, boolean codeBadge) {
         Minecraft client = Minecraft.getInstance();
         float guiScale = client == null ? 1.0F : (float) client.getWindow().getGuiScale();
         PoseStack matrices = context.pose();
@@ -262,7 +279,7 @@ public final class PhazeBadgeUtil {
                 .translate(0.0F, 0.0F, center.z)
                 .scale(1.0F / guiScale, 1.0F / guiScale, 1.0F);
         context.blit(
-                RenderType::guiTextured,
+                PhazeGraphics.Layer.TEXTURED,
                 texture.id(),
                 left,
                 top,
@@ -279,41 +296,28 @@ public final class PhazeBadgeUtil {
         matrices.popPose();
     }
 
-    public static void drawChatBadgeAsText(GuiGraphics context, Font renderer, float x, float y, int color) {
+    public static void drawChatBadgeAsText(PhazeGraphics context, Font renderer, float x, float y, int color) {
         drawChatBadgeAsText(context, renderer, x, y, color, false);
     }
 
     public static void drawChatBadgeAsText(
-            GuiGraphics context, Font renderer, float x, float y, int color, boolean codeBadge
+            PhazeGraphics context, Font renderer, float x, float y, int color, boolean codeBadge
     ) {
         float size = renderer == null ? 8.0F : Math.max(8.0F, renderer.lineHeight - 1.0F);
         drawGuiBadge(context, Math.round(x), Math.round(y + 1.0F), size, color, codeBadge);
     }
 
-    public static void drawWorldBadge(
-            Matrix4f matrix,
-            MultiBufferSource vertexConsumers,
-            Font.DisplayMode layerType,
-            float x,
-            float y,
-            float size,
-            int light,
-            int color,
-            boolean codeBadge
-    ) {
-        VertexConsumer vertexConsumer = vertexConsumers.getBuffer(resolveTextRenderLayer(layerType, codeBadge));
-        int badgeColor = badgeColor(color);
-        vertexConsumer.addVertex(matrix, x, y, 0.0F).setColor(badgeColor).setUv(0.0F, 0.0F).setLight(light);
-        vertexConsumer.addVertex(matrix, x, y + size, 0.0F).setColor(badgeColor).setUv(0.0F, 1.0F).setLight(light);
-        vertexConsumer.addVertex(matrix, x + size, y + size, 0.0F).setColor(badgeColor).setUv(1.0F, 1.0F).setLight(light);
-        vertexConsumer.addVertex(matrix, x + size, y, 0.0F).setColor(badgeColor).setUv(1.0F, 0.0F).setLight(light);
-    }
-
     private static String stripBadgePadding(String text) {
-        if (text == null || (text.indexOf(USER_MARK) < 0 && text.indexOf(CODE_MARK) < 0)) {
-            return text;
+        if (text == null) {
+            return null;
         }
-        return text.replace(String.valueOf(USER_MARK), "").replace(String.valueOf(CODE_MARK), "");
+        for (int i = 0, length = text.length(); i < length; i++) {
+            char c = text.charAt(i);
+            if (c >= '\uE000' && c <= '\uE003') {
+                return SLOT_MARKS.matcher(text).replaceAll("");
+            }
+        }
+        return text;
     }
 
     private static MutableComponent badgeSlot(boolean codeBadge) {
@@ -372,22 +376,9 @@ public final class PhazeBadgeUtil {
         return c == '_' || Character.isLetterOrDigit(c);
     }
 
-    private static Identifier badgeIcon(boolean codeBadge) {
-        return codeBadge ? CODE_BADGE_ICON : BADGE_ICON;
-    }
-
     /** The badges carry their own colours: only the caller's alpha is applied. */
     private static int badgeColor(int color) {
         return alphaWhite(color);
-    }
-
-    private static RenderType resolveTextRenderLayer(Font.DisplayMode layerType, boolean codeBadge) {
-        Identifier icon = badgeIcon(codeBadge);
-        return switch (layerType) {
-            case SEE_THROUGH -> RenderType.textSeeThrough(icon);
-            case POLYGON_OFFSET -> RenderType.textPolygonOffset(icon);
-            case NORMAL -> RenderType.text(icon);
-        };
     }
 
     private record BadgeTexture(Identifier id, int size) {

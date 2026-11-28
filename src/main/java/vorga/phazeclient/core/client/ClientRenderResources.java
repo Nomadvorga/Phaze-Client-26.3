@@ -4,7 +4,6 @@ import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
-import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.hud.HudRenderLifecycle;
 import vorga.phazeclient.api.system.snapshot.CardSnapshotCache;
 import vorga.phazeclient.implement.features.modules.other.PackPreviewRenderer;
@@ -18,7 +17,6 @@ public final class ClientRenderResources {
     public static void close(Minecraft client) {
         if (client == null) return;
         clear(client);
-        client.execute(() -> release("MSDF text buffers", MsdfRenderer::close));
     }
 
     public static void clear(Minecraft client) {

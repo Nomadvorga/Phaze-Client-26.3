@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -141,23 +141,23 @@ final class MessengerTextField implements QuickImports {
 
     boolean keyPressed(int keyCode, int modifiers) {
         if (!focused) return false;
-        boolean control = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
-        if (control && keyCode == GLFW.GLFW_KEY_A) {
+        boolean control = (modifiers & KeyCodes.MOD_CONTROL) != 0;
+        if (control && keyCode == KeyCodes.KEY_A) {
             allSelected = !value.isEmpty();
             cursor = value.length();
             return true;
         }
-        if (control && keyCode == GLFW.GLFW_KEY_C) {
+        if (control && keyCode == KeyCodes.KEY_C) {
             if (allSelected) Minecraft.getInstance().keyboardHandler.setClipboard(value);
             return true;
         }
-        if (control && keyCode == GLFW.GLFW_KEY_V) {
+        if (control && keyCode == KeyCodes.KEY_V) {
             String clipboard = Minecraft.getInstance().keyboardHandler.getClipboard();
             if (clipboard != null) insert(clipboard.replace('\r', ' ').replace('\n', ' '));
             return true;
         }
         switch (keyCode) {
-            case GLFW.GLFW_KEY_BACKSPACE -> {
+            case KeyCodes.KEY_BACKSPACE -> {
                 invalid = false;
                 if (allSelected) clear();
                 else if (cursor > 0) {
@@ -167,7 +167,7 @@ final class MessengerTextField implements QuickImports {
                 }
                 return true;
             }
-            case GLFW.GLFW_KEY_DELETE -> {
+            case KeyCodes.KEY_DELETE -> {
                 invalid = false;
                 if (allSelected) clear();
                 else if (cursor < value.length()) {
@@ -175,22 +175,22 @@ final class MessengerTextField implements QuickImports {
                 }
                 return true;
             }
-            case GLFW.GLFW_KEY_LEFT -> {
+            case KeyCodes.KEY_LEFT -> {
                 allSelected = false;
                 if (cursor > 0) cursor = value.offsetByCodePoints(cursor, -1);
                 return true;
             }
-            case GLFW.GLFW_KEY_RIGHT -> {
+            case KeyCodes.KEY_RIGHT -> {
                 allSelected = false;
                 if (cursor < value.length()) cursor = value.offsetByCodePoints(cursor, 1);
                 return true;
             }
-            case GLFW.GLFW_KEY_HOME -> {
+            case KeyCodes.KEY_HOME -> {
                 allSelected = false;
                 cursor = 0;
                 return true;
             }
-            case GLFW.GLFW_KEY_END -> {
+            case KeyCodes.KEY_END -> {
                 allSelected = false;
                 cursor = value.length();
                 return true;

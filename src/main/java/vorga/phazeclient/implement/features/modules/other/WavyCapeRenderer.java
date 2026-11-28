@@ -5,14 +5,15 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
@@ -26,18 +27,27 @@ public final class WavyCapeRenderer {
     private static final float CAPE_HEIGHT = 1.0f;         // 1.0 block
     private static final float CAPE_DEPTH = 1.0f / 16.0f;  // vanilla/wavey depth
 
-    // Reusable matrices & vector scratch to guarantee zero allocations during render loop
-    private static final Matrix4f[] POSITION_MATRICES = new Matrix4f[PART_COUNT];
+    // Reusable vector scratch to guarantee zero allocations during render loop
     private static final Vector4f V_A = new Vector4f();
     private static final Vector4f V_B = new Vector4f();
     private static final Vector4f V_C = new Vector4f();
+    private static final Vector3f EMIT_POSITION = new Vector3f();
 
-    private static final Int2ObjectOpenHashMap<CapePhysicsSimulation> SIMULATIONS = new Int2ObjectOpenHashMap<>();
+    private static final Int2ObjectOpenHashMap<Cape> SIMULATIONS = new Int2ObjectOpenHashMap<>();
     private static long lastPurge = 0;
 
-    static {
-        for (int i = 0; i < PART_COUNT; i++) {
-            POSITION_MATRICES[i] = new Matrix4f();
+    /**
+     * A player's cloth state and the segment matrices of its last submission. The mesh is built when the
+     * frame is drawn, after other capes were submitted, so the matrices cannot be shared scratch.
+     */
+    private static final class Cape {
+        final CapePhysicsSimulation simulation = new CapePhysicsSimulation();
+        final Matrix4f[] segments = new Matrix4f[PART_COUNT];
+
+        Cape() {
+            for (int i = 0; i < PART_COUNT; i++) {
+                segments[i] = new Matrix4f();
+            }
         }
     }
 
@@ -46,7 +56,7 @@ public final class WavyCapeRenderer {
     /** Renders a cape as a continuous 16-segment cloth volume. */
     public static void renderWavyCape(
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
+            SubmitNodeCollector collector,
             Identifier texture,
             int light,
             AvatarRenderState state
@@ -72,7 +82,8 @@ public final class WavyCapeRenderer {
 
         // Physics 3D is the only cape simulation path. There is no Smooth
         // fallback or mode selector in the clean-room implementation.
-        CapePhysicsSimulation sim = SIMULATIONS.computeIfAbsent(state.id, id -> new CapePhysicsSimulation());
+        Cape cape = SIMULATIONS.computeIfAbsent(state.id, id -> new Cape());
+        CapePhysicsSimulation sim = cape.simulation;
 
         float forwardDelta = 0.0f;
         float verticalDelta = 0.0f;
@@ -120,33 +131,34 @@ public final class WavyCapeRenderer {
 
             float naturalWind = calculateNaturalWind(part, underwater, module);
 
-            matrices.mulPose(Axis.XP.rotationDegrees(6.0f + naturalWind));
-            matrices.mulPose(Axis.YP.rotationDegrees(180.0f));
+            matrices.rotate(Axis.XP.rotationDegrees(6.0f + naturalWind));
+            matrices.rotate(Axis.YP.rotationDegrees(180.0f));
 
             matrices.translate(-z / PART_COUNT, y / PART_COUNT, x / PART_COUNT);
             matrices.translate(0.0f, 0.48f / 16.0f, -0.48f / 16.0f);
             matrices.translate(0.0f, part * 1.0f / PART_COUNT, 0.0f);
-            matrices.mulPose(Axis.XP.rotationDegrees(-partRotation));
+            matrices.rotate(Axis.XP.rotationDegrees(-partRotation));
             matrices.translate(0.0f, -part * 1.0f / PART_COUNT, 0.0f);
             matrices.translate(0.0f, -0.48f / 16.0f, 0.48f / 16.0f);
 
-            POSITION_MATRICES[part].set(matrices.last().pose());
+            cape.segments[part].set(matrices.last().pose());
             matrices.popPose();
         }
 
-        VertexConsumer consumer = vertexConsumers.getBuffer(RenderType.entityCutoutNoCull(texture));
-        drawSmoothMesh(consumer, light, CAPE_DEPTH);
+        Matrix4f[] segments = cape.segments;
+        collector.submitCustomGeometry(matrices, RenderTypes.entityCutout(texture),
+                (pose, consumer) -> drawSmoothMesh(consumer, segments, light, CAPE_DEPTH));
     }
 
-    private static void drawSmoothMesh(VertexConsumer consumer, int light, float capeDepth) {
+    private static void drawSmoothMesh(VertexConsumer consumer, Matrix4f[] segments, int light, float capeDepth) {
         float texelU = 1.0f / 64.0f;
         float texelV = 1.0f / 32.0f;
         float halfW = CAPE_WIDTH / 2.0f;
 
         for (int part = 0; part < PART_COUNT; part++) {
             int prev = Math.max(part - 1, 0);
-            Matrix4f matPrev = POSITION_MATRICES[prev];
-            Matrix4f matCurr = POSITION_MATRICES[part];
+            Matrix4f matPrev = segments[prev];
+            Matrix4f matCurr = segments[part];
 
             float yTop = part * (CAPE_HEIGHT / PART_COUNT);
             float yBot = (part + 1) * (CAPE_HEIGHT / PART_COUNT);
@@ -264,10 +276,16 @@ public final class WavyCapeRenderer {
             nz = -nz;
         }
 
-        consumer.addVertex(matA, ax, ay, az).setColor(0xFFFFFFFF).setUv(au, av).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(nx, ny, nz);
-        consumer.addVertex(matB, bx, by, bz).setColor(0xFFFFFFFF).setUv(bu, bv).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(nx, ny, nz);
-        consumer.addVertex(matC, cx, cy, cz).setColor(0xFFFFFFFF).setUv(cu, cv).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(nx, ny, nz);
-        consumer.addVertex(matD, dx, dy, dz).setColor(0xFFFFFFFF).setUv(du, dv).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(nx, ny, nz);
+        emit(consumer, matA, ax, ay, az, au, av, light, nx, ny, nz);
+        emit(consumer, matB, bx, by, bz, bu, bv, light, nx, ny, nz);
+        emit(consumer, matC, cx, cy, cz, cu, cv, light, nx, ny, nz);
+        emit(consumer, matD, dx, dy, dz, du, dv, light, nx, ny, nz);
+    }
+
+    private static void emit(VertexConsumer consumer, Matrix4f matrix, float x, float y, float z, float u, float v,
+                             int light, float nx, float ny, float nz) {
+        Vector3f position = matrix.transformPosition(x, y, z, EMIT_POSITION);
+        consumer.addVertex(position.x, position.y, position.z, 0xFFFFFFFF, u, v, OverlayTexture.NO_OVERLAY, light, nx, ny, nz);
     }
 
     /**

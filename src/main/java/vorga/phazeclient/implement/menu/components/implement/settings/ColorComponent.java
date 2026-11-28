@@ -17,7 +17,7 @@ import vorga.phazeclient.implement.menu.components.implement.window.implement.se
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
 
@@ -67,7 +67,7 @@ public class ColorComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         if (!setting.isVisible()) {
@@ -117,7 +117,7 @@ public class ColorComponent extends AbstractSettingComponent {
         updateLabelHover(mouseX, mouseY);
     }
 
-    private void renderPopupRow(GuiGraphics context, int mouseX, int mouseY) {
+    private void renderPopupRow(PhazeGraphics context, int mouseX, int mouseY) {
         FontRenderer titleFont = GuiFonts.getSize(13, INTER_BOLD);
         boolean isModified = setting.isModified();
         float textOffset = animatedTextOffset(isModified);

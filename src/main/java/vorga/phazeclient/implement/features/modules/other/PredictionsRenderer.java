@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -10,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -66,8 +66,8 @@ public final class PredictionsRenderer {
         float haloScale = 1.6F + strength * 1.4F;
         int haloAlpha = showMarkers && module.showGlow.isValue()
                 ? Math.max(0, Math.min(255, Math.round(110.0F * Math.min(2.0F, strength) * phaze$pulseFactor(module)))) : 0;
-        Matrix4f projection = RenderSystem.getProjectionMatrix();
-        CENTER_FORWARD.set(projection).mul(RenderSystem.getModelViewMatrix()).mul(matrices.last().pose());
+        Matrix4f projection = WorldOverlayRenderer.projection();
+        CENTER_FORWARD.set(projection).mul(WorldOverlayRenderer.view()).mul(matrices.last().pose());
         float focalPixels = Math.max(Math.abs(projection.m00()) * mc.getWindow().getWidth(),
                 Math.abs(projection.m11()) * mc.getWindow().getHeight()) * 0.5F;
 
@@ -93,7 +93,7 @@ public final class PredictionsRenderer {
         entityGrow.setDirection(anyEntity ? Direction.FORWARDS : Direction.BACKWARDS);
         float entityScale = 1.0F + 0.30F * entityGrow.getOutputFloat();
 
-        BATCH.begin(matrices, mc.gameRenderer.getMainCamera().rotation(), CENTER_FORWARD, focalPixels, width, sphere);
+        BATCH.begin(matrices, mc.gameRenderer.mainCamera().rotation(), CENTER_FORWARD, focalPixels, width, sphere);
         try {
             for (var trail : module.getTrails()) {
                 var result = trail.result;
@@ -276,7 +276,7 @@ public final class PredictionsRenderer {
                         : Predictions.initialMotionFor(type, mc.player.getYRot(), mc.player.getXRot(), speed,
                                 Vec3.ZERO, false);
                 lineOrigin = HELD_LINE_ANCHOR.updateForLaunch(mc.level, mc.player, type, mc.level.getGameTime(), System.nanoTime(),
-                        RenderSystem.getProjectionMatrix(), RenderSystem.getModelViewMatrix(),
+                        WorldOverlayRenderer.projection(), WorldOverlayRenderer.view(),
                         matrices.last().pose(), CENTER_INVERSE,
                         cameraPos, visualStart, aimMotion, movement, ProjectilePhysics.Profile.forHeld(type));
             } else {

@@ -4,15 +4,18 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
+import vorga.phazeclient.implement.cosmetics.CosmeticsPreviewPicture;
+import vorga.phazeclient.implement.hud.PaperDollPicture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuPanoramaRenderer;
 import vorga.phazeclient.implement.menu.MenuPanoramaRegistry;
@@ -22,20 +25,22 @@ import vorga.phazeclient.implement.features.modules.other.MotionBlur;
 import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
 
 public class ClientMain implements ClientModInitializer {
-    private static final KeyMapping OPEN_MENU_KEY = KeyBindingHelper.registerKeyBinding(
+    private static final KeyMapping.Category KEY_CATEGORY =
+            KeyMapping.Category.register(Identifier.fromNamespaceAndPath("phaze", "general"));
+    private static final KeyMapping OPEN_MENU_KEY = KeyMappingHelper.registerKeyMapping(
             new KeyMapping(
                     "key.phaze.open_menu",
-                    InputConstants.Type.KEYSYM,
-                    GLFW.GLFW_KEY_RIGHT_SHIFT,
-                    "category.phaze"
+                    InputConstants.Type.KEYBOARD,
+                    KeyCodes.toScancode(KeyCodes.KEY_RIGHT_SHIFT),
+                    KEY_CATEGORY
             )
     );
-    private static final KeyMapping GROUP_PING_KEY = KeyBindingHelper.registerKeyBinding(
+    private static final KeyMapping GROUP_PING_KEY = KeyMappingHelper.registerKeyMapping(
             new KeyMapping(
                     "key.phaze.group_ping",
-                    InputConstants.Type.KEYSYM,
-                    GLFW.GLFW_KEY_G,
-                    "category.phaze"
+                    InputConstants.Type.KEYBOARD,
+                    KeyCodes.toScancode(KeyCodes.KEY_G),
+                    KEY_CATEGORY
             )
     );
 
@@ -48,6 +53,8 @@ public class ClientMain implements ClientModInitializer {
         MenuPanoramaRegistry.ensureDirectoryExists();
         vorga.phazeclient.implement.messenger.MessengerToasts.install();
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
+        PictureInPictureRendererRegistry.register(context -> new PaperDollPicture.Renderer(context.minecraft()));
+        PictureInPictureRendererRegistry.register(context -> new CosmeticsPreviewPicture.Renderer(context.minecraft()));
         ClientLifecycleEvents.CLIENT_STOPPING.register(this::onClientStopping);
 
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
@@ -62,6 +69,7 @@ public class ClientMain implements ClientModInitializer {
                 vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.getInstance().onResourcesReloaded(Minecraft.getInstance());
                 vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().invalidateNameWidths();
                 ClientRenderResources.clear(Minecraft.getInstance());
+                vorga.phazeclient.implement.features.modules.other.ChunkAnimator.getInstance().onResourcesReloaded(manager);
             }
 
             @Override
@@ -74,8 +82,8 @@ public class ClientMain implements ClientModInitializer {
     private void onClientTick(Minecraft client) {
 
         while (OPEN_MENU_KEY.consumeClick()) {
-            if (client.screen instanceof MenuScreen) {
-                client.setScreen(null);
+            if (client.gui.screen() instanceof MenuScreen) {
+                client.gui.setScreen(null);
             } else {
                 MenuScreen.INSTANCE.openGui();
             }

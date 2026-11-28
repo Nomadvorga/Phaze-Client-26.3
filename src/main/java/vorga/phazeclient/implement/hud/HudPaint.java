@@ -4,7 +4,7 @@ import static vorga.phazeclient.implement.hud.HudInfoText.*;
 import static vorga.phazeclient.implement.hud.HudMath.*;
 import static vorga.phazeclient.implement.hud.HudTextDraw.*;
 
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.util.Mth;
 
 /** Colour math plus background, gradient and outline drawing shared by HUD widgets. */
@@ -21,7 +21,7 @@ final class HudPaint {
     }
 
     static void renderSolidHudBackground(
-            GuiGraphics context,
+            PhazeGraphics context,
             float x,
             float y,
             float width,
@@ -48,7 +48,7 @@ final class HudPaint {
      * same GUI batch, not uploaded as separate textures or framebuffers.
      */
     static void renderGradientRect(
-            GuiGraphics context,
+            PhazeGraphics context,
             float x,
             float y,
             float width,
@@ -107,7 +107,7 @@ final class HudPaint {
     }
 
     static void renderRoundedGradient(
-            GuiGraphics context,
+            PhazeGraphics context,
             float left,
             float top,
             float right,
@@ -124,7 +124,7 @@ final class HudPaint {
     }
 
     static void renderStaticGradient(
-            GuiGraphics context,
+            PhazeGraphics context,
             int left,
             int top,
             int right,
@@ -143,7 +143,7 @@ final class HudPaint {
      * of its size, so there are no visible strip boundaries.
      */
     static void renderMovingAxisGradient(
-            GuiGraphics context,
+            PhazeGraphics context,
             float left,
             float top,
             float right,
@@ -175,7 +175,7 @@ final class HudPaint {
     }
 
     static void drawVerticalGradient(
-            GuiGraphics context,
+            PhazeGraphics context,
             float x,
             float y,
             float width,
@@ -191,7 +191,7 @@ final class HudPaint {
     }
 
     static void drawHorizontalGradient(
-            GuiGraphics context,
+            PhazeGraphics context,
             float x,
             float y,
             float width,
@@ -221,7 +221,7 @@ final class HudPaint {
         return vorga.phazeclient.api.system.hud.HudBackgroundGeometryGradients.lerp(first, second, progress);
     }
 
-    static void drawOutlineNoOverlap(GuiGraphics context, int x, int y, int width, int height, int color) {
+    static void drawOutlineNoOverlap(PhazeGraphics context, int x, int y, int width, int height, int color) {
         if (width <= 2 || height <= 2) {
             return;
         }
@@ -233,7 +233,7 @@ final class HudPaint {
         }
     }
 
-    static void drawOuterOutline(GuiGraphics context, float x, float y, float width, float height, int thickness, int color) {
+    static void drawOuterOutline(PhazeGraphics context, float x, float y, float width, float height, int thickness, int color) {
         if (thickness <= 0) {
             return;
         }

@@ -3,7 +3,7 @@ package vorga.phazeclient.implement.features.modules.other;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.*;
@@ -104,7 +104,7 @@ public final class FreeLook extends Module {
     public void activate() {
         Minecraft mc = Minecraft.getInstance();
         
-        if (!isEnabled() || active || mc.player == null || mc.screen != null) {
+        if (!isEnabled() || active || mc.player == null || mc.gui.screen() != null) {
             return;
         }
 
@@ -154,7 +154,7 @@ public final class FreeLook extends Module {
         // turn their head with the mouse again. Without this,
         // pressing F5 inside freelook leaves us anchoring the player
         // yaw/pitch to the start angles and the user feels stuck.
-        if (code == GLFW.GLFW_KEY_F5 && action == GLFW.GLFW_PRESS && active) {
+        if (code == KeyCodes.KEY_F5 && action == KeyCodes.PRESS && active) {
             deactivate();
             return;
         }
@@ -174,8 +174,7 @@ public final class FreeLook extends Module {
         // Super flags, not arbitrary held keys.
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.getWindow() != null) {
-            long handle = mc.getWindow().getWindow();
-            if (GLFW.glfwGetKey(handle, GLFW.GLFW_KEY_F3) == GLFW.GLFW_PRESS) {
+            if (KeyCodes.isKeyDown(KeyCodes.KEY_F3)) {
                 return;
             }
         }

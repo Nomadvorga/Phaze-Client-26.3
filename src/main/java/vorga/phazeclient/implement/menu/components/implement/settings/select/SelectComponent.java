@@ -19,7 +19,7 @@ import vorga.phazeclient.implement.menu.components.implement.settings.SettingLab
 import org.joml.Matrix4f;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public class SelectComponent extends AbstractSettingComponent {
     private static final float LABEL_TEXT_SIZE = 7.0F;
@@ -68,7 +68,7 @@ public class SelectComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         boolean isModified = setting.isModified();
@@ -257,7 +257,7 @@ public class SelectComponent extends AbstractSettingComponent {
         setting.setSelected(list.get(newIndex));
     }
 
-    public void renderTooltips(GuiGraphics context) {
+    public void renderTooltips(PhazeGraphics context) {
     }
 
     public float getExpandedHeight() {

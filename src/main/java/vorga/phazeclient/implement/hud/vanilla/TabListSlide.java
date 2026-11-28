@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.hud.vanilla;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
@@ -26,7 +26,7 @@ public final class TabListSlide {
             tabWasOpenedThisCycle = false;
             return;
         }
-        if (client.options.hideGui) {
+        if (client.gui.hud.isHidden()) {
             module.snapTabClosed();
             tabWasOpenedThisCycle = false;
             return;
@@ -40,13 +40,13 @@ public final class TabListSlide {
         }
     }
 
-    public static void renderClosing(Minecraft client, PlayerTabOverlay playerListHud, GuiGraphics context) {
+    public static void renderClosing(Minecraft client, PlayerTabOverlay playerListHud, PhazeGraphics context) {
         Animations module = Animations.getInstance();
         if (module == null || !module.isTabSlideEnabled()) {
             tabWasOpenedThisCycle = false;
             return;
         }
-        if (client == null || client.options == null || client.options.hideGui) {
+        if (client == null || client.options == null || client.gui.hud.isHidden()) {
             tabWasOpenedThisCycle = false;
             return;
         }
@@ -71,7 +71,7 @@ public final class TabListSlide {
         Scoreboard scoreboard = client.level == null ? null : client.level.getScoreboard();
         Objective objective = scoreboard == null ? null
                 : scoreboard.getDisplayObjective(DisplaySlot.LIST);
-        playerListHud.render(context, context.guiWidth(), scoreboard, objective);
+        playerListHud.extractRenderState(context.vanilla(), context.guiWidth(), scoreboard, objective);
         playerListHud.setVisible(false);
     }
 

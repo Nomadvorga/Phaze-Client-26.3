@@ -1,25 +1,24 @@
 package vorga.phazeclient.api.system.hud;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeMesh;
 import org.joml.Matrix4f;
 
-/** Smooth contour geometry in the existing vanilla GUI batch, with no additional render passes. */
+/** Smooth contour geometry as one colored mesh per background. */
 public final class HudBackgroundGeometryRenderer {
     private HudBackgroundGeometryRenderer() {}
 
-    public static void solidRounded(GuiGraphics context, float x, float y, float width, float height, int color, float radius) {
+    public static void solidRounded(PhazeGraphics context, float x, float y, float width, float height, int color, float radius) {
         roundedGradient(context, x, y, x + width, y + height, color, color, "Left to Right", 0, false, radius);
     }
 
-    public static void roundedGradient(GuiGraphics context, float left, float top, float right, float bottom,
+    public static void roundedGradient(PhazeGraphics context, float left, float top, float right, float bottom,
                                        int first, int second, String selectedDirection, float offset, boolean animated, float radius) {
         if (right <= left || bottom <= top) return;
         if (radius <= 0.01F) { staticGradient(context, left, top, right, bottom, first, second, selectedDirection); return; }
         Matrix4f matrix = context.pose().last().pose();
-        VertexConsumer vertices = context.bufferSource.getBuffer(RenderType.gui());
+        PhazeMesh.Quads vertices = PhazeMesh.quads();
         float scale = windowScale();
         HudRoundedContour mesh = HudRoundedContour.get(right - left, bottom - top, radius,
                 Math.abs(matrix.m00()) * scale, Math.abs(matrix.m11()) * scale);
@@ -67,25 +66,26 @@ public final class HudBackgroundGeometryRenderer {
             if (i == mesh.points() - 2) edge(vertices, matrix, left, top, x1, y1, x1, mesh.height - y1,
                     mesh.outerX(i + 1), y1, mesh.outerX(i + 1), mesh.height - y1, tr, br);
         }
+        vertices.submit();
     }
 
     private static int sample(HudRoundedContour mesh, int first, int second, int direction, float x, float y, float offset, boolean animated) {
         return HudBackgroundGeometryGradients.sample(first, second, direction, x / mesh.width, y / mesh.height, offset, animated);
     }
 
-    private static void column(VertexConsumer v, Matrix4f m, float x, float y, float height,
+    private static void column(PhazeMesh.Quads v, Matrix4f m, float x, float y, float height,
                                float x0, float x1, float y0, float y1, int tl, int bl, int br, int tr) {
         vertex(v, m, x + x0, y + y0, tl); vertex(v, m, x + x0, y + height - y0, bl);
         vertex(v, m, x + x1, y + height - y1, br); vertex(v, m, x + x1, y + y1, tr);
     }
 
-    private static void edge(VertexConsumer v, Matrix4f m, float x, float y,
+    private static void edge(PhazeMesh.Quads v, Matrix4f m, float x, float y,
                              float ax, float ay, float bx, float by, float ox, float oy, float px, float py, int a, int b) {
         vertex(v, m, x + ax, y + ay, a); vertex(v, m, x + bx, y + by, b);
         vertex(v, m, x + px, y + py, b & 0x00FFFFFF); vertex(v, m, x + ox, y + oy, a & 0x00FFFFFF);
     }
 
-    public static void staticGradient(GuiGraphics context, float left, float top, float right, float bottom,
+    public static void staticGradient(PhazeGraphics context, float left, float top, float right, float bottom,
                                       int first, int second, String selectedDirection) {
         int direction = HudBackgroundGeometryGradients.direction(selectedDirection);
         quad(context, left, top, right, bottom,
@@ -95,10 +95,10 @@ public final class HudBackgroundGeometryRenderer {
                 HudBackgroundGeometryGradients.sample(first, second, direction, 1, 0, 0, false));
     }
 
-    public static void movingDiagonal(GuiGraphics context, float left, float top, float right, float bottom,
+    public static void movingDiagonal(PhazeGraphics context, float left, float top, float right, float bottom,
                                       int first, int second, String selectedDirection, float offset) {
         Matrix4f matrix = context.pose().last().pose();
-        VertexConsumer vertices = context.bufferSource.getBuffer(RenderType.gui());
+        PhazeMesh.Quads vertices = PhazeMesh.quads();
         int direction = HudBackgroundGeometryGradients.direction(selectedDirection);
         for (int i = 0; i < 96; i++) {
             float progress = (i + 0.5F) / 96;
@@ -108,22 +108,24 @@ public final class HudBackgroundGeometryRenderer {
             int to = HudBackgroundGeometryGradients.sample(first, second, direction, progress, 1, offset, true);
             quad(vertices, matrix, x, top, next, bottom, from, to, to, from);
         }
+        vertices.submit();
     }
 
-    public static void quad(GuiGraphics context, float left, float top, float right, float bottom, int tl, int bl, int br, int tr) {
+    public static void quad(PhazeGraphics context, float left, float top, float right, float bottom, int tl, int bl, int br, int tr) {
         if (right <= left || bottom <= top) return;
-        quad(context.bufferSource.getBuffer(RenderType.gui()), context.pose().last().pose(),
-                left, top, right, bottom, tl, bl, br, tr);
+        PhazeMesh.Quads vertices = PhazeMesh.quads();
+        quad(vertices, context.pose().last().pose(), left, top, right, bottom, tl, bl, br, tr);
+        vertices.submit();
     }
 
-    private static void quad(VertexConsumer v, Matrix4f m, float left, float top, float right, float bottom, int tl, int bl, int br, int tr) {
+    private static void quad(PhazeMesh.Quads v, Matrix4f m, float left, float top, float right, float bottom, int tl, int bl, int br, int tr) {
         if (right <= left || bottom <= top) return;
         vertex(v, m, left, top, tl); vertex(v, m, left, bottom, bl);
         vertex(v, m, right, bottom, br); vertex(v, m, right, top, tr);
     }
 
-    private static void vertex(VertexConsumer v, Matrix4f m, float x, float y, int color) {
-        v.addVertex(m, x, y, 0.0F).setColor(color);
+    private static void vertex(PhazeMesh.Quads v, Matrix4f m, float x, float y, int color) {
+        v.vertex(m, x, y, color);
     }
 
     private static float windowScale() {

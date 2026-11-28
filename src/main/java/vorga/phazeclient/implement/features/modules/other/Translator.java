@@ -954,7 +954,7 @@ public final class Translator extends Module {
             return;
         }
         client.execute(() -> {
-            ChatComponent chat = client.gui != null ? client.gui.getChat() : null;
+            ChatComponent chat = client.gui != null ? client.gui.hud.getChat() : null;
             if (chat == null) {
                 return;
             }
@@ -974,7 +974,7 @@ public final class Translator extends Module {
                 if (replaceOriginal.isValue() && originalRaw != null) {
                     removeOriginal(chat, originalRaw);
                 }
-                chat.addMessage(row);
+                chat.addClientSystemMessage(row);
             } finally {
                 bypass = false;
             }
@@ -1155,7 +1155,7 @@ public final class Translator extends Module {
                 .append(Component.literal("Original message:").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC))
                 .append(Component.literal("\n"))
                 .append(original);
-        return new HoverEvent(HoverEvent.Action.SHOW_TEXT, tooltip);
+        return new HoverEvent.ShowText(tooltip);
     }
 
     /**

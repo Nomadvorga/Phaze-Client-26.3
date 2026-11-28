@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.world.item.ItemStack;
 import vorga.phazeclient.api.feature.module.setting.implement.ItemPickerSetting;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -43,7 +43,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         FontRenderer titleFont = GuiFonts.getSize(13, INTER_BOLD);
@@ -138,7 +138,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
             if (setting.isCustomPicker()) {
                 Minecraft client = Minecraft.getInstance();
                 if (client != null) {
-                    client.setScreen(new ItemPickerScreen(client.screen, setting));
+                    client.gui.setScreen(new ItemPickerScreen(client.gui.screen(), setting));
                 }
             } else {
                 setting.setEnabled(!setting.isEnabled());
@@ -189,7 +189,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
                 .draggable(false));
     }
 
-    private void renderPreviewItem(GuiGraphics context, ItemStack stack, float iconX, float iconY) {
+    private void renderPreviewItem(PhazeGraphics context, ItemStack stack, float iconX, float iconY) {
         PoseStack matrices = context.pose();
         float iconScale = 0.86F + currentAlpha * 0.14F;
         float center = ICON_SIZE / 2.0F;
@@ -199,10 +199,9 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
         matrices.scale(iconScale, iconScale, 1.0F);
         matrices.translate(-center, -center, 0.0F);
 
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, currentAlpha);
+        PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, currentAlpha);
         context.renderItem(stack, 0, 0);
-        context.flush();
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
         matrices.popPose();
     }

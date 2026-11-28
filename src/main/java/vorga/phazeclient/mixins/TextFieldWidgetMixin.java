@@ -1,6 +1,6 @@
 package vorga.phazeclient.mixins;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -56,8 +56,8 @@ public abstract class TextFieldWidgetMixin {
     @Unique
     private String phaze$savedText = null;
 
-    @Inject(method = "renderWidget", at = @At("HEAD"))
-    private void phaze$maskPasswordHead(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractWidgetRenderState", at = @At("HEAD"))
+    private void phaze$maskPasswordHead(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         // No-op. The chat-input mask now lives in
         // {@link ChatScreenInputFieldMixin} which redirects
         // TextFieldWidget#render itself - that path catches the
@@ -70,14 +70,14 @@ public abstract class TextFieldWidgetMixin {
         // having to rewire the whole mixin entry.
     }
 
-    @Inject(method = "renderWidget", at = @At("TAIL"))
-    private void phaze$maskPasswordTail(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractWidgetRenderState", at = @At("TAIL"))
+    private void phaze$maskPasswordTail(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         // No-op. See the HEAD twin above; the chat-input mask path
         // lives in {@link ChatScreenInputFieldMixin}.
     }
 
-    @Inject(method = "renderWidget", at = @At("TAIL"))
-    private void phaze$cursorRequestBeam(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractWidgetRenderState", at = @At("TAIL"))
+    private void phaze$cursorRequestBeam(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;
         }

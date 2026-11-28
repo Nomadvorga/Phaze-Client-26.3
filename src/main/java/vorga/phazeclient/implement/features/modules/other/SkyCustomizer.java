@@ -1,5 +1,10 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.level.dimension.DimensionType;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
@@ -137,6 +142,24 @@ public final class SkyCustomizer extends Module {
      * current sky brightness (0..1, vanilla day-night phase). Called
      * from the {@code ClientWorld.getSkyColor} mixin.
      */
+    /**
+     * The day-night sky brightness {@link #applyToSky} expects: 0.2 at night, 1.0 at noon, lowered by rain and
+     * thunder. The level no longer computes it; the sky light factor is the same value rescaled to 0.24..1.0.
+     */
+    public static float skyBrightness(float partialTicks) {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (level == null) {
+            return 0.5F;
+        }
+        // The End's fixed noon used to read as full brightness, but its sky light factor is 0.
+        if (level.dimensionType().skybox() == DimensionType.Skybox.END) {
+            return 1.0F;
+        }
+        float factor = mc.gameRenderer.mainCamera().attributeProbe().getValue(EnvironmentAttributes.SKY_LIGHT_FACTOR, partialTicks);
+        return Mth.clamp((factor - 0.05F) / 0.95F, 0.2F, 1.0F);
+    }
+
     public int applyToSky(int vanillaArgb, float skyBrightness) {
         if (!isEnabled()) {
             return vanillaArgb;

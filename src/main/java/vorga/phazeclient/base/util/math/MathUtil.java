@@ -1,6 +1,6 @@
 package vorga.phazeclient.base.util.math;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.experimental.UtilityClass;
 import net.minecraft.client.DeltaTracker;
@@ -76,9 +76,9 @@ public class MathUtil {
     }
 
     public void setColor(float red, float green, float blue, float alpha, Runnable data) {
-        RenderSystem.setShaderColor(Mth.clamp(red, 0, 1), Mth.clamp(green, 0, 1), Mth.clamp(blue, 0, 1), Mth.clamp(alpha, 0, 1));
+        PhazeGfx.setShaderColor(Mth.clamp(red, 0, 1), Mth.clamp(green, 0, 1), Mth.clamp(blue, 0, 1), Mth.clamp(alpha, 0, 1));
         data.run();
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     public double round(double num, double increment) {

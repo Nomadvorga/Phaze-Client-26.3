@@ -105,7 +105,7 @@ public final class AutoRespawn extends Module {
             return;
         }
 
-        boolean onDeathScreen = mc.screen instanceof DeathScreen;
+        boolean onDeathScreen = mc.gui.screen() instanceof DeathScreen;
 
         if (onDeathScreen) {
             if (!respawnRequested) {
@@ -114,7 +114,7 @@ public final class AutoRespawn extends Module {
                 // schedules the actual respawn packet exchange but
                 // leaves the screen open until the server replies,
                 // which on laggy connections is a visible black flash.
-                mc.setScreen(null);
+                mc.gui.setScreen(null);
                 respawnRequested = true;
                 commandPending = commandToggle.isValue();
             }

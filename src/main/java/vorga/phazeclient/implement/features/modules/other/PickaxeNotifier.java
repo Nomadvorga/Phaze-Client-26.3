@@ -8,7 +8,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.tags.ItemTags;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -133,7 +133,7 @@ public final class PickaxeNotifier extends Module {
             return;
         }
 
-        String currentSignature = mc.player.getInventory().selected + ":" + System.identityHashCode(stack);
+        String currentSignature = mc.player.getInventory().getSelectedSlot() + ":" + System.identityHashCode(stack);
         if (currentSignature.equals(warnedSignature)) {
             return;
         }
@@ -144,15 +144,15 @@ public final class PickaxeNotifier extends Module {
     }
 
     private boolean isTrackedPickaxe(ItemStack stack) {
-        return stack != null && !stack.isEmpty() && stack.isDamageableItem() && stack.getItem() instanceof PickaxeItem;
+        return stack != null && !stack.isEmpty() && stack.isDamageableItem() && stack.is(ItemTags.PICKAXES);
     }
 
     private boolean switchToConfiguredSlot(Minecraft mc) {
         int targetSlot = clampHotbarSlot(swapSlot.getInt()) - 1;
-        if (mc.player.getInventory().selected == targetSlot) {
+        if (mc.player.getInventory().getSelectedSlot() == targetSlot) {
             return false;
         }
-        mc.player.getInventory().selected = targetSlot;
+        mc.player.getInventory().setSelectedSlot(targetSlot);
         if (mc.getConnection() != null) {
             mc.getConnection().send(new ServerboundSetCarriedItemPacket(targetSlot));
         }
@@ -160,7 +160,7 @@ public final class PickaxeNotifier extends Module {
     }
 
     private void sendLowDurabilityMessage(Minecraft mc, int remaining, boolean switched) {
-        if (mc.gui == null || mc.gui.getChat() == null) {
+        if (mc.gui == null || mc.gui.hud.getChat() == null) {
             return;
         }
         MutableComponent line = Component.literal("[Phaze] ").withStyle(ChatFormatting.GOLD)
@@ -169,7 +169,7 @@ public final class PickaxeNotifier extends Module {
         if (switched) {
             line.append(Component.literal(" -> slot " + clampHotbarSlot(swapSlot.getInt())).withStyle(ChatFormatting.GRAY));
         }
-        mc.gui.getChat().addMessage(line);
+        mc.gui.hud.getChat().addClientSystemMessage(line);
         if (playSound.isValue() && mc.getSoundManager() != null) {
             mc.getSoundManager().play(SimpleSoundInstance.forUI(
                     SoundEvents.NOTE_BLOCK_PLING.value(), 1.25F, 1.0F

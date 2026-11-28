@@ -1,23 +1,15 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <phaze:common.glsl>
+#include <phaze:common.glsl>
+#include <phaze:blur_params.glsl>
 
-in vec2 FragCoord;
-in vec4 FragColor;
+layout(location = 0) in vec2 FragCoord;
 
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
-uniform vec2 Size;
-uniform vec2 BlurScreenSize;
-uniform vec4 Radius;
-uniform int RectMask;
-uniform float Smoothness;
-uniform float BlurRadius;
-uniform int BlurMode;
-uniform vec4 TintColor;
-uniform float FrameMix;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 vec2 screenUV() {
     vec2 screen = BlurScreenSize.x > 0.0 ? BlurScreenSize : vec2(textureSize(Sampler0, 0));
@@ -262,7 +254,7 @@ void main() {
         blurred = mix(texture(Sampler1, texCoord).rgb, blurred, clamp(FrameMix, 0.0, 1.0));
     }
     vec3 tinted = mix(blurred, TintColor.rgb, clamp(TintColor.a, 0.0, 1.0));
-    vec4 color = vec4(tinted, 1.0) * FragColor;
+    vec4 color = vec4(tinted, 1.0) * Color;
     // Rectangular consumers (especially world-space nametags) bypass the
     // rounded SDF explicitly. Inferring this from Radius alone is unsafe
     // when the same shader program is reused by menu and world draws:

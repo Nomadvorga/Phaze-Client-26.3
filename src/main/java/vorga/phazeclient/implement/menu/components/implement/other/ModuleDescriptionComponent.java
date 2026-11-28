@@ -3,7 +3,7 @@ package vorga.phazeclient.implement.menu.components.implement.other;
 import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.Getter;
 import lombok.Setter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
@@ -22,7 +22,7 @@ public class ModuleDescriptionComponent extends AbstractComponent {
     private boolean visible = false;
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
 
         if (description.isEmpty() || !visible) {
             return;

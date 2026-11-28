@@ -2,30 +2,8 @@ package vorga.phazeclient.api.system.colorcorrection;
 
 import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-
 public final class WorldColorCorrectionController {
-    private static final ThreadLocal<Deque<Target>> TARGET_STACK =
-            ThreadLocal.withInitial(ArrayDeque::new);
-
     private WorldColorCorrectionController() {
-    }
-
-    public static void push(Target target) {
-        TARGET_STACK.get().push(target == null ? Target.NONE : target);
-    }
-
-    public static void pop() {
-        Deque<Target> stack = TARGET_STACK.get();
-        if (!stack.isEmpty()) {
-            stack.pop();
-        }
-    }
-
-    public static Target current() {
-        Deque<Target> stack = TARGET_STACK.get();
-        return stack.isEmpty() ? Target.NONE : stack.peek();
     }
 
     public static boolean isTargetActive(Target target) {

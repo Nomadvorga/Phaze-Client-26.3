@@ -1,16 +1,17 @@
-#version 150
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 
-// Fragment stage of phaze:core/gui_batched. The rect branch is round.fsh and the MSDF branch
-// is msdf_font.fsh, with their per-draw uniforms moved into flat vertex attributes.
+// Fragment stage of phaze:core/gui_batched. The rect branch is round.fsh with its per-draw
+// parameters moved into flat vertex attributes; the MSDF branch shades all text and icons.
 
-in vec4 vColor;
-in vec2 vTexCoord;
-in vec2 vGlobalPos;
-flat in vec4 vShapeA;
-flat in vec4 vShapeB;
-flat in vec4 vShapeC;
-flat in vec4 vOutlineColor;
-flat in vec4 vClip;
+layout(location = 0) in vec4 vColor;
+layout(location = 1) in vec2 vTexCoord;
+layout(location = 2) in vec2 vGlobalPos;
+layout(location = 3) flat in vec4 vShapeA;
+layout(location = 4) flat in vec4 vShapeB;
+layout(location = 5) flat in vec4 vShapeC;
+layout(location = 6) flat in vec4 vOutlineColor;
+layout(location = 7) flat in vec4 vClip;
 
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
@@ -21,9 +22,9 @@ uniform sampler2D Sampler5;
 uniform sampler2D Sampler6;
 uniform sampler2D Sampler7;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
-// GLSL 150 cannot index samplers with a per-primitive value; the slot is constant per quad.
+// GLSL 330 cannot index samplers with a per-primitive value; the slot is constant per quad.
 vec4 sampleSlot(int slot, vec2 uv, vec2 dx, vec2 dy) {
     if (slot == 0) return textureGrad(Sampler0, uv, dx, dy);
     if (slot == 1) return textureGrad(Sampler1, uv, dx, dy);
@@ -65,22 +66,22 @@ vec4 shadeRect() {
     float thickness = vShapeC.z;
     float softness = vShapeC.w;
 
-    float distance = roundedBoxSDF(center, halfSize, vShapeB);
+    float sdf = roundedBoxSDF(center, halfSize, vShapeB);
     if (thickness <= 0.0) {
-        float fillCoverage = 1.0 - smoothstep(-1.0, softness + 1.0, distance);
+        float fillCoverage = 1.0 - smoothstep(-1.0, softness + 1.0, sdf);
         return vec4(vColor.rgb, vColor.a * fillCoverage);
     }
 
     // Keep in sync with round.fsh: use a direction-independent AA ramp and
     // one inward SDF stroke band, not the old symmetric abs(distance) band.
-    float distanceAA = length(vec2(dFdx(distance), dFdy(distance)));
+    float distanceAA = length(vec2(dFdx(sdf), dFdy(sdf)));
     float aa = max(max(distanceAA, softness), 1.0E-4);
     float halfAa = aa * 0.5;
-    float shapeCoverage = 1.0 - smoothstep(-halfAa, halfAa, distance);
+    float shapeCoverage = 1.0 - smoothstep(-halfAa, halfAa, sdf);
     // Thickness includes the anti-aliased edge itself, preserving the old
     // visual width while the SDF keeps that width uniform around corners.
     float strokeWidth = max(thickness - aa, 0.0);
-    float fillCoverage = 1.0 - smoothstep(-strokeWidth - halfAa, -strokeWidth + halfAa, distance);
+    float fillCoverage = 1.0 - smoothstep(-strokeWidth - halfAa, -strokeWidth + halfAa, sdf);
     float borderCoverage = max(shapeCoverage - fillCoverage, 0.0);
     float borderAlpha = vOutlineColor.a * borderCoverage;
     float fillAlpha = vColor.a * max(shapeCoverage - borderAlpha, 0.0);

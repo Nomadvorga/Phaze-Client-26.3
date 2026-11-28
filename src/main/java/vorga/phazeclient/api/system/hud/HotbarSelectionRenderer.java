@@ -1,17 +1,13 @@
 package vorga.phazeclient.api.system.hud;
 
-import java.util.function.Function;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.resources.metadata.gui.GuiSpriteScaling;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
 
 /** Crops the default selector's UVs instead of splitting the GUI batch with a GPU scissor. */
 public final class HotbarSelectionRenderer {
     private HotbarSelectionRenderer() {}
 
-    public static void drawClipped(GuiGraphics context, Function<Identifier, RenderType> layerFactory,
+    public static void drawClipped(PhazeGraphics context, PhazeGraphics.Layer layerFactory,
                                    Identifier texture, int x, int y, int width, int height,
                                    int left, int top, int right, int bottom) {
         int x1 = Math.max(x, left), y1 = Math.max(y, top);
@@ -21,8 +17,7 @@ public final class HotbarSelectionRenderer {
             context.blitSprite(layerFactory, texture, x, y, width, height);
             return;
         }
-        var atlas = Minecraft.getInstance().getGuiSprites();
-        if (atlas.getSpriteScaling(atlas.getSprite(texture)) instanceof GuiSpriteScaling.Stretch) {
+        if (PhazeGraphics.isStretchedSprite(texture)) {
             context.blitSprite(layerFactory, texture, width, height,
                     x1 - x, y1 - y, x1, y1, x2 - x1, y2 - y1);
         } else {

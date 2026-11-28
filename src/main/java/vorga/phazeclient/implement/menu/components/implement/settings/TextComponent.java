@@ -2,9 +2,9 @@ package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.setting.implement.TextSetting;
 import vorga.phazeclient.api.system.font.FontRenderer;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
@@ -48,7 +48,7 @@ public class TextComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
         // Drop focus if a different TextComponent has been clicked
@@ -174,7 +174,6 @@ public class TextComponent extends AbstractSettingComponent {
                     .build());
         }
 
-        context.flush();
         scissorManager.pop();
     }
 
@@ -272,14 +271,14 @@ public class TextComponent extends AbstractSettingComponent {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (typing) {
-            if (Screen.hasControlDown()) switch (keyCode) {
-                case GLFW.GLFW_KEY_A -> selectAllText();
-                case GLFW.GLFW_KEY_V -> pasteFromClipboard();
-                case GLFW.GLFW_KEY_C -> copyToClipboard();
+            if (KeyCodes.hasControlDown()) switch (keyCode) {
+                case KeyCodes.KEY_A -> selectAllText();
+                case KeyCodes.KEY_V -> pasteFromClipboard();
+                case KeyCodes.KEY_C -> copyToClipboard();
             }
             else switch (keyCode) {
-                case GLFW.GLFW_KEY_BACKSPACE, GLFW.GLFW_KEY_ENTER -> handleTextModification(keyCode);
-                case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> moveCursor(keyCode);
+                case KeyCodes.KEY_BACKSPACE, KeyCodes.KEY_ENTER -> handleTextModification(keyCode);
+                case KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> moveCursor(keyCode);
             }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -287,7 +286,7 @@ public class TextComponent extends AbstractSettingComponent {
 
 
     private void pasteFromClipboard() {
-        String clipboardText = GLFW.glfwGetClipboardString(window().getWindow());
+        String clipboardText = net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard();
         if (clipboardText != null) {
             replaceText(cursorPosition, cursorPosition, clipboardText);
         }
@@ -296,7 +295,7 @@ public class TextComponent extends AbstractSettingComponent {
 
     private void copyToClipboard() {
         if (hasSelection()) {
-            GLFW.glfwSetClipboardString(window().getWindow(), getSelectedText());
+            net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(getSelectedText());
         }
     }
 
@@ -308,13 +307,13 @@ public class TextComponent extends AbstractSettingComponent {
 
     
     private void handleTextModification(int keyCode) {
-        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+        if (keyCode == KeyCodes.KEY_BACKSPACE) {
             if (hasSelection()) {
                 replaceText(getStartOfSelection(), getEndOfSelection(), "");
             } else if (cursorPosition > 0) {
                 replaceText(cursorPosition - 1, cursorPosition, "");
             }
-        } else if (keyCode == GLFW.GLFW_KEY_ENTER) {
+        } else if (keyCode == KeyCodes.KEY_ENTER) {
             if (text.length() >= setting.getMin() && text.length() <= setting.getMax()) {
                 setting.setText(text);
                 typing = false;
@@ -324,9 +323,9 @@ public class TextComponent extends AbstractSettingComponent {
 
     
     private void moveCursor(int keyCode) {
-        if (keyCode == GLFW.GLFW_KEY_LEFT && cursorPosition > 0) {
+        if (keyCode == KeyCodes.KEY_LEFT && cursorPosition > 0) {
             cursorPosition--;
-        } else if (keyCode == GLFW.GLFW_KEY_RIGHT && cursorPosition < text.length()) {
+        } else if (keyCode == KeyCodes.KEY_RIGHT && cursorPosition < text.length()) {
             cursorPosition++;
         }
         updateSelectionAfterCursorMove();
@@ -334,7 +333,7 @@ public class TextComponent extends AbstractSettingComponent {
 
     
     private void updateSelectionAfterCursorMove() {
-        if (Screen.hasShiftDown()) {
+        if (KeyCodes.hasShiftDown()) {
             if (selectionStart == -1) selectionStart = cursorPosition;
             selectionEnd = cursorPosition;
         } else {

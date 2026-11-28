@@ -5,17 +5,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import vorga.phazeclient.api.system.snapshot.CardSnapshotCache;
+import vorga.phazeclient.api.system.gfx.PhazeTextures;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -31,9 +27,9 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 
@@ -51,10 +47,13 @@ final class BlockbenchWingModel {
     private final Bounds bounds;
     private final Map<String, List<Transform>> markerPaths;
     private final Vector3f attachmentPivot;
-    private final List<CatalogBuffer> catalogBuffers = new ArrayList<>();
+    private final PoseStack drawStack = new PoseStack();
     private static final Matrix3f NORMAL_SCRATCH = new Matrix3f();
     private final java.util.IdentityHashMap<Transform, GroupPose> groupPoses = new java.util.IdentityHashMap<>();
     private int poseStamp;
+    private long usedTextures;
+    private final Map<String, Vector3f> markerScratch = new HashMap<>();
+    private final Matrix4f markerMatrix = new Matrix4f();
 
     private BlockbenchWingModel(List<Cube> cubes, List<Texture> textures, Transform root,
                                 Map<String, List<Transform>> markerPaths) {
@@ -485,34 +484,63 @@ final class BlockbenchWingModel {
         }
     }
 
-    void render(PoseStack matrices, MultiBufferSource consumers, int light,
+    void render(PoseStack matrices, SubmitNodeCollector collector, int light,
                 CosmeticsPhysics.Pose physics, boolean uniformLighting,
                 boolean tipsOnlyPhysics, PoseStack.Pose stableLightingEntry) {
-        renderInternal(
-                matrices, consumers, light, physics, uniformLighting,
-                tipsOnlyPhysics, stableLightingEntry, false
-        );
+        // Drawing is deferred, so the lighting pose is copied now and each texture's geometry is rebuilt
+        // from the submitted pose when its batch is drawn.
+        PoseStack.Pose lighting = (stableLightingEntry == null ? matrices.last() : stableLightingEntry).copy();
+        for (int index = 0; index < textures.size(); index++) {
+            Texture texture = textures.get(index);
+            if (texture.layer == null || !usesTexture(index)) continue;
+            int targetTexture = index;
+            collector.submitCustomGeometry(matrices, texture.layer, (pose, buffer) -> {
+                drawStack.last().set(pose);
+                renderInternal(
+                        drawStack, buffer, light, physics, uniformLighting,
+                        tipsOnlyPhysics, lighting, false, targetTexture
+                );
+            });
+        }
     }
 
-    void renderCatalog(PoseStack matrices, MultiBufferSource consumers, int light,
-                       PoseStack.Pose stableLightingEntry) {
-        renderInternal(
-                matrices, consumers, light, CosmeticsRenderer.STATIC_POSE,
-                true, false, stableLightingEntry, false
-        );
+    int textureCount() {
+        return textures.size();
     }
 
-    private void renderInternal(PoseStack matrices, MultiBufferSource consumers, int light,
-                                CosmeticsPhysics.Pose physics, boolean uniformLighting,
-                                boolean tipsOnlyPhysics, PoseStack.Pose stableLightingEntry,
-                                boolean catalogLod) {
-        renderInternal(
-                matrices, consumers, light, physics, uniformLighting,
-                tipsOnlyPhysics, stableLightingEntry, catalogLod, -1
-        );
+    /** The registered texture of an index, or null when it is not loaded or nothing uses it. */
+    Identifier catalogTexture(int index) {
+        Texture texture = textures.get(index);
+        return texture.id != null && usesTexture(index) ? texture.id : null;
     }
 
-    private void renderInternal(PoseStack matrices, MultiBufferSource consumers, int light,
+    /**
+     * Writes the authored pose of one texture's geometry for a catalog thumbnail. All vertices get
+     * {@code color}: the thumbnails are lit uniformly, which the caller folds into it.
+     */
+    void emitCatalog(PoseStack matrices, VertexConsumer out, int textureIndex, int color) {
+        Cube.faceColor = color;
+        try {
+            renderInternal(
+                    matrices, out, 0x00F000F0, CosmeticsRenderer.STATIC_POSE,
+                    true, false, matrices.last(), false, textureIndex
+            );
+        } finally {
+            Cube.faceColor = 0xFFFFFFFF;
+        }
+    }
+
+    private boolean usesTexture(int textureIndex) {
+        long mask = usedTextures;
+        if (mask == 0L) {
+            for (Cube cube : cubes) mask |= cube.textureMask;
+            // Bit 63 marks the mask as computed even when nothing is textured.
+            usedTextures = mask |= Long.MIN_VALUE;
+        }
+        return textureIndex >= 0 && textureIndex < 63 && (mask & 1L << textureIndex) != 0L;
+    }
+
+    private void renderInternal(PoseStack matrices, VertexConsumer consumers, int light,
                                 CosmeticsPhysics.Pose physics, boolean uniformLighting,
                                 boolean tipsOnlyPhysics, PoseStack.Pose stableLightingEntry,
                                 boolean catalogLod, int targetTexture) {
@@ -523,8 +551,6 @@ final class BlockbenchWingModel {
                 stableLightingEntry == null ? matrices.last() : stableLightingEntry;
         Map<String, Vector3f> markerPositions = markerPositions(physics, tipsOnlyPhysics);
         poseStamp++;
-        // An Immediate provider flushes (upload + draw) whenever the requested
-        // layer changes, so emit one texture at a time instead of per cube.
         try {
             for (int texture = 0; texture < textures.size(); texture++) {
                 if (targetTexture >= 0 && texture != targetTexture) continue;
@@ -537,7 +563,7 @@ final class BlockbenchWingModel {
         }
     }
 
-    private void renderCubes(PoseStack matrices, MultiBufferSource consumers, int light,
+    private void renderCubes(PoseStack matrices, VertexConsumer consumers, int light,
                              CosmeticsPhysics.Pose physics, boolean uniformLighting,
                              boolean tipsOnlyPhysics, PoseStack.Pose uniformLightingEntry,
                              boolean catalogLod, int texture, Map<String, Vector3f> markerPositions) {
@@ -621,25 +647,25 @@ final class BlockbenchWingModel {
         }
     }
 
+    /** Valid until the next call: the map and its vectors are reused. */
     private Map<String, Vector3f> markerPositions(
             CosmeticsPhysics.Pose physics,
             boolean tipsOnlyPhysics
     ) {
         if (markerPaths.isEmpty()) return Map.of();
-        Map<String, Vector3f> result = new HashMap<>();
+        Map<String, Vector3f> result = markerScratch;
+        Matrix4f matrix = markerMatrix;
         for (Map.Entry<String, List<Transform>> entry : markerPaths.entrySet()) {
             List<Transform> path = entry.getValue();
             if (path.isEmpty()) continue;
-            Matrix4f matrix = new Matrix4f();
-            for (Transform transform : path) {
-                transform.apply(matrix, physics, tipsOnlyPhysics);
+            matrix.identity();
+            for (int i = 0, size = path.size(); i < size; i++) {
+                path.get(i).apply(matrix, physics, tipsOnlyPhysics);
             }
             Transform marker = path.getLast();
-            result.put(entry.getKey(), matrix.transformPosition(new Vector3f(
-                    marker.ox * PIXEL,
-                    marker.oy * PIXEL,
-                    marker.oz * PIXEL
-            )));
+            Vector3f position = result.get(entry.getKey());
+            if (position == null) result.put(entry.getKey(), position = new Vector3f());
+            matrix.transformPosition(position.set(marker.ox * PIXEL, marker.oy * PIXEL, marker.oz * PIXEL));
         }
         return result;
     }
@@ -753,7 +779,7 @@ final class BlockbenchWingModel {
         matrices.translate(targetX, targetY, targetZ);
         matrices.scale(scale, scale, scale);
         if (yawDegrees != 0.0F) {
-            matrices.mulPose(Axis.YP.rotationDegrees(yawDegrees));
+            matrices.rotate(Axis.YP.rotationDegrees(yawDegrees));
         }
         matrices.translate(-bounds.centerX(), -bounds.centerY(), -bounds.centerZ());
     }
@@ -775,7 +801,7 @@ final class BlockbenchWingModel {
         matrices.translate(targetX, targetY, targetZ);
         matrices.scale(scale, -scale, scale);
         if (yawDegrees != 0.0F) {
-            matrices.mulPose(Axis.YP.rotationDegrees(yawDegrees));
+            matrices.rotate(Axis.YP.rotationDegrees(yawDegrees));
         }
         matrices.translate(-bounds.centerX(), -bounds.centerY(), -bounds.centerZ());
     }
@@ -809,7 +835,7 @@ final class BlockbenchWingModel {
         matrices.translate(targetX, targetY, targetZ);
         matrices.scale(scale, flipY ? -scale : scale, scale);
         if (yawDegrees != 0.0F) {
-            matrices.mulPose(Axis.YP.rotationDegrees(yawDegrees));
+            matrices.rotate(Axis.YP.rotationDegrees(yawDegrees));
         }
         matrices.translate(
                 -pivot.ox * PIXEL,
@@ -831,7 +857,7 @@ final class BlockbenchWingModel {
     ) {
         matrices.scale(scale, -scale, scale);
         if (yawDegrees != 0.0F) {
-            matrices.mulPose(Axis.YP.rotationDegrees(yawDegrees));
+            matrices.rotate(Axis.YP.rotationDegrees(yawDegrees));
         }
         matrices.translate(
                 -bounds.centerX(),
@@ -843,7 +869,7 @@ final class BlockbenchWingModel {
     void rotateAroundRootX(PoseStack matrices, float degrees) {
         if (degrees == 0.0F) return;
         translateToRoot(matrices);
-        matrices.mulPose(Axis.XP.rotationDegrees(degrees));
+        matrices.rotate(Axis.XP.rotationDegrees(degrees));
         translateFromRoot(matrices);
     }
 
@@ -852,7 +878,7 @@ final class BlockbenchWingModel {
         matrices.translate(
                 bounds.centerX(), bounds.centerY(), bounds.centerZ()
         );
-        matrices.mulPose(Axis.XP.rotationDegrees(degrees));
+        matrices.rotate(Axis.XP.rotationDegrees(degrees));
         matrices.translate(
                 -bounds.centerX(), -bounds.centerY(), -bounds.centerZ()
         );
@@ -861,14 +887,14 @@ final class BlockbenchWingModel {
     void rotateAroundRootY(PoseStack matrices, float degrees) {
         if (degrees == 0.0F) return;
         translateToRoot(matrices);
-        matrices.mulPose(Axis.YP.rotationDegrees(degrees));
+        matrices.rotate(Axis.YP.rotationDegrees(degrees));
         translateFromRoot(matrices);
     }
 
     void rotateAroundRootZ(PoseStack matrices, float degrees) {
         if (degrees == 0.0F) return;
         translateToRoot(matrices);
-        matrices.mulPose(Axis.ZP.rotationDegrees(degrees));
+        matrices.rotate(Axis.ZP.rotationDegrees(degrees));
         translateFromRoot(matrices);
     }
 
@@ -881,7 +907,7 @@ final class BlockbenchWingModel {
         }
         Transform pivot = path.getLast();
         matrices.translate(pivot.ox * PIXEL, pivot.oy * PIXEL, pivot.oz * PIXEL);
-        matrices.mulPose(Axis.ZP.rotationDegrees(degrees));
+        matrices.rotate(Axis.ZP.rotationDegrees(degrees));
         matrices.translate(-pivot.ox * PIXEL, -pivot.oy * PIXEL, -pivot.oz * PIXEL);
     }
 
@@ -935,82 +961,10 @@ final class BlockbenchWingModel {
             Identifier id = Identifier.fromNamespaceAndPath("phaze", "dynamic/cosmetics/" + modelKey + "/" + i);
             NativeImage image = NativeImage.read(new ByteArrayInputStream(texture.png));
             client.getTextureManager().release(id);
-            client.getTextureManager().register(id, new DynamicTexture(image));
+            client.getTextureManager().register(id, PhazeTextures.dynamic("Phaze cosmetic " + modelKey, image));
             texture.id = id;
-            texture.layer = RenderType.entityTranslucent(id);
+            texture.layer = RenderTypes.entityTranslucent(id);
         }
-        buildCatalogBuffers();
-    }
-
-    /**
-     * Uploads the immutable authored pose once. Catalog cards can then submit
-     * one VBO per used texture instead of rebuilding every cube/mesh vertex on
-     * every GUI frame.
-     */
-    private void buildCatalogBuffers() {
-        closeCatalogBuffers();
-        for (int textureIndex = 0; textureIndex < textures.size(); textureIndex++) {
-            Texture texture = textures.get(textureIndex);
-            if (texture.id == null) continue;
-            boolean used = false;
-            for (Cube cube : cubes) {
-                if (cube.usesTexture(textureIndex)) {
-                    used = true;
-                    break;
-                }
-            }
-            if (!used) continue;
-            RenderType layer = RenderType.entityTranslucent(texture.id);
-            final int targetTexture = textureIndex;
-            VertexBuffer buffer = VertexBuffer.uploadStatic(
-                    VertexFormat.Mode.QUADS,
-                    DefaultVertexFormat.NEW_ENTITY,
-                    out -> {
-                        PoseStack bakedMatrices = new PoseStack();
-                        MultiBufferSource provider = requested ->
-                                requested == layer || requested.equals(layer)
-                                        ? out
-                                        : DiscardingVertexConsumer.INSTANCE;
-                        renderInternal(
-                                bakedMatrices, provider, 0x00F000F0,
-                                CosmeticsRenderer.STATIC_POSE,
-                                true, false, bakedMatrices.last(), false,
-                                targetTexture
-                        );
-                    }
-            );
-            catalogBuffers.add(new CatalogBuffer(layer, buffer));
-        }
-    }
-
-    boolean renderCatalogBuffers(PoseStack matrices) {
-        if (catalogBuffers.isEmpty()) return false;
-        Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix())
-                .mul(matrices.last().pose());
-        for (CatalogBuffer catalogBuffer : catalogBuffers) {
-            catalogBuffer.layer.setupRenderState();
-            CardSnapshotCache.rebindActiveCaptureTarget();
-            catalogBuffer.buffer.bind();
-            catalogBuffer.buffer.drawWithShader(
-                    modelView,
-                    RenderSystem.getProjectionMatrix(),
-                    RenderSystem.getShader()
-            );
-            VertexBuffer.unbind();
-            catalogBuffer.layer.clearRenderState();
-        }
-        return true;
-    }
-
-    private void closeCatalogBuffers() {
-        for (CatalogBuffer buffer : catalogBuffers) {
-            buffer.buffer.close();
-        }
-        catalogBuffers.clear();
-    }
-
-    void close() {
-        closeCatalogBuffers();
     }
 
     private static final class Texture {
@@ -1031,50 +985,18 @@ final class BlockbenchWingModel {
         }
     }
 
-    private record CatalogBuffer(RenderType layer, VertexBuffer buffer) {
-    }
-
-    private enum DiscardingVertexConsumer implements VertexConsumer {
-        INSTANCE;
-
-        @Override
-        public VertexConsumer addVertex(float x, float y, float z) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv(float u, float v) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv1(int u, int v) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv2(int u, int v) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setNormal(float x, float y, float z) {
-            return this;
-        }
-    }
-
     private static final class Cube {
         /** Texture index whose faces are emitted in the current pass; render thread only. */
         static int faceTexture = -1;
+        static int faceColor = 0xFFFFFFFF;
+        private static final Vector3f SCRATCH_POSITION = new Vector3f();
+        private static final Vector3f SCRATCH_NORMAL = new Vector3f();
 
         private final String name;
         private final float x1, y1, z1, x2, y2, z2, ox, oy, oz, rx, ry, rz;
         private final Map<String, Face> faces;
+        private final Face north, south, west, east, up, down;
+        private final long textureMask;
         private final List<MeshFace> meshFaces;
         private final boolean localMeshCoordinates;
         private final String lowerName;
@@ -1095,6 +1017,13 @@ final class BlockbenchWingModel {
             this.ox = ox; this.oy = oy; this.oz = oz;
             this.rx = rx; this.ry = ry; this.rz = rz;
             this.faces = faces;
+            this.north = faces.get("north");
+            this.south = faces.get("south");
+            this.west = faces.get("west");
+            this.east = faces.get("east");
+            this.up = faces.get("up");
+            this.down = faces.get("down");
+            this.textureMask = textureMask(faces, meshFaces);
             this.meshFaces = meshFaces;
             this.localMeshCoordinates = localMeshCoordinates;
         }
@@ -1316,18 +1245,23 @@ final class BlockbenchWingModel {
         }
 
         boolean usesTexture(int textureIndex) {
-            for (Face face : faces.values()) {
-                if (face.textureIndex == textureIndex) return true;
-            }
-            for (MeshFace face : meshFaces) {
-                if (face.textureIndex == textureIndex) return true;
-            }
-            return false;
+            return textureIndex >= 0 && textureIndex < 63 && (textureMask & 1L << textureIndex) != 0L;
+        }
+
+        private static long textureMask(Map<String, Face> faces, List<MeshFace> meshFaces) {
+            long mask = 0L;
+            for (Face face : faces.values()) mask |= textureBit(face.textureIndex);
+            for (MeshFace face : meshFaces) mask |= textureBit(face.textureIndex);
+            return mask;
+        }
+
+        private static long textureBit(int textureIndex) {
+            return textureIndex >= 0 && textureIndex < 63 ? 1L << textureIndex : 0L;
         }
 
         void renderMembrane(
                 PoseStack matrices,
-                MultiBufferSource consumers,
+                VertexConsumer consumers,
                 List<Texture> textures,
                 int light,
                 boolean uniformLighting,
@@ -1349,22 +1283,22 @@ final class BlockbenchWingModel {
                 normal.normalize();
             }
             drawMembraneFace(
-                    "north", matrix, matrices, consumers, textures, light,
+                    north, matrix, matrices, consumers, textures, light,
                     uniformLighting, uniformLightingEntry, a, b, c, d,
                     normal.x, normal.y, normal.z
             );
             drawMembraneFace(
-                    "south", matrix, matrices, consumers, textures, light,
+                    south, matrix, matrices, consumers, textures, light,
                     uniformLighting, uniformLightingEntry, d, c, b, a,
                     -normal.x, -normal.y, -normal.z
             );
         }
 
         private void drawMembraneFace(
-                String side,
+                Face face,
                 Matrix4f matrix,
                 PoseStack matrices,
-                MultiBufferSource consumers,
+                VertexConsumer consumers,
                 List<Texture> textures,
                 int light,
                 boolean uniformLighting,
@@ -1372,7 +1306,6 @@ final class BlockbenchWingModel {
                 Vector3f a, Vector3f b, Vector3f c, Vector3f d,
                 float nx, float ny, float nz
         ) {
-            Face face = faces.get(side);
             if (face == null || face.textureIndex >= textures.size() || skipTexture(face.textureIndex)) return;
             Texture texture = textures.get(face.textureIndex);
             if (texture.id == null) return;
@@ -1380,29 +1313,29 @@ final class BlockbenchWingModel {
             float v0 = face.uv[1] / texture.height;
             float u1 = face.uv[2] / texture.width;
             float v1 = face.uv[3] / texture.height;
-            VertexConsumer out = consumers.getBuffer(texture.layer);
-            vertexWorld(out, matrix, matrices, uniformLightingEntry, a, u0, v1, light, nx, ny, nz, uniformLighting);
-            vertexWorld(out, matrix, matrices, uniformLightingEntry, b, u1, v1, light, nx, ny, nz, uniformLighting);
-            vertexWorld(out, matrix, matrices, uniformLightingEntry, c, u1, v0, light, nx, ny, nz, uniformLighting);
-            vertexWorld(out, matrix, matrices, uniformLightingEntry, d, u0, v0, light, nx, ny, nz, uniformLighting);
+            Vector3f normal = shaderNormal(matrices, uniformLightingEntry, nx, ny, nz, uniformLighting);
+            vertex(consumers, matrix, a.x, a.y, a.z, u0, v1, light, normal);
+            vertex(consumers, matrix, b.x, b.y, b.z, u1, v1, light, normal);
+            vertex(consumers, matrix, c.x, c.y, c.z, u1, v0, light, normal);
+            vertex(consumers, matrix, d.x, d.y, d.z, u0, v0, light, normal);
         }
 
-        void render(PoseStack matrices, MultiBufferSource consumers, List<Texture> textures,
+        void render(PoseStack matrices, VertexConsumer consumers, List<Texture> textures,
                     int light, boolean uniformLighting, PoseStack.Pose uniformLightingEntry) {
             if (!meshFaces.isEmpty()) {
                 renderMesh(matrices, consumers, textures, light, uniformLighting, uniformLightingEntry);
                 return;
             }
             Matrix4f matrix = matrices.last().pose();
-            drawFace("north", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1, 0, 0, -1);
-            drawFace("south", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, 0, 0, 1);
-            drawFace("west", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1, -1, 0, 0);
-            drawFace("east", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z2, x2, y1, z1, x2, y2, z1, x2, y2, z2, 1, 0, 0);
-            drawFace("up", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y2, z1, x1, y2, z2, x2, y2, z2, x2, y2, z1, 0, 1, 0);
-            drawFace("down", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z2, x1, y1, z1, x2, y1, z1, x2, y1, z2, 0, -1, 0);
+            drawFace(north, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1, 0, 0, -1);
+            drawFace(south, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, 0, 0, 1);
+            drawFace(west, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1, -1, 0, 0);
+            drawFace(east, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z2, x2, y1, z1, x2, y2, z1, x2, y2, z2, 1, 0, 0);
+            drawFace(up, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y2, z1, x1, y2, z2, x2, y2, z2, x2, y2, z1, 0, 1, 0);
+            drawFace(down, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z2, x1, y1, z1, x2, y1, z1, x2, y1, z2, 0, -1, 0);
         }
 
-        void renderCatalog(PoseStack matrices, MultiBufferSource consumers, List<Texture> textures,
+        void renderCatalog(PoseStack matrices, VertexConsumer consumers, List<Texture> textures,
                            int light, boolean uniformLighting, PoseStack.Pose uniformLightingEntry,
                            boolean frontIsXAxis) {
             if (!meshFaces.isEmpty()) {
@@ -1411,17 +1344,17 @@ final class BlockbenchWingModel {
             }
             Matrix4f matrix = matrices.last().pose();
             if (frontIsXAxis) {
-                drawFace("west", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1, -1, 0, 0);
-                drawFace("east", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z2, x2, y1, z1, x2, y2, z1, x2, y2, z2, 1, 0, 0);
+                drawFace(west, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1, -1, 0, 0);
+                drawFace(east, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z2, x2, y1, z1, x2, y2, z1, x2, y2, z2, 1, 0, 0);
             } else {
-                drawFace("north", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1, 0, 0, -1);
-                drawFace("south", matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, 0, 0, 1);
+                drawFace(north, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1, 0, 0, -1);
+                drawFace(south, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, 0, 0, 1);
             }
         }
 
         private void renderMesh(
                 PoseStack matrices,
-                MultiBufferSource consumers,
+                VertexConsumer consumers,
                 List<Texture> textures,
                 int light,
                 boolean uniformLighting,
@@ -1438,45 +1371,27 @@ final class BlockbenchWingModel {
                 MeshVertex d = face.vertices.size() >= 4
                         ? face.vertices.get(3)
                         : c;
-                Vector3f normal = face.normal;
-                VertexConsumer out = consumers.getBuffer(texture.layer);
-                meshVertex(out, matrix, matrices, uniformLightingEntry,
-                        a, texture, light, normal, uniformLighting);
-                meshVertex(out, matrix, matrices, uniformLightingEntry,
-                        b, texture, light, normal, uniformLighting);
-                meshVertex(out, matrix, matrices, uniformLightingEntry,
-                        c, texture, light, normal, uniformLighting);
-                meshVertex(out, matrix, matrices, uniformLightingEntry,
-                        d, texture, light, normal, uniformLighting);
+                Vector3f normal = shaderNormal(matrices, uniformLightingEntry,
+                        face.normal.x, face.normal.y, face.normal.z, uniformLighting);
+                meshVertex(consumers, matrix, a, texture, light, normal);
+                meshVertex(consumers, matrix, b, texture, light, normal);
+                meshVertex(consumers, matrix, c, texture, light, normal);
+                meshVertex(consumers, matrix, d, texture, light, normal);
             }
         }
 
-        private static void meshVertex(
-                VertexConsumer out,
-                Matrix4f matrix,
-                PoseStack matrices,
-                PoseStack.Pose uniformLightingEntry,
-                MeshVertex vertex,
-                Texture texture,
-                int light,
-                Vector3f normal,
-                boolean uniformLighting
-        ) {
-            vertex(
-                    out, matrix, matrices, uniformLightingEntry,
-                    vertex.x, vertex.y, vertex.z,
-                    vertex.u / texture.width, vertex.v / texture.height,
-                    light, normal.x, normal.y, normal.z, uniformLighting
-            );
+        private static void meshVertex(VertexConsumer out, Matrix4f matrix, MeshVertex vertex, Texture texture,
+                                       int light, Vector3f normal) {
+            vertex(out, matrix, vertex.x * PIXEL, vertex.y * PIXEL, vertex.z * PIXEL,
+                    vertex.u / texture.width, vertex.v / texture.height, light, normal);
         }
 
-        private void drawFace(String side, Matrix4f matrix, PoseStack matrices, MultiBufferSource consumers,
+        private void drawFace(Face face, Matrix4f matrix, PoseStack matrices, VertexConsumer consumers,
                               List<Texture> textures, int light, boolean uniformLighting,
                               PoseStack.Pose uniformLightingEntry,
                               float ax, float ay, float az, float bx, float by, float bz,
                               float cx, float cy, float cz, float dx, float dy, float dz,
                               float nx, float ny, float nz) {
-            Face face = faces.get(side);
             if (face == null || face.textureIndex >= textures.size() || skipTexture(face.textureIndex)) return;
             Texture texture = textures.get(face.textureIndex);
             if (texture.id == null) return;
@@ -1484,48 +1399,30 @@ final class BlockbenchWingModel {
             float v0 = face.uv[1] / texture.height;
             float u1 = face.uv[2] / texture.width;
             float v1 = face.uv[3] / texture.height;
-            VertexConsumer out = consumers.getBuffer(texture.layer);
-            vertex(out, matrix, matrices, uniformLightingEntry, ax, ay, az, u0, v1, light, nx, ny, nz, uniformLighting);
-            vertex(out, matrix, matrices, uniformLightingEntry, bx, by, bz, u1, v1, light, nx, ny, nz, uniformLighting);
-            vertex(out, matrix, matrices, uniformLightingEntry, cx, cy, cz, u1, v0, light, nx, ny, nz, uniformLighting);
-            vertex(out, matrix, matrices, uniformLightingEntry, dx, dy, dz, u0, v0, light, nx, ny, nz, uniformLighting);
+            Vector3f normal = shaderNormal(matrices, uniformLightingEntry, nx, ny, nz, uniformLighting);
+            vertex(consumers, matrix, ax * PIXEL, ay * PIXEL, az * PIXEL, u0, v1, light, normal);
+            vertex(consumers, matrix, bx * PIXEL, by * PIXEL, bz * PIXEL, u1, v1, light, normal);
+            vertex(consumers, matrix, cx * PIXEL, cy * PIXEL, cz * PIXEL, u1, v0, light, normal);
+            vertex(consumers, matrix, dx * PIXEL, dy * PIXEL, dz * PIXEL, u0, v0, light, normal);
         }
 
-        private static void vertex(VertexConsumer out, Matrix4f matrix, PoseStack matrices,
-                                   PoseStack.Pose uniformLightingEntry,
-                                   float x, float y, float z, float u, float v, int light,
-                                   float nx, float ny, float nz, boolean uniformLighting) {
-            VertexConsumer vertex = out.addVertex(matrix, x * PIXEL, y * PIXEL, z * PIXEL)
-                    .setColor(0xFFFFFFFF).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(light);
-            if (uniformLighting) {
-                // Wimgs has mirrored group transforms. Supplying a stable
-                // entity-space normal keeps both halves equally grey instead
-                // of letting one mirrored half become bright white.
-                vertex.setNormal(uniformLightingEntry, 0.0F, 0.0F, 1.0F);
-            } else {
-                vertex.setNormal(matrices.last(), nx, ny, nz);
-            }
+        /**
+         * The normal of one face as the shader gets it. With uniform lighting it is a fixed entity-space
+         * direction: Wimgs has mirrored group transforms, and this keeps both halves equally lit.
+         */
+        private static Vector3f shaderNormal(PoseStack matrices, PoseStack.Pose uniformLightingEntry,
+                                             float nx, float ny, float nz, boolean uniformLighting) {
+            return uniformLighting
+                    ? uniformLightingEntry.transformNormal(0.0F, 0.0F, 1.0F, SCRATCH_NORMAL)
+                    : matrices.last().transformNormal(nx, ny, nz, SCRATCH_NORMAL);
         }
 
-        private static void vertexWorld(
-                VertexConsumer out,
-                Matrix4f matrix,
-                PoseStack matrices,
-                PoseStack.Pose uniformLightingEntry,
-                Vector3f point,
-                float u, float v, int light,
-                float nx, float ny, float nz,
-                boolean uniformLighting
-        ) {
-            VertexConsumer vertex = out.addVertex(matrix, point.x, point.y, point.z)
-                    .setColor(0xFFFFFFFF).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(light);
-            if (uniformLighting) {
-                vertex.setNormal(uniformLightingEntry, 0.0F, 0.0F, 1.0F);
-            } else {
-                vertex.setNormal(matrices.last(), nx, ny, nz);
-            }
+        /** A whole vertex at once: the buffer writes those without looking up each element. */
+        private static void vertex(VertexConsumer out, Matrix4f matrix, float x, float y, float z,
+                                   float u, float v, int light, Vector3f normal) {
+            Vector3f position = matrix.transformPosition(x, y, z, SCRATCH_POSITION);
+            out.addVertex(position.x, position.y, position.z, faceColor, u, v, OverlayTexture.NO_OVERLAY, light,
+                    normal.x, normal.y, normal.z);
         }
     }
 
@@ -1562,15 +1459,15 @@ final class BlockbenchWingModel {
         void apply(PoseStack matrices, CosmeticsPhysics.Pose physics,
                    boolean tipsOnlyPhysics) {
             matrices.translate(ox * PIXEL, oy * PIXEL, oz * PIXEL);
-            matrices.mulPose(Axis.ZP.rotationDegrees(rz));
-            matrices.mulPose(Axis.YP.rotationDegrees(ry));
-            matrices.mulPose(Axis.XP.rotationDegrees(rx));
+            matrices.rotate(Axis.ZP.rotationDegrees(rz));
+            matrices.rotate(Axis.YP.rotationDegrees(ry));
+            matrices.rotate(Axis.XP.rotationDegrees(rx));
             float flex = depthFlex(tipsOnlyPhysics);
             if (flex != 0.0F) {
-                matrices.mulPose(Axis.YP.rotationDegrees(
+                matrices.rotate(Axis.YP.rotationDegrees(
                         physics.segmentYaw() * flex * sideSign()
                 ));
-                matrices.mulPose(Axis.XP.rotationDegrees(physics.segmentPitch() * flex));
+                matrices.rotate(Axis.XP.rotationDegrees(physics.segmentPitch() * flex));
             }
             matrices.translate(-ox * PIXEL, -oy * PIXEL, -oz * PIXEL);
         }

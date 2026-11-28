@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -11,7 +11,7 @@ import vorga.phazeclient.implement.menu.MenuStyle;
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public class BindComponent extends AbstractSettingComponent {
     private final BindSetting setting;
@@ -24,7 +24,7 @@ public class BindComponent extends AbstractSettingComponent {
 
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         var bindFont = GuiFonts.getSize(13, INTER_BOLD);
         var labelFont = GuiFonts.getSize(14, INTER_BOLD);
@@ -106,7 +106,7 @@ public class BindComponent extends AbstractSettingComponent {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (binding) {
-            int key = keyCode == GLFW.GLFW_KEY_DELETE ? -1 : keyCode;
+            int key = keyCode == KeyCodes.KEY_DELETE ? -1 : keyCode;
             setting.setKey(key);
             binding = false;
             return true;

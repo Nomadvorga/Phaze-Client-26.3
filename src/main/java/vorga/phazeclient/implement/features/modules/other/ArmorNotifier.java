@@ -350,7 +350,7 @@ public final class ArmorNotifier extends Module {
         }
         MutableComponent prefix = Component.literal("[Phaze] ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD);
         MutableComponent body = Component.literal(pieceName + " almost broke!").withStyle(ChatFormatting.WHITE);
-        mc.gui.getChat().addMessage(prefix.append(body));
+        mc.gui.hud.getChat().addClientSystemMessage(prefix.append(body));
     }
 
     /**
@@ -367,7 +367,7 @@ public final class ArmorNotifier extends Module {
         }
         MutableComponent prefix = Component.literal("[Phaze] ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD);
         MutableComponent body = Component.literal(pieceName + " broke!").withStyle(ChatFormatting.RED);
-        mc.gui.getChat().addMessage(prefix.append(body));
+        mc.gui.hud.getChat().addClientSystemMessage(prefix.append(body));
     }
 
     /**
@@ -410,11 +410,7 @@ public final class ArmorNotifier extends Module {
         if (soundManager == null) {
             return;
         }
-        // {@code ENTITY_ITEM_BREAK} is one of the SoundEvents fields
-        // exposed as a bare {@code SoundEvent} (no RegistryEntry wrap),
-        // unlike {@code BLOCK_NOTE_BLOCK_PLING} above which needs
-        // {@code .value()}. The asymmetry is upstream - yarn mirrors it.
-        SoundEvent sound = SoundEvents.ITEM_BREAK;
+        SoundEvent sound = SoundEvents.ITEM_BREAK.value();
         soundManager.play(SimpleSoundInstance.forUI(sound, 1.0F, 1.0F));
     }
 }

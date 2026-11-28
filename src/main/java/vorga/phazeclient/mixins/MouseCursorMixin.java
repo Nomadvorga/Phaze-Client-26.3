@@ -1,8 +1,9 @@
 package vorga.phazeclient.mixins;
 
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -33,7 +34,7 @@ public abstract class MouseCursorMixin {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.screen == null) {
+        if (mc == null || mc.gui.screen() == null) {
             return;
         }
         CursorManager.notifyScroll(horizontal, vertical);
@@ -43,9 +44,11 @@ public abstract class MouseCursorMixin {
      *  {@link CursorManager}. Safety net for vanilla SliderWidget
      *  releases that get swallowed by parent components or
      *  screen-swap-mid-drag. {@code endDrag} is idempotent. */
-    @Inject(method = "onPress", at = @At("HEAD"))
-    private void phaze$cursorOnMouseButton(long window, int button, int action, int mods, CallbackInfo ci) {
-        if (action == GLFW.GLFW_RELEASE && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+    @Inject(method = "onButton", at = @At("HEAD"))
+    private void phaze$cursorOnMouseButton(long window, MouseButtonInfo rawButtonInfo, int rawAction, CallbackInfo ci) {
+        int button = KeyCodes.fromMouseButton(rawButtonInfo.button());
+        int action = KeyCodes.fromAction(rawAction);
+        if (action == KeyCodes.RELEASE && button == KeyCodes.MOUSE_BUTTON_LEFT) {
             CursorManager.endDrag();
         }
     }

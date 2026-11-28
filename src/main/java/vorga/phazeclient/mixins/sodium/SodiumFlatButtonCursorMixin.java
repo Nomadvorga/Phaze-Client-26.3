@@ -1,8 +1,7 @@
 package vorga.phazeclient.mixins.sodium;
 
-import net.caffeinemc.mods.sodium.client.gui.widgets.AbstractWidget;
 import net.caffeinemc.mods.sodium.client.gui.widgets.FlatButtonWidget;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -11,32 +10,14 @@ import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.implement.features.modules.other.Animations;
 
 /**
- * Hand-cursor request for hovered Sodium {@link FlatButtonWidget}s.
- * Sodium 0.6.x replaces vanilla's
- * {@link net.minecraft.client.gui.components.AbstractWidget} hierarchy
- * with its own {@link AbstractWidget} → {@code FlatButtonWidget}
- * chain that doesn't extend any vanilla button class, so the
- * generic {@code ClickableWidgetCursorMixin} doesn't fire over
- * Sodium's options panel buttons. This mixin closes that gap.
- *
- * <p>Hooks the per-frame {@code render} TAIL on {@code FlatButtonWidget}
- * (the only public Sodium widget that draws hoverable affordances
- * in 0.6.x; the {@code AbstractWidget} parent is abstract and never
- * instantiated directly). Reads the live {@code mouseX}/{@code mouseY}
- * arguments and runs Sodium's own {@code isMouseOver} test - same
- * source-of-truth Sodium uses for click routing - so the cursor
- * follows whatever Sodium considers a hit.
- *
- * <p>Gated behind {@link vorga.phazeclient.mixins.PhazeMixinPlugin}'s
- * {@code SODIUM_LOADED} check so users without Sodium don't get a
- * {@code NoClassDefFoundError} trying to resolve
- * {@code net.caffeinemc.mods.sodium.*} at classload time.
+ * Hand cursor over Sodium's {@link FlatButtonWidget}s. Sodium's widgets do not extend vanilla's, so the
+ * generic widget cursor mixin never sees them. Uses Sodium's own {@code isMouseOver}, the test it routes
+ * clicks with. Only loaded with Sodium (see {@link vorga.phazeclient.mixins.PhazeMixinPlugin}).
  */
-@Mixin(FlatButtonWidget.class)
+@Mixin(value = FlatButtonWidget.class, remap = false)
 public abstract class SodiumFlatButtonCursorMixin {
-
-    @Inject(method = "render", at = @At("TAIL"), require = 0)
-    private void phaze$cursorRequestHand(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractRenderState", at = @At("TAIL"), require = 0, remap = false)
+    private void phaze$cursorRequestHand(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;
         }

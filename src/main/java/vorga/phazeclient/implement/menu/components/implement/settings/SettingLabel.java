@@ -1,7 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.font.FontRenderer;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
@@ -95,7 +94,6 @@ public final class SettingLabel {
         ScissorManager scissor = activeClip == null ? Main.getInstance().getScissorManager() : null;
         // MsdfRenderer's emergency vanilla fallback queues entity vertices.
         // Drain any earlier fallback while the parent clip is still active.
-        if (MsdfRenderer.isUsingFallback()) flushFallback();
         Matrix4f matrix = matrices.last().pose();
         // First-glyph ink sits slightly left of textX and the scissor rounds to whole pixels.
         // The shader's left fade still hides scrolled text past textX.
@@ -108,15 +106,10 @@ public final class SettingLabel {
             float left = matrix.m00() * textX + matrix.m30();
             MsdfRenderer.renderTextFaded(font, text, size, color, matrix, textX - offset, textY, 0,
                     left, left + width * scale, fade * scale, leftStrength, rightStrength);
-            if (MsdfRenderer.isUsingFallback()) flushFallback();
         } finally {
             if (activeClip != null) activeClip.pop();
             else scissor.pop();
         }
-    }
-
-    private static void flushFallback() {
-        Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
     }
 
     public void updateHover(boolean cardHovered) {

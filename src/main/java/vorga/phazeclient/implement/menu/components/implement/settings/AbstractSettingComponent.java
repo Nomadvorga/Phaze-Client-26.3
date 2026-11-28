@@ -2,7 +2,7 @@ package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -64,11 +64,11 @@ public abstract class AbstractSettingComponent extends AbstractComponent {
         return height;
     }
 
-    protected void renderSettingCard(GuiGraphics context, boolean active) {
+    protected void renderSettingCard(PhazeGraphics context, boolean active) {
         renderSettingCard(context, active ? 1.0f : 0.0f, 0.0f);
     }
 
-    protected void renderSettingCard(GuiGraphics context, float activeProgress, float hoverProgress) {
+    protected void renderSettingCard(PhazeGraphics context, float activeProgress, float hoverProgress) {
         float clampedActive = Math.max(0.0f, Math.min(1.0f, activeProgress));
         float clampedHover = Math.max(0.0f, Math.min(1.0f, hoverProgress));
 

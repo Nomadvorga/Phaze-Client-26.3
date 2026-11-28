@@ -5,9 +5,7 @@
  */
 package vorga.phazeclient.mixins;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -21,8 +19,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.api.system.hud.HudBuffer;
-import vorga.phazeclient.api.system.snapshot.CardSnapshotCache;
 import vorga.phazeclient.implement.hud.PaperDollRenderer;
 import vorga.phazeclient.implement.features.modules.hud.ReachHud;
 import vorga.phazeclient.implement.features.modules.other.FakeFps;
@@ -51,8 +47,6 @@ public abstract class MinecraftClientMixin {
     @Shadow public HitResult hitResult;
 
     @Shadow @Mutable private static int fps;
-
-    @Shadow public Screen screen;
 
     // ---------------------------------------------------------------
     // NoGlow: cancel hasOutline when toggle is on
@@ -111,18 +105,18 @@ public abstract class MinecraftClientMixin {
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }
-        if (client.getOverlay() != null) {
+        if (client.gui.overlay() != null) {
             return;
         }
 
-        if (this.screen == null && client.level == null) {
-            client.setScreen(new MainMenuScreen());
+        if (client.gui.screen() == null && client.level == null) {
+            client.gui.setScreen(new MainMenuScreen());
             return;
         }
 
-        if (this.screen instanceof TitleScreen
-                && !(this.screen instanceof MainMenuScreen)) {
-            client.setScreen(new MainMenuScreen());
+        if (client.gui.screen() instanceof TitleScreen
+                && !(client.gui.screen() instanceof MainMenuScreen)) {
+            client.gui.setScreen(new MainMenuScreen());
         }
     }
 
@@ -136,14 +130,14 @@ public abstract class MinecraftClientMixin {
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }
-        if (client.getOverlay() != null) {
+        if (client.gui.overlay() != null) {
             return;
         }
 
         boolean shouldOpenMainMenu =
-                (this.screen == null && client.level == null)
-                        || (this.screen instanceof TitleScreen
-                        && !(this.screen instanceof MainMenuScreen));
+                (client.gui.screen() == null && client.level == null)
+                        || (client.gui.screen() instanceof TitleScreen
+                        && !(client.gui.screen() instanceof MainMenuScreen));
 
         if (!shouldOpenMainMenu) {
             return;
@@ -151,7 +145,7 @@ public abstract class MinecraftClientMixin {
 
         this.phaze$redirectingMainMenuInRender = true;
         try {
-            client.setScreen(new MainMenuScreen());
+            client.gui.setScreen(new MainMenuScreen());
         } finally {
             this.phaze$redirectingMainMenuInRender = false;
         }
@@ -165,26 +159,6 @@ public abstract class MinecraftClientMixin {
     private void phaze$bypassExperienceBottleCooldown(CallbackInfo ci) {
         if (FastExp.shouldFastThrow()) {
             this.rightClickDelay = 0;
-        }
-    }
-
-    // ---------------------------------------------------------------
-    // Framebuffer: redirect render-layer rebinds to the innermost HUD capture
-    // ---------------------------------------------------------------
-
-    @Inject(method = "getMainRenderTarget", at = @At("HEAD"), cancellable = true)
-    private void phaze$redirectFramebufferToBatchCapture(CallbackInfoReturnable<RenderTarget> cir) {
-        RenderTarget snapshot = CardSnapshotCache.getActiveCaptureFramebuffer();
-        if (snapshot != null) {
-            cir.setReturnValue(snapshot);
-            return;
-        }
-        if (HudBuffer.activeCaptureTarget < 0) {
-            return;
-        }
-        RenderTarget fbo = HudBuffer.getActiveCaptureFramebuffer();
-        if (fbo != null) {
-            cir.setReturnValue(fbo);
         }
     }
 

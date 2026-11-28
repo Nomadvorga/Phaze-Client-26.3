@@ -44,7 +44,7 @@ public final class PotionAuto extends Module {
 
     private enum PotionType {
         INVISIBILITY(MobEffects.INVISIBILITY),
-        SPEED(MobEffects.MOVEMENT_SPEED);
+        SPEED(MobEffects.SPEED);
 
         private final Holder<MobEffect> effect;
 
@@ -95,7 +95,7 @@ public final class PotionAuto extends Module {
                 return;
             }
             
-            if (mc.screen != null) {
+            if (mc.gui.screen() != null) {
                 cancelCurrentDrink();
                 return;
             }
@@ -116,7 +116,7 @@ public final class PotionAuto extends Module {
             return;
         }
 
-        if (mc.screen != null) {
+        if (mc.gui.screen() != null) {
             return;
         }
 
@@ -194,7 +194,7 @@ public final class PotionAuto extends Module {
 
     private void startDrinking(PotionType potionType, PotionSlot potionSlot, long now) {
         Minecraft mc = Minecraft.getInstance();
-        originalSelectedSlot = mc.player.getInventory().selected;
+        originalSelectedSlot = mc.player.getInventory().getSelectedSlot();
         activeHotbarSlot = potionSlot.hotbarSlot() ? potionSlot.hotbarIndex() : originalSelectedSlot;
         sourceScreenSlot = potionSlot.hotbarSlot() ? -1 : potionSlot.screenSlotId();
         activePotionType = potionType;
@@ -203,7 +203,7 @@ public final class PotionAuto extends Module {
         nextUseAttemptMs = 0L;
 
         if (!potionSlot.hotbarSlot()) {
-            mc.gameMode.handleInventoryMouseClick(
+            mc.gameMode.handleContainerInput(
                     mc.player.inventoryMenu.containerId,
                     potionSlot.screenSlotId(),
                     activeHotbarSlot,
@@ -232,7 +232,7 @@ public final class PotionAuto extends Module {
 
         if (mc.player != null && mc.gameMode != null) {
             if (sourceScreenSlot >= 0 && activeHotbarSlot >= 0 && sourceScreenSlot < mc.player.inventoryMenu.slots.size()) {
-                mc.gameMode.handleInventoryMouseClick(
+                mc.gameMode.handleContainerInput(
                         mc.player.inventoryMenu.containerId,
                         sourceScreenSlot,
                         activeHotbarSlot,
@@ -263,7 +263,7 @@ public final class PotionAuto extends Module {
             return;
         }
 
-        if (mc.player.getInventory().selected != activeHotbarSlot) {
+        if (mc.player.getInventory().getSelectedSlot() != activeHotbarSlot) {
             selectHotbarSlot(activeHotbarSlot);
         }
     }
@@ -274,7 +274,7 @@ public final class PotionAuto extends Module {
             return;
         }
 
-        mc.player.getInventory().selected = slot;
+        mc.player.getInventory().setSelectedSlot(slot);
         if (mc.getConnection() != null) {
             mc.getConnection().send(new ServerboundSetCarriedItemPacket(slot));
         }

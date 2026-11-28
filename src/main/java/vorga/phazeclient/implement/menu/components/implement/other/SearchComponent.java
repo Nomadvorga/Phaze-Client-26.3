@@ -3,10 +3,10 @@ package vorga.phazeclient.implement.menu.components.implement.other;
 import com.mojang.blaze3d.vertex.PoseStack;
 import lombok.Getter;
 import lombok.Setter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -100,7 +100,7 @@ public class SearchComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         PoseStack matrix = context.pose();
         MsdfFont font = MsdfFonts.bold();
 
@@ -362,22 +362,22 @@ public class SearchComponent extends AbstractComponent {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (typing) {
-            if ((modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
+            if ((modifiers & KeyCodes.MOD_CONTROL) != 0) {
                 switch (keyCode) {
-                    case GLFW.GLFW_KEY_A -> { selectionStart = 0; selectionEnd = text.length(); cursorPosition = text.length(); }
-                    case GLFW.GLFW_KEY_C -> {
+                    case KeyCodes.KEY_A -> { selectionStart = 0; selectionEnd = text.length(); cursorPosition = text.length(); }
+                    case KeyCodes.KEY_C -> {
                         if (hasSelection()) {
-                            GLFW.glfwSetClipboardString(window().getWindow(), text.substring(selStart(), selEnd()));
+                            net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(text.substring(selStart(), selEnd()));
                         }
                     }
-                    case GLFW.GLFW_KEY_X -> {
+                    case KeyCodes.KEY_X -> {
                         if (hasSelection()) {
-                            GLFW.glfwSetClipboardString(window().getWindow(), text.substring(selStart(), selEnd()));
+                            net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(text.substring(selStart(), selEnd()));
                             deleteSelectedText();
                         }
                     }
-                    case GLFW.GLFW_KEY_V -> {
-                        String clip = GLFW.glfwGetClipboardString(window().getWindow());
+                    case KeyCodes.KEY_V -> {
+                        String clip = net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard();
                         if (clip != null && !clip.isEmpty()) {
                             deleteSelectedText();
                             float maxTextWidth = EXPANDED_WIDTH - ICON_SIZE - 17;
@@ -397,9 +397,9 @@ public class SearchComponent extends AbstractComponent {
                 }
             } else {
                 switch (keyCode) {
-                    case GLFW.GLFW_KEY_BACKSPACE, GLFW.GLFW_KEY_ENTER -> handleTextModification(keyCode);
-                    case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> moveCursor(keyCode, modifiers);
-                    case GLFW.GLFW_KEY_TAB -> handleTabCompletion();
+                    case KeyCodes.KEY_BACKSPACE, KeyCodes.KEY_ENTER -> handleTextModification(keyCode);
+                    case KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> moveCursor(keyCode, modifiers);
+                    case KeyCodes.KEY_TAB -> handleTabCompletion();
                 }
             }
         }
@@ -410,7 +410,7 @@ public class SearchComponent extends AbstractComponent {
 
 
     private void handleTextModification(int keyCode) {
-        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+        if (keyCode == KeyCodes.KEY_BACKSPACE) {
             if (hasSelection()) {
                 deleteSelectedText();
             } else if (cursorPosition > 0) {
@@ -424,7 +424,7 @@ public class SearchComponent extends AbstractComponent {
                     menuScreen.setCategory(previousCategory);
                 }
             }
-        } else if (keyCode == GLFW.GLFW_KEY_ENTER) {
+        } else if (keyCode == KeyCodes.KEY_ENTER) {
             typing = false;
             clearSelection();
             if (text.isEmpty()) {
@@ -438,10 +438,10 @@ public class SearchComponent extends AbstractComponent {
 
     
     private void moveCursor(int keyCode, int modifiers) {
-        boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
-        if (keyCode == GLFW.GLFW_KEY_LEFT && cursorPosition > 0) {
+        boolean shift = (modifiers & KeyCodes.MOD_SHIFT) != 0;
+        if (keyCode == KeyCodes.KEY_LEFT && cursorPosition > 0) {
             cursorPosition--;
-        } else if (keyCode == GLFW.GLFW_KEY_RIGHT && cursorPosition < text.length()) {
+        } else if (keyCode == KeyCodes.KEY_RIGHT && cursorPosition < text.length()) {
             cursorPosition++;
         }
         if (shift) {
@@ -480,7 +480,7 @@ public class SearchComponent extends AbstractComponent {
         }
     }
 
-    private void drawMsdfText(GuiGraphics context, String value, float drawX, float drawY, int color) {
+    private void drawMsdfText(PhazeGraphics context, String value, float drawX, float drawY, int color) {
         if (value == null || value.isEmpty()) {
             return;
         }

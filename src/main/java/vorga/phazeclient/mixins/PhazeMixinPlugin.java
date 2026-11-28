@@ -9,36 +9,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Mixin config plugin that gates chunk-animator mixins by renderer.
- * Phaze ships two parallel implementations of the ChunkAnimator:
- *
- * <ul>
- *   <li>{@link WorldRendererChunkAnimatorMixin} — targets the vanilla
- *       {@code WorldRenderer.renderLayer} model-offset uniform and
- *       only works when Sodium is <em>not</em> installed.</li>
- *   <li>{@code sodium.DefaultChunkRendererChunkAnimatorMixin} —
- *       targets Sodium's {@code DefaultChunkRenderer.setModelMatrixUniforms}
- *       and only works when Sodium <em>is</em> installed.</li>
- * </ul>
- *
- * <p>We cannot leave both mixins active unconditionally. Sodium's
- * {@code LevelRendererMixin} {@code @Overwrite}s vanilla
- * {@code renderLayer}, replacing the model-offset uniform path with
- * its own region renderer; any {@code @At("INVOKE"...GlUniform.set...)}
- * injection from our mod is then rejected by the Mixin processor
- * at the prepare stage (merged-same-priority error), taking the whole
- * game down at init. Forcing {@code require = 0, expect = 0} doesn't
- * help because the failure is before the match-count check.
- *
- * <p>The correct fix is to skip loading the conflicting mixin
- * entirely, which is exactly what this plugin does via
- * {@link #shouldApplyMixin(String, String)} — Mixin consults the
- * plugin before class-level processing, so an unapplied mixin never
- * reaches the injector preparation phase and can't generate that
- * error. Symmetrically, the Sodium-only mixin is skipped when Sodium
- * is missing so users without Sodium don't get a
- * {@code NoClassDefFoundError} trying to resolve
- * {@code net.caffeinemc.mods.sodium.*} at classload time.
+ * Gates the mixins that only make sense with, or without, an optional mod. Mixins into Sodium, Iris
+ * or Reese's classes are skipped when the mod is missing (their targets would not resolve), and
+ * the vanilla terrain path of the ChunkAnimator is skipped with Sodium, which draws terrain itself.
  */
 public final class PhazeMixinPlugin implements IMixinConfigPlugin {
 
@@ -52,22 +25,11 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
             FabricLoader.getInstance().isModLoaded("sodium");
 
     /**
-     * Iris loaded? When true, the Iris-side ChunkAnimator mixin
-     * patches Iris-compiled chunk shaders so per-section animation
-     * works under shader packs. When false, the Iris-only mixin's
-     * target class ({@code net.irisshaders.iris.gl.shader.GlShader})
-     * isn't on classpath and loading the mixin would NCDFE.
+     * Iris loaded? The Iris mixins target Iris classes by name; without
+     * Iris those classes are missing and the mixins must not load.
      */
     private static final boolean IRIS_LOADED =
             FabricLoader.getInstance().isModLoaded("iris");
-
-    /**
-     * Exordium is optional. The integration mixins target its internal cache
-     * classes and must never be prepared on installations where those classes
-     * do not exist.
-     */
-    private static final boolean EXORDIUM_LOADED =
-            FabricLoader.getInstance().isModLoaded("exordium");
 
     /**
      * The standalone {@code screencopy} mod (ImUrX, the same project
@@ -115,15 +77,15 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
      */
     private static final Set<String> SODIUM_ONLY = Set.of(
             "vorga.phazeclient.mixins.sodium.DefaultFluidRendererWorldColorMixin",
-            "vorga.phazeclient.mixins.sodium.SodiumGlProgramWorldColorMixin",
             "vorga.phazeclient.mixins.sodium.DefaultChunkRendererChunkAnimatorMixin",
-            "vorga.phazeclient.mixins.sodium.ShaderParserChunkAnimatorMixin",
-            "vorga.phazeclient.mixins.sodium.SodiumGlShaderChunkAnimatorMixin",
-            "vorga.phazeclient.mixins.sodium.SodiumCloudRendererWorldColorMixin",
+            "vorga.phazeclient.mixins.sodium.RenderSystemSectionAnimBufferMixin",
             "vorga.phazeclient.mixins.sodium.SodiumFlatButtonCursorMixin",
             "vorga.phazeclient.mixins.sodium.SodiumControlElementCursorMixin",
+            "vorga.phazeclient.mixins.sodium.SodiumCenteredFlatWidgetCursorMixin",
             "vorga.phazeclient.mixins.sodium.SodiumSliderDragCursorMixin",
-            "vorga.phazeclient.mixins.sodium.ReesesSearchFieldCursorMixin"
+            "vorga.phazeclient.mixins.sodium.ReesesSearchFieldCursorMixin",
+            "vorga.phazeclient.mixins.sodium.ReesesWidgetCursorMixin",
+            "vorga.phazeclient.mixins.sodium.ReesesSliderDragCursorMixin"
     );
 
     /**
@@ -138,7 +100,9 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
      * Sodium gate filters out those cases first.
      */
     private static final Set<String> REESES_ONLY = Set.of(
-            "vorga.phazeclient.mixins.sodium.ReesesSearchFieldCursorMixin"
+            "vorga.phazeclient.mixins.sodium.ReesesSearchFieldCursorMixin",
+            "vorga.phazeclient.mixins.sodium.ReesesWidgetCursorMixin",
+            "vorga.phazeclient.mixins.sodium.ReesesSliderDragCursorMixin"
     );
 
     /**
@@ -147,16 +111,12 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
      * which don't exist on classpath unless Iris is installed.
      */
     private static final Set<String> IRIS_ONLY = Set.of(
-            "vorga.phazeclient.mixins.iris.IrisGlShaderChunkAnimatorMixin",
+            "vorga.phazeclient.mixins.iris.IrisGlShaderSourcePatchMixin",
             "vorga.phazeclient.mixins.iris.IrisElementWidgetCursorMixin",
             "vorga.phazeclient.mixins.iris.IrisSkyColorUniformMixin",
-            "vorga.phazeclient.mixins.iris.IrisProgramWorldColorMixin"
-    );
-
-    private static final Set<String> EXORDIUM_ONLY = Set.of(
-            "vorga.phazeclient.mixins.exordium.ExordiumBufferInstanceMixin",
-            "vorga.phazeclient.mixins.exordium.ExordiumBufferedComponentMixin",
-            "vorga.phazeclient.mixins.exordium.ExordiumDelayedRenderCallManagerMixin"
+            "vorga.phazeclient.mixins.iris.IrisProgramWorldColorMixin",
+            "vorga.phazeclient.mixins.iris.IrisExtendedShaderChunkAnimatorMixin",
+            "vorga.phazeclient.mixins.iris.IrisShaderCreatorWorldColorMixin"
     );
 
     /**
@@ -192,9 +152,6 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
         if (!IRIS_LOADED && IRIS_ONLY.contains(mixinClassName)) {
-            return false;
-        }
-        if (!EXORDIUM_LOADED && EXORDIUM_ONLY.contains(mixinClassName)) {
             return false;
         }
         if (!REESES_LOADED && REESES_ONLY.contains(mixinClassName)) {

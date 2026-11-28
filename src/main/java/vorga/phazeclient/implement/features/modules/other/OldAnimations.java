@@ -133,12 +133,12 @@ public final class OldAnimations extends Module {
     public static boolean isPlayerSwordBlocking(Player player) {
         if (player == null) return false;
         ItemStack main = player.getMainHandItem();
-        if (!(main.getItem() instanceof net.minecraft.world.item.SwordItem)) return false;
+        if (!main.is(net.minecraft.tags.ItemTags.SWORDS)) return false;
 
         // If player is actively using item (e.g. blocking with shield or 1.8 sword blocking item use)
         if (player.isUsingItem()) {
             ItemStack active = player.getUseItem();
-            if (active.getItem() instanceof net.minecraft.world.item.ShieldItem || active.getItem() instanceof net.minecraft.world.item.SwordItem) {
+            if (active.getItem() instanceof net.minecraft.world.item.ShieldItem || active.is(net.minecraft.tags.ItemTags.SWORDS)) {
                 return true;
             }
             if (active.getUseAnimation() == net.minecraft.world.item.ItemUseAnimation.EAT || active.getUseAnimation() == net.minecraft.world.item.ItemUseAnimation.DRINK) {
@@ -147,7 +147,7 @@ public final class OldAnimations extends Module {
         }
 
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-        if (player == mc.player && mc.screen == null && mc.options != null && mc.options.keyUse != null && mc.options.keyUse.isDown()) {
+        if (player == mc.player && mc.gui.screen() == null && mc.options != null && mc.options.keyUse != null && mc.options.keyUse.isDown()) {
             ItemStack off = player.getOffhandItem();
             if (player.isUsingItem() && (off.getUseAnimation() == net.minecraft.world.item.ItemUseAnimation.EAT || off.getUseAnimation() == net.minecraft.world.item.ItemUseAnimation.DRINK)) {
                 return false;
@@ -170,17 +170,10 @@ public final class OldAnimations extends Module {
     }
 
     /**
-     * Renders sword in static 1.7/1.8 blocking pose.
+     * Applies the static 1.7/1.8 sword blocking pose on top of the base first-person item position.
      * Angle and tilt 1:1 match vanilla 1.8.9 ItemRenderer.
      */
-    public static void renderSwordBlock(PoseStack matrices, HumanoidArm arm, int armSign, float equipProgress) {
-        renderSwordBlock(matrices, arm, armSign, equipProgress, 0.0F);
-    }
-
-    public static void renderSwordBlock(PoseStack matrices, HumanoidArm arm, int armSign, float equipProgress, float swingProgress) {
-        // Base first-person item positioning (mirrors vanilla applyEquipOffset)
-        matrices.translate(armSign * 0.56F, -0.52F + equipProgress * -0.6F, -0.72F);
-
+    public static void renderSwordBlock(PoseStack matrices, int armSign, float swingProgress) {
         // 1.7 / 1.8 Block-Hit swing translation and rotation
         if (swingProgress > 0.0F) {
             float g = Mth.sin(Mth.sqrt(swingProgress) * (float) Math.PI);
@@ -189,45 +182,37 @@ public final class OldAnimations extends Module {
 
         // 1.7 sword block translation and rotation
         matrices.translate(armSign * -0.14142136F, 0.08F, 0.14142136F);
-        matrices.mulPose(Axis.XP.rotationDegrees(-102.25F));
-        matrices.mulPose(Axis.YP.rotationDegrees(armSign * 13.365F));
-        matrices.mulPose(Axis.ZP.rotationDegrees(armSign * 78.05F));
+        matrices.rotate(Axis.XP.rotationDegrees(-102.25F));
+        matrices.rotate(Axis.YP.rotationDegrees(armSign * 13.365F));
+        matrices.rotate(Axis.ZP.rotationDegrees(armSign * 78.05F));
 
         // Additional block-hit recoil rotation if swinging while blocking
         if (swingProgress > 0.0F) {
             float g = Mth.sin(Mth.sqrt(swingProgress) * (float) Math.PI);
-            matrices.mulPose(Axis.XP.rotationDegrees(g * -25.0F));
-            matrices.mulPose(Axis.YP.rotationDegrees(armSign * g * 15.0F));
+            matrices.rotate(Axis.XP.rotationDegrees(g * -25.0F));
+            matrices.rotate(Axis.YP.rotationDegrees(armSign * g * 15.0F));
         }
     }
 
     /**
-     * Renders the classic 1.7 / 1.8 swing in the modern first-person model basis.
+     * Applies the classic 1.7 / 1.8 swing, in the modern first-person model basis, on top of the base
+     * first-person item position.
      */
-    public static void renderOldSwing(
-            PoseStack matrices,
-            HumanoidArm arm,
-            int armSign,
-            float swingProgress,
-            float equipProgress
-    ) {
+    public static void renderOldSwing(PoseStack matrices, int armSign, float swingProgress) {
         float f = -0.4F * Mth.sin(Mth.sqrt(swingProgress) * (float) Math.PI);
         float g = 0.2F * Mth.sin(Mth.sqrt(swingProgress) * (float) (Math.PI * 2));
         float h = -0.2F * Mth.sin(swingProgress * (float) Math.PI);
         matrices.translate(armSign * f, g, h);
 
-        // Base item position
-        matrices.translate(armSign * 0.56F, -0.52F + equipProgress * -0.6F, -0.72F);
-
         // Vanilla 1.8 swing angles; do not add an extra edge-on turn during the strike.
         float sin1 = Mth.sin(swingProgress * swingProgress * (float) Math.PI);
         float sinSqrt = Mth.sin(Mth.sqrt(swingProgress) * (float) Math.PI);
-        matrices.mulPose(Axis.YP.rotationDegrees(armSign * (45.0F + sin1 * -20.0F)));
-        matrices.mulPose(Axis.ZP.rotationDegrees(armSign * sinSqrt * -20.0F));
-        matrices.mulPose(Axis.XP.rotationDegrees(sinSqrt * -80.0F));
+        matrices.rotate(Axis.YP.rotationDegrees(armSign * (45.0F + sin1 * -20.0F)));
+        matrices.rotate(Axis.ZP.rotationDegrees(armSign * sinSqrt * -20.0F));
+        matrices.rotate(Axis.XP.rotationDegrees(sinSqrt * -80.0F));
 
         // Modern handheld models use -90° Y instead of 1.8's -135°.
         // Compensate for that model basis and keep the swing continuous with the idle pose.
-        matrices.mulPose(Axis.YP.rotationDegrees(armSign * -45.0F));
+        matrices.rotate(Axis.YP.rotationDegrees(armSign * -45.0F));
     }
 }

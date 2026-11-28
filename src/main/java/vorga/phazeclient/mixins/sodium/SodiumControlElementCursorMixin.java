@@ -1,7 +1,7 @@
 package vorga.phazeclient.mixins.sodium;
 
 import net.caffeinemc.mods.sodium.client.gui.options.control.ControlElement;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -10,34 +10,17 @@ import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.implement.features.modules.other.Animations;
 
 /**
- * Hand-cursor request for hovered Sodium option controls. Sodium
- * 0.6.x renders every option row through {@link ControlElement} (and
- * its subclasses {@code CyclingControlElement},
- * {@code TickBoxControlElement}, {@code SliderControl$Button}); the
- * row is the clickable affordance the user expects the hand pointer
- * over.
- *
- * <p>{@code render} is the Yarn name; Sodium's source compiles it as
- * {@code method_25394} after Loom remap, and the Mixin processor
- * resolves the descriptor through the standard intermediary lookup
- * even though Sodium itself isn't part of Yarn - the descriptor
- * matches because {@code Renderable.render} is the Minecraft
- * interface method.
- *
- * <p>Gated behind {@link vorga.phazeclient.mixins.PhazeMixinPlugin}'s
- * {@code SODIUM_LOADED} check so users without Sodium don't get a
- * {@code NoClassDefFoundError} trying to resolve the target class
- * at classload time.
+ * Hand cursor over Sodium's option rows. Every row is a {@link ControlElement} (tick box, cycling, slider,
+ * external button), and all of them draw through this base method. Only loaded with Sodium.
  */
-@Mixin(ControlElement.class)
+@Mixin(value = ControlElement.class, remap = false)
 public abstract class SodiumControlElementCursorMixin {
-
-    @Inject(method = "render", at = @At("TAIL"), require = 0)
-    private void phaze$cursorRequestHand(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    @Inject(method = "extractRenderState", at = @At("TAIL"), require = 0, remap = false)
+    private void phaze$cursorRequestHand(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!Animations.getInstance().isDynamicCursorEnabled()) {
             return;
         }
-        ControlElement<?> self = (ControlElement<?>) (Object) this;
+        ControlElement self = (ControlElement) (Object) this;
         if (self.isMouseOver(mouseX, mouseY)) {
             CursorManager.requestHand();
         }

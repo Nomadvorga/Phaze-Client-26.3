@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
@@ -156,12 +156,12 @@ public final class FastSwap extends Module {
     }
 
     public void onKey(int key, int action) {
-        if (!isEnabled() || action != GLFW.GLFW_PRESS || key == GLFW.GLFW_KEY_UNKNOWN) {
+        if (!isEnabled() || action != KeyCodes.PRESS || key == KeyCodes.KEY_UNKNOWN) {
             return;
         }
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null || mc.level == null || mc.screen != null) {
+        if (mc == null || mc.player == null || mc.level == null || mc.gui.screen() != null) {
             return;
         }
 
@@ -172,7 +172,7 @@ public final class FastSwap extends Module {
 
             int slot = findMatchingHotbarSlot(mc, hotkey.matcher);
             if (slot != -1) {
-                mc.player.getInventory().selected = slot;
+                mc.player.getInventory().setSelectedSlot(slot);
             }
             return;
         }
@@ -188,7 +188,7 @@ public final class FastSwap extends Module {
 
     private static BindSetting bindSetting(String name) {
         BindSetting setting = new BindSetting(name, KEY_DESCRIPTION);
-        setting.setKey(GLFW.GLFW_KEY_UNKNOWN);
+        setting.setKey(KeyCodes.KEY_UNKNOWN);
         setting.setFullWidth(true);
         return setting;
     }
@@ -226,7 +226,7 @@ public final class FastSwap extends Module {
         }
 
         for (MobEffectInstance effect : contents.getAllEffects()) {
-            if (effect.getEffect().equals(MobEffects.HEAL)) {
+            if (effect.getEffect().equals(MobEffects.INSTANT_HEALTH)) {
                 return true;
             }
         }

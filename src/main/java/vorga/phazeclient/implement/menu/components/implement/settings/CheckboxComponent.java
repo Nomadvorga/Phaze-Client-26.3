@@ -11,7 +11,7 @@ import vorga.phazeclient.base.util.math.MathUtil;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
 
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public class CheckboxComponent extends AbstractSettingComponent {
     private final CheckComponent checkComponent = new CheckComponent();
@@ -25,7 +25,7 @@ public class CheckboxComponent extends AbstractSettingComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
         var labelFont = GuiFonts.getSize(14, INTER_BOLD);
 

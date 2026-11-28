@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.hud.vanilla;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
 import vorga.phazeclient.api.system.hud.HotbarSelectionRenderer;
@@ -15,7 +14,7 @@ import vorga.phazeclient.implement.hud.CustomHudRenderer;
 import java.util.function.DoubleUnaryOperator;
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -39,7 +38,7 @@ public final class HotbarTweaks {
 
     private HotbarTweaks() {}
 
-    public static void drawCooldownNumber(GuiGraphics context, int x, int y, float tickDelta, Player player, ItemStack stack) {
+    public static void drawCooldownNumber(PhazeGraphics context, int x, int y, float tickDelta, Player player, ItemStack stack) {
         Cooldowns module = Cooldowns.getInstance();
         if (module == null || !module.isEnabled()) return;
         if (stack == null || stack.isEmpty() || player == null) return;
@@ -67,8 +66,6 @@ public final class HotbarTweaks {
         matrices.pushPose();
         matrices.translate(0.0F, 0.0F, 200.0F);
         context.drawString(mc.font, text, drawX, drawY, color, module.textShadow.isValue());
-        // Flush under this Z so the pop doesn't leave the digits behind later hotbar overlays.
-        context.flush();
         matrices.popPose();
     }
 
@@ -86,7 +83,7 @@ public final class HotbarTweaks {
             return;
         }
 
-        int selected = mc.player.getInventory().selected;
+        int selected = mc.player.getInventory().getSelectedSlot();
         float target = selected * SLOT_PX;
 
         SLIDE.advance(selected, module.isHotbarRolloverEnabled(), module.hotbarSpeed.getValue(),
@@ -99,7 +96,7 @@ public final class HotbarTweaks {
         );
     }
 
-    public static void renderSelection(GuiGraphics context, Function<Identifier, RenderType> layerFactory,
+    public static void renderSelection(PhazeGraphics context, PhazeGraphics.Layer layerFactory,
                                        Identifier texture, int x, int y, int width, int height, SelectionDraw original) {
         Animations module = Animations.getInstance();
         Minecraft mc = Minecraft.getInstance();
@@ -116,7 +113,7 @@ public final class HotbarTweaks {
             return;
         }
 
-        int selectedSlot = mc.player.getInventory().selected;
+        int selectedSlot = mc.player.getInventory().getSelectedSlot();
         int newX = x - selectedSlot * SLOT_PX + Math.round(SLIDE.currentX());
         int mirrorOffset = SLIDE.mirrorOffset();
         if (mirrorOffset == 0) {
@@ -131,7 +128,7 @@ public final class HotbarTweaks {
                 left, top, left + BG_W, top + BG_H);
     }
 
-    public static void drawUtilityHighlights(GuiGraphics context) {
+    public static void drawUtilityHighlights(PhazeGraphics context) {
         MaceIndicator mace = MaceIndicator.getInstance();
         ItemHighlighter highlighter = ItemHighlighter.getInstance();
         HealingHelper healing = HealingHelper.getInstance();
@@ -149,12 +146,11 @@ public final class HotbarTweaks {
         );
     }
 
-    public static void flush(GuiGraphics context) {
-        context.flush();
+    public static void flush(PhazeGraphics context) {
         CustomHudRenderer.resetGuiRenderState();
     }
 
-    private static void paintUtilityFills(GuiGraphics context, MaceIndicator mace, ItemHighlighter highlighter, HealingHelper healing) {
+    private static void paintUtilityFills(PhazeGraphics context, MaceIndicator mace, ItemHighlighter highlighter, HealingHelper healing) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null) return;
         Player player = mc.player;
@@ -162,14 +158,8 @@ public final class HotbarTweaks {
         int centerX = context.guiWidth() / 2;
         int itemY = context.guiHeight() - 16 - 3;
 
-        context.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-
         for (int n = 0; n < 9; n++) {
-            ItemStack stack = player.getInventory().items.get(n);
+            ItemStack stack = player.getInventory().getNonEquipmentItems().get(n);
             int itemX = centerX - 90 + n * 20 + 2;
             if (mace != null) {
                 fillSlot(context, itemX, itemY, mace.colorForStack(stack));
@@ -181,12 +171,10 @@ public final class HotbarTweaks {
                 fillSlot(context, itemX, itemY, healing.colorForPreparedStack(stack));
             }
         }
-        context.flush();
-        RenderSystem.depthMask(true);
         CustomHudRenderer.resetGuiRenderState();
     }
 
-    private static void fillSlot(GuiGraphics context, int x, int y, int color) {
+    private static void fillSlot(PhazeGraphics context, int x, int y, int color) {
         if ((color & 0xFF000000) != 0) {
             context.fill(x, y, x + 16, y + 16, color);
         }

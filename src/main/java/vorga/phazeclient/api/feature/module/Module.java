@@ -15,7 +15,7 @@ import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.HolyWorldFeatureControlService;
 import vorga.phazeclient.base.util.RemoteRulesService;
 import vorga.phazeclient.base.util.ServerUtil;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
 
 import java.util.function.Consumer;
@@ -93,7 +93,7 @@ public class Module extends SettingRepository implements QuickImports {
     }
 
     @NonFinal
-    int key = GLFW.GLFW_KEY_UNKNOWN, type = 1;
+    int key = KeyCodes.KEY_UNKNOWN, type = 1;
 
     @NonFinal
     public boolean state;

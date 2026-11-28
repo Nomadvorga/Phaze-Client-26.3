@@ -130,7 +130,7 @@ public class ColorUtil {
 
     /** {@code color} times the current {@code ColorModulator}, for quads that are drawn later with a neutral one. */
     public int multShaderColor(int color) {
-        float[] shader = com.mojang.blaze3d.systems.RenderSystem.getShaderColor();
+        float[] shader = vorga.phazeclient.api.system.gfx.PhazeGfx.getShaderColor();
         return getColor(Math.round(red(color) * shader[0]), Math.round(green(color) * shader[1]),
                 Math.round(blue(color) * shader[2]), Math.round(alpha(color) * shader[3]));
     }

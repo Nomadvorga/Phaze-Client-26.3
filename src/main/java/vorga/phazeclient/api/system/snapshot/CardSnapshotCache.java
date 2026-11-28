@@ -1,188 +1,96 @@
 package vorga.phazeclient.api.system.snapshot;
 
-import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL11C;
-import org.lwjgl.opengl.GL30C;
-import org.lwjgl.opengl.GL40C;
-import vorga.phazeclient.api.system.shape.ShapeProperties;
-import vorga.phazeclient.api.system.shape.implement.Rectangle;
-import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
+import vorga.phazeclient.api.system.gfx.PhazeCommand;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
+import vorga.phazeclient.api.system.gfx.PhazePass;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
+import vorga.phazeclient.api.system.gfx.PhazeQuad;
+import vorga.phazeclient.api.system.gfx.PhazeTarget;
 import vorga.phazeclient.api.system.hud.Render2DState;
+import vorga.phazeclient.api.system.shape.ShapeProperties;
+import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
+import vorga.phazeclient.api.system.shape.batched.GuiClipState;
+import vorga.phazeclient.api.system.shape.implement.Rectangle;
+import vorga.phazeclient.base.util.color.ColorUtil;
 
-import java.util.ArrayList;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.CoreShaders;
 
 /**
- * Per-component framebuffer (FBO) snapshot cache. Lets a heavy GUI
- * component (in particular module cards in the Phaze menu) render its
- * pixel content into a private offscreen color attachment ONCE, then
- * blit that texture to the main framebuffer on subsequent frames as
- * long as the component's visual state has not changed.
- *
- * <h3>Why per-card FBO caching</h3>
- *
- * Reusable off-screen snapshots, currently used by cosmetic previews.
- * Module-card caching is intentionally disabled in ModuleComponent
- * pending graphical validation. This class makes no FPS/timing guarantees;
- * callers must benchmark their live and cached paths in the actual game.
+ * Per-component snapshot cache: a heavy GUI component draws its content into its own texture once and
+ * draws that texture on later frames for as long as its visual state has not changed. Used by cosmetic
+ * previews; module cards have it switched off in {@code ModuleComponent}.
  *
  * <h3>Cache key</h3>
  *
- * The cache is keyed by component identity (object reference, via
- * {@link IdentityHashMap}) and the freshness of each entry is checked
- * against an int hash that the caller computes from EVERY visual input
- * the component reads while rendering: module flags (state / bind /
- * showEnable / locked), keybind value, hover/active flags, palette
- * colors that the card shader will sample, card width and height, and
- * any other state that ends up in the captured pixels. The caller is
- * responsible for both quantizing animation outputs into stable
- * buckets (or skipping the cache entirely while animations are in
- * flight) AND for invalidating on lifecycle events (category switch,
- * window resize, theme change) by calling {@link #invalidate} or
- * {@link #clearAll}.
+ * Entries are keyed by object identity. Freshness is the caller's business: it stores a hash of every
+ * visual input in {@link Snapshot#hash}, skips the cache while animations run, and calls
+ * {@link #invalidate} or {@link #clearAll} on lifecycle events (category switch, resize, theme change).
  *
- * <h3>Capture mechanics</h3>
+ * <h3>Capture</h3>
  *
- * {@link #beginCapture} saves the current GL state (projection
- * matrix + projection type, viewport, scissor box and enable flag,
- * shader-color, currently-bound framebuffer) and configures the GL
- * pipeline to render the next batch of draws into the component's FBO
- * at a card-local coordinate system: an orthographic projection of
- * (0,0)-(widthGui, heightGui) maps to NDC (-1,1)-(1,-1) with the
- * usual y-down GUI convention, and the matrix-stack push translates
- * the caller's positions back to local origin. The viewport spans the
- * full FBO texture dimensions (widthGui * scale, heightGui * scale).
- * Scissor is fully disabled during capture because the menu's scissor
- * box is in main-framebuffer pixel coords and would clip incorrectly
- * against the small card-local FBO. The currently-batched
- * {@link BatchedRectangle} queue is flushed on entry and exit so
- * pending rects rasterize into the correct framebuffer.
- *
- * <h3>Blit mechanics</h3>
- *
- * {@link #blit} draws a textured quad sampling the component's FBO
- * color attachment at the component's screen-space rectangle, with
- * vertex colors carrying a caller-supplied alpha multiplier so the
- * menu's open/close fade can apply to a card without re-capturing it.
- * Texture-y is flipped from the standard top-down GUI convention
- * because GL framebuffer origin is bottom-left.
+ * Between {@link #beginCapture} and {@link #endCapture} the component draws as usual, mod draws and
+ * vanilla elements alike, in a card-local coordinate system: {@code (0,0)-(widthGui, heightGui)} fills
+ * the texture, y down. The caller translates its pose so the card's corner is the origin. The capture
+ * starts unclipped, with a white shader color; what it changed is put back when it ends. The draws are
+ * recorded, so the texture is filled later in the frame, when the GUI is drawn (see {@link PhazeOffscreen}).
  *
  * <h3>Limitations</h3>
  *
  * <ul>
- *   <li>FBO color is RGBA8, no depth attachment - components that
- *       depend on depth-test ordering inside their own draws would
- *       see no z-buffer effect inside capture.</li>
- *   <li>Sodium / Iris hooks can redirect framebuffer and shader binds.
- *       Captures need graphical validation with the actual shaderpack.</li>
- *   <li>Components that read the main framebuffer color (Phaze blur
- *       backdrops) cannot be cached this way - they explicitly opt
- *       out by never calling into this cache.</li>
- *   <li>Animation outputs that change every frame defeat the cache
- *       unless quantized; the caller (e.g. {@link
- *       vorga.phazeclient.implement.menu.components.implement.module.ModuleComponent})
- *       skips the cache while any of its animations are mid-transition.</li>
+ *   <li>A depth attachment exists only when asked for in {@link #getOrCreate(Object, int, int, boolean)}.</li>
+ *   <li>Components that sample the screen behind them (blur backdrops) cannot be cached.</li>
+ *   <li>Content that changes every frame defeats the cache.</li>
  * </ul>
  */
 public final class CardSnapshotCache {
     private static final Rectangle RECTANGLE = new Rectangle();
-    /**
-     * Identity map - cards are referenced by the {@code ModuleComponent}
-     * instance, NOT by the underlying module, so two components that
-     * happen to wrap the same module (search results, detail panel)
-     * each get their own FBO. {@code IdentityHashMap} avoids any
-     * accidental {@code equals} / {@code hashCode} overrides on
-     * components from collapsing distinct cards into the same entry.
-     */
+    /** By identity: two components showing the same module each get their own texture. */
     private static final Map<Object, Snapshot> CACHE = new IdentityHashMap<>();
 
-    /**
-     * Active capture record while inside {@link #beginCapture} /
-     * {@link #endCapture}. Single-element because GUI rendering is
-     * single-threaded and captures are not nested - the client only
-     * caches one component at a time per render call.
-     */
+    /** The open capture; captures of this cache do not nest. */
     private static CaptureState active = null;
 
     private CardSnapshotCache() {
     }
 
     public static final class Snapshot {
-        // Package-private fields (FBO + size) stay encapsulated -
-        // {@link #beginCapture} / {@link #blit} are the only legitimate
-        // callers that need to bind / sample the underlying texture.
-        RenderTarget fbo;
+        PhazeOffscreen fbo;
         int fbWidth;
         int fbHeight;
         boolean useDepth;
-        // hash / populated are the freshness contract between the
-        // cache and its callers. {@code populated} is set by
-        // {@link #endCapture} once the capture pass actually finishes;
-        // {@code hash} is owned by the caller (the component knows
-        // its visual inputs) so it's writable from outside this
-        // package.
+        /** {@code hash} is the caller's; {@code populated} is set when a capture completes. */
         public int hash;
         public boolean populated;
+        /** Result of the last readback of this snapshot's content; see {@link #hasVisiblePixels}. */
+        volatile boolean visible;
+        boolean readbackPending;
     }
 
-    /**
-     * Snapshot of the entire GL pipeline state we touch during capture
-     * so {@link #endCapture} can restore exactly what the caller had
-     * when {@link #beginCapture} was invoked. Without this, any
-     * downstream rendering in the same frame would inherit the
-     * card-local projection / viewport / scissor and silently
-     * mis-render.
-     */
+    /** What the open capture puts back when it ends. */
     private static final class CaptureState {
         Snapshot snapshot;
         float savedTargetHeight;
         Render2DState renderState;
     }
 
-    /** Framebuffer creation/deletion can bind FBO 0; preserve the enclosing GUI target. */
-    private static final class FramebufferState implements AutoCloseable {
-        private final int draw = GL11.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING);
-        private final int read = GL11.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING);
-        private final int[] viewport = new int[4];
-
-        private FramebufferState() {
-            GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-        }
-
-        @Override
-        public void close() {
-            GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, draw);
-            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, read);
-            RenderSystem.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        }
-    }
-
     /**
-     * @return existing entry if its FBO matches the requested size,
-     *         otherwise (re)allocates the FBO at the new size and
-     *         marks the entry as needing re-capture by clearing
-     *         {@code populated}. The returned snapshot's
-     *         {@link Snapshot#hash} is preserved across resizes so a
-     *         caller-driven hash check can decide independently
-     *         whether content also needs re-rendering.
+     * The entry for {@code key} with a texture of the given size. A new or resized texture has
+     * {@code populated} cleared; {@link Snapshot#hash} survives a resize.
      */
     public static Snapshot getOrCreate(Object key, int fbWidth, int fbHeight) {
         return getOrCreate(key, fbWidth, fbHeight, false);
@@ -205,28 +113,22 @@ public final class CardSnapshotCache {
             if (active != null && active.snapshot == snap) {
                 throw new IllegalStateException("Cannot resize an active snapshot");
             }
-            try (FramebufferState ignored = new FramebufferState()) {
-                if (snap.fbo != null) {
-                    snap.fbo.destroyBuffers();
-                    snap.fbo = null;
-                }
-                snap.populated = false;
-                snap.fbo = new TextureTarget(fbWidth, fbHeight, useDepth);
-                snap.fbo.setFilterMode(GL11C.GL_LINEAR);
-                snap.fbWidth = fbWidth;
-                snap.fbHeight = fbHeight;
-                snap.useDepth = useDepth;
+            if (snap.fbo != null && snap.useDepth != useDepth) {
+                snap.fbo.close();
+                snap.fbo = null;
             }
+            if (snap.fbo == null) snap.fbo = new PhazeOffscreen("Phaze card snapshot", useDepth);
+            snap.fbo.resize(fbWidth, fbHeight);
+            snap.populated = false;
+            snap.visible = false;
+            snap.fbWidth = fbWidth;
+            snap.fbHeight = fbHeight;
+            snap.useDepth = useDepth;
         }
         return snap;
     }
 
-    /**
-     * Drops the entry for {@code key} and frees its FBO. Call from
-     * any lifecycle hook that knows the component is gone or its
-     * pixel content can no longer be reused (e.g. the component is
-     * detached from the screen, or the screen itself closes).
-     */
+    /** Drops the entry for {@code key} and releases its texture. */
     public static void invalidate(Object key) {
         Snapshot snap = CACHE.get(key);
         if (active != null && active.snapshot == snap) {
@@ -234,65 +136,31 @@ public final class CardSnapshotCache {
         }
         CACHE.remove(key);
         if (snap != null && snap.fbo != null) {
-            try (FramebufferState ignored = new FramebufferState()) {
-                snap.fbo.destroyBuffers();
-                snap.fbo = null;
-                snap.populated = false;
-            }
+            snap.fbo.close();
+            snap.fbo = null;
+            snap.populated = false;
+            snap.visible = false;
         }
     }
 
-    /**
-     * Drops every cached entry. Used on bulk invalidations - palette
-     * change (every card needs the new colors), category switch (the
-     * visible card set changed, old FBOs are no longer needed),
-     * window/scale resize (FBO sizes are wrong).
-     */
+    /** Drops every entry: palette change, category switch, window or scale resize. */
     public static void clearAll() {
         endCapture(false);
-        // Defensive copy because we mutate CACHE during iteration via
-        // the closing loop (vanilla Framebuffer.delete unbinds, no
-        // map-side effect, but this future-proofs the call against
-        // any added side effect on Framebuffer.delete).
         List<Snapshot> snapshots = new ArrayList<>(CACHE.values());
         CACHE.clear();
-        if (snapshots.isEmpty()) return;
-        try (FramebufferState ignored = new FramebufferState()) {
-            for (Snapshot s : snapshots) {
-                if (s.fbo != null) {
-                    s.fbo.destroyBuffers();
-                    s.fbo = null;
-                    s.populated = false;
-                }
+        for (Snapshot s : snapshots) {
+            if (s.fbo != null) {
+                s.fbo.close();
+                s.fbo = null;
+                s.populated = false;
+                s.visible = false;
             }
         }
     }
 
     /**
-     * Begins rendering into {@code snapshot.fbo} at the given GUI-pixel
-     * card-local size. Saves the entire GL pipeline state described in
-     * {@link CaptureState}, binds the FBO, sets a card-local
-     * orthographic projection, sets the viewport to the FBO size,
-     * disables scissor for the duration, and clears the FBO to fully
-     * transparent (color 0,0,0,0).
-     *
-     * <p>Expected call shape:
-     * <pre>{@code
-     * cache.beginCapture(snap, widthGui, heightGui);
-     * try {
-     *     matrices.push();
-     *     matrices.translate(-cardX, -cardY, 0); // remap to local origin
-     *     // ... draw card content via the component's normal render path
-     *     BatchedRectangle.flushIfBatching();
-     *     matrices.pop();
-     * } finally {
-     *     cache.endCapture();
-     * }
-     * }</pre>
-     *
-     * <p>The caller must NOT issue draws to any other framebuffer
-     * between begin and end - all GL state changes are scoped to the
-     * snapshot's FBO until {@link #endCapture} runs.
+     * Starts drawing into the snapshot, {@code widthGui} x {@code heightGui} GUI units filling its texture.
+     * Does nothing when the snapshot has no texture. Pair with {@link #endCapture} in a finally block.
      */
     public static void beginCapture(Snapshot snapshot, float widthGui, float heightGui) {
         if (active != null) throw new IllegalStateException("Snapshot captures cannot be nested");
@@ -300,18 +168,10 @@ public final class CardSnapshotCache {
             throw new IllegalArgumentException("Snapshot dimensions must be positive");
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getMainRenderTarget() == null || snapshot == null || snapshot.fbo == null) {
+        if (mc == null || snapshot == null || snapshot.fbo == null || !snapshot.fbo.exists()) {
             return;
         }
 
-        // Drain any rectangles still queued in the parent's
-        // BatchedRectangle scope - they belong on the main FB, not
-        // the FBO we're about to bind. Without this flush, the
-        // following Tessellator/BufferBuilder usage during card
-        // capture would either reuse the parent's open builder
-        // (writing those rects into the FBO instead of main FB) or
-        // collide with the singleton tessellator's "one buffer at a
-        // time" invariant.
         BatchedRectangle.flushIfBatching();
 
         CaptureState s = new CaptureState();
@@ -321,17 +181,11 @@ public final class CardSnapshotCache {
         active = s;
         snapshot.populated = false;
         try {
-            RenderSystem.disableScissor();
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            snapshot.fbo.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
-            snapshot.fbo.clear();
-            snapshot.fbo.bindWrite(true);
-            RenderSystem.viewport(0, 0, snapshot.fbWidth, snapshot.fbHeight);
-
-            // Same depth range as the GUI projection; the model-view stack
-            // already carries vanilla's -11000 GUI z shift.
-            Matrix4f cardProj = new Matrix4f().setOrtho(0.0F, widthGui, heightGui, 0.0F, 1000.0F, 21000.0F);
-            RenderSystem.setProjectionMatrix(cardProj, ProjectionType.ORTHOGRAPHIC);
+            GuiClipState.onDisable();
+            PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            // Card-local projection: the card's top-left is the origin and its GUI size fills the texture. The
+            // model-view stays the one of the GUI pass that replays the capture, as it was when this drew at once.
+            snapshot.fbo.beginCapture(PhazeOffscreen.ortho(widthGui, heightGui, 1000.0F, 21000.0F), null);
             BatchedRectangle.setRenderTargetFbHeight(snapshot.fbHeight);
         } catch (RuntimeException | Error failure) {
             try {
@@ -355,184 +209,123 @@ public final class CardSnapshotCache {
         CaptureState s = active;
         active = null;
 
-        // Drain anything still queued (BatchedRectangle, MSDF buffer,
-        // etc.) into the FBO before we unbind it. Without this flush,
-        // a pending BufferBuilder.end during the next frame would
-        // emit those vertices into whatever FB was current then.
-        // Flush here BEFORE clearing the FB-height override so the
-        // queued vertices, whose RECT_BASE values were pre-baked
-        // against the card FBO height, render correctly into the
-        // FBO.
         boolean flushed = false;
         try {
             BatchedRectangle.flushIfBatching();
             flushed = true;
         } finally {
             try {
-                BatchedRectangle.restoreRenderTargetFbHeight(s.savedTargetHeight);
+                // After the batch: a completed capture takes what was just flushed with it.
+                s.snapshot.fbo.endCapture(completed && flushed);
             } finally {
-                restoreCaptureState(s);
-                s.snapshot.populated = completed && flushed;
+                try {
+                    BatchedRectangle.restoreRenderTargetFbHeight(s.savedTargetHeight);
+                } finally {
+                    restoreCaptureState(s);
+                    s.snapshot.populated = completed && flushed;
+                    if (s.snapshot.populated) requestVisibilityReadback(s.snapshot);
+                }
             }
         }
     }
 
     private static void restoreCaptureState(CaptureState s) {
-        // Restore the actual caller target, which need not be the main framebuffer.
         s.renderState.close();
     }
 
     /**
-     * Entity render layers (and Iris' compatible replacements) may bind their
-     * own target while a GUI snapshot is being populated. Call immediately
-     * after a layer starts so its shader/blend state is retained but geometry
-     * still lands in the active transparent snapshot instead of the main
-     * framebuffer.
+     * Whether the last completed capture left anything visible, so callers can fall back to drawing live
+     * instead of showing a blank card. False until the readback of that capture has arrived.
      */
-    /** Render layers bind {@code getFramebuffer()}; during a capture that must be the snapshot. */
-    public static RenderTarget getActiveCaptureFramebuffer() {
-        CaptureState capture = active;
-        return capture == null || capture.snapshot == null ? null : capture.snapshot.fbo;
-    }
-
-    public static void rebindActiveCaptureTarget() {
-        if (active == null || active.snapshot == null
-                || active.snapshot.fbo == null) {
-            return;
-        }
-        active.snapshot.fbo.bindWrite(false);
-        RenderSystem.viewport(
-                0, 0, active.snapshot.fbWidth, active.snapshot.fbHeight
-        );
+    public static boolean hasVisiblePixels(Snapshot snapshot) {
+        return snapshot != null && snapshot.fbo != null && snapshot.visible;
     }
 
     /**
-     * One-time validation for third-party render pipelines. Iris/RenderLayer
-     * may legally redirect a draw after an off-screen FBO was bound; in that
-     * case the snapshot is marked populated but remains fully transparent.
-     * Reading it once after creation lets callers fall back to their live VBO
-     * path instead of displaying a permanently blank card.
+     * Reads back the centre of the snapshot once its capture has been replayed and records whether any
+     * pixel there is visible. The capture is drawn later in the frame and the read itself is asynchronous,
+     * so the answer arrives a frame or more after the capture.
      */
-    public static boolean hasVisiblePixels(Snapshot snapshot) {
-        if (snapshot == null || snapshot.fbo == null
-                || snapshot.fbWidth <= 0 || snapshot.fbHeight <= 0) {
-            return false;
-        }
-        int previousRead = GL11.glGetInteger(
-                GL30C.GL_READ_FRAMEBUFFER_BINDING
-        );
-        // Center probe instead of a full-FBO readback: previews are centered,
-        // and a full glReadPixels stalls the GPU pipeline once per capture.
+    private static void requestVisibilityReadback(Snapshot snapshot) {
+        if (snapshot.readbackPending || snapshot.fbo == null) return;
+        GpuTextureView view = snapshot.fbo.colorView();
+        if (view == null) return;
         int readWidth = Math.min(snapshot.fbWidth, 32);
         int readHeight = Math.min(snapshot.fbHeight, 32);
         int readX = (snapshot.fbWidth - readWidth) / 2;
         int readY = (snapshot.fbHeight - readHeight) / 2;
-        ByteBuffer pixels = BufferUtils.createByteBuffer(
-                readWidth * readHeight * 4
-        );
-        try {
-            GlStateManager._glBindFramebuffer(
-                    GL30C.GL_READ_FRAMEBUFFER, snapshot.fbo.frameBufferId
-            );
-            GL11.glReadPixels(
-                    readX, readY, readWidth, readHeight,
-                    GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels
-            );
-            for (int i = 3; i < pixels.capacity(); i += 4) {
-                if ((pixels.get(i) & 0xFF) > 2) {
-                    return true;
-                }
+        snapshot.readbackPending = true;
+        PhazeGfx.submit((PhazeCommand) (PhazeTarget target) -> {
+            if (view.isClosed()) {
+                snapshot.readbackPending = false;
+                return;
             }
-            return false;
-        } finally {
-            GlStateManager._glBindFramebuffer(
-                    GL30C.GL_READ_FRAMEBUFFER, previousRead
-            );
-        }
+            GpuBuffer buffer = RenderSystem.getDevice().createBuffer(() -> "Phaze snapshot readback",
+                    GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) readWidth * readHeight * 4);
+            RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(view.texture(), buffer, 0L, () -> {
+                boolean visible = false;
+                try (GpuBufferSlice.MappedView read = buffer.map(true, false)) {
+                    ByteBuffer pixels = read.data();
+                    for (int i = 3; i < readWidth * readHeight * 4; i += 4) {
+                        if ((pixels.get(i) & 0xFF) > 2) {
+                            visible = true;
+                            break;
+                        }
+                    }
+                } finally {
+                    buffer.close();
+                    snapshot.readbackPending = false;
+                }
+                snapshot.visible = visible;
+            }, 0, readX, readY, readWidth, readHeight);
+        });
     }
 
     /**
-     * Draws the snapshot's FBO color texture as a textured quad at
-     * (x, y, x+widthGui, y+heightGui) on whatever framebuffer is
-     * currently bound. {@code alpha} multiplies the texel alpha so the
-     * caller can fade a card in / out (menu open/close) without
-     * having to re-capture at every fade frame.
-     *
-     * <p>Texture coords are y-flipped from the standard GUI textured-
-     * quad convention because the FBO color attachment uses
-     * GL-default origin (bottom-left). With v=1 at the quad's TOP
-     * vertex and v=0 at the BOTTOM vertex, the FBO content appears
-     * right-side up to the user.
+     * Draws the snapshot at {@code x, y, widthGui, heightGui} under the current pose. {@code alpha}
+     * multiplies the texel alpha, so a card can fade without being captured again.
      */
-    public static void blit(GuiGraphics context, Snapshot snapshot, float x, float y, float widthGui, float heightGui, float alpha) {
-        if (snapshot == null || snapshot.fbo == null || !snapshot.populated) {
+    public static void blit(PhazeGraphics context, Snapshot snapshot, float x, float y, float widthGui, float heightGui, float alpha) {
+        GpuTextureView view = contentView(snapshot);
+        if (view == null) {
             return;
         }
 
-        // Defensive flush: if the parent is mid-batch, blit's own
-        // BufferBuilder must not collide with that pending batch.
         BatchedRectangle.flushIfBatching();
 
         Matrix4f matrix = context.pose().last().pose();
 
-        // Pack alpha into the per-vertex int color so the standard
-        // POSITION_TEX_COLOR shader applies it as a multiplier
-        // against the sampled FBO texel without us having to set
-        // RenderSystem.setShaderColor (which is global state and
-        // would leak into subsequent draws if we forgot to reset).
         int alphaByte = Math.max(0, Math.min(255, Math.round(alpha * 255.0F)));
         int color = (alphaByte << 24) | 0x00FFFFFF;
 
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderTexture(0, snapshot.fbo.getColorTextureId());
-        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
-
-        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        // Standard GUI quad winding (TL, BL, BR, TR), with v flipped
-        // so the FBO renders right-side up.
-        buffer.addVertex(matrix, x, y, 0.0F).setUv(0.0F, 1.0F).setColor(color);
-        buffer.addVertex(matrix, x, y + heightGui, 0.0F).setUv(0.0F, 0.0F).setColor(color);
-        buffer.addVertex(matrix, x + widthGui, y + heightGui, 0.0F).setUv(1.0F, 0.0F).setColor(color);
-        buffer.addVertex(matrix, x + widthGui, y, 0.0F).setUv(1.0F, 1.0F).setColor(color);
-
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-        RenderSystem.disableBlend();
+        // The texture's first row is its bottom, so v runs downwards.
+        PhazeQuad.submitTextured(PhazePipelines.TEXTURED, matrix, x, y, widthGui, heightGui, 0.0F, 1.0F, 1.0F, 0.0F,
+                view, linear(), textureParams(color));
     }
 
     /**
-     * For captures of translucent world-style layers: their separate alpha
-     * blend leaves premultiplied color in the cleared target, so compositing
-     * with (ONE, ONE_MINUS_SRC_ALPHA) matches drawing them directly.
+     * For captures whose content was blended with separate alpha into the cleared texture and is therefore
+     * premultiplied: composites with (ONE, ONE_MINUS_SRC_ALPHA).
      */
-    public static void blitPremultiplied(GuiGraphics context, Snapshot snapshot, float x, float y,
+    public static void blitPremultiplied(PhazeGraphics context, Snapshot snapshot, float x, float y,
                                          float widthGui, float heightGui, float alpha) {
-        if (snapshot == null || snapshot.fbo == null || !snapshot.populated) {
+        GpuTextureView view = contentView(snapshot);
+        if (view == null) {
             return;
         }
         BatchedRectangle.flushIfBatching();
+
         Matrix4f matrix = context.pose().last().pose();
         int channel = Math.max(0, Math.min(255, Math.round(alpha * 255.0F)));
         int color = channel << 24 | channel << 16 | channel << 8 | channel;
 
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-        RenderSystem.setShaderTexture(0, snapshot.fbo.getColorTextureId());
-        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
-
-        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        buffer.addVertex(matrix, x, y, 0.0F).setUv(0.0F, 1.0F).setColor(color);
-        buffer.addVertex(matrix, x, y + heightGui, 0.0F).setUv(0.0F, 0.0F).setColor(color);
-        buffer.addVertex(matrix, x + widthGui, y + heightGui, 0.0F).setUv(1.0F, 0.0F).setColor(color);
-        buffer.addVertex(matrix, x + widthGui, y, 0.0F).setUv(1.0F, 1.0F).setColor(color);
-
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableBlend();
+        // The texture's first row is its bottom, so v runs downwards.
+        PhazeQuad.submitTextured(PhazePipelines.TEXTURED_PREMULTIPLIED_QUAD, matrix, x, y, widthGui, heightGui, 0.0F, 1.0F, 1.0F, 0.0F,
+                view, linear(), textureParams(color));
     }
 
     public static void blitRounded(
-            GuiGraphics context,
+            PhazeGraphics context,
             Snapshot snapshot,
             float x,
             float y,
@@ -542,7 +335,8 @@ public final class CardSnapshotCache {
             float round,
             int backgroundColor
     ) {
-        if (snapshot == null || snapshot.fbo == null || !snapshot.populated) {
+        GpuTextureView view = contentView(snapshot);
+        if (view == null) {
             return;
         }
 
@@ -551,65 +345,51 @@ public final class CardSnapshotCache {
                 .round(round)
                 .color(backgroundColor)
                 .build());
-        // The DST_ALPHA blend samples that background, so it must be drawn first.
+        // The rectangle left its coverage in the target's alpha; blending by it clips the snapshot to that shape.
         BatchedRectangle.flushIfBatching();
 
         Matrix4f matrix = context.pose().last().pose();
         int alphaByte = Math.max(0, Math.min(255, Math.round(alpha * 255.0F)));
         int color = (alphaByte << 24) | 0x00FFFFFF;
 
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(GL40C.GL_DST_ALPHA, GL40C.GL_ONE_MINUS_DST_ALPHA);
-        RenderSystem.setShaderTexture(0, snapshot.fbo.getColorTextureId());
-        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
+        // The texture's first row is its bottom, so v runs downwards.
+        PhazeQuad.submitTextured(PhazePipelines.TEXTURED_MASKED, matrix, x, y, widthGui, heightGui, 0.0F, 1.0F, 1.0F, 0.0F,
+                view, linear(), textureParams(color));
+    }
 
-        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        buffer.addVertex(matrix, x, y, 0.0F).setUv(0.0F, 1.0F).setColor(color);
-        buffer.addVertex(matrix, x, y + heightGui, 0.0F).setUv(0.0F, 0.0F).setColor(color);
-        buffer.addVertex(matrix, x + widthGui, y + heightGui, 0.0F).setUv(1.0F, 0.0F).setColor(color);
-        buffer.addVertex(matrix, x + widthGui, y, 0.0F).setUv(1.0F, 1.0F).setColor(color);
+    private static GpuTextureView contentView(Snapshot snapshot) {
+        return snapshot == null || snapshot.fbo == null || !snapshot.populated ? null : snapshot.fbo.colorView();
+    }
 
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableBlend();
+    private static GpuSampler linear() {
+        return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+    }
+
+    /** The {@code PhazeParams} block of {@code phaze:core/textured}: the quad color and the mod's shader color. */
+    private static float[] textureParams(int color) {
+        float[] modulator = PhazeGfx.getShaderColor();
+        return new float[]{
+                ColorUtil.redf(color), ColorUtil.greenf(color), ColorUtil.bluef(color), ColorUtil.alphaf(color),
+                modulator[0], modulator[1], modulator[2], modulator[3]
+        };
     }
 
     /**
-     * Copies a color region from an already-rendered framebuffer into
-     * the snapshot FBO exactly once, without re-running the source
-     * screen's render logic. Useful for freezing a live background as
-     * a static preview thumbnail.
-     *
-     * <p>Source coordinates are in framebuffer pixels with the GL
-     * bottom-left origin convention used by {@code glBlitFramebuffer}.
-     * The source region is linearly scaled to the snapshot FBO size.
+     * Fills the snapshot with the pixel rectangle {@code srcX, srcY, srcWidth, srcHeight} of {@code source},
+     * scaled linearly to the snapshot's size, without drawing the source again.
      */
     public static void copyRegionFromFramebuffer(Snapshot snapshot, RenderTarget source, int srcX, int srcY, int srcWidth, int srcHeight) {
         if (snapshot == null || snapshot.fbo == null || source == null || srcWidth <= 0 || srcHeight <= 0) {
             return;
         }
+        GpuTextureView from = source.getColorTextureView();
+        GpuTextureView to = snapshot.fbo.colorView();
+        if (from == null || to == null) {
+            return;
+        }
 
         BatchedRectangle.flushIfBatching();
-
-        int previousRead = GL11.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING);
-        int previousDraw = GL11.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING);
-
-        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, source.frameBufferId);
-        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, snapshot.fbo.frameBufferId);
-        GL30C.glBlitFramebuffer(
-                srcX,
-                srcY,
-                srcX + srcWidth,
-                srcY + srcHeight,
-                0,
-                0,
-                snapshot.fbWidth,
-                snapshot.fbHeight,
-                GL11C.GL_COLOR_BUFFER_BIT,
-                GL11C.GL_LINEAR
-        );
-        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, previousRead);
-        GlStateManager._glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, previousDraw);
+        PhazePass.copy(from, linear(), srcX, srcY, srcWidth, srcHeight, to, 0, 0, snapshot.fbWidth, snapshot.fbHeight);
         snapshot.populated = true;
     }
 }

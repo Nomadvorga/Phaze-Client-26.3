@@ -28,7 +28,7 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
@@ -38,7 +38,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
@@ -188,14 +188,14 @@ public final class ShulkerPreview extends Module {
             return true;
         }
         int key = showBind.getKey();
-        if (key == GLFW.GLFW_KEY_UNKNOWN) {
+        if (key == KeyCodes.KEY_UNKNOWN) {
             return false;
         }
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
             return false;
         }
-        return InputConstants.isKeyDown(mc.getWindow().getWindow(), key);
+        return KeyCodes.isKeyDown(key);
     }
 
     public ItemContainerContents extractContainer(ItemStack stack) {
@@ -235,19 +235,19 @@ public final class ShulkerPreview extends Module {
         return channel < 38 ? 38 : channel;
     }
 
-    public void renderPreview(GuiGraphics context, int mouseX, int mouseY, ItemContainerContents container) {
+    public void renderPreview(PhazeGraphics context, int mouseX, int mouseY, ItemContainerContents container) {
         renderPreview(context, mouseX, mouseY, container, null);
     }
 
-    public void renderPreview(GuiGraphics context, int mouseX, int mouseY,
+    public void renderPreview(PhazeGraphics context, int mouseX, int mouseY,
                               ItemContainerContents container, ItemStack hoveredStack) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.screen == null) {
+        if (mc == null || mc.gui.screen() == null) {
             return;
         }
 
-        int screenW = mc.screen.width;
-        int screenH = mc.screen.height;
+        int screenW = mc.gui.screen().width;
+        int screenH = mc.gui.screen().height;
 
         // Position to the right of cursor by default; flip to left if it would clip.
         int x = mouseX + CURSOR_OFFSET;
@@ -258,11 +258,7 @@ public final class ShulkerPreview extends Module {
         if (y < 4) y = 4;
         if (y + PREVIEW_H > screenH - 4) y = screenH - 4 - PREVIEW_H;
 
-        // Flush whatever the screen already queued so its slot
-        // items / cursor stack render BELOW our preview, then
-        // render at a high Z so even vanilla tooltips (Z=400) can't
-        // poke through.
-        context.flush();
+        // High Z so the mod's own draws cover whatever was drawn before the preview.
         context.pose().pushPose();
         context.pose().translate(0.0F, 0.0F, 500.0F);
 
@@ -297,12 +293,11 @@ public final class ShulkerPreview extends Module {
         // {@code .mcmeta} sidecar declares nine_slice scaling
         // (border=7, source 32x32), so corners stay pixel-locked
         // while the inner area stretches to PREVIEW_W x PREVIEW_H.
-        context.blitSprite(RenderType::guiTextured, PANEL_SPRITE,
+        context.blitSprite(PhazeGraphics.Layer.TEXTURED, PANEL_SPRITE,
                 x, y, PREVIEW_W, PREVIEW_H, tintArgb);
-        context.flush();
 
         // Refresh the per-tick cache.
-        int tick = mc.gui != null ? mc.gui.getGuiTicks() : 0;
+        int tick = mc.gui != null ? mc.gui.hud.getGuiTicks() : 0;
         if (hoveredStack != lastHoveredStack || container != lastContainer || tick != lastTick) {
             lastHoveredStack = hoveredStack;
             lastContainer = container;
@@ -312,7 +307,7 @@ public final class ShulkerPreview extends Module {
             // streamNonEmpty allocates an iterator; confined to the
             // once-per-tick refresh path so the per-frame render
             // stays alloc-free.
-            java.util.Iterator<ItemStack> iter = container.nonEmptyStream().iterator();
+            java.util.Iterator<ItemStack> iter = container.nonEmptyItemCopyStream().iterator();
             while (iter.hasNext() && idx < cap) {
                 ItemStack stack = iter.next();
                 CACHED_STACKS[idx] = stack;
@@ -365,7 +360,7 @@ public final class ShulkerPreview extends Module {
             //   3. FRONT sprite via getGuiTextured (over item, opaque
             //      so the outer rim sits cleanly on top)
             if (highlighted) {
-                context.blitSprite(RenderType::guiTexturedOverlay,
+                context.blitSprite(PhazeGraphics.Layer.TEXTURED_OVERLAY,
                         SLOT_HIGHLIGHT_BACK,
                         slotX - HIGHLIGHT_OFFSET, slotY - HIGHLIGHT_OFFSET,
                         HIGHLIGHT_SIZE, HIGHLIGHT_SIZE);
@@ -377,14 +372,13 @@ public final class ShulkerPreview extends Module {
             }
 
             if (highlighted) {
-                context.blitSprite(RenderType::guiTextured,
+                context.blitSprite(PhazeGraphics.Layer.TEXTURED,
                         SLOT_HIGHLIGHT_FRONT,
                         slotX - HIGHLIGHT_OFFSET, slotY - HIGHLIGHT_OFFSET,
                         HIGHLIGHT_SIZE, HIGHLIGHT_SIZE);
             }
         }
 
-        context.flush();
         context.pose().popPose();
     }
 

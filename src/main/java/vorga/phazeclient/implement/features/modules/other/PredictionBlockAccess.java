@@ -70,7 +70,7 @@ final class PredictionBlockAccess {
     private LevelChunk chunk(BlockPos pos) {
         int x = pos.getX() >> 4, z = pos.getZ() >> 4;
         int index = (x * 31 + z) & (CHUNK_CACHE_SIZE - 1);
-        long key = ChunkPos.asLong(x, z);
+        long key = ChunkPos.pack(x, z);
         LevelChunk chunk = chunks[index];
         if (chunk == null || chunkKeys[index] != key) {
             chunks[index] = chunk = world.getChunk(x, z);

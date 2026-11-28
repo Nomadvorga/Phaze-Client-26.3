@@ -20,6 +20,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -110,7 +111,7 @@ final class HudInfoText {
         }
         String time = now.format(DateTimeFormatter.ofPattern(pattern, Locale.US));
         if (module.showPhase.isValue() && client != null && client.level != null) {
-            TimeHud.Phase phase = module.phaseForTime(client.level.getDayTime());
+            TimeHud.Phase phase = module.phaseForTime(client.level.getOverworldClockTime());
             String label = module.colorPhase.isValue() ? phase.colorCode + phase.label + "§r" : phase.label;
             return time + " " + label;
         }
@@ -161,7 +162,7 @@ final class HudInfoText {
             return "Unknown";
         }
         return client.level.getBiome(pos).unwrapKey()
-                .map(key -> toTitleCase(key.location().getPath()))
+                .map(key -> toTitleCase(key.identifier().getPath()))
                 .orElse("Unknown");
     }
 
@@ -170,7 +171,7 @@ final class HudInfoText {
             return 0xFFFF55;
         }
         String biomeId = client.level.getBiome(pos).unwrapKey()
-                .map(key -> key.location().getPath())
+                .map(key -> key.identifier().getPath())
                 .orElse("");
         return switch (biomeId) {
             case "river", "frozen_river" -> 0x55AAFF;
@@ -484,7 +485,7 @@ final class HudInfoText {
             Entity entity = ((EntityHitResult)hit).getEntity();
             
             // For item frames, show the held item
-            if (entity.getType() == EntityType.ITEM_FRAME || entity.getType() == EntityType.GLOW_ITEM_FRAME) {
+            if (entity.getType() == EntityTypes.ITEM_FRAME || entity.getType() == EntityTypes.GLOW_ITEM_FRAME) {
                 net.minecraft.world.entity.decoration.ItemFrame itemFrame = (net.minecraft.world.entity.decoration.ItemFrame)entity;
                 ItemStack heldItem = itemFrame.getItem();
                 if (!heldItem.isEmpty()) {

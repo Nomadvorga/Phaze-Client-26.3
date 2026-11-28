@@ -1,9 +1,9 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import org.joml.Matrix4f;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.SettingComponentAdder;
@@ -142,7 +142,7 @@ public class ModuleDetailComponent extends AbstractComponent {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (!isOpen()) {
             return;
         }
@@ -153,7 +153,7 @@ public class ModuleDetailComponent extends AbstractComponent {
         renderSettingsPanel(context, mouseX, mouseY, delta, anim);
     }
 
-    private void renderHeader(GuiGraphics context, int mouseX, int mouseY, float anim) {
+    private void renderHeader(PhazeGraphics context, int mouseX, int mouseY, float anim) {
         PoseStack matrices = context.pose();
 
         if (hasBackButton()) {
@@ -183,7 +183,7 @@ public class ModuleDetailComponent extends AbstractComponent {
         MsdfRenderer.renderText(MsdfFonts.bold(), title, 8.2F, MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, anim), matrices.last().pose(), titleX, titleY, 0.0F);
     }
 
-    private void renderDescription(GuiGraphics context, float anim) {
+    private void renderDescription(PhazeGraphics context, float anim) {
         PoseStack matrices = context.pose();
         String description = module.getDisplayDescription();
         if (description == null || description.isEmpty()) {
@@ -219,7 +219,7 @@ public class ModuleDetailComponent extends AbstractComponent {
         }
     }
 
-    private void renderSettingsPanel(GuiGraphics context, int mouseX, int mouseY, float delta, float anim) {
+    private void renderSettingsPanel(PhazeGraphics context, int mouseX, int mouseY, float delta, float anim) {
         PoseStack matrices = context.pose();
         float panelX = settingsPanelX();
         float panelY = settingsPanelY();
@@ -464,7 +464,7 @@ public class ModuleDetailComponent extends AbstractComponent {
             return false;
         }
 
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (keyCode == KeyCodes.KEY_ESCAPE) {
             return false;
         }
 

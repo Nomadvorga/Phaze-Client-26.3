@@ -1,48 +1,47 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.ItemInHandRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShieldItem;
-import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.ChangeHand;
 import vorga.phazeclient.implement.features.modules.other.NoRender;
 import vorga.phazeclient.implement.features.modules.other.OldAnimations;
 
 /**
- * Consolidated {@link ItemInHandRenderer} mixin:
+ * Consolidated {@link FirstPersonHandsAndItemsRenderer} mixin:
  * <ul>
  *   <li><b>Hand tweaks:</b> offset + scale on first-person items (ChangeHand).</li>
  *   <li><b>No hand sway:</b> camera-following rotation suppression (ChangeHand).</li>
  *   <li><b>Old Animations:</b> 1.7 BlockHit, 1.7 Sword Blocking, 1.7/1.8 Swing,
- *       No Re-Equip, 1.7 Eating, and offhand shield lowering.</li>
+ *       1.7 Eating, and offhand shield lowering.</li>
  * </ul>
+ * No Re-Equip lives in {@link FirstPersonHandsAndItemsMixin}.
  */
-@Mixin(ItemInHandRenderer.class)
+@Mixin(FirstPersonHandsAndItemsRenderer.class)
 public abstract class HeldItemRendererMixin {
 
     @Inject(
-            method = "renderArmWithItem",
+            method = "submitArmWithItem",
             at = @At(
                     value = "INVOKE",
                     target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V",
@@ -52,7 +51,8 @@ public abstract class HeldItemRendererMixin {
             require = 1
     )
     private void phaze$applyHandOffset(
-            AbstractClientPlayer player,
+            PlayerRenderState playerState,
+            FirstPersonHandsAndItemsRenderState state,
             float tickDelta,
             float pitch,
             InteractionHand hand,
@@ -60,10 +60,11 @@ public abstract class HeldItemRendererMixin {
             ItemStack item,
             float equipProgress,
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
+            SubmitNodeCollector collector,
             int light,
             CallbackInfo ci
     ) {
+        AvatarRenderState player = playerState.avatarRenderState;
         ChangeHand mod = ChangeHand.getInstance();
         if (mod == null || !mod.isEnabled()) {
             return;
@@ -73,18 +74,19 @@ public abstract class HeldItemRendererMixin {
             return;
         }
         // Offset in view space, before swing/use rotations can rotate the slider axes.
-        mod.applyHandOffset(matrices, hand == InteractionHand.MAIN_HAND, player.getMainArm());
+        mod.applyHandOffset(matrices, hand == InteractionHand.MAIN_HAND, player.mainArm);
     }
 
     @Inject(
-            method = "renderArmWithItem",
+            method = "submitArmWithItem",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"
+                    target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"
             )
     )
     private void phaze$applyHandTweaks(
-            AbstractClientPlayer player,
+            PlayerRenderState playerState,
+            FirstPersonHandsAndItemsRenderState state,
             float tickDelta,
             float pitch,
             InteractionHand hand,
@@ -92,11 +94,12 @@ public abstract class HeldItemRendererMixin {
             ItemStack item,
             float equipProgress,
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
+            SubmitNodeCollector collector,
             int light,
             CallbackInfo ci
     ) {
-        float xSign = (player.getMainArm() == HumanoidArm.LEFT) ? -1.0f : 1.0f;
+        AvatarRenderState player = playerState.avatarRenderState;
+        float xSign = (player.mainArm == HumanoidArm.LEFT) ? -1.0f : 1.0f;
         boolean isMain = (hand == InteractionHand.MAIN_HAND);
 
         // --- Render Tweaks: Lower Shield ---
@@ -111,12 +114,12 @@ public abstract class HeldItemRendererMixin {
         if (oldAnim != null && oldAnim.isEnabled()) {
             if (isMain && item.getItem() instanceof FishingRodItem && oldAnim.oldRod.isValue()) {
                 matrices.translate(xSign * -0.05F, 0.05F, -0.05F);
-                matrices.mulPose(Axis.YP.rotationDegrees(xSign * 8.0F));
-                matrices.mulPose(Axis.XP.rotationDegrees(8.0F));
+                matrices.rotate(Axis.YP.rotationDegrees(xSign * 8.0F));
+                matrices.rotate(Axis.XP.rotationDegrees(8.0F));
             }
-            if (oldAnim.oldBow.isValue() && item.is(Items.BOW) && player.isUsingItem()) {
+            if (oldAnim.oldBow.isValue() && item.is(Items.BOW) && player.isUsingItem) {
                 // Slightly turn bow outward to the right without pushing it too far off-screen
-                matrices.mulPose(Axis.YP.rotationDegrees(xSign * 25.0F));
+                matrices.rotate(Axis.YP.rotationDegrees(xSign * 25.0F));
                 matrices.translate(xSign * 0.02F, 0.0F, 0.0F);
             }
         }
@@ -129,35 +132,34 @@ public abstract class HeldItemRendererMixin {
         mod.applyHandScale(matrices, isMain);
     }
 
-    @WrapOperation(
-            method = "renderArmWithItem",
+    @ModifyExpressionValue(
+            method = "submitArmWithItem",
             at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/player/AbstractClientPlayer;isUsingItem()Z"
+                    value = "FIELD",
+                    target = "Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;isUsingItem:Z"
             )
     )
     private boolean phaze$suppressShieldUsing(
-            AbstractClientPlayer player,
-            Operation<Boolean> original,
+            boolean original,
             @Local(argsOnly = true) InteractionHand hand,
             @Local(argsOnly = true) ItemStack item
     ) {
-        if (hand == InteractionHand.OFF_HAND && item.getItem() instanceof ShieldItem) {
-            if (OldAnimations.isSwordBlockingActive(player)) {
+        if (original && hand == InteractionHand.OFF_HAND && item.getItem() instanceof ShieldItem) {
+            if (OldAnimations.isSwordBlockingActive(Minecraft.getInstance().player)) {
                 return false;
             }
         }
-        return original.call(player);
+        return original;
     }
 
     @WrapWithCondition(
-            method = "renderHandsWithItems(FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/player/LocalPlayer;I)V",
+            method = "submitHandsWithItems",
             at = @At(
                     value = "INVOKE",
-                    target = "Lcom/mojang/blaze3d/vertex/PoseStack;mulPose(Lorg/joml/Quaternionf;)V"
+                    target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotateDegrees(Lcom/mojang/math/Axis;F)V"
             )
     )
-    private boolean phaze$skipHandSway(PoseStack instance, Quaternionf rotation) {
+    private boolean phaze$skipHandSway(PoseStack instance, Axis axis, float degrees) {
         ChangeHand mod = ChangeHand.getInstance();
         if (mod == null || !mod.isEnabled() || !mod.noHandSway.isValue()) {
             return true;
@@ -169,10 +171,33 @@ public abstract class HeldItemRendererMixin {
     // Old Animations: 1.7 BlockHit, Sword Blocking, 1.7 Swing
     // =========================================================================
 
+    // Vanilla only calls swingArm while a swing is running, so the block pose is applied where the idle item
+    // reads the current swing; returning null skips the vanilla swing that would follow.
+    @ModifyExpressionValue(
+            method = "submitArmWithItem",
+            at = @At(
+                    value = "FIELD",
+                    target = "Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;currentSwing:Lnet/minecraft/world/entity/LivingEntity$SwingDescription;"
+            )
+    )
+    private LivingEntity.SwingDescription phaze$applySwordBlock(
+            LivingEntity.SwingDescription original,
+            @Local(argsOnly = true) PlayerRenderState playerState,
+            @Local(argsOnly = true) InteractionHand hand,
+            @Local(argsOnly = true, ordinal = 2) float swingProgress,
+            @Local(argsOnly = true) PoseStack matrices
+    ) {
+        if (hand != InteractionHand.MAIN_HAND || !OldAnimations.isSwordBlockingActive(Minecraft.getInstance().player)) {
+            return original;
+        }
+        int armSign = playerState.avatarRenderState.mainArm == HumanoidArm.RIGHT ? 1 : -1;
+        OldAnimations.renderSwordBlock(matrices, armSign, swingProgress);
+        return null;
+    }
+
     @Inject(method = "swingArm", at = @At("HEAD"), cancellable = true)
-    private void phaze$handleOldSwingAndBlockHit(
+    private void phaze$handleOldSwing(
             float swingProgress,
-            float equipProgress,
             PoseStack matrices,
             int armSign,
             HumanoidArm arm,
@@ -183,54 +208,9 @@ public abstract class HeldItemRendererMixin {
             return;
         }
 
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) {
-            return;
-        }
-
-        boolean isMainHand = (arm == mc.player.getMainArm());
-        boolean isBlocking = isMainHand && OldAnimations.isSwordBlockingActive(mc.player);
-
-        if (isBlocking) {
-            if (mod.swordBlocking.isValue()) {
-                ci.cancel();
-                OldAnimations.renderSwordBlock(matrices, arm, armSign, equipProgress, swingProgress);
-                return;
-            }
-        }
-
         if (mod.oldSwing.isValue() && swingProgress > 0.0F) {
             ci.cancel();
-            OldAnimations.renderOldSwing(matrices, arm, armSign, swingProgress, equipProgress);
+            OldAnimations.renderOldSwing(matrices, armSign, swingProgress);
         }
-    }
-
-    // =========================================================================
-    // Old Animations: No Re-Equip
-    // =========================================================================
-
-    @Inject(method = "shouldInstantlyReplaceVisibleItem", at = @At("HEAD"), cancellable = true)
-    private void phaze$noReEquipOnSwap(ItemStack from, ItemStack to, CallbackInfoReturnable<Boolean> cir) {
-        OldAnimations mod = OldAnimations.getInstance();
-        if (mod != null && mod.isEnabled() && mod.noReEquip.isValue()) {
-            if (from.is(to.getItem())) {
-                cir.setReturnValue(true);
-            }
-        }
-    }
-
-    @Redirect(
-            method = "tick",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/player/LocalPlayer;getAttackCooldownProgress(F)F"
-            )
-    )
-    private float phaze$noReEquipOnAttackCooldown(LocalPlayer player, float baseTime) {
-        OldAnimations mod = OldAnimations.getInstance();
-        if (mod != null && mod.isEnabled() && mod.noReEquip.isValue()) {
-            return 1.0F;
-        }
-        return player.getAttackStrengthScale(baseTime);
     }
 }

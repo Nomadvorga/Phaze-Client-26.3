@@ -1,6 +1,5 @@
 package vorga.phazeclient.mixins;
 
-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogRenderer;
@@ -9,12 +8,14 @@ import net.minecraft.world.entity.LivingEntity;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionController;
 import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 
 /**
- * Tints the fog colour vector returned by
- * {@link FogRenderer#computeFogColor} so the horizon, the
+ * Tints the fog colour vector filled in by
+ * {@code FogRenderer.computeFogColor} so the horizon, the
  * framebuffer clear-colour, and the {@code RenderSystem.setShaderFog}
  * uniform pick up the configured sky tint.
  *
@@ -61,25 +62,25 @@ import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 @Mixin(value = FogRenderer.class, priority = 900)
 public abstract class BackgroundRendererSkyCustomizerMixin {
 
-    @ModifyReturnValue(method = "computeFogColor", at = @At("RETURN"))
-    private static Vector4f phaze$tintFogColor(Vector4f vanilla, Camera camera, float tickDelta, ClientLevel world,
-                                               int viewDistance, float skyDarkness) {
+    @Inject(method = "computeFogColor", at = @At("TAIL"))
+    private void phaze$tintFogColor(Camera camera, float tickDelta, ClientLevel world,
+                                    int viewDistance, float skyDarkness, Vector4f vanilla, CallbackInfo ci) {
         if (vanilla == null) {
-            return vanilla;
+            return;
         }
         if (camera != null) {
             switch (camera.getFluidInCamera()) {
                 case WATER:
                 case LAVA:
                 case POWDER_SNOW:
-                    return vanilla;
+                    return;
                 default:
                     break;
             }
-            if (camera.getEntity() instanceof LivingEntity living
+            if (camera.entity() instanceof LivingEntity living
                     && (living.hasEffect(MobEffects.BLINDNESS)
                     || living.hasEffect(MobEffects.DARKNESS))) {
-                return vanilla;
+                return;
             }
         }
 
@@ -91,7 +92,7 @@ public abstract class BackgroundRendererSkyCustomizerMixin {
         int working = incoming;
         SkyCustomizer module = SkyCustomizer.getInstance();
         if (module != null && module.isEnabled()) {
-            float brightness = world != null ? world.getSkyDarken(tickDelta) : 0.5F;
+            float brightness = world != null ? SkyCustomizer.skyBrightness(tickDelta) : 0.5F;
             working = module.applyToSky(incoming, brightness);
         }
 
@@ -104,7 +105,6 @@ public abstract class BackgroundRendererSkyCustomizerMixin {
         vanilla.y = ((corrected >> 8) & 0xFF) / 255.0F;
         vanilla.z = (corrected & 0xFF) / 255.0F;
         vanilla.w = ((corrected >> 24) & 0xFF) / 255.0F;
-        return vanilla;
     }
 
     private static int clamp255(int v) {

@@ -1,54 +1,29 @@
 package vorga.phazeclient.base.util.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix4f;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
+import vorga.phazeclient.api.system.gfx.PhazeQuad;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.implement.Blur;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.color.ColorUtil;
-import net.minecraft.client.gui.GuiGraphics;
-import com.mojang.blaze3d.vertex.*;
-import net.minecraft.client.renderer.*;
-import net.minecraft.client.renderer.CoreShaders;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.ItemStack;
-import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL40C;
-
-import java.util.ArrayList;
-import java.util.List;
 
 @UtilityClass
 public class Render2DUtil implements QuickImports {
-    private final List<Quad> QUAD = new ArrayList<>();
-
-    public void onRender(GuiGraphics context) {
-        PoseStack matrix = context.pose();
-        Matrix4f matrix4f = matrix.last().pose();
-        if (!QUAD.isEmpty()) {
-            BatchedRectangle.flushIfBatching();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.setShader(CoreShaders.POSITION_COLOR);
-        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-            QUAD.forEach(quad -> drawEngine.quad(matrix4f, buffer, quad.x, quad.y, quad.width, quad.height, quad.color));
-            BufferUploader.drawWithShader(buffer.buildOrThrow());
-            RenderSystem.disableBlend();
-            QUAD.clear();
-        }
-    }
-
-    public void defaultDrawStack(@NonNull GuiGraphics context, @NonNull ItemStack stack, float x, float y, boolean rect, boolean drawItemInSlot, float scale) {
+    public void defaultDrawStack(@NonNull PhazeGraphics context, @NonNull ItemStack stack, float x, float y, boolean rect, boolean drawItemInSlot, float scale) {
         PoseStack matrix = context.pose();
         if (rect) Blur.INSTANCE.render(ShapeProperties.create(matrix, x, y, 16 * scale + 2, 16 * scale + 2)
                 .round(2).color(ColorUtil.HALF_BLACK).build());
@@ -61,36 +36,36 @@ public class Render2DUtil implements QuickImports {
         matrix.popPose();
     }
 
-    public void drawTexture(@NonNull GuiGraphics context, Identifier id, float x, float y, float size, float round, int uvSize, int regionSize, int textureSize, int backgroundColor) {
+    public void drawTexture(@NonNull PhazeGraphics context, Identifier id, float x, float y, float size, float round, int uvSize, int regionSize, int textureSize, int backgroundColor) {
         drawTexture(context, id, x, y, size, round, uvSize, regionSize, textureSize, backgroundColor, -1);
     }
 
-    public void drawTexture(@NonNull GuiGraphics context, Identifier id, float x, float y, float size, float round, int uvSize, int regionSize, int textureSize, int backgroundColor, int color) {
+    public void drawTexture(@NonNull PhazeGraphics context, Identifier id, float x, float y, float size, float round, int uvSize, int regionSize, int textureSize, int backgroundColor, int color) {
         PoseStack matrix = context.pose();
         rectangle.render(ShapeProperties.create(matrix, x, y, size, size).round(round).color(backgroundColor).build());
 
         if (id != null) {
-            // The blend function below must not be replaced by a deferred-batch flush inside the draw.
+            // The rectangle has to be in the target before the texture is blended against it.
             BatchedRectangle.flushIfBatching();
             matrix.pushPose();
             matrix.translate(x, y, 0);
             matrix.scale(size, size, 1);
 
-            RenderSystem.enableBlend();
-            RenderSystem.blendFunc(GL40C.GL_DST_ALPHA, GL40C.GL_ONE_MINUS_DST_ALPHA);
-            drawTexture(matrix, id, 0, 0, 1, 1, uvSize, uvSize, regionSize, regionSize, textureSize, textureSize, color);
-            RenderSystem.disableBlend();
+            // The rectangle above left its coverage in the target's alpha; blending by it clips the texture to that shape.
+            drawTexturedQuad(PhazePipelines.TEXTURED_MASKED, matrix, id, 0, 1, 0, 1,
+                    (float) uvSize / textureSize, (float) (uvSize + regionSize) / textureSize,
+                    (float) uvSize / textureSize, (float) (uvSize + regionSize) / textureSize, color);
 
             matrix.translate(-x, -y, 0);
             matrix.popPose();
         }
     }
 
-    public void drawHead(@NonNull GuiGraphics context, Identifier id, float x, float y, float size, float round, int backgroundColor, int color) {
+    public void drawHead(@NonNull PhazeGraphics context, Identifier id, float x, float y, float size, float round, int backgroundColor, int color) {
         drawHead(context, id, x, y, size, round, backgroundColor, color, true);
     }
 
-    public void drawHead(@NonNull GuiGraphics context, Identifier id, float x, float y, float size,
+    public void drawHead(@NonNull PhazeGraphics context, Identifier id, float x, float y, float size,
                          float round, int backgroundColor, int color, boolean overlay) {
         PoseStack matrix = context.pose();
         rectangle.render(ShapeProperties.create(matrix, x, y, size, size).round(round).color(backgroundColor).build());
@@ -99,10 +74,10 @@ public class Render2DUtil implements QuickImports {
             int drawX = Math.round(x);
             int drawY = Math.round(y);
             int drawSize = Math.max(1, Math.round(size));
-            context.blit(RenderType::guiTextured, id, drawX, drawY,
+            context.blit(PhazeGraphics.Layer.TEXTURED, id, drawX, drawY,
                     8.0F, 8.0F, drawSize, drawSize, 8, 8, 64, 64, color);
             if (overlay) {
-                context.blit(RenderType::guiTextured, id, drawX, drawY,
+                context.blit(PhazeGraphics.Layer.TEXTURED, id, drawX, drawY,
                         40.0F, 8.0F, drawSize, drawSize, 8, 8, 64, 64, color);
             }
         }
@@ -126,23 +101,41 @@ public class Render2DUtil implements QuickImports {
         drawTexturedQuad(matrix, texture, x1, x2, y1, y2, (u + 0.0F) / (float) textureWidth, (u + (float) regionWidth) / (float) textureWidth, (v + 0.0F) / (float) textureHeight, (v + (float) regionHeight) / (float) textureHeight, color);
     }
 
+    /** One textured quad drawn without blending, the state the mod's rectangle and batch draws left behind for it. */
     public void drawTexturedQuad(@NonNull PoseStack matrix, @NonNull Identifier texture, float x1, float x2, float y1, float y2, float u1, float u2, float v1, float v2, int color) {
+        drawTexturedQuad(PhazePipelines.TEXTURED_OPAQUE, matrix, texture, x1, x2, y1, y2, u1, u2, v1, v2, color);
+    }
+
+    /**
+     * One alpha-blended textured quad with a texture coordinate per corner: {@code cornerUv} holds u, v for the
+     * top left, bottom left, bottom right and top right corner. The color is multiplied by the mod's shader color.
+     */
+    public void drawBlendedQuad(@NonNull PoseStack matrix, @NonNull Identifier textureId, float x, float y, float width, float height, float[] cornerUv, int color) {
         BatchedRectangle.flushIfBatching();
-        RenderSystem.setShaderTexture(0, texture);
-        RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
-        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        Matrix4f matrix4f = matrix.last().pose();
-        buffer.addVertex(matrix4f, x1, y1, 0).setUv(u1, v1).setColor(color);
-        buffer.addVertex(matrix4f, x1, y2, 0).setUv(u1, v2).setColor(color);
-        buffer.addVertex(matrix4f, x2, y2, 0).setUv(u2, v2).setColor(color);
-        buffer.addVertex(matrix4f, x2, y1, 0).setUv(u2, v1).setColor(color);
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
+        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
+        PhazeQuad.submitTextured(PhazePipelines.TEXTURED, matrix.last().pose(), x, y, width, height, cornerUv,
+                texture.getTextureView(), texture.getSampler(), textureParams(color));
     }
 
-    public void drawQuad(float x, float y, float width, float height, int color) {
-        QUAD.add(new Quad(x, y, width, height, ColorUtil.multAlpha(color, RenderSystem.getShaderColor()[3])));
+    /** {@link #drawBlendedQuad} for a texture that is not registered, or that needs its own sampler. */
+    public void drawBlendedQuad(@NonNull Matrix4f matrix, @NonNull GpuTextureView texture, @NonNull GpuSampler sampler, float x, float y, float width, float height, float u0, float v0, float u1, float v1, int color) {
+        BatchedRectangle.flushIfBatching();
+        PhazeQuad.submitTextured(PhazePipelines.TEXTURED, matrix, x, y, width, height, u0, v0, u1, v1, texture, sampler, textureParams(color));
     }
 
-    public record Quad(float x, float y, float width, float height, int color) {
+    /** The {@code PhazeParams} block of {@code phaze:core/textured}: the quad color and the mod's shader color. */
+    private float[] textureParams(int color) {
+        float[] modulator = PhazeGfx.getShaderColor();
+        return new float[]{
+                ColorUtil.redf(color), ColorUtil.greenf(color), ColorUtil.bluef(color), ColorUtil.alphaf(color),
+                modulator[0], modulator[1], modulator[2], modulator[3]
+        };
+    }
+
+    private void drawTexturedQuad(PhazePipelines.Pair pipelines, PoseStack matrix, Identifier textureId, float x1, float x2, float y1, float y2, float u1, float u2, float v1, float v2, int color) {
+        BatchedRectangle.flushIfBatching();
+        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
+        PhazeQuad.submitTextured(pipelines, matrix.last().pose(), x1, y1, x2 - x1, y2 - y1, u1, v1, u2, v2,
+                texture.getTextureView(), texture.getSampler(), textureParams(color));
     }
 }

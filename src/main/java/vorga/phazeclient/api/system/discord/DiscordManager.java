@@ -119,9 +119,9 @@ public class DiscordManager {
         }
 
         String dimension = inWorld
-                ? mc.level.dimension().location().getPath()
+                ? mc.level.dimension().identifier().getPath()
                 : "menu";
-        String player = inWorld ? mc.player.getGameProfile().getName() : "";
+        String player = inWorld ? mc.player.getGameProfile().name() : "";
         String gamemode = "?";
         if (inWorld && mc.gameMode != null && mc.gameMode.getPlayerMode() != null) {
             gamemode = mc.gameMode.getPlayerMode().getName();

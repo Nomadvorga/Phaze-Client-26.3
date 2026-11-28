@@ -1,9 +1,15 @@
 package vorga.phazeclient.implement.cosmetics;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.math.Axis;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.implement.features.modules.client.Theme;
@@ -13,12 +19,14 @@ import javax.imageio.ImageReader;
 import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.stream.ImageInputStream;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeMeshData;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
+import vorga.phazeclient.api.system.gfx.PhazeTextures;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -47,6 +55,7 @@ public final class CosmeticsRenderer {
     private static final Logger LOG = LoggerFactory.getLogger("PhazeCosmetics");
     private static final Map<ModelKey, CachedModel> MODELS = new HashMap<>();
     private static final Map<ModelKey, Long> FAILED_MODELS = new HashMap<>();
+    private static final Map<String, SelectionKey> SELECTION_KEYS = new HashMap<>();
     private static final Map<Path, CachedCape> CAPES = new HashMap<>();
     private static final ThreadLocal<String> PREVIEW_SELECTION = new ThreadLocal<>();
     private static final ThreadLocal<Float> PREVIEW_ALPHA = new ThreadLocal<>();
@@ -54,10 +63,12 @@ public final class CosmeticsRenderer {
     static final CosmeticsPhysics.Pose STATIC_POSE =
             new CosmeticsPhysics.Pose(0.0F, 0.0F, 0.0F, 0.0F);
     private static final long FILE_STAMP_REFRESH_NS = 1_000_000_000L;
+    private static final float CATALOG_LIGHT = catalogLight();
+    private static final ByteBufferBuilder CATALOG_VERTICES = new ByteBufferBuilder(16384);
 
     private CosmeticsRenderer() { }
 
-    public static void renderLocalPlayer(PoseStack matrices, MultiBufferSource consumers,
+    public static void renderLocalPlayer(PoseStack matrices, SubmitNodeCollector consumers,
                                          AvatarRenderState state, int light,
                                          PoseStack.Pose stableLightingEntry) {
         CosmeticsState settings = CosmeticsState.getInstance();
@@ -113,7 +124,7 @@ public final class CosmeticsRenderer {
         }
     }
 
-    public static void renderHeadCosmetic(PoseStack matrices, MultiBufferSource consumers,
+    public static void renderHeadCosmetic(PoseStack matrices, SubmitNodeCollector consumers,
                                           AvatarRenderState state, int light,
                                           PoseStack.Pose stableLightingEntry) {
         CosmeticsState settings = CosmeticsState.getInstance();
@@ -148,7 +159,7 @@ public final class CosmeticsRenderer {
 
     private static void renderBodySelection(
             PoseStack matrices,
-            MultiBufferSource consumers,
+            SubmitNodeCollector consumers,
             AvatarRenderState state,
             int light,
             PoseStack.Pose stableLightingEntry,
@@ -245,7 +256,7 @@ public final class CosmeticsRenderer {
 
     private static void renderHeadSelection(
             PoseStack matrices,
-            MultiBufferSource consumers,
+            SubmitNodeCollector consumers,
             int light,
             PoseStack.Pose stableLightingEntry,
             String selection
@@ -350,7 +361,7 @@ public final class CosmeticsRenderer {
      * Draws only the imported cosmetic model in GUI space. No player entity,
      * feature renderer or physics participates in this path.
      */
-    public static boolean renderCatalogModel(GuiGraphics context, String selection,
+    public static boolean renderCatalogModel(PhazeGraphics context, String selection,
                                              float x, float y, float width, float height,
                                              float alpha) {
         if (CosmeticsState.isCape(selection)) {
@@ -367,7 +378,7 @@ public final class CosmeticsRenderer {
             // The HD file is a 4x standard 64x32 cape. Draw the outer
             // 10x16 face (logical UV 1,1) from its real 256x128 pixels.
             context.blit(
-                    RenderType::guiTextured,
+                    PhazeGraphics.Layer.TEXTURED,
                     texture,
                     drawX, drawY,
                     4.0F, 4.0F,
@@ -378,32 +389,24 @@ public final class CosmeticsRenderer {
             );
             return true;
         }
-        beginCatalogModelBatch(alpha);
-        boolean rendered = renderCatalogWingBatched(context, selection, x, y, width, height);
-        endCatalogModelBatch();
-        return rendered;
-    }
-
-    public static void beginCatalogModelBatch(float alpha) {
-        Minecraft client = Minecraft.getInstance();
-        if (client == null) return;
-        client.renderBuffers().bufferSource().endBatch();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.enableDepthTest();
-        RenderSystem.setShaderColor(
-                1.0F, 1.0F, 1.0F,
-                Math.max(0.0F, Math.min(1.0F, alpha))
-        );
+        return renderCatalogWing(context, selection, x, y, width, height, alpha);
     }
 
     /**
-     * Queues one wing-only catalog thumbnail. The caller owns a matching
-     * begin/end pair so every visible card can share one entity-buffer flush.
+     * The light the entity shader gave a normal of +Z under the GUI's 3D item lighting; the thumbnails used
+     * that one normal for every vertex.
      */
-    public static boolean renderCatalogWingBatched(GuiGraphics context, String selection,
-                                                   float x, float y, float width, float height) {
-        if (CosmeticsState.isCape(selection)) return false;
+    private static float catalogLight() {
+        Matrix4f pose = new Matrix4f().scaling(1.0F, -1.0F, 1.0F)
+                .rotateYXZ(1.0821041F, 3.2375858F, 0.0F)
+                .rotateYXZ((float) (-Math.PI / 8), (float) (Math.PI * 3.0 / 4.0), 0.0F);
+        Vector3f light0 = pose.transformDirection(new Vector3f(0.2F, 1.0F, -0.7F).normalize());
+        Vector3f light1 = pose.transformDirection(new Vector3f(-0.2F, 1.0F, 0.7F).normalize());
+        return Math.min(1.0F, (Math.max(0.0F, light0.z) + Math.max(0.0F, light1.z)) * 0.6F + 0.4F);
+    }
+
+    private static boolean renderCatalogWing(PhazeGraphics context, String selection,
+                                             float x, float y, float width, float height, float alpha) {
         BlockbenchWingModel model = model(selection);
         Minecraft client = Minecraft.getInstance();
         if (model == null || client == null || width <= 1.0F || height <= 1.0F) {
@@ -419,18 +422,16 @@ public final class CosmeticsRenderer {
         );
 
         PoseStack matrices = context.pose();
-        MultiBufferSource.BufferSource consumers =
-                client.renderBuffers().bufferSource();
 
         matrices.pushPose();
         matrices.translate(x + width * 0.5F, y + height * 0.5F, 260.0F);
         matrices.scale(scale, -scale, scale);
         if (frontIsXAxis) {
             // A flat YZ-authored cosmetic is viewed along X.
-            matrices.mulPose(Axis.YP.rotationDegrees(90.0F));
+            matrices.rotate(Axis.YP.rotationDegrees(90.0F));
         } else {
             // Standard Blockbench front: camera looks at the model's Z face.
-            matrices.mulPose(Axis.YP.rotationDegrees(180.0F));
+            matrices.rotate(Axis.YP.rotationDegrees(180.0F));
         }
         String lowerSelection = selection.toLowerCase(
                 java.util.Locale.ROOT
@@ -438,35 +439,39 @@ public final class CosmeticsRenderer {
         if (lowerSelection.contains("ally")
                 || lowerSelection.contains("birb")) {
             // Three-quarter view keeps the face readable in a static card.
-            matrices.mulPose(
+            matrices.rotate(
                     Axis.YP.rotationDegrees(45.0F)
             );
         } else if (lowerSelection.contains("turtle")) {
-            matrices.mulPose(
+            matrices.rotate(
                     Axis.YP.rotationDegrees(180.0F)
             );
         }
         if (CosmeticsState.isWing(selection)
                 && !CosmeticsState.WIMGS.equalsIgnoreCase(selection)
                 && !CosmeticsState.FLUFFY_WINGS.equalsIgnoreCase(selection)) {
-            matrices.mulPose(Axis.ZP.rotationDegrees(180.0F));
+            matrices.rotate(Axis.ZP.rotationDegrees(180.0F));
         }
         matrices.translate(-bounds.centerX(), -bounds.centerY(), -bounds.centerZ());
-        if (!model.renderCatalogBuffers(matrices)) {
-            model.renderCatalog(matrices, consumers, 0x00F000F0, matrices.last());
+
+        int shade = Math.round(CATALOG_LIGHT * 255.0F);
+        int color = (Math.round(Math.max(0.0F, Math.min(1.0F, alpha)) * 255.0F) << 24)
+                | (shade << 16) | (shade << 8) | shade;
+        for (int index = 0; index < model.textureCount(); index++) {
+            Identifier id = model.catalogTexture(index);
+            if (id == null) continue;
+            AbstractTexture texture = client.getTextureManager().getTexture(id);
+            BufferBuilder builder = new BufferBuilder(
+                    CATALOG_VERTICES, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR
+            );
+            model.emitCatalog(matrices, builder, index, color);
+            MeshData mesh = builder.build();
+            if (mesh != null) {
+                PhazeMeshData.submit(mesh, PhazePipelines.COSMETIC_MODEL, texture.getTextureView(), texture.getSampler());
+            }
         }
         matrices.popPose();
         return true;
-    }
-
-    public static void endCatalogModelBatch() {
-        Minecraft client = Minecraft.getInstance();
-        if (client != null) {
-            client.renderBuffers().bufferSource().endBatch();
-        }
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.disableDepthTest();
-        RenderSystem.disableBlend();
     }
 
     public static boolean isRenderingPreview() {
@@ -573,7 +578,7 @@ public final class CosmeticsRenderer {
                 DecodedCapeFrame frame = decoded.get(index);
                 Identifier id = Identifier.fromNamespaceAndPath("phaze", "dynamic/capes/" + textureToken + "/" + index);
                 client.getTextureManager().release(id);
-                client.getTextureManager().register(id, new DynamicTexture(frame.image()));
+                client.getTextureManager().register(id, PhazeTextures.dynamic("Phaze cape " + textureToken, frame.image()));
                 frames.add(new CapeFrame(id, frame.durationNanos()));
             }
             return frames;
@@ -750,11 +755,21 @@ public final class CosmeticsRenderer {
         try {
             CosmeticsState.CosmeticEntry entry =
                     CosmeticsState.getInstance().resolveEntry(selection);
-            if (entry == null || !Files.isRegularFile(entry.file())) return null;
-            Path file = entry.file().toAbsolutePath().normalize();
-            String variant = entry.textureVariant() == null ? "" : entry.textureVariant();
-            CosmeticsState.CosmeticType type = CosmeticsState.typeOf(selection);
-            ModelKey key = new ModelKey(file, variant, type);
+            if (entry == null) return null;
+            // The catalog entry stands for one file, variant and type: its key is worked out once.
+            SelectionKey selected = SELECTION_KEYS.get(selection);
+            if (selected == null || selected.entry != entry) {
+                if (!Files.isRegularFile(entry.file())) return null;
+                selected = new SelectionKey(entry, new ModelKey(
+                        entry.file().toAbsolutePath().normalize(),
+                        entry.textureVariant() == null ? "" : entry.textureVariant(),
+                        CosmeticsState.typeOf(selection)));
+                SELECTION_KEYS.put(selection, selected);
+            }
+            ModelKey key = selected.key;
+            Path file = key.file();
+            String variant = key.textureVariant();
+            CosmeticsState.CosmeticType type = key.type();
             CachedModel cached = MODELS.get(key);
             long now = System.nanoTime();
             if (cached != null && now - cached.checkedAtNanos < FILE_STAMP_REFRESH_NS) {
@@ -766,9 +781,6 @@ public final class CosmeticsRenderer {
                     BlockbenchWingModel loaded = BlockbenchWingModel.load(file, variant, type);
                     String textureKey = Integer.toUnsignedString(key.hashCode(), 16);
                     loaded.registerTextures(textureKey);
-                    if (cached != null) {
-                        cached.model.close();
-                    }
                     cached = new CachedModel(loaded, stamp, now);
                     MODELS.put(key, cached);
                     FAILED_MODELS.remove(key);
@@ -842,9 +854,7 @@ public final class CosmeticsRenderer {
             ModelKey key = new ModelKey(file, variant, CosmeticsState.typeOf(selection));
             if (isModelCached(key, stamp)) return;
             BlockbenchWingModel loaded = BlockbenchWingModel.load(file, variant, key.type());
-            PrewarmedModel previous = PREWARMED_MODELS.put(key, new PrewarmedModel(key, stamp, loaded));
-            // Prewarmed models own no GL buffers yet, so close() is CPU-only.
-            if (previous != null) previous.model().close();
+            PREWARMED_MODELS.put(key, new PrewarmedModel(key, stamp, loaded));
         }
     }
 
@@ -875,17 +885,14 @@ public final class CosmeticsRenderer {
             if (pre == null) continue;
             CachedModel existing = MODELS.get(key);
             if (existing != null && existing.stamp == pre.stamp()) {
-                pre.model().close();
                 continue;
             }
             try {
                 pre.model().registerTextures(Integer.toUnsignedString(key.hashCode(), 16));
-                if (existing != null) existing.model.close();
                 MODELS.put(key, new CachedModel(pre.model(), pre.stamp(), System.nanoTime()));
                 FAILED_MODELS.remove(key);
                 uploaded++;
             } catch (Throwable error) {
-                pre.model().close();
                 LOG.error("Failed to upload prewarmed cosmetic model {}", key.file(), error);
             }
         }
@@ -914,7 +921,6 @@ public final class CosmeticsRenderer {
 
     /** Frees decoded-but-not-uploaded assets when the page closes early. */
     public static synchronized void discardPrewarmed() {
-        for (PrewarmedModel pre : PREWARMED_MODELS.values()) pre.model().close();
         PREWARMED_MODELS.clear();
         for (PrewarmedCape pre : PREWARMED_CAPES.values()) closeDecoded(pre.frames());
         PREWARMED_CAPES.clear();
@@ -986,6 +992,9 @@ public final class CosmeticsRenderer {
 
     private record GifFrameInfo(int x, int y, int width, int height,
                                 String disposalMethod, long durationNanos) { }
+
+    private record SelectionKey(CosmeticsState.CosmeticEntry entry, ModelKey key) {
+    }
 
     private record ModelKey(
             Path file,

@@ -12,12 +12,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,6 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.hud.NametagHud;
 import vorga.phazeclient.implement.features.modules.other.HitColor;
 import vorga.phazeclient.implement.features.modules.other.HitRange;
+import vorga.phazeclient.implement.hitcolor.ArmorOverlay;
 import vorga.phazeclient.implement.hitcolor.OverlayRendered;
 import vorga.phazeclient.implement.hitcolor.OverlayReloadListener;
 import vorga.phazeclient.implement.hitrange.HitRangeCircleRenderer;
@@ -51,6 +54,10 @@ public abstract class LivingEntityRendererMixin<
         M extends EntityModel<? super S>
         > {
 
+    private static final String SUBMIT =
+            "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;"
+                    + "Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V";
+
     @Shadow
     protected M model;
 
@@ -62,18 +69,24 @@ public abstract class LivingEntityRendererMixin<
     // that implement OverlayRendered.
     // ---------------------------------------------------------------
 
+    @Inject(method = SUBMIT, at = @At("HEAD"))
+    private void phaze$clearArmorOverlay(S state, PoseStack matrices, SubmitNodeCollector collector, CameraRenderState camera,
+                                         CallbackInfo ci) {
+        ArmorOverlay.current = OverlayTexture.NO_OVERLAY;
+    }
+
     @WrapOperation(
-            method = {"render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"},
+            method = SUBMIT,
             at = {@At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/entity/layers/RenderLayer;render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/renderer/entity/state/EntityRenderState;FF)V"
+                    target = "Lnet/minecraft/client/renderer/entity/layers/RenderLayer;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/EntityRenderState;FF)V"
             )},
             require = 1
     )
     private void phaze$renderFeatureWithHitColorOverlay(
             RenderLayer<?, ?> featureRenderer,
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
+            SubmitNodeCollector collector,
             int light,
             EntityRenderState entityRenderState,
             float limbAngle,
@@ -88,7 +101,7 @@ public abstract class LivingEntityRendererMixin<
             OverlayReloadListener.event();
         }
 
-        original.call(featureRenderer, matrices, vertexConsumers, light, entityRenderState, limbAngle, limbDistance);
+        original.call(featureRenderer, matrices, collector, light, entityRenderState, limbAngle, limbDistance);
     }
 
     // ---------------------------------------------------------------
@@ -117,7 +130,7 @@ public abstract class LivingEntityRendererMixin<
             return;
         }
 
-        if (module.hideInF1.isValue() && client.options.hideGui) {
+        if (module.hideInF1.isValue() && client.gui.hud.isHidden()) {
             cir.setReturnValue(false);
             return;
         }
@@ -135,14 +148,14 @@ public abstract class LivingEntityRendererMixin<
     // ---------------------------------------------------------------
 
     @Inject(
-            method = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+            method = SUBMIT,
             at = @At("TAIL")
     )
     private void phaze$drawHitRange(
             S state,
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
-            int light,
+            SubmitNodeCollector collector,
+            CameraRenderState camera,
             CallbackInfo ci
     ) {
         HitRange config = HitRange.getInstance();
@@ -159,7 +172,7 @@ public abstract class LivingEntityRendererMixin<
             return;
         }
 
-        // Local player goes through WorldRendererMixin's renderEntities
+        // Local player goes through WorldRendererMixin's submitEntities
         // TAIL path which knows the camera-relative offset; skip here
         // so Show Self doesn't draw two stacked rings.
         if (player.getId() == playerState.id) {
@@ -192,7 +205,7 @@ public abstract class LivingEntityRendererMixin<
      * independent from the third-person camera rotation.
      */
     @Inject(
-            method = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+            method = SUBMIT,
             at = @At(
                     value = "INVOKE",
                     target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V",
@@ -202,8 +215,8 @@ public abstract class LivingEntityRendererMixin<
     private void phaze$renderCosmeticInBodySpace(
             S state,
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
-            int light,
+            SubmitNodeCollector collector,
+            CameraRenderState camera,
             CallbackInfo ci
     ) {
         if (state instanceof AvatarRenderState playerState) {
@@ -215,7 +228,7 @@ public abstract class LivingEntityRendererMixin<
                 matrices.pushPose();
                 playerModel.body.translateAndRotate(matrices);
                 CosmeticsRenderer.renderLocalPlayer(
-                        matrices, vertexConsumers, playerState, light,
+                        matrices, collector, playerState, state.lightCoords,
                         stableLightingEntry
                 );
                 matrices.popPose();
@@ -223,26 +236,26 @@ public abstract class LivingEntityRendererMixin<
                 matrices.pushPose();
                 playerModel.head.translateAndRotate(matrices);
                 CosmeticsRenderer.renderHeadCosmetic(
-                        matrices, vertexConsumers, playerState, light,
+                        matrices, collector, playerState, state.lightCoords,
                         stableLightingEntry
                 );
                 matrices.popPose();
             } else {
                 CosmeticsRenderer.renderLocalPlayer(
-                        matrices, vertexConsumers, playerState, light,
+                        matrices, collector, playerState, state.lightCoords,
                         matrices.last()
                 );
             }
         }
     }
 
-    @Inject(method = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;)V", shift = At.Shift.AFTER), require = 1)
+    @Inject(method = SUBMIT,
+            at = @At("HEAD"), require = 1)
     private void phaze$applyThreeDSkins(
             S state,
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
-            int light,
+            SubmitNodeCollector collector,
+            CameraRenderState camera,
             CallbackInfo ci
     ) {
         if (state instanceof AvatarRenderState playerState && this.model instanceof PlayerModel playerModel) {
@@ -250,19 +263,19 @@ public abstract class LivingEntityRendererMixin<
         }
     }
 
-    @Inject(method = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+    @Inject(method = SUBMIT,
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V", shift = At.Shift.BEFORE), require = 1)
     private void phaze$restoreThreeDSkins(
             S state,
             PoseStack matrices,
-            MultiBufferSource vertexConsumers,
-            int light,
+            SubmitNodeCollector collector,
+            CameraRenderState camera,
             CallbackInfo ci
     ) {
         if (this.model instanceof PlayerModel playerModel) {
             if (state instanceof AvatarRenderState playerState) {
                 vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper.postRender(
-                        playerModel, playerState, matrices, vertexConsumers, light,
+                        playerModel, playerState, matrices, collector, state.lightCoords,
                         LivingEntityRenderer.getOverlayCoords(playerState, this.getWhiteOverlayProgress((S) playerState)));
             }
         }
