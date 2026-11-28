@@ -2,7 +2,6 @@ package vorga.phazeclient.mixins;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.gui.components.EditBox;
@@ -142,7 +141,7 @@ public abstract class ChatScreenInputFieldMixin {
                     target = "Lnet/minecraft/client/gui/screens/Screen;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"
             )
     )
-    private void phaze$maskedChatRender(Screen screen, GuiGraphicsExtractor context, int mouseX, int mouseY, float delta,
+    private void phaze$maskedChatRender(ChatScreen screen, GuiGraphicsExtractor context, int mouseX, int mouseY, float delta,
                                         Operation<Void> operation) {
         EditBox chatField = this.input;
         StreamerMode streamer = StreamerMode.getInstance();

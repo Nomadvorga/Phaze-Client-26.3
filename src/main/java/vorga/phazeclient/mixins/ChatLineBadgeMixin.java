@@ -19,7 +19,8 @@ import vorga.phazeclient.base.util.PhazeBadgeUtil;
         "net.minecraft.client.gui.components.ChatComponent$DrawingFocusedGraphicsAccess"
 })
 public abstract class ChatLineBadgeMixin {
-    @Shadow @Final private GuiGraphicsExtractor graphics;
+    // remap = false: Mixin rejects a remappable shadow field on a mixin with several targets.
+    @Shadow(remap = false) @Final private GuiGraphicsExtractor graphics;
 
     @Inject(method = "handleMessage", at = @At("HEAD"))
     private void phaze$drawBadge(int textTop, float opacity, FormattedCharSequence message, CallbackInfoReturnable<Boolean> cir) {

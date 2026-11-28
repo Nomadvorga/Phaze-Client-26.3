@@ -40,9 +40,7 @@ import vorga.phazeclient.implement.features.modules.other.Animations;
         "net.irisshaders.iris.gui.element.widget.SliderElementWidget",
         "net.irisshaders.iris.gui.element.widget.StringElementWidget",
         "net.irisshaders.iris.gui.element.widget.ProfileElementWidget",
-        "net.irisshaders.iris.gui.element.widget.LinkElementWidget",
-        "net.irisshaders.iris.gui.element.widget.CommentedElementWidget",
-        "net.irisshaders.iris.gui.element.widget.BaseOptionElementWidget"
+        "net.irisshaders.iris.gui.element.widget.LinkElementWidget"
 }, remap = false)
 public abstract class IrisElementWidgetCursorMixin {
 
