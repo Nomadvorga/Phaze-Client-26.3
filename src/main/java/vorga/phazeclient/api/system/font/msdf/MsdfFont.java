@@ -180,7 +180,12 @@ public final class MsdfFont {
     /** Width of a rendered plain run, including inter-glyph thickness spacing but not a trailing gap. */
     public float getRenderedWidth(String text, float size, float thickness) {
         if (text == null || text.isEmpty()) return 0;
-        int count = (int) text.codePoints().filter(glyphs::containsKey).count();
+        int count = 0;
+        for (int i = 0; i < text.length();) {
+            int c = text.codePointAt(i);
+            i += Character.charCount(c);
+            if (glyphs.containsKey(c)) count++;
+        }
         return MsdfTextMetrics.renderedWidth(getWidth(text, size), count, size, thickness);
     }
 

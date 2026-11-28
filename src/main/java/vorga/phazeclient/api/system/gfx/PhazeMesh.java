@@ -1,6 +1,5 @@
 package vorga.phazeclient.api.system.gfx;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -128,7 +127,7 @@ public final class PhazeMesh {
         @Override
         public boolean prepare(PhazeTarget target) {
             if (frame != PhazeMesh.frame) return false;
-            pipeline = RenderSystem.getCompiledPipelineNullable(pipelines.forTarget(target));
+            pipeline = PhazePipelines.compiled(pipelines.forTarget(target));
             if (pipeline == null) return false;
             slice = upload(first, vertices);
             return true;

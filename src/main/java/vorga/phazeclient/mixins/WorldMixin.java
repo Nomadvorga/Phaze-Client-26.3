@@ -1,5 +1,6 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.Mixin;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
@@ -15,37 +16,34 @@ public abstract class WorldMixin {
     @Shadow protected float rainLevel;
     @Shadow protected float thunderLevel;
 
-    @Inject(method = "getRainLevel", at = @At("RETURN"), cancellable = true)
-    private void getRainGradient(float delta, CallbackInfoReturnable<Float> cir) {
+    @ModifyReturnValue(method = "getRainLevel", at = @At("RETURN"))
+    private float getRainGradient(float original) {
         if (!isClientSide) {
-            return;
+            return original;
         }
         WeatherChanger weatherChanger = WeatherChanger.getInstance();
         if (weatherChanger.isWeatherOverrideActive()) {
             String weatherType = weatherChanger.weatherType.getSelected();
             if (weatherType.equals("Clear")) {
-                cir.setReturnValue(0.0f);
-            } else if (weatherType.equals("Rain") || weatherType.equals("Thunder")) {
-                cir.setReturnValue(weatherChanger.getRainGradient());
-            } else if (weatherType.equals("Snow")) {
-                cir.setReturnValue(weatherChanger.getRainGradient());
+                return 0.0f;
+            }
+            if (weatherType.equals("Rain") || weatherType.equals("Thunder") || weatherType.equals("Snow")) {
+                return weatherChanger.getRainGradient();
             }
         }
+        return original;
     }
 
-    @Inject(method = "getThunderLevel", at = @At("RETURN"), cancellable = true)
-    private void getThunderGradient(float delta, CallbackInfoReturnable<Float> cir) {
+    @ModifyReturnValue(method = "getThunderLevel", at = @At("RETURN"))
+    private float getThunderGradient(float original) {
         if (!isClientSide) {
-            return;
+            return original;
         }
         WeatherChanger weatherChanger = WeatherChanger.getInstance();
         if (weatherChanger.isWeatherOverrideActive()) {
-            if (weatherChanger.weatherType.getSelected().equals("Thunder")) {
-                cir.setReturnValue(weatherChanger.getThunderGradient());
-            } else {
-                cir.setReturnValue(0.0f);
-            }
+            return weatherChanger.weatherType.getSelected().equals("Thunder") ? weatherChanger.getThunderGradient() : 0.0f;
         }
+        return original;
     }
 
     @Inject(method = "isRaining", at = @At("HEAD"), cancellable = true)

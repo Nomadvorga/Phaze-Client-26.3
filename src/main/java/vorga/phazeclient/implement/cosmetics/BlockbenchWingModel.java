@@ -51,9 +51,17 @@ final class BlockbenchWingModel {
     private static final Matrix3f NORMAL_SCRATCH = new Matrix3f();
     private final java.util.IdentityHashMap<Transform, GroupPose> groupPoses = new java.util.IdentityHashMap<>();
     private int poseStamp;
-    private long usedTextures;
-    private final Map<String, Vector3f> markerScratch = new HashMap<>();
+    private int drawStamp;
+    private boolean flexCached;
+    private int flexYawBits;
+    private int flexPitchBits;
+    private boolean flexTipsOnly;
+    private final long usedTextures;
     private final Matrix4f markerMatrix = new Matrix4f();
+    /** The markers some membrane of this model is stretched between; the other named groups are never read. */
+    private final MarkerPath[] membraneMarkers;
+    private final PoseStack.Pose cubePose = new PoseStack.Pose();
+    private final Vector3f uniformNormal = new Vector3f();
 
     private BlockbenchWingModel(List<Cube> cubes, List<Texture> textures, Transform root,
                                 Map<String, List<Transform>> markerPaths) {
@@ -63,7 +71,43 @@ final class BlockbenchWingModel {
         this.bounds = calculateBounds(cubes);
         this.markerPaths = markerPaths;
         this.attachmentPivot = findAttachmentPivot(markerPaths, root);
+        long mask = 0L;
+        for (Cube cube : cubes) {
+            cube.bake(textures);
+            mask |= cube.textureMask;
+        }
+        this.usedTextures = mask;
+        this.membraneMarkers = membraneMarkers(cubes, markerPaths);
     }
+
+    private static MarkerPath[] membraneMarkers(List<Cube> cubes, Map<String, List<Transform>> markerPaths) {
+        Map<String, MarkerPath> byName = new HashMap<>();
+        List<MarkerPath> result = new ArrayList<>();
+        for (Cube cube : cubes) {
+            String[] names = cube.membrane ? MEMBRANE_MARKERS.get(cube.lowerName) : null;
+            if (names == null) continue;
+            Vector3f[] corners = new Vector3f[names.length];
+            for (int corner = 0; corner < names.length; corner++) {
+                String name = names[corner];
+                MarkerPath marker = byName.get(name);
+                if (marker == null) {
+                    List<Transform> path = markerPaths.get(name);
+                    if (path == null || path.isEmpty()) continue;
+                    Transform[] transforms = path.toArray(new Transform[0]);
+                    float[] sides = new float[transforms.length];
+                    for (int i = 0; i < transforms.length; i++) sides[i] = transforms[i].sideSign();
+                    marker = new MarkerPath(transforms, sides, new Vector3f());
+                    byName.put(name, marker);
+                    result.add(marker);
+                }
+                corners[corner] = marker.position;
+            }
+            cube.membraneCorners = corners;
+        }
+        return result.toArray(new MarkerPath[0]);
+    }
+
+    private record MarkerPath(Transform[] transforms, float[] sides, Vector3f position) { }
 
     static BlockbenchWingModel load(Path file) throws IOException {
         return load(file, "", CosmeticsState.CosmeticType.WING);
@@ -498,7 +542,7 @@ final class BlockbenchWingModel {
                 drawStack.last().set(pose);
                 renderInternal(
                         drawStack, buffer, light, physics, uniformLighting,
-                        tipsOnlyPhysics, lighting, false, targetTexture
+                        tipsOnlyPhysics, lighting, targetTexture
                 );
             });
         }
@@ -523,7 +567,7 @@ final class BlockbenchWingModel {
         try {
             renderInternal(
                     matrices, out, 0x00F000F0, CosmeticsRenderer.STATIC_POSE,
-                    true, false, matrices.last(), false, textureIndex
+                    true, false, matrices.last(), textureIndex
             );
         } finally {
             Cube.faceColor = 0xFFFFFFFF;
@@ -531,87 +575,92 @@ final class BlockbenchWingModel {
     }
 
     private boolean usesTexture(int textureIndex) {
-        long mask = usedTextures;
-        if (mask == 0L) {
-            for (Cube cube : cubes) mask |= cube.textureMask;
-            // Bit 63 marks the mask as computed even when nothing is textured.
-            usedTextures = mask |= Long.MIN_VALUE;
-        }
-        return textureIndex >= 0 && textureIndex < 63 && (mask & 1L << textureIndex) != 0L;
+        return textureIndex >= 0 && textureIndex < 63 && (usedTextures & 1L << textureIndex) != 0L;
     }
 
     private void renderInternal(PoseStack matrices, VertexConsumer consumers, int light,
                                 CosmeticsPhysics.Pose physics, boolean uniformLighting,
                                 boolean tipsOnlyPhysics, PoseStack.Pose stableLightingEntry,
-                                boolean catalogLod, int targetTexture) {
+                                int targetTexture) {
         // Keep a shader-compatible normal-space transform from before the
         // mirrored Blockbench groups are applied. Both Wimgs halves can then
         // share one direction without sending raw world-space normals.
         PoseStack.Pose uniformLightingEntry =
                 stableLightingEntry == null ? matrices.last() : stableLightingEntry;
-        Map<String, Vector3f> markerPositions = markerPositions(physics, tipsOnlyPhysics);
-        poseStamp++;
+        Vector3f faceNormal = uniformLighting
+                ? uniformLightingEntry.transformNormal(0.0F, 0.0F, 1.0F, uniformNormal)
+                : null;
+        // Group matrices and markers only depend on the flex, not on where the model stands: every texture
+        // batch of one frame, and every frame of a model that does not flex, reuses them.
+        int yawBits = Float.floatToRawIntBits(physics.segmentYaw());
+        int pitchBits = Float.floatToRawIntBits(physics.segmentPitch());
+        if (!flexCached || yawBits != flexYawBits || pitchBits != flexPitchBits
+                || tipsOnlyPhysics != flexTipsOnly) {
+            flexCached = true;
+            flexYawBits = yawBits;
+            flexPitchBits = pitchBits;
+            flexTipsOnly = tipsOnlyPhysics;
+            poseStamp++;
+            updateMarkers(physics, tipsOnlyPhysics);
+        }
+        drawStamp++;
         try {
             for (int texture = 0; texture < textures.size(); texture++) {
                 if (targetTexture >= 0 && texture != targetTexture) continue;
                 Cube.faceTexture = texture;
-                renderCubes(matrices, consumers, light, physics, uniformLighting, tipsOnlyPhysics,
-                        uniformLightingEntry, catalogLod, texture, markerPositions);
+                renderCubes(matrices.last(), consumers, light, physics, tipsOnlyPhysics, faceNormal, texture);
             }
         } finally {
             Cube.faceTexture = -1;
         }
     }
 
-    private void renderCubes(PoseStack matrices, VertexConsumer consumers, int light,
-                             CosmeticsPhysics.Pose physics, boolean uniformLighting,
-                             boolean tipsOnlyPhysics, PoseStack.Pose uniformLightingEntry,
-                             boolean catalogLod, int texture, Map<String, Vector3f> markerPositions) {
+    /** @param faceNormal the one normal every face gets, or null to light each face by its own */
+    private void renderCubes(PoseStack.Pose base, VertexConsumer consumers, int light,
+                             CosmeticsPhysics.Pose physics, boolean tipsOnlyPhysics,
+                             Vector3f faceNormal, int texture) {
+        boolean markers = !markerPaths.isEmpty();
+        boolean normals = faceNormal == null;
         for (Cube cube : cubes) {
             if (!cube.usesTexture(texture)) continue;
-            if (cube.membrane && !markerPositions.isEmpty()) {
-                String[] markerNames = MEMBRANE_MARKERS.get(cube.lowerName);
-                if (markerNames != null) {
-                    cube.renderMembrane(
-                            matrices, consumers, textures, light,
-                            uniformLighting, uniformLightingEntry,
-                            markerPositions, markerNames
-                    );
-                    continue;
+            if (markers && cube.membraneCorners != null) {
+                cube.renderMembrane(base, consumers, light, faceNormal);
+                continue;
+            }
+            PoseStack.Pose entry = base;
+            GroupPose group = groupChain(cube.parents, physics, tipsOnlyPhysics);
+            if (group != null) {
+                if (group.posedStamp != drawStamp) {
+                    group.posed.set(base);
+                    multiplyRigid(group.posed, group.chain, normals);
+                    group.posedStamp = drawStamp;
                 }
+                entry = group.posed;
             }
-            matrices.pushPose();
-            PoseStack.Pose entry = matrices.last();
-            Matrix4f chain = groupChain(cube.parents, physics, tipsOnlyPhysics);
-            if (chain != null) multiplyRigid(entry, chain);
-            multiplyRigid(entry, cube.localTransform());
-            if (catalogLod) {
-                cube.renderCatalog(
-                        matrices, consumers, textures, light,
-                        uniformLighting, uniformLightingEntry, bounds.frontIsXAxis()
-                );
-            } else {
-                cube.render(
-                        matrices, consumers, textures, light,
-                        uniformLighting, uniformLightingEntry
-                );
+            if (!cube.localIdentity()) {
+                cubePose.set(entry);
+                multiplyRigid(cubePose, cube.localTransform(), normals);
+                entry = cubePose;
             }
-            matrices.popPose();
+            cube.render(entry, consumers, light, faceNormal);
         }
     }
 
     /**
      * Group matrices are shared by every cube of the group, so each one is
-     * composed once per render call instead of once per cube.
+     * composed once per flex instead of once per cube.
+     *
+     * @return the innermost group, whose chain is the whole path; null without parents
      */
-    private Matrix4f groupChain(List<Transform> parents, CosmeticsPhysics.Pose physics, boolean tipsOnlyPhysics) {
-        Matrix4f previous = null;
+    private GroupPose groupChain(List<Transform> parents, CosmeticsPhysics.Pose physics, boolean tipsOnlyPhysics) {
+        GroupPose previous = null;
         for (int i = 0, n = parents.size(); i < n; i++) {
             Transform transform = parents.get(i);
-            GroupPose pose = groupPoses.computeIfAbsent(transform, GroupPose::new);
+            GroupPose pose = groupPoses.get(transform);
+            if (pose == null) groupPoses.put(transform, pose = new GroupPose(transform));
             if (pose.stamp != poseStamp) {
                 if (previous == null) pose.chain.set(pose.pivotRotation);
-                else pose.chain.set(previous).mul(pose.pivotRotation);
+                else pose.chain.set(previous.chain).mul(pose.pivotRotation);
                 float flex = transform.depthFlex(tipsOnlyPhysics);
                 if (flex != 0.0F) {
                     pose.chain.rotateY((float) Math.toRadians(physics.segmentYaw() * flex * pose.side));
@@ -620,23 +669,26 @@ final class BlockbenchWingModel {
                 pose.chain.translate(-transform.ox() * PIXEL, -transform.oy() * PIXEL, -transform.oz() * PIXEL);
                 pose.stamp = poseStamp;
             }
-            previous = pose.chain;
+            previous = pose;
         }
         return previous;
     }
 
     /** Rotation/translation only, so the normal matrix is the rotation part. */
-    private static void multiplyRigid(PoseStack.Pose entry, Matrix4f transform) {
+    private static void multiplyRigid(PoseStack.Pose entry, Matrix4f transform, boolean normals) {
         entry.pose().mul(transform);
-        entry.normal().mul(transform.get3x3(NORMAL_SCRATCH));
+        if (normals) entry.normal().mul(transform.get3x3(NORMAL_SCRATCH));
     }
 
     private static final class GroupPose {
         /** Pivot translation and authored rotation, before physics flex. */
         final Matrix4f pivotRotation = new Matrix4f();
         final Matrix4f chain = new Matrix4f();
+        /** The submitted pose times the chain, for the batch being drawn. */
+        final PoseStack.Pose posed = new PoseStack.Pose();
         final float side;
         int stamp = Integer.MIN_VALUE;
+        int posedStamp = Integer.MIN_VALUE;
 
         GroupPose(Transform transform) {
             pivotRotation.translation(transform.ox() * PIXEL, transform.oy() * PIXEL, transform.oz() * PIXEL)
@@ -647,27 +699,17 @@ final class BlockbenchWingModel {
         }
     }
 
-    /** Valid until the next call: the map and its vectors are reused. */
-    private Map<String, Vector3f> markerPositions(
-            CosmeticsPhysics.Pose physics,
-            boolean tipsOnlyPhysics
-    ) {
-        if (markerPaths.isEmpty()) return Map.of();
-        Map<String, Vector3f> result = markerScratch;
+    private void updateMarkers(CosmeticsPhysics.Pose physics, boolean tipsOnlyPhysics) {
         Matrix4f matrix = markerMatrix;
-        for (Map.Entry<String, List<Transform>> entry : markerPaths.entrySet()) {
-            List<Transform> path = entry.getValue();
-            if (path.isEmpty()) continue;
+        for (MarkerPath path : membraneMarkers) {
+            Transform[] transforms = path.transforms;
             matrix.identity();
-            for (int i = 0, size = path.size(); i < size; i++) {
-                path.get(i).apply(matrix, physics, tipsOnlyPhysics);
+            for (int i = 0; i < transforms.length; i++) {
+                transforms[i].apply(matrix, physics, tipsOnlyPhysics, path.sides[i]);
             }
-            Transform marker = path.getLast();
-            Vector3f position = result.get(entry.getKey());
-            if (position == null) result.put(entry.getKey(), position = new Vector3f());
-            matrix.transformPosition(position.set(marker.ox * PIXEL, marker.oy * PIXEL, marker.oz * PIXEL));
+            Transform marker = transforms[transforms.length - 1];
+            matrix.transformPosition(path.position.set(marker.ox * PIXEL, marker.oy * PIXEL, marker.oz * PIXEL));
         }
-        return result;
     }
 
     private static final Map<String, String[]> MEMBRANE_MARKERS = Map.ofEntries(
@@ -991,9 +1033,12 @@ final class BlockbenchWingModel {
         static int faceColor = 0xFFFFFFFF;
         private static final Vector3f SCRATCH_POSITION = new Vector3f();
         private static final Vector3f SCRATCH_NORMAL = new Vector3f();
+        private static final Vector3f SCRATCH_EDGE = new Vector3f();
+        private static final Vector3f SCRATCH_MEMBRANE = new Vector3f();
 
         private final String name;
         private final float x1, y1, z1, x2, y2, z2, ox, oy, oz, rx, ry, rz;
+        private final float px1, py1, pz1, px2, py2, pz2;
         private final Map<String, Face> faces;
         private final Face north, south, west, east, up, down;
         private final long textureMask;
@@ -1002,7 +1047,10 @@ final class BlockbenchWingModel {
         private final String lowerName;
         private final boolean membrane;
         private Matrix4f localTransform;
+        private boolean localIdentity;
         private List<Transform> parents = List.of();
+        /** The four markers a membrane is stretched between (null where the model lacks one), else null. */
+        private Vector3f[] membraneCorners;
 
         private Cube(String name,
                      float x1, float y1, float z1, float x2, float y2, float z2,
@@ -1014,6 +1062,8 @@ final class BlockbenchWingModel {
             this.membrane = lowerName.contains("membrane");
             this.x1 = x1; this.y1 = y1; this.z1 = z1;
             this.x2 = x2; this.y2 = y2; this.z2 = z2;
+            this.px1 = x1 * PIXEL; this.py1 = y1 * PIXEL; this.pz1 = z1 * PIXEL;
+            this.px2 = x2 * PIXEL; this.py2 = y2 * PIXEL; this.pz2 = z2 * PIXEL;
             this.ox = ox; this.oy = oy; this.oz = oz;
             this.rx = rx; this.ry = ry; this.rz = rz;
             this.faces = faces;
@@ -1232,16 +1282,32 @@ final class BlockbenchWingModel {
 
         /** Blockbench rotates cubes in XYZ order around their origin. */
         Matrix4f localTransform() {
-            if (localTransform == null) {
-                Matrix4f transform = new Matrix4f()
-                        .translation(ox * PIXEL, oy * PIXEL, oz * PIXEL)
-                        .rotateZ((float) Math.toRadians(rz))
-                        .rotateY((float) Math.toRadians(ry))
-                        .rotateX((float) Math.toRadians(rx));
-                if (!localMeshCoordinates) transform.translate(-ox * PIXEL, -oy * PIXEL, -oz * PIXEL);
-                localTransform = transform;
-            }
             return localTransform;
+        }
+
+        /** True when the local transform leaves every pose as it is. */
+        boolean localIdentity() {
+            return localIdentity;
+        }
+
+        void bake(List<Texture> textures) {
+            Matrix4f transform = new Matrix4f()
+                    .translation(ox * PIXEL, oy * PIXEL, oz * PIXEL)
+                    .rotateZ((float) Math.toRadians(rz))
+                    .rotateY((float) Math.toRadians(ry))
+                    .rotateX((float) Math.toRadians(rx));
+            if (!localMeshCoordinates) transform.translate(-ox * PIXEL, -oy * PIXEL, -oz * PIXEL);
+            localTransform = transform;
+            localIdentity = transform.m00() == 1.0F && transform.m01() == 0.0F && transform.m02() == 0.0F
+                    && transform.m03() == 0.0F
+                    && transform.m10() == 0.0F && transform.m11() == 1.0F && transform.m12() == 0.0F
+                    && transform.m13() == 0.0F
+                    && transform.m20() == 0.0F && transform.m21() == 0.0F && transform.m22() == 1.0F
+                    && transform.m23() == 0.0F
+                    && transform.m30() == 0.0F && transform.m31() == 0.0F && transform.m32() == 0.0F
+                    && transform.m33() == 1.0F;
+            for (Face face : faces.values()) face.bake(textures);
+            for (MeshFace face : meshFaces) face.bake(textures);
         }
 
         boolean usesTexture(int textureIndex) {
@@ -1259,162 +1325,82 @@ final class BlockbenchWingModel {
             return textureIndex >= 0 && textureIndex < 63 ? 1L << textureIndex : 0L;
         }
 
-        void renderMembrane(
-                PoseStack matrices,
-                VertexConsumer consumers,
-                List<Texture> textures,
-                int light,
-                boolean uniformLighting,
-                PoseStack.Pose uniformLightingEntry,
-                Map<String, Vector3f> markers,
-                String[] markerNames
-        ) {
-            Vector3f a = markers.get(markerNames[0]);
-            Vector3f b = markers.get(markerNames[1]);
-            Vector3f c = markers.get(markerNames[2]);
-            Vector3f d = markers.get(markerNames[3]);
+        void renderMembrane(PoseStack.Pose base, VertexConsumer consumers, int light, Vector3f faceNormal) {
+            Vector3f a = membraneCorners[0];
+            Vector3f b = membraneCorners[1];
+            Vector3f c = membraneCorners[2];
+            Vector3f d = membraneCorners[3];
             if (a == null || b == null || c == null || d == null) return;
-            Matrix4f matrix = matrices.last().pose();
-            Vector3f normal = new Vector3f(b).sub(a)
-                    .cross(new Vector3f(d).sub(a));
+            Vector3f normal = SCRATCH_MEMBRANE.set(b).sub(a)
+                    .cross(SCRATCH_EDGE.set(d).sub(a));
             if (normal.lengthSquared() < 1.0E-8F) {
                 normal.set(0.0F, 0.0F, 1.0F);
             } else {
                 normal.normalize();
             }
-            drawMembraneFace(
-                    north, matrix, matrices, consumers, textures, light,
-                    uniformLighting, uniformLightingEntry, a, b, c, d,
-                    normal.x, normal.y, normal.z
-            );
-            drawMembraneFace(
-                    south, matrix, matrices, consumers, textures, light,
-                    uniformLighting, uniformLightingEntry, d, c, b, a,
-                    -normal.x, -normal.y, -normal.z
-            );
+            drawMembraneFace(north, base, consumers, light, faceNormal, a, b, c, d,
+                    normal.x, normal.y, normal.z);
+            drawMembraneFace(south, base, consumers, light, faceNormal, d, c, b, a,
+                    -normal.x, -normal.y, -normal.z);
         }
 
-        private void drawMembraneFace(
-                Face face,
-                Matrix4f matrix,
-                PoseStack matrices,
-                VertexConsumer consumers,
-                List<Texture> textures,
-                int light,
-                boolean uniformLighting,
-                PoseStack.Pose uniformLightingEntry,
-                Vector3f a, Vector3f b, Vector3f c, Vector3f d,
-                float nx, float ny, float nz
-        ) {
-            if (face == null || face.textureIndex >= textures.size() || skipTexture(face.textureIndex)) return;
-            Texture texture = textures.get(face.textureIndex);
-            if (texture.id == null) return;
-            float u0 = face.uv[0] / texture.width;
-            float v0 = face.uv[1] / texture.height;
-            float u1 = face.uv[2] / texture.width;
-            float v1 = face.uv[3] / texture.height;
-            Vector3f normal = shaderNormal(matrices, uniformLightingEntry, nx, ny, nz, uniformLighting);
-            vertex(consumers, matrix, a.x, a.y, a.z, u0, v1, light, normal);
-            vertex(consumers, matrix, b.x, b.y, b.z, u1, v1, light, normal);
-            vertex(consumers, matrix, c.x, c.y, c.z, u1, v0, light, normal);
-            vertex(consumers, matrix, d.x, d.y, d.z, u0, v0, light, normal);
+        private void drawMembraneFace(Face face, PoseStack.Pose base, VertexConsumer consumers, int light,
+                                      Vector3f faceNormal,
+                                      Vector3f a, Vector3f b, Vector3f c, Vector3f d,
+                                      float nx, float ny, float nz) {
+            if (face == null || face.texture == null || skipTexture(face.textureIndex)) return;
+            if (face.texture.id == null) return;
+            Matrix4f matrix = base.pose();
+            Vector3f normal = faceNormal != null ? faceNormal : base.transformNormal(nx, ny, nz, SCRATCH_NORMAL);
+            vertex(consumers, matrix, a.x, a.y, a.z, face.u0, face.v1, light, normal);
+            vertex(consumers, matrix, b.x, b.y, b.z, face.u1, face.v1, light, normal);
+            vertex(consumers, matrix, c.x, c.y, c.z, face.u1, face.v0, light, normal);
+            vertex(consumers, matrix, d.x, d.y, d.z, face.u0, face.v0, light, normal);
         }
 
-        void render(PoseStack matrices, VertexConsumer consumers, List<Texture> textures,
-                    int light, boolean uniformLighting, PoseStack.Pose uniformLightingEntry) {
+        void render(PoseStack.Pose entry, VertexConsumer consumers, int light, Vector3f faceNormal) {
             if (!meshFaces.isEmpty()) {
-                renderMesh(matrices, consumers, textures, light, uniformLighting, uniformLightingEntry);
+                renderMesh(entry, consumers, light, faceNormal);
                 return;
             }
-            Matrix4f matrix = matrices.last().pose();
-            drawFace(north, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1, 0, 0, -1);
-            drawFace(south, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, 0, 0, 1);
-            drawFace(west, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1, -1, 0, 0);
-            drawFace(east, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z2, x2, y1, z1, x2, y2, z1, x2, y2, z2, 1, 0, 0);
-            drawFace(up, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y2, z1, x1, y2, z2, x2, y2, z2, x2, y2, z1, 0, 1, 0);
-            drawFace(down, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z2, x1, y1, z1, x2, y1, z1, x2, y1, z2, 0, -1, 0);
+            drawFace(north, entry, consumers, light, faceNormal, px2, py1, pz1, px1, py1, pz1, px1, py2, pz1, px2, py2, pz1, 0, 0, -1);
+            drawFace(south, entry, consumers, light, faceNormal, px1, py1, pz2, px2, py1, pz2, px2, py2, pz2, px1, py2, pz2, 0, 0, 1);
+            drawFace(west, entry, consumers, light, faceNormal, px1, py1, pz1, px1, py1, pz2, px1, py2, pz2, px1, py2, pz1, -1, 0, 0);
+            drawFace(east, entry, consumers, light, faceNormal, px2, py1, pz2, px2, py1, pz1, px2, py2, pz1, px2, py2, pz2, 1, 0, 0);
+            drawFace(up, entry, consumers, light, faceNormal, px1, py2, pz1, px1, py2, pz2, px2, py2, pz2, px2, py2, pz1, 0, 1, 0);
+            drawFace(down, entry, consumers, light, faceNormal, px1, py1, pz2, px1, py1, pz1, px2, py1, pz1, px2, py1, pz2, 0, -1, 0);
         }
 
-        void renderCatalog(PoseStack matrices, VertexConsumer consumers, List<Texture> textures,
-                           int light, boolean uniformLighting, PoseStack.Pose uniformLightingEntry,
-                           boolean frontIsXAxis) {
-            if (!meshFaces.isEmpty()) {
-                renderMesh(matrices, consumers, textures, light, uniformLighting, uniformLightingEntry);
-                return;
-            }
-            Matrix4f matrix = matrices.last().pose();
-            if (frontIsXAxis) {
-                drawFace(west, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1, -1, 0, 0);
-                drawFace(east, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z2, x2, y1, z1, x2, y2, z1, x2, y2, z2, 1, 0, 0);
-            } else {
-                drawFace(north, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1, 0, 0, -1);
-                drawFace(south, matrix, matrices, consumers, textures, light, uniformLighting, uniformLightingEntry, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, 0, 0, 1);
-            }
-        }
-
-        private void renderMesh(
-                PoseStack matrices,
-                VertexConsumer consumers,
-                List<Texture> textures,
-                int light,
-                boolean uniformLighting,
-                PoseStack.Pose uniformLightingEntry
-        ) {
-            Matrix4f matrix = matrices.last().pose();
+        private void renderMesh(PoseStack.Pose entry, VertexConsumer consumers, int light, Vector3f faceNormal) {
+            Matrix4f matrix = entry.pose();
             for (MeshFace face : meshFaces) {
-                if (face.textureIndex < 0 || face.textureIndex >= textures.size() || skipTexture(face.textureIndex)) continue;
-                Texture texture = textures.get(face.textureIndex);
-                if (texture.id == null || face.vertices.size() < 3) continue;
-                MeshVertex a = face.vertices.get(0);
-                MeshVertex b = face.vertices.get(1);
-                MeshVertex c = face.vertices.get(2);
-                MeshVertex d = face.vertices.size() >= 4
-                        ? face.vertices.get(3)
-                        : c;
-                Vector3f normal = shaderNormal(matrices, uniformLightingEntry,
-                        face.normal.x, face.normal.y, face.normal.z, uniformLighting);
-                meshVertex(consumers, matrix, a, texture, light, normal);
-                meshVertex(consumers, matrix, b, texture, light, normal);
-                meshVertex(consumers, matrix, c, texture, light, normal);
-                meshVertex(consumers, matrix, d, texture, light, normal);
+                float[] baked = face.baked;
+                if (baked == null || skipTexture(face.textureIndex) || face.texture.id == null) continue;
+                Vector3f normal = faceNormal != null ? faceNormal
+                        : entry.transformNormal(face.normal.x, face.normal.y, face.normal.z, SCRATCH_NORMAL);
+                for (int i = 0; i < 20; i += 5) {
+                    vertex(consumers, matrix, baked[i], baked[i + 1], baked[i + 2], baked[i + 3], baked[i + 4],
+                            light, normal);
+                }
             }
         }
 
-        private static void meshVertex(VertexConsumer out, Matrix4f matrix, MeshVertex vertex, Texture texture,
-                                       int light, Vector3f normal) {
-            vertex(out, matrix, vertex.x * PIXEL, vertex.y * PIXEL, vertex.z * PIXEL,
-                    vertex.u / texture.width, vertex.v / texture.height, light, normal);
-        }
-
-        private void drawFace(Face face, Matrix4f matrix, PoseStack matrices, VertexConsumer consumers,
-                              List<Texture> textures, int light, boolean uniformLighting,
-                              PoseStack.Pose uniformLightingEntry,
+        /** Corners are in blocks already. */
+        private void drawFace(Face face, PoseStack.Pose entry, VertexConsumer consumers, int light,
+                              Vector3f faceNormal,
                               float ax, float ay, float az, float bx, float by, float bz,
                               float cx, float cy, float cz, float dx, float dy, float dz,
                               float nx, float ny, float nz) {
-            if (face == null || face.textureIndex >= textures.size() || skipTexture(face.textureIndex)) return;
-            Texture texture = textures.get(face.textureIndex);
-            if (texture.id == null) return;
-            float u0 = face.uv[0] / texture.width;
-            float v0 = face.uv[1] / texture.height;
-            float u1 = face.uv[2] / texture.width;
-            float v1 = face.uv[3] / texture.height;
-            Vector3f normal = shaderNormal(matrices, uniformLightingEntry, nx, ny, nz, uniformLighting);
-            vertex(consumers, matrix, ax * PIXEL, ay * PIXEL, az * PIXEL, u0, v1, light, normal);
-            vertex(consumers, matrix, bx * PIXEL, by * PIXEL, bz * PIXEL, u1, v1, light, normal);
-            vertex(consumers, matrix, cx * PIXEL, cy * PIXEL, cz * PIXEL, u1, v0, light, normal);
-            vertex(consumers, matrix, dx * PIXEL, dy * PIXEL, dz * PIXEL, u0, v0, light, normal);
-        }
-
-        /**
-         * The normal of one face as the shader gets it. With uniform lighting it is a fixed entity-space
-         * direction: Wimgs has mirrored group transforms, and this keeps both halves equally lit.
-         */
-        private static Vector3f shaderNormal(PoseStack matrices, PoseStack.Pose uniformLightingEntry,
-                                             float nx, float ny, float nz, boolean uniformLighting) {
-            return uniformLighting
-                    ? uniformLightingEntry.transformNormal(0.0F, 0.0F, 1.0F, SCRATCH_NORMAL)
-                    : matrices.last().transformNormal(nx, ny, nz, SCRATCH_NORMAL);
+            if (face == null || face.texture == null || skipTexture(face.textureIndex)) return;
+            if (face.texture.id == null) return;
+            Matrix4f matrix = entry.pose();
+            // With uniform lighting every face gets one entity-space direction: Wimgs has mirrored group
+            // transforms, and this keeps both halves equally lit.
+            Vector3f normal = faceNormal != null ? faceNormal : entry.transformNormal(nx, ny, nz, SCRATCH_NORMAL);
+            vertex(consumers, matrix, ax, ay, az, face.u0, face.v1, light, normal);
+            vertex(consumers, matrix, bx, by, bz, face.u1, face.v1, light, normal);
+            vertex(consumers, matrix, cx, cy, cz, face.u1, face.v0, light, normal);
+            vertex(consumers, matrix, dx, dy, dz, face.u0, face.v0, light, normal);
         }
 
         /** A whole vertex at once: the buffer writes those without looking up each element. */
@@ -1426,13 +1412,59 @@ final class BlockbenchWingModel {
         }
     }
 
-    private record Face(float[] uv, int textureIndex) { }
+    private static final class Face {
+        private final float[] uv;
+        private final int textureIndex;
+        /** Null when the face refers to no texture of the model. */
+        private Texture texture;
+        private float u0, v0, u1, v1;
+
+        private Face(float[] uv, int textureIndex) {
+            this.uv = uv;
+            this.textureIndex = textureIndex;
+        }
+
+        void bake(List<Texture> textures) {
+            if (textureIndex < 0 || textureIndex >= textures.size()) return;
+            texture = textures.get(textureIndex);
+            u0 = uv[0] / texture.width;
+            v0 = uv[1] / texture.height;
+            u1 = uv[2] / texture.width;
+            v1 = uv[3] / texture.height;
+        }
+    }
 
     private record MeshVertex(float x, float y, float z, float u, float v) { }
 
-    private record MeshFace(int textureIndex, List<MeshVertex> vertices, Vector3f normal) {
+    private static final class MeshFace {
+        private final int textureIndex;
+        private final List<MeshVertex> vertices;
+        private final Vector3f normal;
+        private Texture texture;
+        /** Four vertices of x, y, z in blocks and u, v in 0..1; null when the face cannot be drawn. */
+        private float[] baked;
+
         MeshFace(int textureIndex, List<MeshVertex> vertices) {
-            this(textureIndex, vertices, faceNormal(vertices));
+            this.textureIndex = textureIndex;
+            this.vertices = vertices;
+            this.normal = faceNormal(vertices);
+        }
+
+        void bake(List<Texture> textures) {
+            if (textureIndex < 0 || textureIndex >= textures.size() || vertices.size() < 3) return;
+            texture = textures.get(textureIndex);
+            float[] out = new float[20];
+            for (int corner = 0; corner < 4; corner++) {
+                // A triangle repeats its last vertex.
+                MeshVertex vertex = vertices.get(corner < 3 || vertices.size() >= 4 ? corner : 2);
+                int i = corner * 5;
+                out[i] = vertex.x * PIXEL;
+                out[i + 1] = vertex.y * PIXEL;
+                out[i + 2] = vertex.z * PIXEL;
+                out[i + 3] = vertex.u / texture.width;
+                out[i + 4] = vertex.v / texture.height;
+            }
+            baked = out;
         }
 
         private static Vector3f faceNormal(List<MeshVertex> vertices) {
@@ -1473,7 +1505,7 @@ final class BlockbenchWingModel {
         }
 
         void apply(Matrix4f matrix, CosmeticsPhysics.Pose physics,
-                   boolean tipsOnlyPhysics) {
+                   boolean tipsOnlyPhysics, float side) {
             matrix.translate(ox * PIXEL, oy * PIXEL, oz * PIXEL);
             matrix.rotateZ((float) Math.toRadians(rz));
             matrix.rotateY((float) Math.toRadians(ry));
@@ -1481,7 +1513,7 @@ final class BlockbenchWingModel {
             float flex = depthFlex(tipsOnlyPhysics);
             if (flex != 0.0F) {
                 matrix.rotateY((float) Math.toRadians(
-                        physics.segmentYaw() * flex * sideSign()
+                        physics.segmentYaw() * flex * side
                 ));
                 matrix.rotateX((float) Math.toRadians(physics.segmentPitch() * flex));
             }

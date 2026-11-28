@@ -14,6 +14,14 @@ public interface PhazeDraw extends PhazeCommand {
 
     void draw(RenderPass pass, PhazeTarget target);
 
+    /**
+     * True when the draw applies the mod's clip to each of its primitives. Any other draw is scissored
+     * to the clip box that is active when it is submitted.
+     */
+    default boolean clipsItself() {
+        return false;
+    }
+
     @Override
     default void execute(PhazeTarget target) {
         PhazeGfx.run(List.of(this), target);

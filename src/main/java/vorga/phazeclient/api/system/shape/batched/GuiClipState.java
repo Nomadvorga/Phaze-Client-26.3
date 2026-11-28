@@ -2,7 +2,8 @@ package vorga.phazeclient.api.system.shape.batched;
 
 /**
  * The mod's scissor box, in framebuffer pixels with y up. Batched GUI primitives copy the clip that
- * is active when they are submitted, so scissor changes never have to drain the batch.
+ * is active when they are submitted, so scissor changes never have to drain the batch; other mod
+ * draws are scissored to it ({@code PhazeClippedDraw}).
  */
 public final class GuiClipState {
     private static boolean enabled;

@@ -78,7 +78,7 @@ public final class CardSnapshotCache {
         public boolean populated;
         /** Result of the last readback of this snapshot's content; see {@link #hasVisiblePixels}. */
         volatile boolean visible;
-        boolean readbackPending;
+        volatile boolean readbackPending;
     }
 
     /** What the open capture puts back when it ends. */
@@ -241,6 +241,11 @@ public final class CardSnapshotCache {
         return snapshot != null && snapshot.fbo != null && snapshot.visible;
     }
 
+    /** Whether a readback is on its way, so {@link #hasVisiblePixels} may not describe the last capture yet. */
+    public static boolean visibilityPending(Snapshot snapshot) {
+        return snapshot != null && snapshot.readbackPending;
+    }
+
     /**
      * Reads back the centre of the snapshot once its capture has been replayed and records whether any
      * pixel there is visible. The capture is drawn later in the frame and the read itself is asynchronous,
@@ -272,11 +277,11 @@ public final class CardSnapshotCache {
                             break;
                         }
                     }
+                    snapshot.visible = visible;
                 } finally {
                     buffer.close();
                     snapshot.readbackPending = false;
                 }
-                snapshot.visible = visible;
             }, 0, readX, readY, readWidth, readHeight);
         });
     }

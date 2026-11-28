@@ -71,7 +71,7 @@ public final class PhazePass implements PhazeCommand {
     @Override
     public void execute(PhazeTarget target) {
         if (destination.isClosed() || source.isClosed() || (source1 != null && source1.isClosed())) return;
-        CompiledRenderPipeline compiled = RenderSystem.getCompiledPipelineNullable(pipeline);
+        CompiledRenderPipeline compiled = PhazePipelines.compiled(pipeline);
         if (compiled == null) return;
         GpuBufferSlice block = params == null ? null
                 : params.length * Float.BYTES > PhazeUniforms.BLOCK_BYTES ? PhazeUniforms.writeLarge(params) : PhazeUniforms.write(params);

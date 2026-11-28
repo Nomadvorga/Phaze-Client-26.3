@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -16,7 +17,9 @@ import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Pose;
 import org.joml.Matrix3x2fc;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
@@ -24,7 +27,8 @@ import org.jspecify.annotations.Nullable;
 import vorga.phazeclient.mixins.PictureInPictureRendererAccessor;
 
 /**
- * The player wearing the previewed cosmetic, as a GUI picture.
+ * The player wearing the previewed cosmetic, as a GUI picture. The player's render state is only extracted
+ * for the frames that redraw the picture.
  *
  * @param feetX the feet from the picture's horizontal centre, in blocks
  * @param feetY the feet from the picture's bottom edge, in blocks
@@ -32,7 +36,7 @@ import vorga.phazeclient.mixins.PictureInPictureRendererAccessor;
  * @param alpha fades the finished picture, not the entity
  */
 public record CosmeticsPreviewPicture(
-        EntityRenderState entity,
+        LocalPlayer player,
         String selection,
         float yaw,
         float alpha,
@@ -85,8 +89,27 @@ public record CosmeticsPreviewPicture(
             poseStack.rotate(picture.rotation());
             CameraRenderState camera = new CameraRenderState();
             camera.orientation = new Quaternionf().rotateY((float) Math.PI);
+            EntityRenderState state = extract(picture);
             CosmeticsRenderer.renderPreview(picture.selection(), picture.alpha(), picture.yaw(), () ->
-                    dispatcher.submit(picture.entity(), camera, 0.0, 0.0, 0.0, poseStack, collector));
+                    dispatcher.submit(state, camera, 0.0, 0.0, 0.0, poseStack, collector));
+        }
+
+        private EntityRenderState extract(CosmeticsPreviewPicture picture) {
+            LocalPlayer player = picture.player();
+            EntityRenderState[] extracted = new EntityRenderState[1];
+            Pose previousPose = player.getPose();
+            try {
+                player.setPose(Pose.STANDING);
+                CosmeticsRenderer.renderPreview(picture.selection(), picture.alpha(), picture.yaw(), () ->
+                        extracted[0] = dispatcher.extractEntity(player, 1.0F));
+            } finally {
+                player.setPose(previousPose);
+            }
+            EntityRenderState state = extracted[0];
+            state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+            state.shadowPieces.clear();
+            state.outlineColor = 0;
+            return state;
         }
 
         @Override

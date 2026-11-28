@@ -95,7 +95,7 @@ public final class PhazeMeshData implements PhazeDraw {
 
     @Override
     public boolean prepare(PhazeTarget target) {
-        pipeline = RenderSystem.getCompiledPipelineNullable(pair != null ? pair.forTarget(target) : definition);
+        pipeline = PhazePipelines.compiled(pair != null ? pair.forTarget(target) : definition);
         if (pipeline == null || vertices.buffer().isClosed()) return false;
         if (indices != null) {
             indexBuffer = indices.buffer();

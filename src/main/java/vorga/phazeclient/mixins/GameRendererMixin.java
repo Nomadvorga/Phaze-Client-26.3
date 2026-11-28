@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
+import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.implement.features.modules.other.AspectRatio;
 import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
 import vorga.phazeclient.implement.features.modules.other.MotionBlur;
@@ -50,6 +51,7 @@ public abstract class GameRendererMixin {
 
     @Inject(method = "render", at = @At("HEAD"), require = 1)
     private void phaze$tintGlintTextures(CallbackInfo ci) {
+        Module.advanceLockEpoch();
         GlintTextureTint.update();
     }
 

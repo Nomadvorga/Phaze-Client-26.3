@@ -57,6 +57,7 @@ public final class CosmeticsRenderer {
     private static final Map<ModelKey, Long> FAILED_MODELS = new HashMap<>();
     private static final Map<String, SelectionKey> SELECTION_KEYS = new HashMap<>();
     private static final Map<Path, CachedCape> CAPES = new HashMap<>();
+    private static final Map<String, Placement> PLACEMENTS = new HashMap<>();
     private static final ThreadLocal<String> PREVIEW_SELECTION = new ThreadLocal<>();
     private static final ThreadLocal<Float> PREVIEW_ALPHA = new ThreadLocal<>();
     private static final ThreadLocal<Float> PREVIEW_BODY_YAW = new ThreadLocal<>();
@@ -181,20 +182,11 @@ public final class CosmeticsRenderer {
                             CosmeticsState.getInstance()
                                     .getPetFollowIntensity()
                     );
-            float scale = petScale(selection);
-            String lowerSelection = selection.toLowerCase(
-                    java.util.Locale.ROOT
-            );
-            // The Goldfish mesh is authored facing the opposite direction
-            // from the cube-based companions. Allay/Birb use the regular
-            // half-turn so their face (and Allay's eyes) points forward.
-            float companionYaw = lowerSelection.contains("goldfish")
-                    ? 0.0F
-                    : 180.0F;
+            Placement placement = placement(selection);
             model.transformCompanionTo(
                     matrices,
                     companion.x(), companion.y(), companion.z(),
-                    scale, companionYaw
+                    placement.petScale, placement.companionYaw
             );
             model.render(
                     matrices, consumers, light, STATIC_POSE,
@@ -212,9 +204,8 @@ public final class CosmeticsRenderer {
         // while vanilla's player model uses a head-down model axis. Move the
         // imported pivot into the upper-back region before drawing it inside
         // LivingEntityRenderer's already-established body transform.
-        boolean isWimgs = CosmeticsState.WIMGS.equalsIgnoreCase(selection);
-        boolean isFluffyWings = CosmeticsState.FLUFFY_WINGS.equalsIgnoreCase(selection);
-        boolean isCodexWings = selection.toLowerCase(java.util.Locale.ROOT).startsWith("ayldwt");
+        Placement placement = placement(selection);
+        boolean isWimgs = placement.wimgs;
         // Every imported project uses different absolute Blockbench
         // coordinates. Normalize its real central wing hinge onto the same
         // point at the rear face of the vanilla torso. The surrounding matrix
@@ -224,9 +215,7 @@ public final class CosmeticsRenderer {
         // Z and therefore crossed the torso onto the chest. Keep their hinge
         // just outside the actual back; Fluffy is authored slightly too high,
         // so lower only that model without changing its rotation or spread.
-        float attachmentY = isFluffyWings ? 0.19F : 0.10F;
-        float attachmentZ = (isWimgs || isFluffyWings || isCodexWings) ? 0.128F : -0.132F;
-        model.translateAttachmentTo(matrices, 0.0F, attachmentY, attachmentZ);
+        model.translateAttachmentTo(matrices, 0.0F, placement.attachmentY, placement.attachmentZ);
         if (isWimgs) {
             // The supplied Wimgs project faces the opposite direction from
             // vanilla's back-feature convention. Rotate around the authored
@@ -265,34 +254,12 @@ public final class CosmeticsRenderer {
                 || !CosmeticsState.isHat(selection)) return;
         BlockbenchWingModel model = model(selection);
         if (model == null) return;
-        boolean turtle = selection.toLowerCase(java.util.Locale.ROOT)
-                .contains("turtle");
-        String lowerSelection = selection.toLowerCase(java.util.Locale.ROOT);
-        float scale;
-        if (turtle) {
-            scale = 0.65F;
-        } else if (lowerSelection.contains("maple witch")) {
-            scale = 0.82F;
-        } else if (lowerSelection.contains("violet witch")) {
-            scale = 1.05F;
-        } else {
-            scale = 1.0F;
-        }
+        Placement placement = placement(selection);
         matrices.pushPose();
-        if (lowerSelection.contains("ice hat")) {
-            // Keep the brim just clear of the vanilla head surface so the two
-            // coplanar faces do not flicker (z-fighting).
-            matrices.translate(0.0F, 0.10F, -0.015625F);
-        } else if (lowerSelection.contains("sprint hat")) {
-            matrices.translate(0.0F, 0.11F, 0.0F);
-        } else if (lowerSelection.contains("brewing hat")) {
-            matrices.translate(0.0F, 0.06F, 0.0F);
-        } else if (lowerSelection.contains("maple witch")) {
-            matrices.translate(0.0F, 0.18F, 0.0F);
-        } else if (lowerSelection.contains("violet witch")) {
-            matrices.translate(0.0F, 0.15F, 0.0F);
+        if (placement.hatLifted) {
+            matrices.translate(0.0F, placement.hatLiftY, placement.hatLiftZ);
         }
-        model.transformOntoHead(matrices, scale, 0.0F);
+        model.transformOntoHead(matrices, placement.hatScale, 0.0F);
         model.render(
                 matrices, consumers, light, STATIC_POSE,
                 false, false, stableLightingEntry
@@ -300,11 +267,76 @@ public final class CosmeticsRenderer {
         matrices.popPose();
     }
 
-    private static float petScale(String selection) {
-        String lower = selection.toLowerCase(java.util.Locale.ROOT);
-        if (lower.contains("goldfish")) return 1.15F;
-        if (lower.contains("ally")) return 0.65F;
-        return 1.0F;
+    /** Where a cosmetic sits, which only its name decides. Render thread only. */
+    private static Placement placement(String selection) {
+        Placement placement = PLACEMENTS.get(selection);
+        if (placement == null) {
+            if (PLACEMENTS.size() >= 256) PLACEMENTS.clear();
+            PLACEMENTS.put(selection, placement = new Placement(selection));
+        }
+        return placement;
+    }
+
+    private static final class Placement {
+        final boolean wimgs;
+        final float attachmentY;
+        final float attachmentZ;
+        final float petScale;
+        final float companionYaw;
+        final float hatScale;
+        final boolean hatLifted;
+        final float hatLiftY;
+        final float hatLiftZ;
+
+        Placement(String selection) {
+            String lower = selection.toLowerCase(Locale.ROOT);
+            wimgs = CosmeticsState.WIMGS.equalsIgnoreCase(selection);
+            boolean fluffy = CosmeticsState.FLUFFY_WINGS.equalsIgnoreCase(selection);
+            boolean codex = lower.startsWith("ayldwt");
+            // LivingEntityRenderer's player-body transform presents its rear face on positive local Z.
+            // Fluffy is authored slightly too high, so only that model is lowered.
+            attachmentY = fluffy ? 0.19F : 0.10F;
+            attachmentZ = (wimgs || fluffy || codex) ? 0.128F : -0.132F;
+
+            boolean goldfish = lower.contains("goldfish");
+            petScale = goldfish ? 1.15F : lower.contains("ally") ? 0.65F : 1.0F;
+            // The Goldfish mesh is authored facing the opposite direction
+            // from the cube-based companions. Allay/Birb use the regular
+            // half-turn so their face (and Allay's eyes) points forward.
+            companionYaw = goldfish ? 0.0F : 180.0F;
+
+            if (lower.contains("turtle")) {
+                hatScale = 0.65F;
+            } else if (lower.contains("maple witch")) {
+                hatScale = 0.82F;
+            } else if (lower.contains("violet witch")) {
+                hatScale = 1.05F;
+            } else {
+                hatScale = 1.0F;
+            }
+            float liftY = 0.0F;
+            float liftZ = 0.0F;
+            boolean lifted = true;
+            if (lower.contains("ice hat")) {
+                // Keep the brim just clear of the vanilla head surface so the two
+                // coplanar faces do not flicker (z-fighting).
+                liftY = 0.10F;
+                liftZ = -0.015625F;
+            } else if (lower.contains("sprint hat")) {
+                liftY = 0.11F;
+            } else if (lower.contains("brewing hat")) {
+                liftY = 0.06F;
+            } else if (lower.contains("maple witch")) {
+                liftY = 0.18F;
+            } else if (lower.contains("violet witch")) {
+                liftY = 0.15F;
+            } else {
+                lifted = false;
+            }
+            hatLifted = lifted;
+            hatLiftY = liftY;
+            hatLiftZ = liftZ;
+        }
     }
 
     public static void renderPreview(String selection, float alpha, Runnable renderer) {

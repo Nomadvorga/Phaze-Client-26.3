@@ -31,11 +31,22 @@ public class Module extends SettingRepository implements QuickImports {
     boolean showEnable;
     boolean canBind;
     Animation animation = new DecelerateAnimation().setMs(150).setValue(1);
+    @Getter(AccessLevel.NONE)
+    String identifier;
+
+    private static volatile int lockEpoch = 1;
+
+    /** Epoch in the upper bits, lock flag in bit 0. Written from any thread, so one field holds both. */
+    @NonFinal
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    int lockSample;
 
     public Module(String name, ModuleCategory category) {
         this.name = name;
         this.category = category;
         this.visibleName = name;
+        this.identifier = extractModuleContext(name);
         this.secondaryCategory = null;
         this.showEnable = true;
         this.canBind = false;
@@ -46,6 +57,7 @@ public class Module extends SettingRepository implements QuickImports {
         this.name = name;
         this.category = category;
         this.visibleName = name;
+        this.identifier = extractModuleContext(name);
         this.secondaryCategory = null;
         this.showEnable = showEnable;
         this.canBind = false;
@@ -56,6 +68,7 @@ public class Module extends SettingRepository implements QuickImports {
         this.name = name;
         this.category = category;
         this.visibleName = name;
+        this.identifier = extractModuleContext(name);
         this.secondaryCategory = null;
         this.showEnable = showEnable;
         this.canBind = canBind;
@@ -65,6 +78,7 @@ public class Module extends SettingRepository implements QuickImports {
     public Module(String name, String visibleName, ModuleCategory category) {
         this.name = name;
         this.visibleName = visibleName;
+        this.identifier = extractModuleContext(name);
         this.category = category;
         this.secondaryCategory = null;
         this.showEnable = true;
@@ -75,6 +89,7 @@ public class Module extends SettingRepository implements QuickImports {
     public Module(String name, String visibleName, ModuleCategory category, boolean showEnable) {
         this.name = name;
         this.visibleName = visibleName;
+        this.identifier = extractModuleContext(name);
         this.category = category;
         this.secondaryCategory = null;
         this.showEnable = showEnable;
@@ -85,6 +100,7 @@ public class Module extends SettingRepository implements QuickImports {
     public Module(String name, String visibleName, ModuleCategory category, boolean showEnable, boolean canBind) {
         this.name = name;
         this.visibleName = visibleName;
+        this.identifier = extractModuleContext(name);
         this.category = category;
         this.secondaryCategory = null;
         this.showEnable = showEnable;
@@ -186,6 +202,7 @@ public class Module extends SettingRepository implements QuickImports {
      */
     public void syncServerLock() {
         boolean locked = isServerLocked();
+        lockSample = lockEpoch << 1 | (locked ? 1 : 0);
         if (locked == serverSuppressed) {
             return;
         }
@@ -227,10 +244,23 @@ public class Module extends SettingRepository implements QuickImports {
     }
 
     public boolean isEnabled() {
-        if (isServerLocked()) {
+        if (showEnable && !state) {
             return false;
         }
-        return !showEnable || state;
+        int epoch = lockEpoch;
+        int sample = lockSample;
+        if (sample >>> 1 == epoch) {
+            return (sample & 1) == 0;
+        }
+        boolean locked = isServerLocked();
+        lockSample = epoch << 1 | (locked ? 1 : 0);
+        return !locked;
+    }
+
+    /** Once per frame: {@link #isEnabled()} probes the server lock at most once per module until the next call. */
+    public static void advanceLockEpoch() {
+        int next = lockEpoch + 1 & 0x3FFFFFFF;
+        lockEpoch = next == 0 ? 1 : next;
     }
 
     /** Initial state for fresh configs; a saved state still takes priority. */
@@ -253,7 +283,7 @@ public class Module extends SettingRepository implements QuickImports {
 
     @Override
     public final void setup(Setting... settings) {
-        String moduleContext = extractModuleContext(name);
+        String moduleContext = identifier;
 
         for (Setting setting : settings) {
             setModuleContextRecursive(setting, moduleContext);
@@ -261,7 +291,7 @@ public class Module extends SettingRepository implements QuickImports {
         super.setup(settings);
     }
 
-    private String extractModuleContext(String moduleName) {
+    private static String extractModuleContext(String moduleName) {
         if (moduleName != null && moduleName.startsWith("module.") && moduleName.endsWith(".name")) {
             String withoutPrefix = moduleName.substring(7);
             return withoutPrefix.substring(0, withoutPrefix.length() - 5);
@@ -320,7 +350,7 @@ public class Module extends SettingRepository implements QuickImports {
     }
 
     public String getIdentifier() {
-        return extractModuleContext(name);
+        return identifier;
     }
 
     /**

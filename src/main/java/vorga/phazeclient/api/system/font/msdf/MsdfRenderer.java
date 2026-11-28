@@ -13,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.gfx.PhazeGui;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
@@ -54,6 +55,8 @@ public final class MsdfRenderer {
         RenderSystem.assertOnRenderThread();
         if (lastFailure != null) LOGGER.info("Resources reloaded; retrying MSDF text rendering");
         lastFailure = null;
+        PhazePipelines.onResourcesReloaded();
+        GuiBatch.onResourcesReloaded();
     }
 
     static void reportFailure(Exception failure) {

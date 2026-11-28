@@ -73,7 +73,7 @@ public class ScissorManager implements QuickImports {
         int height = Math.max(0, bottom - top);
 
         // There is no global scissor any more: batched primitives copy this box when they are
-        // submitted and clip themselves in the shader.
+        // submitted and clip themselves in the shader; every other mod draw is scissored to it.
         GuiDrawStats.scissorChanges++;
         GuiClipState.onBox(x, y, width, height);
         GuiClipState.onEnable();

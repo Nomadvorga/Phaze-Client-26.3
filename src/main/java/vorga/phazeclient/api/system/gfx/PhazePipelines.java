@@ -16,7 +16,10 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.client.renderer.BindGroupLayouts;
+import it.unimi.dsi.fastutil.objects.Reference2LongOpenHashMap;
 import net.minecraft.resources.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Render pipelines of the mod's own drawing engine. They compile on first use. */
 public final class PhazePipelines {
@@ -226,6 +229,11 @@ public final class PhazePipelines {
     public static final RenderPipeline WORLD_LINES = worldLines("world_lines", DEPTH_TEST_ONLY);
     public static final RenderPipeline WORLD_LINES_XRAY = worldLines("world_lines_xray", null);
 
+    private static final Logger LOGGER = LoggerFactory.getLogger("PhazePipelines");
+    private static final long FAILED_RETRY_NANOS = 5_000_000_000L;
+    /** Time of the last failed compile per pipeline. */
+    private static final Reference2LongOpenHashMap<RenderPipeline> FAILED = new Reference2LongOpenHashMap<>();
+
     private PhazePipelines() {
     }
 
@@ -235,7 +243,22 @@ public final class PhazePipelines {
      */
     public static @Nullable CompiledRenderPipeline compiled(RenderPipeline pipeline) {
         if (pipeline == LOADING_ROUNDED.depth() || pipeline == LOADING_MSDF.depth()) return PhazeBootstrapShaders.compile(pipeline);
-        return RenderSystem.getCompiledPipelineNullable(pipeline);
+        boolean failedBefore = !FAILED.isEmpty() && FAILED.containsKey(pipeline);
+        if (failedBefore && System.nanoTime() - FAILED.getLong(pipeline) < FAILED_RETRY_NANOS) return null;
+        CompiledRenderPipeline compiled = RenderSystem.getCompiledPipelineNullable(pipeline);
+        if (compiled == null) {
+            // Vanilla does not remember a failed compile: every lookup would compile the shaders again.
+            FAILED.put(pipeline, System.nanoTime());
+            if (!failedBefore) LOGGER.error("Pipeline {} did not compile; not retried for 5 s or until resources reload", pipeline.getLocation());
+        } else if (failedBefore) {
+            FAILED.removeLong(pipeline);
+        }
+        return compiled;
+    }
+
+    /** Pipelines that failed to compile are tried again with the reloaded shaders. Render thread only, like {@link #compiled}. */
+    public static void onResourcesReloaded() {
+        FAILED.clear();
     }
 
     private static RenderPipeline worldColor(String name, PrimitiveTopology topology, BlendFunction blend, DepthStencilState depth) {

@@ -31,12 +31,9 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Pose;
 
 /**
  * Standalone COSMETICS top-tab. It owns selection, preview and cosmetic
@@ -81,8 +78,19 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     private final Map<String, CardAnimations> cardAnimations = new HashMap<>();
     private final Map<String, Object> catalogPreviewCacheKeys = new HashMap<>();
     private final Set<String> livePreviewFallback = new HashSet<>();
+    /** Captured cards drawn live until the readback tells whether their snapshot shows anything. */
+    private final Set<String> awaitingVisibility = new HashSet<>();
     /** First-time snapshot captures allowed per frame; spreads scroll spikes. */
     private int catalogCaptureBudget;
+    private static final int[] WIMGS_COLORS = {0xFFDDE6E8, 0xFFE0AA3A};
+    private static final int[] FLUFFY_COLORS = {0xFFE3A8B9, 0xFFD889A2};
+    private static final int[][] CARD_PALETTE = {
+            {0xFF7BBBD0, 0xFF386B85},
+            {0xFF8F7BC8, 0xFF4D3E83},
+            {0xFF72B9A6, 0xFF2C6A60},
+            {0xFFD29A64, 0xFF805332}
+    };
+    private static final String[] CATEGORIES = {"ALL", "WINGS", "CAPES", "HATS", "PETS"};
     private static final float PLAYER_PREVIEW_HALF_WIDTH = 170.0F;
     private static final float PLAYER_PREVIEW_ABOVE = 150.0F;
     private static final float PLAYER_PREVIEW_BELOW = 30.0F;
@@ -170,9 +178,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     }
 
     private void renderCategories(PhazeGraphics context, Layout layout, int mouseX, int mouseY) {
-        String[] labels = {"ALL", "WINGS", "CAPES", "HATS", "PETS"};
         float rowY = layout.cardsTop;
-        for (String label : labels) {
+        for (String label : CATEGORIES) {
             boolean selected = label.equals(category);
             boolean hovered = MathUtil.isHovered(mouseX, mouseY, layout.categoryX, rowY, CATEGORY_WIDTH, 24.0F);
             int fill = selected
@@ -421,6 +428,28 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         );
         int visualHash = 31 * normalizedSelection.hashCode()
                 + CosmeticsState.typeOf(selection).ordinal();
+        if (!awaitingVisibility.isEmpty() && awaitingVisibility.contains(normalizedSelection)) {
+            if (!snapshot.populated || snapshot.hash != visualHash) {
+                awaitingVisibility.remove(normalizedSelection);
+            } else {
+                boolean pending = CardSnapshotCache.visibilityPending(snapshot);
+                if (!pending) {
+                    awaitingVisibility.remove(normalizedSelection);
+                    if (!CardSnapshotCache.hasVisiblePixels(snapshot)) {
+                        snapshot.populated = false;
+                        livePreviewFallback.add(normalizedSelection);
+                    }
+                }
+                if (pending || !snapshot.populated) {
+                    CosmeticsRenderer.renderCatalogModel(
+                            context, selection,
+                            previewX, previewY, previewW, previewH,
+                            globalAlpha
+                    );
+                    return;
+                }
+            }
+        }
         if (!snapshot.populated || snapshot.hash != visualHash) {
             // Several synchronous captures + GPU readbacks in a single frame
             // is what stuttered while scrolling; defer the rest to next frame.
@@ -450,6 +479,11 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             // frame. Do not permanently cache that transparent attempt.
             if (rendered && CardSnapshotCache.hasVisiblePixels(snapshot)) {
                 snapshot.hash = visualHash;
+            } else if (rendered && snapshot.populated && CardSnapshotCache.visibilityPending(snapshot)) {
+                // The capture is drawn later in the frame and read back after that.
+                snapshot.hash = visualHash;
+                awaitingVisibility.add(normalizedSelection);
+                return;
             } else {
                 snapshot.populated = false;
                 livePreviewFallback.add(normalizedSelection);
@@ -653,20 +687,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         float previewScale = 43.0F;
         String selection = previewSelection;
         float yaw = previewYaw;
-        EntityRenderState[] extracted = new EntityRenderState[1];
-        Pose previousPose = player.getPose();
-        try {
-            player.setPose(Pose.STANDING);
-            CosmeticsRenderer.renderPreview(selection, alpha, yaw, () ->
-                    extracted[0] = Minecraft.getInstance().getEntityRenderDispatcher().extractEntity(player, 1.0F));
-        } finally {
-            player.setPose(previousPose);
-        }
-        EntityRenderState state = extracted[0];
-        state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
-        state.shadowPieces.clear();
-        state.outlineColor = 0;
-
         int x0 = Mth.floor(centerX - PLAYER_PREVIEW_HALF_WIDTH);
         int x1 = Mth.ceil(centerX + PLAYER_PREVIEW_HALF_WIDTH);
         int y0 = Mth.floor(bottomY - PLAYER_PREVIEW_ABOVE);
@@ -679,7 +699,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         // Wide cosmetics are deliberately allowed to extend beyond the
         // preview panel, so the picture ignores the parent clip box.
         context.pictureInPicture((pose, scissor) -> new CosmeticsPreviewPicture(
-                state, selection, yaw, alpha, feetFromCentre, feetFromBottom, bodyRotation,
+                player, selection, yaw, alpha, feetFromCentre, feetFromBottom, bodyRotation,
                 x0, y0, x1, y1, previewScale, pose, null,
                 PictureInPictureRenderState.getBounds(x0, y0, x1, y1, pose, null)));
     }
@@ -1024,18 +1044,12 @@ public final class CosmeticsViewComponent extends AbstractComponent {
 
     private int[] cosmeticColors(String name, int index) {
         if (CosmeticsState.WIMGS.equalsIgnoreCase(name)) {
-            return new int[]{0xFFDDE6E8, 0xFFE0AA3A};
+            return WIMGS_COLORS;
         }
         if (CosmeticsState.FLUFFY_WINGS.equalsIgnoreCase(name)) {
-            return new int[]{0xFFE3A8B9, 0xFFD889A2};
+            return FLUFFY_COLORS;
         }
-        int[][] palette = {
-                {0xFF7BBBD0, 0xFF386B85},
-                {0xFF8F7BC8, 0xFF4D3E83},
-                {0xFF72B9A6, 0xFF2C6A60},
-                {0xFFD29A64, 0xFF805332}
-        };
-        return palette[Math.floorMod(index, palette.length)];
+        return CARD_PALETTE[Math.floorMod(index, CARD_PALETTE.length)];
     }
 
     private Layout layout() {

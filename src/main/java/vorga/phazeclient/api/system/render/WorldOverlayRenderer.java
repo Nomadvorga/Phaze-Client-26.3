@@ -30,6 +30,7 @@ import vorga.phazeclient.implement.features.modules.other.PredictionsRenderer;
 import vorga.phazeclient.mixins.GameRendererAccessor;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,8 @@ import java.util.Map;
 /** Client geometry is buffered separately, then drawn after the world's framebuffer passes. */
 public final class WorldOverlayRenderer {
     private static final Map<Key, Batch> BATCHES = new LinkedHashMap<>();
+    private static final Key[] KEYS = keys();
+    private static final Batch[] SLOTS = new Batch[KEYS.length];
     private static final Matrix4f VIEW = new Matrix4f();
     private static final Matrix4f PROJECTION = new Matrix4f();
     private static boolean recording;
@@ -52,10 +55,12 @@ public final class WorldOverlayRenderer {
      */
     public static void beginRecording() {
         for (var iterator = BATCHES.entrySet().iterator(); iterator.hasNext();) {
-            Batch batch = iterator.next().getValue();
+            var entry = iterator.next();
+            Batch batch = entry.getValue();
             batch.discard();
             if (frame - batch.lastUsed > 300) {
                 batch.allocator.close();
+                SLOTS[entry.getKey().slot()] = null;
                 iterator.remove();
             }
         }
@@ -100,6 +105,7 @@ public final class WorldOverlayRenderer {
             }
         } finally {
             BATCHES.clear();
+            Arrays.fill(SLOTS, null);
         }
         if (failure instanceof RuntimeException exception) throw exception;
         if (failure instanceof Error error) throw error;
@@ -110,29 +116,49 @@ public final class WorldOverlayRenderer {
      * behind nearer geometry; without it they show through everything.
      */
     public static BufferBuilder quads(boolean depth) {
-        return buffer(new Key(Kind.QUADS, depth));
+        return buffer(Kind.QUADS, depth);
     }
 
     /** {@link #quads} as independent triangles, drawn in submission order. */
     public static BufferBuilder triangles(boolean depth) {
-        return buffer(new Key(Kind.TRIANGLES, depth));
+        return buffer(Kind.TRIANGLES, depth);
     }
 
     /** Lines in vanilla's line format: every vertex carries its color, normal and line width. */
     public static BufferBuilder lines(boolean depth) {
-        return buffer(new Key(Kind.LINES, depth));
+        return buffer(Kind.LINES, depth);
     }
 
     /** One pixel wide {@code POSITION_COLOR} line segments, two vertices each. */
     public static BufferBuilder thinLines(boolean depth) {
-        return buffer(new Key(Kind.THIN_LINES, depth));
+        return buffer(Kind.THIN_LINES, depth);
     }
 
-    private static BufferBuilder buffer(Key key) {
-        Batch batch = BATCHES.computeIfAbsent(key, ignored -> new Batch());
+    private static BufferBuilder buffer(Kind kind, boolean depth) {
+        int slot = slot(kind, depth);
+        Batch batch = SLOTS[slot];
+        if (batch == null) {
+            batch = new Batch();
+            BATCHES.put(KEYS[slot], batch);
+            SLOTS[slot] = batch;
+        }
         batch.lastUsed = frame;
-        if (batch.builder == null) batch.builder = new BufferBuilder(batch.allocator, key.kind.topology, key.kind.format);
+        if (batch.builder == null) batch.builder = new BufferBuilder(batch.allocator, kind.topology, kind.format);
         return batch.builder;
+    }
+
+    private static int slot(Kind kind, boolean depth) {
+        return kind.ordinal() * 2 + (depth ? 1 : 0);
+    }
+
+    private static Key[] keys() {
+        Kind[] kinds = Kind.values();
+        Key[] keys = new Key[kinds.length * 2];
+        for (Kind kind : kinds) {
+            keys[slot(kind, false)] = new Key(kind, false);
+            keys[slot(kind, true)] = new Key(kind, true);
+        }
+        return keys;
     }
 
     /** Same position as soup-visuals: after the level renderer returns, before the hand pass. No render pass is open there. */
@@ -161,6 +187,7 @@ public final class WorldOverlayRenderer {
         // debug matrices hold local transforms only, the camera rotation lives in the model-view matrix:
         // queued hitboxes and ranges and the late helper geometry keep that contract, with the level's
         // view and projection.
+        if (commands.isEmpty()) return;
         RenderTarget main = client.gameRenderer.mainRenderTarget();
         PhazeGfx.run(commands, new PhazeTarget(main.getColorTextureView(), main.getDepthTextureView(),
                 RenderSystem.getDynamicUniforms().writeTransform(VIEW), PhazeUniforms.write(PROJECTION.get(new float[16]))));
@@ -208,6 +235,10 @@ public final class WorldOverlayRenderer {
     }
 
     private record Key(Kind kind, boolean depth) {
+        private int slot() {
+            return WorldOverlayRenderer.slot(kind, depth);
+        }
+
         /** Fills that are depth tested are biased toward the camera: ground-aligned fills must not z-fight with terrain. */
         private RenderPipeline pipeline() {
             return switch (kind) {

@@ -1,5 +1,7 @@
 package vorga.phazeclient.implement.waypoints;
 
+import net.minecraft.world.level.Level;
+import net.minecraft.resources.ResourceKey;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -122,11 +124,18 @@ public final class WaypointRenderer {
         float labelWidth;
     }
 
+    private static ResourceKey<Level> cachedDimensionKey;
+    private static String cachedDimensionName;
+
     public static void render(PoseStack matrices, Vec3 camera) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.level == null || camera == null) return;
-        String dimension = ChatWorld.dimension();
-        if (dimension == null) return;
+        ResourceKey<Level> dimensionKey = client.level.dimension();
+        if (dimensionKey != cachedDimensionKey) {
+            cachedDimensionName = dimensionKey.identifier().toString();
+            cachedDimensionKey = dimensionKey;
+        }
+        String dimension = cachedDimensionName;
         count = 0;
         collect(client, dimension);
         if (count == 0) return;

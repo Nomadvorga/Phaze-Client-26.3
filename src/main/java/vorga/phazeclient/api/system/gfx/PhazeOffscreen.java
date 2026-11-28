@@ -255,7 +255,7 @@ public final class PhazeOffscreen {
 
         @Override
         public boolean prepare(PhazeTarget target) {
-            pipeline = RenderSystem.getCompiledPipelineNullable(PhazePipelines.BLIT_PREMULTIPLIED);
+            pipeline = PhazePipelines.compiled(PhazePipelines.BLIT_PREMULTIPLIED);
             return pipeline != null && !view.isClosed();
         }
 
@@ -296,7 +296,7 @@ public final class PhazeOffscreen {
 
         @Override
         public boolean prepare(PhazeTarget target) {
-            pipeline = RenderSystem.getCompiledPipelineNullable(PhazePipelines.TEXTURED_PREMULTIPLIED.forTarget(target));
+            pipeline = PhazePipelines.compiled(PhazePipelines.TEXTURED_PREMULTIPLIED.forTarget(target));
             if (pipeline == null || view.isClosed()) return false;
             GpuBufferSlice[] blocks = PhazeUniforms.write(corners, WHITE);
             quadBlock = blocks[0];

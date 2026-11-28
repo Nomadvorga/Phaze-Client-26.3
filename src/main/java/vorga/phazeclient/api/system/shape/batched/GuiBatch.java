@@ -78,9 +78,15 @@ public final class GuiBatch {
     private GuiBatch() {
     }
 
-    /** False once the batch pipeline failed to compile; every renderer then keeps its eager path. */
+    /** False once the batch pipeline failed to compile, until resources reload; every renderer then keeps its eager path. */
     public static boolean isAvailable() {
         return supported;
+    }
+
+    /** The batch pipeline is tried again with the reloaded shaders. Render thread only. */
+    public static void onResourcesReloaded() {
+        if (!supported) System.err.println("[Phaze/GuiBatch] Resources reloaded; batching enabled again");
+        supported = true;
     }
 
     public static boolean hasPending() {
@@ -227,7 +233,7 @@ public final class GuiBatch {
         public boolean prepare(PhazeTarget target) {
             if (frame != GuiBatch.frame || !supported) return false;
             RenderPipeline definition = PhazePipelines.GUI_BATCHED.forTarget(target);
-            pipeline = RenderSystem.getCompiledPipelineNullable(definition);
+            pipeline = PhazePipelines.compiled(definition);
             if (pipeline == null) {
                 // Later scopes stay closed, so every renderer falls back to its eager path.
                 supported = false;
@@ -251,6 +257,11 @@ public final class GuiBatch {
             pass.setVertexBuffer(0, instances);
             // firstInstance stays 0: the OpenGL backend needs ARB_base_instance otherwise.
             pass.draw(4, count, 0, 0);
+        }
+
+        @Override
+        public boolean clipsItself() {
+            return true;
         }
     }
 

@@ -37,6 +37,7 @@ public final class PhazeGfx {
     public static void submit(PhazeCommand command) {
         // Whatever the GUI batch still holds was submitted first, so it has to be drawn first.
         if (GuiBatch.hasPending() && !BatchedRectangle.isFlushing()) BatchedRectangle.flush();
+        if (command instanceof PhazeDraw draw) command = PhazeClippedDraw.of(draw);
         List<PhazeCommand> list = recording;
         if (list != null) {
             list.add(command);

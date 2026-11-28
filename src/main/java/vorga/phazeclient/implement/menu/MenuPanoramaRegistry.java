@@ -48,6 +48,8 @@ public final class MenuPanoramaRegistry {
     private static final String ROOT_DIR = "Phaze";
     private static final String PANORAMAS_DIR = "Panoramas";
     private static final long RESCAN_INTERVAL_MS = 1000L;
+    /** Bumped whenever the mod itself changes the panoramas folder. */
+    private static volatile int remoteStateEpoch;
 
     private static final Map<String, CustomPanoramaDescriptor> CUSTOM_PANORAMAS = new LinkedHashMap<>();
     private static final Map<String, RemotePanoramaDescriptor> REMOTE_PANORAMAS = new LinkedHashMap<>();
@@ -311,6 +313,7 @@ public final class MenuPanoramaRegistry {
      * reloaded, and only genuinely removed ones are closed.
      */
     public static synchronized void reload() {
+        remoteStateEpoch++;
         ensureDirectoryExists();
         Minecraft client = Minecraft.getInstance();
 
@@ -383,6 +386,7 @@ public final class MenuPanoramaRegistry {
         panorama.close(client);
         try {
             boolean deleted = Files.deleteIfExists(panorama.archivePath);
+            remoteStateEpoch++;
             if (!deleted) {
                 CUSTOM_PANORAMAS.put(normalizedId, panorama);
                 panorama.reloadClientTextures(client);
@@ -869,6 +873,10 @@ public final class MenuPanoramaRegistry {
         private final AtomicLong downloadedBytes = new AtomicLong();
         private volatile long totalBytes = -1L;
         private DynamicTexture previewTexture;
+        /** The archive's presence on disk as of {@link #downloadedCheckedMs}: the theme list asks every frame. */
+        private boolean downloaded;
+        private long downloadedCheckedMs;
+        private int downloadedEpoch = -1;
 
         private RemotePanoramaDescriptor(String id, String displayName, String archiveName, String downloadUrl, String previewUrl) {
             this.id = id;
@@ -895,7 +903,13 @@ public final class MenuPanoramaRegistry {
         }
 
         private boolean isDownloaded() {
-            return Files.isRegularFile(getPanoramasDirectory().resolve(archiveName));
+            long now = System.currentTimeMillis();
+            if (downloadedEpoch != remoteStateEpoch || now - downloadedCheckedMs >= RESCAN_INTERVAL_MS) {
+                downloadedEpoch = remoteStateEpoch;
+                downloadedCheckedMs = now;
+                downloaded = Files.isRegularFile(getPanoramasDirectory().resolve(archiveName));
+            }
+            return downloaded;
         }
 
         private void ensurePreview() {

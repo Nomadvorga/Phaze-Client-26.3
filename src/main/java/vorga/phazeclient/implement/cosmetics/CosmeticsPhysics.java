@@ -1,7 +1,6 @@
 package vorga.phazeclient.implement.cosmetics;
 
-import java.util.HashMap;
-import java.util.Map;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
@@ -16,9 +15,9 @@ final class CosmeticsPhysics {
     private static final long PREVIEW_EPOCH_NANOS = System.nanoTime();
 
     /** One tiny spring state per rendered player; never shared across entities. */
-    private final Map<Integer, Simulation> simulations = new HashMap<>();
+    private final Int2ObjectOpenHashMap<Simulation> simulations = new Int2ObjectOpenHashMap<>();
     /** Independent root-position springs for companion pets. */
-    private final Map<Integer, CompanionSimulation> companionSimulations = new HashMap<>();
+    private final Int2ObjectOpenHashMap<CompanionSimulation> companionSimulations = new Int2ObjectOpenHashMap<>();
 
     private CosmeticsPhysics() {
     }
@@ -45,10 +44,11 @@ final class CosmeticsPhysics {
         if (simulations.size() > 256) {
             simulations.clear();
         }
-        Simulation simulation = simulations.computeIfAbsent(
-                player.getId(),
-                ignored -> new Simulation(state.bodyRot, now)
-        );
+        int id = player.getId();
+        Simulation simulation = simulations.get(id);
+        if (simulation == null) {
+            simulations.put(id, simulation = new Simulation(state.bodyRot, now));
+        }
 
         float dt = simulation.lastUpdateNanos == 0L
                 ? 1.0F / 60.0F
@@ -130,9 +130,11 @@ final class CosmeticsPhysics {
         if (companionSimulations.size() > 256) {
             companionSimulations.clear();
         }
-        CompanionSimulation simulation = companionSimulations.computeIfAbsent(
-                player.getId(), ignored -> new CompanionSimulation(now)
-        );
+        int id = player.getId();
+        CompanionSimulation simulation = companionSimulations.get(id);
+        if (simulation == null) {
+            companionSimulations.put(id, simulation = new CompanionSimulation(now));
+        }
         float dt = Math.min(0.05F, Math.max(
                 1.0F / 1000.0F,
                 (now - simulation.lastUpdateNanos) / 1_000_000_000.0F
