@@ -32,9 +32,6 @@ public class ButtonComponent extends AbstractComponent {
         PoseStack matrix = context.pose();
         String resolved = text == null ? "" : text;
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
-        if (hovered) {
-            vorga.phazeclient.api.system.cursor.CursorManager.requestHand();
-        }
 
         width = measureWidth();
         height = BUTTON_HEIGHT;

@@ -1,7 +1,6 @@
 package vorga.phazeclient.implement.menu;
 
 import vorga.phazeclient.api.feature.module.setting.implement.ItemPickerSetting;
-import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.FontRenderer;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -177,7 +176,6 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
 
                 if (hovered && selectable) {
                     hoveredSlot = new SlotHit(slotX, slotY, slotIndex, stack);
-                    CursorManager.requestHand();
                 }
             }
         }

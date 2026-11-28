@@ -5,7 +5,6 @@ import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
-import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -3243,11 +3242,10 @@ public final class MessengerViewComponent extends AbstractComponent {
         Animation animation = hoverAnimations.computeIfAbsent(key, ignored -> new DecelerateAnimation()
                 .setMs(HOVER_MS).setValue(1).setDirectionAndFinish(Direction.BACKWARDS));
         animation.setDirection(open && hovered ? Direction.FORWARDS : Direction.BACKWARDS);
-        if (open && hovered) CursorManager.requestHand();
         return animation.getOutputFloat();
     }
 
-    /** A smooth on/off value for switches and checks; unlike hover it never changes the cursor. */
+    /** A smooth on/off value for switches and checks. */
     private float animatedState(String key, boolean on) {
         Animation animation = stateAnimations.computeIfAbsent(key, ignored -> new DecelerateAnimation()
                 .setMs(HOVER_MS).setValue(1).setDirectionAndFinish(on ? Direction.FORWARDS : Direction.BACKWARDS));

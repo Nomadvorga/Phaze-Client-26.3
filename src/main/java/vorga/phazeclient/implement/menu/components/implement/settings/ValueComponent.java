@@ -7,7 +7,6 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
-import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -99,11 +98,6 @@ public class ValueComponent extends AbstractSettingComponent {
         float centerY = y + height / 2.0F;
 
         isSliderHovered = MathUtil.isHovered(mouseX, mouseY, cachedSliderStartX - 4, centerY - 6, cachedSliderWidth + 8, 12);
-        if (dragging) {
-            CursorManager.beginDrag(CursorManager.SHAPE_HRESIZE);
-        } else if (isSliderHovered) {
-            CursorManager.requestHand();
-        }
 
         renderSettingCard(context, 0.0f, hoverProgress);
 
@@ -142,9 +136,6 @@ public class ValueComponent extends AbstractSettingComponent {
         changeValue(renderSlider(mouseX, matrices, cachedSliderStartX, centerY, cachedSliderWidth));
 
         resetIcon.position(x, y, height).alpha(currentAlpha * resetIconAlpha).modified(isModified).render(matrices);
-        if (isModified && resetIcon.isHovered(mouseX, mouseY)) {
-            CursorManager.requestHand();
-        }
     }
 
     @Override
@@ -169,7 +160,6 @@ public class ValueComponent extends AbstractSettingComponent {
         if (wasClicked) {
             playButtonClickSound();
             dragging = true;
-            CursorManager.beginDrag(CursorManager.SHAPE_HRESIZE);
             if (isGuiScaleSetting()) {
                 Theme.getInstance().beginGuiScaleAdjustment();
             }
@@ -183,9 +173,6 @@ public class ValueComponent extends AbstractSettingComponent {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         boolean wasDragging = dragging;
-        if (wasDragging) {
-            CursorManager.endDrag();
-        }
         dragging = false;
         if (wasDragging && isGuiScaleSetting()) {
             Theme.getInstance().endGuiScaleAdjustment();

@@ -5,7 +5,6 @@ import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
-import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -836,7 +835,6 @@ public class WaypointEditorModal extends AbstractComponent {
                 .setMs(HOVER_MS).setValue(1).setDirectionAndFinish(Direction.BACKWARDS));
         boolean active = open && hovered;
         animation.setDirection(active ? Direction.FORWARDS : Direction.BACKWARDS);
-        if (active) CursorManager.requestHand();
         return animation.getOutputFloat();
     }
 

@@ -833,16 +833,6 @@ public class MenuScreen extends Screen implements QuickImports {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        // Dynamic cursor: announce the wheel event to the cursor
-        // manager so it can flip the OS pointer to the vertical/
-        // horizontal resize shape for the duration of the spin. The
-        // global Mouse.onMouseScroll mixin would normally cover this,
-        // but calling directly from the screen path is the most
-        // reliable trigger - it runs on the render thread inside the
-        // active screen's scroll handler, so the resize shape is
-        // armed before the next render frame's endFrame() commits it.
-        vorga.phazeclient.api.system.cursor.CursorManager.notifyScroll(horizontal, vertical);
-
         updateOverlayMetrics();
         double overlayMouseX = toMenuCoordinateX(mouseX);
         double overlayMouseY = toMenuCoordinateY(mouseY);

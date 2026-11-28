@@ -45,9 +45,6 @@ public class CheckComponent extends AbstractComponent {
 
         float progress = toggleAnimation.getOutputFloat();
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, x, y, TOGGLE_WIDTH, TOGGLE_HEIGHT);
-        if (hovered) {
-            vorga.phazeclient.api.system.cursor.CursorManager.requestHand();
-        }
         hoverAnimation.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float hoverProgress = hoverAnimation.getOutputFloat();
 

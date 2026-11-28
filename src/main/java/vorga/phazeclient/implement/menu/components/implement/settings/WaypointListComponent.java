@@ -4,7 +4,6 @@ import vorga.phazeclient.api.feature.module.setting.implement.WaypointListSettin
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
-import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -75,7 +74,6 @@ public class WaypointListComponent extends AbstractSettingComponent {
         float[] add = addButton();
         boolean addHovered = canAdd && inside(mouseX, mouseY, add);
         addHover.setDirection(addHovered ? Direction.FORWARDS : Direction.BACKWARDS);
-        if (addHovered) CursorManager.requestHand();
         float hover = addHover.getOutputFloat();
         int fill = MenuStyle.mix(MenuStyle.CARD_INNER, MenuStyle.CHIP_ACTIVE, canAdd ? 0.35F + hover * 0.25F : 0.0F);
         rectangle.render(ShapeProperties.create(matrices, add[0], add[1], add[2], add[3])
@@ -121,7 +119,6 @@ public class WaypointListComponent extends AbstractSettingComponent {
         Animation animation = rowHovers.computeIfAbsent(waypoint.id(), ignored -> new DecelerateAnimation()
                 .setMs(HOVER_MS).setValue(1).setDirectionAndFinish(Direction.BACKWARDS));
         animation.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
-        if (hovered) CursorManager.requestHand();
         float hover = animation.getOutputFloat();
         if (hover > 0.0F) {
             rectangle.render(ShapeProperties.create(matrices, rowX, rowY, rowW, ROW_H - 2.0F)

@@ -698,7 +698,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Cloud Height", "Высота облаков");
         SETTING_TRANSLATIONS.put("Clouds", "Облака");
         SETTING_TRANSLATIONS.put("Collapse Repeats", "Сворачивать повторы");
-        SETTING_TRANSLATIONS.put("Comfortable Text Selection", "Комфортное выделение текста");
         SETTING_TRANSLATIONS.put("Drag-select text in any input field with the mouse - chat, search bars, Sodium options, etc.", "Выделение текста мышью в любых полях ввода: чат, поиск, настройки Sodium и т.д.");
         SETTING_TRANSLATIONS.put("Color", "Цвет");
         SETTING_TRANSLATIONS.put("Color By Shulker", "Цвет по шалкеру");
@@ -739,7 +738,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Crosshair Size", "Размер прицела");
         SETTING_TRANSLATIONS.put("Crosshair Style", "Стиль прицела");
         SETTING_TRANSLATIONS.put("Crosshair Type", "Тип прицела");
-        SETTING_TRANSLATIONS.put("Cursor", "Курсор");
         SETTING_TRANSLATIONS.put("Custom", "Кастомный");
         SETTING_TRANSLATIONS.put("Custom Hit Color", "Свой цвет удара");
         SETTING_TRANSLATIONS.put("Custom hit color for entities", "Свой цвет вспышки удара по сущностям");
@@ -795,7 +793,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Durability Threshold", "Порог прочности");
         SETTING_TRANSLATIONS.put("Duration", "Длительность");
         SETTING_TRANSLATIONS.put("Dynamic", "Динамический");
-        SETTING_TRANSLATIONS.put("Dynamic Cursor", "Динамический курсор");
         SETTING_TRANSLATIONS.put("Dynamic Ping Color", "Динамический цвет пинга");
         SETTING_TRANSLATIONS.put("Easing", "Сглаживание");
         SETTING_TRANSLATIONS.put("Effect Duration", "Длительность эффекта");

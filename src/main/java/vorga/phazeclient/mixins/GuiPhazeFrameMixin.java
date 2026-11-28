@@ -12,7 +12,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.gfx.PhazeGui;
 import vorga.phazeclient.implement.features.modules.other.LowHealthWarning;
@@ -46,7 +45,5 @@ public abstract class GuiPhazeFrameMixin {
     @Inject(method = "extractRenderState", at = @At("RETURN"))
     private void phaze$endExtract(CallbackInfo ci) {
         PhazeGui.endExtract(this.guiRenderState);
-        // Vanilla has just applied the cursor its widgets requested.
-        CursorManager.reapply();
     }
 }

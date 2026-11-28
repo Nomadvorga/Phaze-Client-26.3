@@ -44,10 +44,6 @@ public class BindComponent extends AbstractSettingComponent {
 
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
 
-        if (MathUtil.isHovered(mouseX, mouseY, badgeX, badgeY, badgeWidth, 11.5F)) {
-            vorga.phazeclient.api.system.cursor.CursorManager.requestHand();
-        }
-
         renderSettingCard(context, binding ? 1.0f : 0.0f, hoverProgress);
 
         rectangle.render(ShapeProperties.create(matrix, badgeX, badgeY, badgeWidth, 11.5f)

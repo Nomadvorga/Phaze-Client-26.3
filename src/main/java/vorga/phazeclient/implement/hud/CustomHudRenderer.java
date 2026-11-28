@@ -8,7 +8,6 @@ import static vorga.phazeclient.implement.hud.HudTextDraw.*;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.implement.Blur;
-import vorga.phazeclient.api.system.cursor.HudCursorRelay;
 import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
 import vorga.phazeclient.implement.features.modules.hud.BossBarHud;
 import vorga.phazeclient.implement.features.modules.hud.CoordinatesHud;
@@ -294,7 +293,6 @@ public final class CustomHudRenderer {
     public static void beginFrame(Minecraft client, PhazeGraphics context) {
         renderedThisFrame = false;
         PHAZE_HUD_PASS.reset();
-        HudCursorRelay.reset();
         Blur.INSTANCE.beginCachedFrame();
         // Disabled/invisible widgets must release their guard even on frames without a content capture.
         boolean editing = client != null && client.gui.screen() instanceof ChatScreen
@@ -1154,7 +1152,6 @@ public final class CustomHudRenderer {
                         y = Mth.clamp((screenHeight - height) * 0.5F, 0, maxY);
                         showHorizontalGuideThisFrame = true;
                     } else y = snapHudAlignmentY(index, x, y, width, height, maxY, coordinateScale);
-                    HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_MOVE, 3);
                 } else {
                     float dx = mx - (armor ? armorResizeStartMouseX : RECT_RESIZE_START_MOUSE_X[index]);
                     float dy = my - (armor ? armorResizeStartMouseY : RECT_RESIZE_START_MOUSE_Y[index]);
@@ -1179,7 +1176,6 @@ public final class CustomHudRenderer {
                     height = HUD_LAYOUT_BASE_HEIGHT[index] * scale;
                     x = Mth.clamp(x, 0, Math.max(0, screenWidth - width));
                     y = Mth.clamp(y, 0, Math.max(0, screenHeight - height));
-                    HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_HRESIZE, 4);
                 }
                 if (armor) {
                     ArmorHud module = (ArmorHud) owner;
@@ -1460,14 +1456,6 @@ public final class CustomHudRenderer {
         }
 
         rememberHudSnapBounds(hudIndex, module, x, y, hudWidth, hudHeight);
-
-        if (chatEditing && handleInput) {
-            if (RECT_RESIZING[hudIndex]) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_HRESIZE, 4);
-            } else if (RECT_DRAGGING[hudIndex]) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_MOVE, 3);
-            }
-        }
 
         if (hudIndex == HUD_BOSS_BAR && chatEditing && !BossBarHud.getInstance().hasLiveBars()) {
             ((BossBarHudAccess) client.gui.hud.getBossOverlay()).phaze$renderPreview(context);
@@ -1826,14 +1814,6 @@ public final class CustomHudRenderer {
 
         rememberHudSnapBounds(HUD_SNAP_ARMOR, module, x, y, hudWidth, hudHeight);
 
-        if (chatEditing && handleInput) {
-            if (armorResizing) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_HRESIZE, 4);
-            } else if (armorDragging) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_MOVE, 3);
-            }
-        }
-
         boolean textOnLeft = x > screenWidth * 0.5f;
         int hoverOutlineThickness = Math.max(1, Math.round(2.0f / Math.max(1.0f, scale)));
 
@@ -2123,14 +2103,6 @@ public final class CustomHudRenderer {
         }
 
         rememberHudSnapBounds(hudIndex, module, x, y, hudWidth, hudHeight);
-
-        if (chatEditing && handleInput) {
-            if (RECT_RESIZING[hudIndex]) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_HRESIZE, 4);
-            } else if (RECT_DRAGGING[hudIndex]) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_MOVE, 3);
-            }
-        }
 
         int hoverOutlineThickness = Math.max(1, Math.round(2.0f / Math.max(1.0f, scale)));
 
@@ -4205,14 +4177,6 @@ public final class CustomHudRenderer {
                 panelH * (float) scaleFactor
         );
 
-        if (chatEditing && handleInput) {
-            if (RECT_RESIZING[hudIndex]) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_HRESIZE, 4);
-            } else if (RECT_DRAGGING[hudIndex]) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_MOVE, 3);
-            }
-        }
-
         PaperDollRenderer.draw(context, module, subject,
                 panelX + PaperDoll.FEET_X * scale, panelY + PaperDoll.FEET_Y * scale,
                 PaperDoll.BASE_DOLL_SIZE * scale, mc.getDeltaTracker().getGameTimeDeltaPartialTick(true));
@@ -4434,14 +4398,6 @@ public final class CustomHudRenderer {
         }
 
         rememberHudSnapBounds(hudIndex, module, panelX, panelY, hudWidth, hudHeight);
-
-        if (chatEditing && handleInput) {
-            if (RECT_RESIZING[hudIndex]) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_HRESIZE, 4);
-            } else if (RECT_DRAGGING[hudIndex]) {
-                HudCursorRelay.defer(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_MOVE, 3);
-            }
-        }
 
         int hoverOutlineThickness = Math.max(1, Math.round(BASE_HOVER_OUTLINE_THICKNESS / Math.max(1.0F, scale)));
 

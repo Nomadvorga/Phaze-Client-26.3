@@ -11,7 +11,6 @@ import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
-import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -201,9 +200,6 @@ public class BackgroundComponent extends AbstractComponent {
         float tabWidth = getTopTabWidth(label);
         float tabY = y + (HEADER_HEIGHT - TOP_TAB_HEIGHT) / 2.0F;
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, tabX, tabY, tabWidth, TOP_TAB_HEIGHT);
-        if (hovered) {
-            CursorManager.requestHand();
-        }
         Animation hoverAnimation = topTabHoverAnimations.computeIfAbsent(label, ignored -> new DecelerateAnimation().setMs(180).setValue(1));
         hoverAnimation.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
 
@@ -308,9 +304,6 @@ public class BackgroundComponent extends AbstractComponent {
 
             boolean rowHovered = MathUtil.isHovered(mouseX, mouseY, rowX, rowY, rowWidth, CONFIG_ROW_HEIGHT);
             boolean deleteHovered = isDeleteHovered(mouseX, mouseY, rowY);
-            if (rowHovered && mouseY >= viewportY && mouseY < viewportY + viewportHeight) {
-                CursorManager.requestHand();
-            }
             boolean active = config.equalsIgnoreCase(currentConfig);
             Animation rowHoverAnimation = configHoverAnimation(config);
             Animation deleteHoverAnimation = configDeleteHoverAnimation(config);
@@ -388,9 +381,6 @@ public class BackgroundComponent extends AbstractComponent {
         // NEW CONFIG button (top button in footer)
         float newConfigY = footerStartY() - 5.0F - FOOTER_BUTTON_HEIGHT - buttonGap;
         boolean newConfigHovered = MathUtil.isHovered(mouseX, mouseY, footerX, newConfigY, footerWidth, FOOTER_BUTTON_HEIGHT);
-        if (newConfigHovered) {
-            CursorManager.requestHand();
-        }
         saveConfigHoverAnimation.setDirection(newConfigHovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float newConfigHoverProgress = saveConfigHoverAnimation.getOutputFloat();
 
@@ -413,9 +403,6 @@ public class BackgroundComponent extends AbstractComponent {
         // EDIT HUD LAYOUT button (bottom button in footer)
         float editHudY = footerStartY() - 5.0F;
         boolean editHovered = MathUtil.isHovered(mouseX, mouseY, footerX, editHudY, footerWidth, FOOTER_BUTTON_HEIGHT);
-        if (editHovered) {
-            CursorManager.requestHand();
-        }
         editHudHoverAnimation.setDirection(editHovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float editHoverProgress = editHudHoverAnimation.getOutputFloat();
 
@@ -772,9 +759,6 @@ public class BackgroundComponent extends AbstractComponent {
         PoseStack matrix = context.pose();
         float tabY = y + (HEADER_HEIGHT - TOP_TAB_HEIGHT) / 2.0F;
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, tabX, tabY, TOP_TAB_HEIGHT, TOP_TAB_HEIGHT);
-        if (hovered) {
-            CursorManager.requestHand();
-        }
         Animation hoverAnimation = topTabHoverAnimations.computeIfAbsent("__plus__",
                 ignored -> new DecelerateAnimation().setMs(180).setValue(1));
         hoverAnimation.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);

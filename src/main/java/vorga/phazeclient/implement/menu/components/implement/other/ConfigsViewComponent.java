@@ -282,9 +282,6 @@ public class ConfigsViewComponent extends AbstractComponent {
                             float cardX, float cardY, float cardW,
                             String name, float fadeAlpha) {
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, cardX, cardY, cardW, CARD_HEIGHT);
-        if (hovered) {
-            vorga.phazeclient.api.system.cursor.CursorManager.requestHand();
-        }
         Animation rowAnim = rowHoverAnims.computeIfAbsent(name,
                 k -> new DecelerateAnimation().setMs(160).setValue(1));
         rowAnim.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
@@ -524,9 +521,6 @@ public class ConfigsViewComponent extends AbstractComponent {
                                     float btnX, float btnY, String configName,
                                     ActionKind kind, float fadeAlpha) {
         boolean hover = MathUtil.isHovered(mouseX, mouseY, btnX, btnY, ACTION_BUTTON_SIZE, ACTION_BUTTON_SIZE);
-        if (hover) {
-            vorga.phazeclient.api.system.cursor.CursorManager.requestHand();
-        }
         String key = configName + "::" + kind.name();
         Animation a = actionHoverAnims.computeIfAbsent(key,
                 k -> new DecelerateAnimation().setMs(140).setValue(1));
