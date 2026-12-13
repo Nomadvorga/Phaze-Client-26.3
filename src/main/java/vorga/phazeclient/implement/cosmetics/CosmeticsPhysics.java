@@ -1,10 +1,12 @@
 package vorga.phazeclient.implement.cosmetics;
 
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Generic client-side spring simulation for hierarchical back cosmetics.
@@ -15,9 +17,9 @@ final class CosmeticsPhysics {
     private static final long PREVIEW_EPOCH_NANOS = System.nanoTime();
 
     /** One tiny spring state per rendered player; never shared across entities. */
-    private final Int2ObjectOpenHashMap<Simulation> simulations = new Int2ObjectOpenHashMap<>();
+    private final Map<Player, Simulation> simulations = new java.util.WeakHashMap<>();
     /** Independent root-position springs for companion pets. */
-    private final Int2ObjectOpenHashMap<CompanionSimulation> companionSimulations = new Int2ObjectOpenHashMap<>();
+    private final Map<Integer, CompanionSimulation> companionSimulations = new HashMap<>();
 
     private CosmeticsPhysics() {
     }
@@ -28,39 +30,56 @@ final class CosmeticsPhysics {
 
     Pose sample(Player player, AvatarRenderState state,
                 boolean preview, float idleAmplitude) {
+        return sample(player, state, preview, idleAmplitude, 0.0D);
+    }
+
+    Pose sample(Player player, AvatarRenderState state,
+                boolean preview, float idleAmplitude, double distanceSq) {
         if (preview) {
             // Keep the phase close to zero. Converting the JVM's absolute
             // nano time to float loses enough precision after a long session
             // to make this advance in visible ~5 FPS steps.
             double time = (System.nanoTime() - PREVIEW_EPOCH_NANOS) / 1_000_000_000.0D;
-            return new Pose(
-                    0.0F, 0.0F,
-                    (float) Math.sin(time * 1.7D) * idleAmplitude * 0.38F,
-                    0.0F
-            );
+            return new Pose((float) Math.sin(time * 1.7D) * idleAmplitude * 0.38F, 0.0F);
         }
 
-        long now = System.nanoTime();
-        if (simulations.size() > 256) {
-            simulations.clear();
-        }
-        int id = player.getId();
-        Simulation simulation = simulations.get(id);
+        return sampleWorld(player, state, idleAmplitude, distanceSq, System.nanoTime());
+    }
+
+    Pose sampleWorld(Player player, AvatarRenderState state, float idleAmplitude, double distanceSq, long now) {
+        double updatePeriod = CosmeticsLod.physicsInterval(distanceSq);
+        Simulation simulation = simulations.get(player);
         if (simulation == null) {
-            simulations.put(id, simulation = new Simulation(state.bodyRot, now));
+            simulation = new Simulation(state.bodyRot, now);
+            simulations.put(player, simulation);
         }
+        if (updatePeriod > 0 && simulation.poseReady
+                && now - simulation.lastUpdateNanos < simulation.poseIntervalNanos) {
+            return simulation.interpolatedPose(now);
+        }
+        Vec3 velocity = player.getDeltaMovement();
+        boolean resting = updatePeriod > 0 && velocity.lengthSqr() < 1.0E-6
+                && !player.isFallFlying() && !player.isCrouching() && !player.isSprinting()
+                && state.walkAnimationSpeed < 0.001F;
+        if (!resting || simulation.lastYaw != state.bodyRot) simulation.lastMotion = now;
+        else if (simulation.lastMotion == 0 || now - simulation.lastMotion > 1_500_000_000L) {
+            simulation.poseReady = false;
+            return CosmeticsRenderer.STATIC_POSE;
+        }
+        long periodNanos = updatePeriod > 0.0D ? (long) (updatePeriod * 1_000_000_000.0D) : 0L;
 
         float dt = simulation.lastUpdateNanos == 0L
                 ? 1.0F / 60.0F
-                : Math.min(0.05F, Math.max(1.0F / 1000.0F,
+                : Math.min(Math.max(0.05F, (float) updatePeriod), Math.max(1.0F / 1000.0F,
                 (now - simulation.lastUpdateNanos) / 1_000_000_000.0F));
+        if (periodNanos > 0L) simulation.capturePoseBeforeUpdate();
         simulation.lastUpdateNanos = now;
 
-        Vec3 velocity = player.getDeltaMovement();
         float horizontalSpeed = (float) Math.sqrt(
                 velocity.x * velocity.x + velocity.z * velocity.z
         );
         float rawMovement = Mth.clamp(horizontalSpeed / 0.28F, 0.0F, 1.65F);
+        if (updatePeriod > 0) rawMovement = Math.max(rawMovement, state.walkAnimationSpeed);
         float sprint = player.isSprinting() ? 1.0F : 0.0F;
 
         // bodyYaw is already interpolated for this render frame. Sampling the
@@ -79,14 +98,11 @@ final class CosmeticsPhysics {
         float vertical = simulation.verticalInput.value;
         float turnLag = simulation.turnInput.value;
 
-        float airbornePitch = 0.0F;
         float airborneFlex = 0.0F;
         if (!player.onGround()) {
             if (vertical > 0.0F) {
-                airbornePitch = -Mth.clamp(vertical * 22.0F, 2.0F, 10.0F);
                 airborneFlex = -Mth.clamp(vertical * 13.0F, 1.0F, 6.0F);
             } else {
-                airbornePitch = Mth.clamp(-vertical * 18.0F, 2.0F, 11.0F);
                 airborneFlex = Mth.clamp(-vertical * 12.0F, 1.0F, 7.0F);
             }
         }
@@ -94,20 +110,33 @@ final class CosmeticsPhysics {
         // Render-state age already contains the interpolated tick age.
         float age = state.ageInTicks;
         float stepPulse = Mth.sin(age * 0.72F) * movement * 1.8F;
-        float idle = Mth.sin(age * 0.12F) * idleAmplitude;
+        float idle = updatePeriod > 0 ? 0 : Mth.sin(age * 0.12F) * idleAmplitude;
 
-        simulation.rootPitch.update(-movement * 2.2F - sprint * 6.8F + airbornePitch, dt, 82.0F, 13.0F);
-        simulation.rootYaw.update(turnLag, dt, 95.0F, 14.0F);
+        // Springs act on articulated segments. The mount follows the vanilla torso exactly.
         simulation.segmentPitch.update(
                 idle + movement * 2.4F + sprint * 4.5F + airborneFlex + stepPulse,
                 dt, 72.0F, 11.0F
         );
         simulation.segmentYaw.update(turnLag * 0.82F, dt, 86.0F, 12.0F);
 
-        return new Pose(
-                simulation.rootPitch.value, simulation.rootYaw.value,
-                simulation.segmentPitch.value, simulation.segmentYaw.value
-        );
+        boolean airborne = !player.onGround() && !player.isInWater() && !player.isInLava()
+                && !player.isPassenger() && !player.onClimbable();
+        boolean glide = player.isFallFlying() || (airborne && vertical < -.16F);
+        boolean flap = airborne && !glide && vertical > .05F;
+        boolean fold = !airborne && !glide && player.isCrouching();
+        // One time constant keeps the three weights plus the remaining idle weight normalized.
+        float blend = (float) -Math.expm1(-dt * 8.0F);
+        simulation.flap = Mth.lerp(blend, simulation.flap, flap ? 1 : 0);
+        simulation.glide = Mth.lerp(blend, simulation.glide, glide ? 1 : 0);
+        simulation.fold = Mth.lerp(blend, simulation.fold, fold ? 1 : 0);
+        Pose result = new Pose(simulation.segmentPitch.value, simulation.segmentYaw.value,
+                simulation.flap, simulation.glide, simulation.fold);
+        if (periodNanos <= 0L) {
+            simulation.poseReady = false;
+            return result;
+        }
+        simulation.capturePoseAfterUpdate(result, now, periodNanos);
+        return simulation.interpolatedPose(now);
     }
 
     CompanionPose sampleCompanion(
@@ -130,11 +159,9 @@ final class CosmeticsPhysics {
         if (companionSimulations.size() > 256) {
             companionSimulations.clear();
         }
-        int id = player.getId();
-        CompanionSimulation simulation = companionSimulations.get(id);
-        if (simulation == null) {
-            companionSimulations.put(id, simulation = new CompanionSimulation(now));
-        }
+        CompanionSimulation simulation = companionSimulations.computeIfAbsent(
+                player.getId(), ignored -> new CompanionSimulation(now)
+        );
         float dt = Math.min(0.05F, Math.max(
                 1.0F / 1000.0F,
                 (now - simulation.lastUpdateNanos) / 1_000_000_000.0F
@@ -183,15 +210,17 @@ final class CosmeticsPhysics {
         );
     }
 
-    record Pose(float rootPitch, float rootYaw, float segmentPitch, float segmentYaw) {
+    record Pose(float segmentPitch, float segmentYaw, float flap, float glide, float fold) {
+        Pose(float segmentPitch, float segmentYaw) {
+            this(segmentPitch, segmentYaw, 0, 0, 0);
+        }
     }
 
     record CompanionPose(float x, float y, float z) {
     }
 
     private static final class Simulation {
-        private final Spring rootPitch = new Spring();
-        private final Spring rootYaw = new Spring();
+        private float flap, glide, fold;
         private final Spring segmentPitch = new Spring();
         private final Spring segmentYaw = new Spring();
         private final Spring movementInput = new Spring();
@@ -199,10 +228,44 @@ final class CosmeticsPhysics {
         private final Spring turnInput = new Spring();
         private long lastUpdateNanos;
         private float lastYaw;
+        private long poseStartNanos, poseIntervalNanos, lastMotion;
+        private boolean poseReady;
+        private float fromPitch, fromYaw, fromFlap, fromGlide, fromFold;
+        private float toPitch, toYaw, toFlap, toGlide, toFold;
 
         private Simulation(float lastYaw, long lastUpdateNanos) {
             this.lastYaw = lastYaw;
             this.lastUpdateNanos = lastUpdateNanos;
+        }
+
+        private void capturePoseBeforeUpdate() {
+            fromPitch = poseReady ? toPitch : segmentPitch.value;
+            fromYaw = poseReady ? toYaw : segmentYaw.value;
+            fromFlap = poseReady ? toFlap : flap;
+            fromGlide = poseReady ? toGlide : glide;
+            fromFold = poseReady ? toFold : fold;
+        }
+
+        private void capturePoseAfterUpdate(Pose pose, long now, long intervalNanos) {
+            toPitch = pose.segmentPitch();
+            toYaw = pose.segmentYaw();
+            toFlap = pose.flap();
+            toGlide = pose.glide();
+            toFold = pose.fold();
+            poseStartNanos = now;
+            poseIntervalNanos = intervalNanos;
+            poseReady = true;
+        }
+
+        private Pose interpolatedPose(long now) {
+            float alpha = poseIntervalNanos <= 0L ? 1.0F
+                    : Mth.clamp((float) ((now - poseStartNanos) / (double) poseIntervalNanos), 0.0F, 1.0F);
+            return new Pose(
+                    Mth.lerp(alpha, fromPitch, toPitch),
+                    Mth.lerp(alpha, fromYaw, toYaw),
+                    Mth.lerp(alpha, fromFlap, toFlap),
+                    Mth.lerp(alpha, fromGlide, toGlide),
+                    Mth.lerp(alpha, fromFold, toFold));
         }
     }
 

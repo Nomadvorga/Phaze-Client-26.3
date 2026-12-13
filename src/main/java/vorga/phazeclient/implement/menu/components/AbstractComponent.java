@@ -9,6 +9,7 @@ import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
 
 public abstract class AbstractComponent implements Component, QuickImports, ResizableMovable {
+    public static final int INACTIVE_MOUSE = Integer.MIN_VALUE / 4;
     public float x, y, width, height;
     public float globalAlpha = 1.0F;
 

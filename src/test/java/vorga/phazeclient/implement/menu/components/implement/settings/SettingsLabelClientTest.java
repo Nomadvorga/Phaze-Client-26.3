@@ -23,8 +23,8 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
-        SavedState saved = context.computeOnClient(client -> new SavedState(client.screen,
+        context.waitFor(client -> client.gui.overlay() == null);
+        SavedState saved = context.computeOnClient(client -> new SavedState(client.gui.screen(),
                 Theme.getInstance().language.getSelected(), Lang.getActive(), client.mouseHandler.xpos(), client.mouseHandler.ypos()));
         Fixture fixture = context.computeOnClient(client -> new Fixture());
         try {
@@ -35,6 +35,7 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
                 MenuScreen.INSTANCE.openGui();
                 MenuScreen.INSTANCE.openModuleDetail(fixture.module);
             });
+            moveOutside(context);
             context.waitTicks(12);
             context.runOnClient(client -> {
                 near(AbstractSettingComponent.ROW_HEIGHT, 23.5F, "standard setting row height is exactly 23.5 pixels");
@@ -127,7 +128,7 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
                 Theme.getInstance().language.setSelected(saved.language());
                 Lang.setActive(saved.activeLanguage());
                 MenuScreen.INSTANCE.closeModuleDetail();
-                client.setScreen(saved.screen());
+                client.gui.setScreen(saved.screen());
             });
             context.getInput().setCursorPos(saved.mouseX(), saved.mouseY());
         }

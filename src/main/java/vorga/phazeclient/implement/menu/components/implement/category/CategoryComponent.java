@@ -80,11 +80,11 @@ public class CategoryComponent extends AbstractComponent {
     }
 
     private void initialize() {
-        List<Module> modules = new ArrayList<>(Main.getInstance().getModuleProvider().getModules());
+        List<Module> modules = vorga.phazeclient.api.system.cache.ModuleOrderCache.sorted(Main.getInstance().getModuleProvider().getModules());
         // Render iterates visibleComponents from last to first, but the offset
         // arithmetic puts the FIRST list element at the visual top of its
         // column. Sort A..Z so the menu reads A..Z top-down.
-        modules.sort((a, b) -> a.getVisibleName().compareToIgnoreCase(b.getVisibleName()));
+
 
         for (Module module : modules) {
             moduleComponents.add(new ModuleComponent(module));
@@ -158,7 +158,7 @@ public class CategoryComponent extends AbstractComponent {
             float cardTop = component.y;
             float cardBottom = cardTop + component.height;
             boolean offscreen = cardBottom < gridY || cardTop > gridBottom;
-            if (!offscreen) {
+            if (!offscreen || menuScreen.isStartupWarmup()) {
                 component.globalAlpha = globalAlpha;
                 component.render(context, mouseX, mouseY, delta);
             }

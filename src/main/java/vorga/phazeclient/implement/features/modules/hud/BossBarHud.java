@@ -26,7 +26,7 @@ public final class BossBarHud extends RectHudModule {
     private static final long RAINBOW_CACHE_INTERVAL = 1_000_000_000L / 60;
 
     public final BooleanSetting renderHealth = new BooleanSetting("Render Health", "Show the boss health bar").setValue(true);
-    public final BooleanSetting renderText = new BooleanSetting("Render Text", "Show the boss bar name").setValue(false);
+    public final BooleanSetting renderText = new BooleanSetting("Render Text", "Show the boss bar name").setValue(true);
     public final SectionSetting colorOptions = new SectionSetting("Color");
     public final SelectSetting colorMode = new SelectSetting("Mode", "Boss bar color mode") {
         @Override
@@ -71,6 +71,15 @@ public final class BossBarHud extends RectHudModule {
 
     public static BossBarHud getInstance() {
         return INSTANCE;
+    }
+
+    @Override
+    public void setState(boolean state) {
+        if (state && !isEnabled() && !isServerLocked()) {
+            // Apply before the state-change callback saves the newly enabled module.
+            resetAutomaticPosition();
+        }
+        super.setState(state);
     }
 
     @Override

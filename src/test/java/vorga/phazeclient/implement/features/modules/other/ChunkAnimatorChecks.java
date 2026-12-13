@@ -2,14 +2,14 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.SectionPos;
+import vorga.phazeclient.implement.chunkanimator.SodiumSectionAnimBuffer;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.commons.ClassRemapper;
-import org.objectweb.asm.commons.SimpleRemapper;
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import org.objectweb.asm.tree.*;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
@@ -41,7 +41,7 @@ public final class ChunkAnimatorChecks {
         directions(harness);
         columnOffsets(harness);
         lateSections(harness);
-        shaderFallback(harness);
+        irisSections(harness);
         sodiumPayload(harness);
         disabledAndNonSpatial(harness);
         System.out.println("Chunk animation checks passed: " + checks);
@@ -51,19 +51,13 @@ public final class ChunkAnimatorChecks {
         ClassNode subject = read(SUBJECT);
         check(subject.fields.stream().noneMatch(field -> field.name.equals("playerYAtRegister")),
                 "Distance has no player-altitude reference");
-        for (String name : new String[]{"getYOffset", "writeRegionSectionYOffsets", "getRegionMagnitude"}) {
-            boolean sharedTiming = false;
-            for (AbstractInsnNode instruction : method(subject, name).instructions) {
-                if (instruction instanceof MethodInsnNode call) {
-                    sharedTiming |= call.owner.equals(SUBJECT) && call.name.equals("offsetMagnitude");
-                    check(!call.owner.equals("net/minecraft/client/MinecraftClient"),
-                            "offset calculation does not read the player's height: " + name);
-                }
-            }
-            check(sharedTiming, "all render paths use the same Duration/easing calculation: " + name);
+        for (String name : new String[]{"packVanillaVisibility", "writeRegionSectionAnimation", "columnValue"}) {
+            MethodNode path = method(subject, name);
+            check(hasCall(path, SUBJECT, name.equals("columnValue") ? "offsetMagnitude" : "columnValue"),
+                    "shared column timing and easing: " + name);
+            check(!hasCall(path, "net/minecraft/client/Minecraft", "getInstance"), "no player-height dependency: " + name);
         }
-        check(hasCall(method(subject, "writeAnimationDirectionPerSection"), SUBJECT, "writeAnimationDirection"),
-                "Sodium uses the same sign convention as vanilla and the Iris fallback");
+        check(hasCall(method(subject, "beginFrame"), SUBJECT, "writeAnimationDirection"), "one direction per frame");
         Set<String> chunkEvents = new java.util.HashSet<>();
         for (AbstractInsnNode instruction : method(subject, "<init>").instructions) {
             if (instruction instanceof FieldInsnNode field && field.owner.equals("net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientChunkEvents")) {
@@ -72,10 +66,14 @@ public final class ChunkAnimatorChecks {
         }
         check(chunkEvents.equals(Set.of("CHUNK_LOAD", "CHUNK_UNLOAD")), "column tracking remains wired to real load/unload events");
         check(hasCall(method(read("vorga/phazeclient/mixins/WorldRendererChunkAnimatorMixin"),
-                        "phaze$chunkAnimatorModelOffset"), SUBJECT, "writeAnimationDirection"),
-                "vanilla applies the shared direction to its model offset");
-        check(hasCall(method(read(MIXIN), "phaze$fallbackRegionOffset"), SUBJECT, "writeAnimationDirection"),
-                "Iris fallback applies the shared direction to its region offset");
+                "phaze$chunkAnimatorSlide"), SUBJECT, "packVanillaVisibility"), "vanilla applies packed slide");
+        String buffer = "vorga/phazeclient/implement/chunkanimator/SodiumSectionAnimBuffer";
+        MethodNode sodium = method(read(MIXIN), "phaze$updateSectionAnimation");
+        check(hasCall(sodium, SUBJECT, "writeRegionSectionAnimation") && hasCall(sodium, buffer, "setRow")
+                && hasCall(sodium, buffer, "clear") && hasCall(sodium, buffer, "flush"), "Sodium uploads and clears section rows");
+        MethodNode iris = method(read("vorga/phazeclient/implement/chunkanimator/IrisSectionAnimBinding"), "apply");
+        check(hasCall(iris, buffer, "buffer") && hasCall(iris, SUBJECT, "frameDirection"),
+                "Iris reads the same section data and frame direction");
     }
 
     private static void timing(Harness harness) throws Exception {
@@ -139,7 +137,7 @@ public final class ChunkAnimatorChecks {
                 }
                 check(harness.columns.size() == 1 && harness.columns.get(key) == START,
                         "all four section slots share one column timestamp");
-                check(!harness.pending.contains(key), "first drawable section consumes CHUNK_LOAD exactly once");
+                check(harness.pendingCount() == 0, "first drawable section consumes CHUNK_LOAD exactly once");
                 near(out[slot(3, 0, 5)], 0, "reused output clears sections that are not drawable");
 
                 now = START + 150;
@@ -157,12 +155,12 @@ public final class ChunkAnimatorChecks {
                         0, "vanilla finishes at the same Duration");
 
                 now = START + 10_000;
-                harness.columns.clear(); // Equivalent to lazy eviction after completion.
+                harness.event("EVENT_UNLOAD", key);
                 check(!harness.offsets(region, slots, out) && harness.columns.isEmpty(),
                         "frustum return after eviction cannot register or replay an animation");
                 near(harness.vanilla(new BlockPos(region.originX + 32, region.originY, region.originZ + 80)),
                         0, "vanilla frustum return cannot replay an animation either");
-                harness.pending.add(key);
+                harness.load(key);
                 check(harness.offsets(region, slots, out), "a genuine new CHUNK_LOAD can animate the same coordinates again");
                 for (int index : slots) near(out[index], 8, "fresh reload starts at full Distance again");
             }
@@ -183,21 +181,22 @@ public final class ChunkAnimatorChecks {
         check(!harness.offsets(region, new int[]{slot(7, 0, 7), slot(7, 3, 7)}, out), "both early and late sections land together");
     }
 
-    private static void shaderFallback(Harness harness) throws Exception {
+    private static void irisSections(Harness harness) throws Exception {
         for (String type : new String[]{"Bottom", "Top"}) {
             for (int height : new int[]{-64, 64, 256}) {
                 harness.configure(type);
                 Region region = new Region(128, height, -128);
                 int[] slots = {0};
-                near(harness.fallback(region, slots), 8, "Iris fallback starts at Distance");
-                long key = SectionPos.asLong(8, height >> 4, -8);
+                long key = harness.freshColumn(region, 0, 0);
+                near(harness.irisValue(region, slots), 8, "Iris starts at Distance");
+
                 now = START + 300;
-                near(harness.fallback(region, new int[]{0, 1, 2, 3}), 4, "new drawable sections do not restart a fallback region");
-                check(harness.regions.get(key) == START, "fallback region retains its initial timestamp");
+                near(harness.irisValue(region, new int[]{0, 1, 2, 3}), 4, "new drawable sections do not restart a Iris region");
+                check(harness.columns.get(key) == START, "Iris region retains its initial timestamp");
                 now = START + 600;
-                near(harness.fallback(region, slots), 0, "Iris fallback reaches home at Duration");
+                near(harness.irisValue(region, slots), 0, "Iris reaches home at Duration");
                 now = START + 10_000;
-                near(harness.fallback(region, slots), 0, "Iris fallback frustum return does not restart the region");
+                near(harness.irisValue(region, slots), 0, "Iris frustum return does not restart the region");
             }
         }
     }
@@ -211,16 +210,16 @@ public final class ChunkAnimatorChecks {
             float sign = type.equals("Bottom") ? -1 : 1;
             for (int elapsed : new int[]{0, 150, 300, 599, 600}) {
                 now = START + elapsed;
-                float[] vec4 = new float[1024];
-                Arrays.fill(vec4, 999);
-                check(harness.pack(region, slots, 1, vec4) == (elapsed < 600), "actual Sodium packer reports active payloads only before Duration");
+                float[] row = new float[256];
+                check(harness.offsets(region, slots, row) == (elapsed < 600), "Sodium row active only before Duration");
+                ByteBuffer globals = harness.globals();
+                near(globals.getFloat(12), 1, "slide mode");
                 for (int index = 0; index < 256; index++) {
                     boolean drawable = index >= slots[0] && index <= slots[3];
-                    near(vec4[index * 4], 0, "vertical entry does not shift X");
-                    near(vec4[index * 4 + 1], drawable ? sign * 8 * (1 - elapsed / 600.0F) : 0,
-                            "UBO stores magnitude times direction exactly once");
-                    near(vec4[index * 4 + 2], 0, "vertical entry does not shift Z");
-                    near(vec4[index * 4 + 3], 1, "offset payload preserves fade/scale identity");
+                    near(row[index] * globals.getFloat(0), 0, "vertical entry does not shift X");
+                    near(row[index] * globals.getFloat(4), drawable ? sign * 8 * (1 - elapsed / 600.0F) : 0,
+                            "section magnitude times direction exactly once");
+                    near(row[index] * globals.getFloat(8), 0, "vertical entry does not shift Z");
                 }
             }
         }
@@ -233,15 +232,15 @@ public final class ChunkAnimatorChecks {
             harness.configure(type);
             harness.freshColumn(region, 0, 0);
             float[] offsets = new float[256];
-            check(!harness.offsets(region, slots, offsets), "non-spatial modes do not translate sections");
+            check(harness.offsets(region, slots, offsets), "fade/scale have an active progress row");
+            ByteBuffer globals = harness.globals();
+            near(globals.getFloat(12), type.equals("Fade") ? 2 : 3, "independent mode index");
+            for (int axis = 0; axis < 3; axis++) near(globals.getFloat(axis * 4), 0, "non-spatial mode has no translation");
             near(harness.vanilla(new BlockPos(0, 64, 0)), 0, "non-spatial modes retain vanilla position");
-            float[] vec4 = new float[1024];
-            int mode = type.equals("Fade") ? 2 : 3;
-            check(harness.pack(region, slots, mode, vec4), "fade/scale keep their independent progress path");
-            near(vec4[3], 0, "fade/scale begin at zero progress");
+            for (int slot : slots) near(offsets[slot], 1, "fade/scale begin at zero progress");
             now = START + 600;
-            check(!harness.pack(region, slots, mode, vec4), "fade/scale also finish at Duration");
-            near(vec4[3], 1, "fade/scale restore full progress");
+            check(!harness.offsets(region, slots, offsets), "fade/scale finish at Duration");
+            for (int slot : slots) near(offsets[slot], 0, "fade/scale restore full progress");
         }
         harness.configure("Bottom");
         harness.freshColumn(region, 0, 0);
@@ -252,30 +251,25 @@ public final class ChunkAnimatorChecks {
         for (float value : out) near(value, 0, "disabled output clears old offsets");
         near(harness.vanilla(new BlockPos(0, 64, 0)), 0, "disabled vanilla path leaves the chunk at home");
         harness.reset.invoke(harness.subject);
-        check(harness.columns.isEmpty() && harness.regions.isEmpty() && harness.pending.isEmpty(),
+        harness.begin.invoke(harness.subject);
+        check(harness.columns.isEmpty() && harness.pendingCount() == 0,
                 "world reset clears all animation trackers");
     }
 
     /** Test-only replacement for System.currentTimeMillis in the isolated compiled animator. */
     public static long currentTimeMillis() { return now; }
 
-    /** Only the three coordinate getters used by the real CPU-side Sodium packer. */
-    public record Region(int originX, int originY, int originZ) {
-        public int getOriginX() { return originX; }
-        public int getOriginY() { return originY; }
-        public int getOriginZ() { return originZ; }
-    }
+    private record Region(int originX, int originY, int originZ) {}
 
     private static final class Harness {
         final Class<?> typeClass;
         final Object subject;
         final SelectSetting type, side, easing;
         final ValueSetting distance, duration;
-        final Map<Long, Long> columns, regions;
-        final Set<Long> pending;
-        final Method reset, magnitude, direction, sectionDirection, offsets, vanilla, fallback, pack;
-        final int[] packedSlots;
-
+        final Map<Long, Long> columns;
+        final java.util.Queue<Object> events;
+        final java.lang.reflect.Constructor<?> eventConstructor;
+        final Method reset, magnitude, direction, begin, offsets, vanilla;
         @SuppressWarnings("unchecked")
         Harness() throws Exception {
             OfflineClasses loader = new OfflineClasses();
@@ -313,45 +307,33 @@ public final class ChunkAnimatorChecks {
                 }
             }
             typeClass = loader.define(node);
+            Class<?> event = loader.define(read(SUBJECT + "$ColumnEvent"));
             subject = typeClass.getMethod("getInstance").invoke(null);
             type = (SelectSetting) typeClass.getField("animationType").get(subject);
             side = (SelectSetting) typeClass.getField("directionSide").get(subject);
             easing = (SelectSetting) typeClass.getField("easing").get(subject);
             distance = (ValueSetting) typeClass.getField("distance").get(subject);
             duration = (ValueSetting) typeClass.getField("duration").get(subject);
-            columns = (Map<Long, Long>) field(typeClass, "firstSeenMs").get(subject);
-            regions = (Map<Long, Long>) field(typeClass, "regionFirstSeenMs").get(subject);
-            pending = (Set<Long>) field(typeClass, "pendingAnimationKeys").get(subject);
+            columns = (Map<Long, Long>) field(typeClass, "columns").get(subject);
+            events = (java.util.Queue<Object>) field(typeClass, "events").get(subject);
+            eventConstructor = event.getDeclaredConstructor(int.class, long.class);
+            eventConstructor.setAccessible(true);
+            field(typeClass, "vanillaTerrainShaderPatched").setBoolean(subject, true);
             reset = typeClass.getMethod("resetTracker");
+            begin = typeClass.getMethod("beginFrame");
             magnitude = accessibleMethod(typeClass, "offsetMagnitude", int.class, long.class, long.class, Interpolation.class);
             direction = typeClass.getMethod("writeAnimationDirection", float[].class);
-            sectionDirection = typeClass.getMethod("writeAnimationDirectionPerSection", float[].class);
-            offsets = typeClass.getMethod("writeRegionSectionYOffsets", int.class, int.class, int.class, int[].class, int.class, float[].class);
-            vanilla = typeClass.getMethod("getYOffset", BlockPos.class);
-            fallback = typeClass.getMethod("getRegionMagnitude", int.class, int.class, int.class, int[].class, int.class);
-
-            // Run the compiled CPU packer, not a hand-written copy of its math.
-            // Strip only GL hooks and replace RenderRegion with the coordinate fixture.
-            ClassNode packer = read(MIXIN);
-            packer.methods.removeIf(method -> !Set.of("phaze$fillIdentity", "phaze$packAnimData").contains(method.name));
-            packer.fields.removeIf(field -> !Set.of("PHAZE$DIR", "PHAZE$SLOT_BUFFER", "PHAZE$SCALAR_SCRATCH").contains(field.name));
-            packer.visibleAnnotations = packer.invisibleAnnotations = null;
-            MethodNode init = new MethodNode(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
-            for (FieldNode array : packer.fields) {
-                init.instructions.add(new IntInsnNode(Opcodes.SIPUSH, array.name.equals("PHAZE$DIR") ? 3 : 256));
-                init.instructions.add(new IntInsnNode(Opcodes.NEWARRAY, array.desc.equals("[I") ? Opcodes.T_INT : Opcodes.T_FLOAT));
-                init.instructions.add(new FieldInsnNode(Opcodes.PUTSTATIC, MIXIN, array.name, array.desc));
-            }
-            init.instructions.add(new InsnNode(Opcodes.RETURN));
-            packer.methods.add(init);
-            ClassNode remapped = new ClassNode();
-            packer.accept(new ClassRemapper(remapped, new SimpleRemapper(Map.of(
-                    MIXIN, CHECKS + "OfflinePacker",
-                    "net/caffeinemc/mods/sodium/client/render/chunk/region/RenderRegion", CHECKS + "$Region"))));
-            Class<?> packerClass = loader.define(remapped);
-            pack = accessibleMethod(packerClass, "phaze$packAnimData", typeClass, Region.class, int.class, int.class, float[].class);
-            packedSlots = (int[]) field(packerClass, "PHAZE$SLOT_BUFFER").get(null);
+            offsets = typeClass.getMethod("writeRegionSectionAnimation", int.class, int.class, int[].class, int.class, float[].class);
+            vanilla = typeClass.getMethod("packVanillaVisibility", BlockPos.class, float.class);
         }
+
+        int pendingCount() throws Exception { return field(typeClass, "pendingCount").getInt(subject); }
+
+        void event(String name, long key) throws Exception {
+            events.add(eventConstructor.newInstance(field(typeClass, name).getInt(null), key));
+        }
+
+        void load(long key) throws Exception { event("EVENT_LOAD", key); }
 
         void configure(String animation) throws Exception {
             reset.invoke(subject);
@@ -365,9 +347,9 @@ public final class ChunkAnimatorChecks {
 
         void enabled(boolean enabled) throws Exception { typeClass.getField("state").setBoolean(subject, enabled); }
 
-        long freshColumn(Region region, int x, int z) {
-            long key = ChunkPos.asLong((region.originX >> 4) + x, (region.originZ >> 4) + z);
-            pending.add(key);
+        long freshColumn(Region region, int x, int z) throws Exception {
+            long key = ChunkPos.pack((region.originX >> 4) + x, (region.originZ >> 4) + z);
+            load(key);
             return key;
         }
 
@@ -377,23 +359,42 @@ public final class ChunkAnimatorChecks {
 
         float[] direction(boolean perSection) throws Exception {
             float[] out = {99, 99, 99};
-            (perSection ? sectionDirection : direction).invoke(subject, (Object) out);
+            if (perSection) {
+                begin.invoke(subject);
+                return (float[]) typeClass.getMethod("frameDirection").invoke(subject);
+            }
+            direction.invoke(subject, (Object) out);
             return out;
         }
 
+        ByteBuffer globals() throws Exception {
+            ByteBuffer buffer = ByteBuffer.allocate(16);
+            typeClass.getMethod("putGlobals", ByteBuffer.class).invoke(subject, buffer);
+            return buffer;
+        }
+
         boolean offsets(Region region, int[] slots, float[] out) throws Exception {
-            return (boolean) offsets.invoke(subject, region.originX, region.originY, region.originZ, slots, slots.length, out);
+            begin.invoke(subject);
+            boolean active = (boolean) offsets.invoke(subject, region.originX, region.originZ, slots, slots.length, out);
+            // Check the actual CPU mirror before GPU upload, including clearing a reused row.
+            SodiumSectionAnimBuffer.setRow(1, active ? out : null);
+            FloatBuffer mirror = (FloatBuffer) field(SodiumSectionAnimBuffer.class, "floats").get(null);
+            mirror.get(256, out, 0, 256);
+            return active;
         }
 
-        float vanilla(BlockPos position) throws Exception { return (float) vanilla.invoke(subject, position); }
-
-        float fallback(Region region, int[] slots) throws Exception {
-            return (float) fallback.invoke(subject, region.originX, region.originY, region.originZ, slots, slots.length);
+        float vanilla(BlockPos position) throws Exception {
+            begin.invoke(subject);
+            float packed = (float) vanilla.invoke(subject, position, 0.5F);
+            near(packed % 2, 0.5F, "vanilla visibility retained");
+            return (packed - 0.5F) / 512;
         }
 
-        boolean pack(Region region, int[] slots, int mode, float[] vec4) throws Exception {
-            System.arraycopy(slots, 0, packedSlots, 0, slots.length);
-            return (boolean) pack.invoke(null, subject, region, slots.length, mode, vec4);
+        float irisValue(Region region, int[] slots) throws Exception {
+            float[] row = new float[256];
+            offsets(region, slots, row);
+            for (int slot : slots) near(row[slot], row[slots[0]], "Iris sections share column time");
+            return row[slots[0]];
         }
     }
 

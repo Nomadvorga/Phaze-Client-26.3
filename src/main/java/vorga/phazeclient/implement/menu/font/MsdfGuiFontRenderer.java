@@ -150,6 +150,7 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
 
     private void gradient(PoseStack matrix, String text, double x, double y, int start, int end,
                           boolean animated, double waveLength, double speed) {
+        if (animated) vorga.phazeclient.api.system.animation.FrameRepaint.now();
         GuiTextLayout layout = layout(text);
         double time = System.currentTimeMillis() / 1000.0;
         for (int i = 0; i < layout.glyphs.size(); i++) {

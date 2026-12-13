@@ -1,5 +1,7 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import vorga.phazeclient.base.util.PhazeAnnouncements;
+import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -202,8 +204,8 @@ public final class Binds extends Module {
                 // bind didn't fire instead of silent failure.
                 if (mc.player != null) {
                     mc.player.sendSystemMessage(
-                            Component.literal("[Phaze Binds] failed: " + t.getMessage())
-                                    .withStyle(ChatFormatting.RED)
+                            PhazeAnnouncements.systemMessage(Component.literal(Lang.t("alert.binds.failed") + t.getMessage())
+                                    .withStyle(ChatFormatting.RED))
                     );
                 }
             }

@@ -2,7 +2,7 @@ package vorga.phazeclient.implement.menu;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.DeltaTracker;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
@@ -27,8 +27,8 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
-        Screen saved = context.computeOnClient(client -> client.screen);
+        context.waitFor(client -> client.gui.overlay() == null);
+        Screen saved = context.computeOnClient(client -> client.gui.screen());
         try {
             context.runOnClient(client -> {
                 MenuScreen.INSTANCE.openGui();
@@ -50,7 +50,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
 
             context.runOnClient(client -> {
                 MenuScreen.INSTANCE.closeMessengerView();
-                client.setScreen(new MainMenuScreen());
+                client.gui.setScreen(new MainMenuScreen());
             });
             context.waitTicks(10);
             context.runOnClient(client -> bench(client, "main menu"));
@@ -58,7 +58,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
             context.runOnClient(client -> {
                 BatchedRectangle.setEnabled(true);
                 MenuScreen.INSTANCE.closeModuleDetail();
-                client.setScreen(saved);
+                client.gui.setScreen(saved);
             });
         }
         System.out.println("GUI render benchmark finished");
@@ -94,7 +94,11 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
     private static NativeImage capture(Minecraft client, boolean batched) {
         // Menu blur blends across frames; settle it in this mode before reading pixels.
         for (int i = 0; i < 10; i++) frame(client, batched);
-        return Screenshot.takeScreenshot(client.getMainRenderTarget());
+        CompletableFuture<NativeImage> result = new CompletableFuture<>();
+        Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), result::complete);
+        for (int i = 0; !result.isDone() && i < 60; i++) frame(client, batched);
+        if (!result.isDone()) throw new AssertionError("Screenshot readback timed out");
+        return result.join();
     }
 
     /**
@@ -174,7 +178,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
         BatchedRectangle.setEnabled(batched);
         GL11C.glFinish();
         long start = System.nanoTime();
-        client.gameRenderer.render(DeltaTracker.ZERO, true);
+        client.renderFrame(true);
         long submitted = System.nanoTime();
         GL11C.glFinish();
         return new long[]{submitted - start, System.nanoTime() - start};

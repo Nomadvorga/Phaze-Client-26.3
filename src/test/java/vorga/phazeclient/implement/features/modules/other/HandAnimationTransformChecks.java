@@ -24,12 +24,14 @@ public final class HandAnimationTransformChecks {
         for (float equip : new float[]{0, 0.35F, 1}) {
             for (float progress : PROGRESS) {
                 PoseStack right = new PoseStack();
-                OldAnimations.renderOldSwing(right, HumanoidArm.RIGHT, 1, progress, equip);
+                equip(right, 1, equip);
+                OldAnimations.renderOldSwing(right, 1, progress);
                 matrixEquals(right.last().pose(), referenceSwing(1, progress, equip),
                         "right-hand swing matches the 1.8 curve at " + progress);
 
                 PoseStack left = new PoseStack();
-                OldAnimations.renderOldSwing(left, HumanoidArm.LEFT, -1, progress, equip);
+                equip(left, -1, equip);
+                OldAnimations.renderOldSwing(left, -1, progress);
                 matrixEquals(left.last().pose(), referenceSwing(-1, progress, equip),
                         "left-hand swing matches the 1.8 curve at " + progress);
                 Matrix4f mirrored = new Matrix4f().scaling(-1, 1, 1)
@@ -40,7 +42,8 @@ public final class HandAnimationTransformChecks {
                 for (HumanoidArm arm : HumanoidArm.values()) {
                     int sign = arm == HumanoidArm.RIGHT ? 1 : -1;
                     PoseStack matrices = new PoseStack();
-                    OldAnimations.renderOldSwing(matrices, arm, sign, progress, equip);
+                    equip(matrices, sign, equip);
+                    OldAnimations.renderOldSwing(matrices, sign, progress);
                     matrixEquals(matrices.last().pose(),
                             new Matrix4f().translation(sign * 0.56F, -0.52F - equip * 0.6F, -0.72F),
                             "swing endpoints match vanilla idle/equip pose without a 45-degree jump");
@@ -124,12 +127,12 @@ public final class HandAnimationTransformChecks {
                                         HumanoidArm renderedArm, int armSign, float progress,
                                         boolean blocking, float z, float scale) {
         PoseStack baseline = cameraMatrices();
-        renderPose(baseline, renderedArm, armSign, progress, blocking);
+        renderPose(baseline, armSign, progress, blocking);
         PoseStack actual = cameraMatrices();
         Matrix4f camera = new Matrix4f(actual.last().pose());
         actual.pushPose();
         hand.applyHandOffset(actual, mainHand, mainArm);
-        renderPose(actual, renderedArm, armSign, progress, blocking);
+        renderPose(actual, armSign, progress, blocking);
         hand.applyHandScale(actual, mainHand);
 
         float xSign = mainArm == HumanoidArm.RIGHT ? 1 : -1;
@@ -150,16 +153,22 @@ public final class HandAnimationTransformChecks {
 
     private static PoseStack cameraMatrices() {
         PoseStack matrices = new PoseStack();
-        matrices.mulPose(Axis.XP.rotationDegrees(13));
-        matrices.mulPose(Axis.YP.rotationDegrees(-9));
+        matrices.rotateDegrees(Axis.XP, 13);
+        matrices.rotateDegrees(Axis.YP, -9);
         return matrices;
     }
 
-    private static void renderPose(PoseStack matrices, HumanoidArm arm, int sign, float progress, boolean blocking) {
+    // The 26.3 renderer applies the base hand position before the swing hook.
+    private static void equip(PoseStack matrices, int sign, float progress) {
+        matrices.translate(sign * 0.56F, -0.52F - progress * 0.6F, -0.72F);
+    }
+
+    private static void renderPose(PoseStack matrices, int sign, float progress, boolean blocking) {
+        equip(matrices, sign, 0.35F);
         if (blocking) {
-            OldAnimations.renderSwordBlock(matrices, arm, sign, 0.35F, progress);
+            OldAnimations.renderSwordBlock(matrices, sign, progress);
         } else {
-            OldAnimations.renderOldSwing(matrices, arm, sign, progress, 0.35F);
+            OldAnimations.renderOldSwing(matrices, sign, progress);
         }
     }
 

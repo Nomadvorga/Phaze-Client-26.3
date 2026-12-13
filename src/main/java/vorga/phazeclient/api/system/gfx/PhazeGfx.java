@@ -119,6 +119,10 @@ public final class PhazeGfx {
         return previous;
     }
 
+    static boolean recordingInto(List<PhazeCommand> commands) {
+        return recording == commands;
+    }
+
     public static boolean isRecording() {
         return recording != null;
     }

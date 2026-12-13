@@ -9,7 +9,6 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import vorga.phazeclient.api.feature.module.setting.Setting;
-import vorga.phazeclient.api.system.hud.BossBarColorContext;
 import vorga.phazeclient.base.util.Lang;
 
 import java.io.InputStream;
@@ -41,7 +40,7 @@ public final class BossBarChecks {
         check(module.mainSection.isFullWidth() && module.colorOptions.isFullWidth(), "section dividers span both columns");
         check(!module.renderHealth.isFullWidth() && !module.renderText.isFullWidth(), "health and text share one row");
         check(Boolean.TRUE.equals(module.renderHealth.getDefaultValue())
-                && Boolean.FALSE.equals(module.renderText.getDefaultValue()), "health on, text off by default");
+                && Boolean.TRUE.equals(module.renderText.getDefaultValue()), "health and text on by default");
         check(module.colorMode.getList().equals(List.of("Custom", "Rainbow"))
                 && module.colorMode.isSelected("Custom"), "arrow selector defaults to Custom");
         check(module.fillColor.getDefaultColor() == 0xFFAA55FF && module.fillColor.isPopupRow()
@@ -117,27 +116,18 @@ public final class BossBarChecks {
     }
 
     private static void tintScope() {
-        int saved = BossBarColorContext.setTint(0xFFFFFFFF);
+        BossBarHud module = BossBarHud.getInstance();
         try {
-            for (int color : new int[]{0, 0xFFFFFFFF, 0x80FFFFFF, 0xFF123456, 0x4060A0E0}) {
-                check(BossBarColorContext.applyTint(color) == color, "outside progress scope the vertex color is unchanged");
-                for (int tint : new int[]{0xFFFFFFFF, 0xFFFF0000, 0xFFAA55FF, 0x80402010, 0}) {
-                    int previous = BossBarColorContext.setTint(tint);
-                    int result = BossBarColorContext.applyTint(color);
-                    for (int shift : new int[]{24, 16, 8, 0}) {
-                        check(((result >>> shift) & 255) == ((color >>> shift) & 255) * ((tint >>> shift) & 255) / 255,
-                                "tint multiplies each existing channel rather than overwriting another mod's color");
-                    }
-                    int nested = BossBarColorContext.setTint(0xFF00FF00);
-                    check(BossBarColorContext.applyTint(0xFFFFFFFF) == 0xFF00FF00, "nested scope has its own color");
-                    BossBarColorContext.setTint(nested);
-                    check(BossBarColorContext.applyTint(color) == result, "nested scope restores its caller's tint");
-                    BossBarColorContext.setTint(previous);
-                    check(BossBarColorContext.applyTint(color) == color, "background, text and later GUI vertices remain untouched");
-                }
+            for (int tint : new int[]{0xFFFFFFFF, 0xFFFF0000, 0xFFAA55FF, 0x80402010, 0}) {
+                module.fillColor.setColor(tint);
+                module.beginFrame(System.nanoTime());
+                check(module.getActiveFillColor() == (tint | 0xFF000000), "progress color is opaque and frame-local");
+                module.fillColor.setColor(0xFF00FF00);
+                check(module.getActiveFillColor() == (tint | 0xFF000000), "settings changes cannot recolor extracted sprites");
             }
         } finally {
-            BossBarColorContext.setTint(saved);
+            module.fillColor.reset();
+            module.beginFrame(System.nanoTime());
         }
     }
 
@@ -254,30 +244,31 @@ public final class BossBarChecks {
         check(hasAnnotation(render, "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;"), "vanilla render is wrapped, not replaced or cancelled");
         check(calls(render).stream().filter(call -> call.owner.equals("com/llamalad7/mixinextras/injector/wrapoperation/Operation")
                 && call.name.equals("call")).count() == 2, "enabled and disabled branches both delegate to the original hook chain");
-        check(!render.tryCatchBlocks.isEmpty() && calls(render).stream().filter(call -> call.name.equals("pop")).count() == 2,
+        check(!render.tryCatchBlocks.isEmpty() && calls(render).stream().filter(call -> call.name.equals("popPose")).count() == 2,
                 "matrix restoration is protected by finally, including foreign cancellation/exception paths");
         MethodNode tint = method(mixin, "phaze$tintProgress");
-        check(!tint.tryCatchBlocks.isEmpty() && calls(tint).stream().filter(call -> call.name.equals("setTint")).count() == 3,
-                "progress tint is restored on every exit path");
+        check(calls(tint).stream().anyMatch(c -> c.name.equals("getActiveFillColor"))
+                && calls(tint).stream().anyMatch(c -> c.name.equals("blitSprite") && c.desc.endsWith(";IIIIIIIII)V"))
+                && calls(tint).stream().noneMatch(c -> c.name.equals("setShaderColor")), "tint belongs only to the progress sprite");
         MethodNode preview = method(mixin, "phaze$renderPreview");
         check(calls(preview).stream().noneMatch(call -> call.owner.equals("java/util/Map") && call.name.equals("put")),
                 "editor preview never inserts fake events into the real map");
         check(calls(preview).stream().anyMatch(call -> call.name.equals("phaze$renderBossBar")), "preview delegates to the private vanilla renderer through an invoker");
-        ClassNode vanilla = readClass("net/minecraft/client/gui/hud/BossBarHud");
-        check(vanilla.methods.stream().anyMatch(m -> m.name.equals("renderBossBar")
-                        && m.desc.equals("(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/entity/boss/BossBar;)V")
+        ClassNode vanilla = readClass("net/minecraft/client/gui/components/BossHealthOverlay");
+        check(vanilla.methods.stream().anyMatch(m -> m.name.equals("extractBar")
+                        && m.desc.equals("(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IILnet/minecraft/world/BossEvent;)V")
                         && (m.access & Opcodes.ACC_PRIVATE) != 0), "preview invoker matches the real private vanilla overload");
-        ClassNode context = readClass("net/minecraft/client/gui/DrawContext");
-        check(context.methods.stream().anyMatch(m -> m.name.equals("drawTexturedQuad")
-                && m.desc.equals("(Ljava/util/function/Function;Lnet/minecraft/util/Identifier;IIIIFFFFI)V")), "vertex tint targets the exact 1.21.4 signature");
+        ClassNode context = readClass("net/minecraft/client/gui/GuiGraphicsExtractor");
+        check(context.methods.stream().anyMatch(m -> m.name.equals("blitSprite")
+                && m.desc.equals("(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIIII)V")), "vertex tint targets the exact 26.3 signature");
         for (MethodNode hot : readClass("vorga/phazeclient/implement/features/modules/hud/BossBarHud").methods) {
             if (!List.of("beginFrame", "shouldRefreshExordium", "applyTransform", "updateLayout").contains(hot.name)) continue;
             check(calls(hot).stream().noneMatch(call -> call.owner.contains("NativeImage") || call.owner.contains("Framebuffer")
                     || call.name.equals("registerTexture") || call.owner.startsWith("java/io/")), "hot path neither rebuilds textures nor creates framebuffers nor does I/O");
         }
-        ClassNode inGame = readClass("net/minecraft/client/gui/hud/InGameHud");
-        check(calls(method(inGame, "method_55808")).stream().anyMatch(call -> call.owner.equals(vanilla.name)
-                && call.name.equals("render")), "NoRender suppression matches Exordium's actual vanilla layer");
+        ClassNode inGame = readClass("net/minecraft/client/gui/Hud");
+        check(inGame.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(call -> call.owner.equals(vanilla.name)
+                && call.name.equals("extractRenderState")), "NoRender suppression matches Exordium's actual vanilla layer");
     }
 
     private static void setField(Object object, String name, Object value) throws Exception {

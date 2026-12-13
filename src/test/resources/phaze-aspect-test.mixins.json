@@ -1,0 +1,6 @@
+{
+  "required": true,
+  "package": "vorga.phazeclient.mixins.test",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["AspectVisibilityTestMixin"]
+}

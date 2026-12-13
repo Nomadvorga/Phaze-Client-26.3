@@ -35,6 +35,8 @@ import vorga.phazeclient.implement.features.modules.other.BlockOverlay;
 import vorga.phazeclient.implement.features.modules.other.HitRange;
 import vorga.phazeclient.implement.hitrange.HitRangeCircleRenderer;
 import vorga.phazeclient.implement.hud.NametagWorldRenderer;
+import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 
 /**
  * Consolidated mixin for {@link LevelRenderer}, merging:
@@ -54,6 +56,20 @@ import vorga.phazeclient.implement.hud.NametagWorldRenderer;
  */
 @Mixin(LevelRenderer.class)
 public abstract class WorldRendererMixin {
+    @WrapMethod(method = "submitEntities(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V", require = 1)
+    private void phaze$worldCosmetics(PoseStack matrices, LevelRenderState frame, SubmitNodeCollector output,
+                                      Operation<Void> original) {
+        var camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        var view = frame.cameraRenderState;
+        CosmeticsRenderer.beginWorldFrame(view.viewRotationMatrix, view.projectionMatrix, camera, frame.worldPartialTicks);
+        try {
+            original.call(matrices, frame, output);
+            CosmeticsRenderer.renderWorldCosmetics(matrices, output, camera, frame.worldPartialTicks);
+        } finally {
+            CosmeticsRenderer.endWorldFrame();
+        }
+    }
+
     private static final String PHAZE_SUBMIT_HIT_OUTLINE =
             "Lnet/minecraft/client/renderer/LevelRenderer;submitHitOutline(Lcom/mojang/blaze3d/vertex/PoseStack;"
                     + "Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/rendertype/RenderType;"

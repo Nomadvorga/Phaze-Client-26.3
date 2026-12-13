@@ -19,7 +19,7 @@ import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Pose;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3x2fc;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
@@ -50,7 +50,9 @@ public record CosmeticsPreviewPicture(
         float scale,
         Matrix3x2fc pose,
         @Nullable ScreenRectangle scissorArea,
-        @Nullable ScreenRectangle bounds
+        @Nullable ScreenRectangle bounds,
+        boolean hideEquipped,
+        ItemStack heldItem
 ) implements PictureInPictureRenderState {
 
     public static final class Renderer extends PictureInPictureRenderer<CosmeticsPreviewPicture> {
@@ -61,6 +63,11 @@ public record CosmeticsPreviewPicture(
         private final EntityRenderDispatcher dispatcher;
         private String drawnSelection;
         private float drawnYaw;
+        private final Quaternionf drawnRotation = new Quaternionf();
+        private float drawnScale, drawnFeetX, drawnFeetY;
+        private boolean drawnHidden;
+        private ItemStack drawnItem = ItemStack.EMPTY;
+        private int drawnPlayerId;
         private long drawnAtNs;
 
         public Renderer(Minecraft client) {
@@ -75,6 +82,10 @@ public record CosmeticsPreviewPicture(
         @Override
         protected boolean textureIsReadyToBlit(CosmeticsPreviewPicture picture) {
             return picture.selection().equalsIgnoreCase(drawnSelection)
+                    && picture.player().getId() == drawnPlayerId
+                    && drawnRotation.equals(picture.rotation())
+                    && picture.scale() == drawnScale && picture.feetX() == drawnFeetX && picture.feetY() == drawnFeetY
+                    && picture.hideEquipped() == drawnHidden && ItemStack.matches(drawnItem, picture.heldItem())
                     && Float.floatToIntBits(picture.yaw()) == Float.floatToIntBits(drawnYaw)
                     && System.nanoTime() - drawnAtNs < REFRESH_NS;
         }
@@ -82,6 +93,13 @@ public record CosmeticsPreviewPicture(
         @Override
         protected void renderToTexture(CosmeticsPreviewPicture picture, PoseStack poseStack, SubmitNodeCollector collector) {
             drawnSelection = picture.selection();
+            drawnPlayerId = picture.player().getId();
+            drawnRotation.set(picture.rotation());
+            drawnScale = picture.scale();
+            drawnFeetX = picture.feetX();
+            drawnFeetY = picture.feetY();
+            drawnHidden = picture.hideEquipped();
+            if (!ItemStack.matches(drawnItem, picture.heldItem())) drawnItem = picture.heldItem().copy();
             drawnYaw = picture.yaw();
             drawnAtNs = System.nanoTime();
             Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ENTITY_IN_UI);
@@ -90,22 +108,18 @@ public record CosmeticsPreviewPicture(
             CameraRenderState camera = new CameraRenderState();
             camera.orientation = new Quaternionf().rotateY((float) Math.PI);
             EntityRenderState state = extract(picture);
-            CosmeticsRenderer.renderPreview(picture.selection(), picture.alpha(), picture.yaw(), () ->
+            CosmeticsRenderer.renderPreview(picture.selection(), 1, picture.yaw(), picture.hideEquipped(), false, picture.heldItem(), () ->
                     dispatcher.submit(state, camera, 0.0, 0.0, 0.0, poseStack, collector));
         }
 
         private EntityRenderState extract(CosmeticsPreviewPicture picture) {
             LocalPlayer player = picture.player();
             EntityRenderState[] extracted = new EntityRenderState[1];
-            Pose previousPose = player.getPose();
-            try {
-                player.setPose(Pose.STANDING);
-                CosmeticsRenderer.renderPreview(picture.selection(), picture.alpha(), picture.yaw(), () ->
-                        extracted[0] = dispatcher.extractEntity(player, 1.0F));
-            } finally {
-                player.setPose(previousPose);
-            }
+            CosmeticsRenderer.renderPreview(picture.selection(), 1, picture.yaw(), picture.hideEquipped(), false,
+                    picture.heldItem(), () -> extracted[0] = dispatcher.extractEntity(player, 1.0F));
             EntityRenderState state = extracted[0];
+            state.nameTag = null;
+            state.nameTagAttachment = null;
             state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
             state.shadowPieces.clear();
             state.outlineColor = 0;

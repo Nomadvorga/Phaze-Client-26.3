@@ -95,7 +95,7 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
             }
             try (var overridden = client.getResourceManager().getResource(Identifier.withDefaultNamespace("textures/item/bucket.png")).orElseThrow().open();
                  var active = NativeImage.read(overridden);
-                 var base = client.getVanillaPackResources().getResource(PackType.CLIENT_RESOURCES,
+                 var base = client.getVanillaPackResources().fullResources().getResource(PackType.CLIENT_RESOURCES,
                          Identifier.withDefaultNamespace("textures/item/bucket.png")).get();
                  var vanilla = NativeImage.read(base);
                  var data = PackPreviewAssets.load(client, "file/preview-fixture")) {
@@ -115,9 +115,19 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
             decoding = CompletableFuture.supplyAsync(() -> request.decode(() -> false));
             PackOrganizer.getInstance().setStateSilent(true);
             PackOrganizer.getInstance().packPreviews.setValue(true);
-            client.setScreen(new PackSelectionScreen(client.getResourcePackRepository(), manager -> {}, client.getResourcePackDirectory(), Component.literal("Pack Preview Test")));
-            PackSelectionScreen screen = (PackSelectionScreen) client.screen;
+            PackOrganizer.getInstance().searchBar.setValue(false);
+            try {
+                var hidden = new PackSelectionScreen(client.getResourcePackRepository(), manager -> {}, client.getResourcePackDirectory(), Component.literal("Hidden Search Test"));
+                client.gui.setScreen(hidden);
+                var disabled = search(hidden);
+                check(!disabled.visible && !disabled.active && !disabled.isFocused(), "hidden search cannot take input");
+            } finally {
+                PackOrganizer.getInstance().searchBar.setValue(true);
+            }
+            client.gui.setScreen(new PackSelectionScreen(client.getResourcePackRepository(), manager -> {}, client.getResourcePackDirectory(), Component.literal("Pack Preview Test")));
+            PackSelectionScreen screen = (PackSelectionScreen) client.gui.screen();
             var field = search(screen);
+            check(field.visible && field.active, "search bar is shown when enabled");
             int original = entries(screen);
             check(original >= 3, "screen has fixture packs and vanilla");
             field.setValue("no-such-pack-13579");
@@ -130,10 +140,10 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
             check(entries(screen) == 1, "case-insensitive file matching");
         });
         checkIncrementalUploads(context);
-        context.waitFor(client -> client.getOverlay() == null);
+        context.waitFor(client -> client.gui.overlay() == null);
         context.waitTicks(3);
         double[] cursor = context.computeOnClient(client -> {
-            PackSelectionScreen screen = (PackSelectionScreen) client.screen;
+            PackSelectionScreen screen = (PackSelectionScreen) client.gui.screen();
             TransferableSelectionList list = screen.children().stream().filter(TransferableSelectionList.class::isInstance)
                     .map(TransferableSelectionList.class::cast).filter(widget -> !widget.children().isEmpty()).findFirst().orElseThrow();
             double factor = client.getWindow().getGuiScale();
@@ -153,7 +163,7 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
         System.out.println("Pack preview cycled screenshot: " + context.takeScreenshot("pack-preview-async-cycled"));
         context.runOnClient(client -> {
             PackPreviewAssets.Data preview = cachedPreview("file/preview-fixture");
-            client.setScreen(new TitleScreen());
+            client.gui.setScreen(new TitleScreen());
             check(preview.isClosed(), "leaving the screen releases the actual cached textures");
         });
         System.out.println("Pack preview client smoke PASSED");
@@ -277,7 +287,8 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
 
     private static int entries(PackSelectionScreen screen) {
         return screen.children().stream().filter(TransferableSelectionList.class::isInstance).map(TransferableSelectionList.class::cast)
-                .mapToInt(list -> list.children().size()).sum();
+                .flatMap(list -> list.children().stream()).filter(TransferableSelectionList.PackEntry.class::isInstance)
+                .mapToInt(entry -> 1).sum();
     }
 
     private static void image(Path pack, String path, int width, int height, int color) throws Exception {

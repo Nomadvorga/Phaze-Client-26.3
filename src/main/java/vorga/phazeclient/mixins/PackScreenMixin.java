@@ -39,6 +39,20 @@ public abstract class PackScreenMixin extends Screen {
     @Inject(method = "init", at = @At("TAIL"))
     private void phaze$clearPackPreviews(CallbackInfo ci) {
         PackPreviewRenderer.clear(this.minecraft);
+        PackOrganizer module = PackOrganizer.getInstance();
+        if (search != null && module != null && module.isEnabled() && !module.searchBar.isValue()) {
+            search.setValue("");
+            search.visible = false;
+            search.active = false;
+        }
+    }
+
+    @Inject(method = "setInitialFocus()V", at = @At("HEAD"), cancellable = true)
+    private void phaze$skipHiddenSearch(CallbackInfo ci) {
+        if (search != null && !search.visible) {
+            super.setInitialFocus();
+            ci.cancel();
+        }
     }
 
     @Inject(method = "reload", at = @At("HEAD"))

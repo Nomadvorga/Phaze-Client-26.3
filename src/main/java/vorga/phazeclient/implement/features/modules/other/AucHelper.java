@@ -1,5 +1,8 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import vorga.phazeclient.base.util.PhazeAnnouncements;
+import net.minecraft.ChatFormatting;
+import vorga.phazeclient.base.util.Lang;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -101,7 +104,8 @@ public final class AucHelper extends Module {
 
         ItemStack stack = mc.player.getMainHandItem();
         if (stack == null || stack.isEmpty()) {
-            mc.player.sendOverlayMessage(Component.literal("§c[Auc Helper] hand is empty"));
+            mc.player.sendOverlayMessage(PhazeAnnouncements.systemMessage(
+                    Component.literal(Lang.t("alert.auction.empty_hand")).withStyle(ChatFormatting.RED)));
             return;
         }
 

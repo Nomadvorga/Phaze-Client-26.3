@@ -194,6 +194,6 @@ public abstract class MinecraftClientMixin {
 
     @Inject(method = "createTitle", at = @At("HEAD"), cancellable = true)
     private void phaze$windowTitle(CallbackInfoReturnable<String> cir) {
-        cir.setReturnValue("Phaze Client* 1.21.4");
+        cir.setReturnValue("Phaze Client* " + net.minecraft.SharedConstants.getCurrentVersion().name());
     }
 }

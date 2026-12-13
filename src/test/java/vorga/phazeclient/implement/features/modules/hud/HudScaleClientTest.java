@@ -3,7 +3,6 @@ package vorga.phazeclient.implement.features.modules.hud;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
@@ -27,7 +26,7 @@ import java.util.function.Consumer;
 public final class HudScaleClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
+        context.waitFor(client -> client.gui.overlay() == null);
         SavedState saved = context.computeOnClient(client -> {
             check(System.getProperty("fabric.client.gametest") != null && client.level == null
                             && client.gameDirectory.toPath().toAbsolutePath().normalize().getParent().getFileName()
@@ -52,7 +51,7 @@ public final class HudScaleClientTest implements FabricClientGameTest {
                     }
                 }
                 HudOptimizer.getInstance().setStateSilent(false);
-                client.options.hideGui = false;
+                if (client.gui.hud.isHidden()) client.gui.hud.toggle();
                 client.options.pauseOnLostFocus = false;
                 client.options.guiScale().set(2);
                 client.options.renderDistance().set(2);
@@ -63,7 +62,7 @@ public final class HudScaleClientTest implements FabricClientGameTest {
                 creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
                 creator.setDifficulty(Difficulty.PEACEFUL);
             }).create();
-            world.getClientWorld().waitForChunksRender();
+            world.getConnection().waitForChunksRender();
             world.getServer().runOnServer(server -> {
                 var player = server.getPlayerList().getPlayers().getFirst();
                 player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
@@ -77,11 +76,11 @@ public final class HudScaleClientTest implements FabricClientGameTest {
                 }
                 player.containerMenu.broadcastChanges();
             });
-            context.waitFor(client -> client.player != null && client.getOverlay() == null
+            context.waitFor(client -> client.player != null && client.gui.overlay() == null
                     && client.player.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET)
                     && client.player.getInventory().getItem(9).is(Items.DIAMOND));
             context.runOnClient(client -> {
-                client.setScreen(null);
+                client.gui.setScreen(null);
                 var armor = ArmorHud.getInstance();
                 armor.setHudScale(8);
                 check(armor.getHudScale() == 3 && armor.getRenderHudScale() == 6,
@@ -116,7 +115,7 @@ public final class HudScaleClientTest implements FabricClientGameTest {
             screenshot(context, "hud-3x-scoreboard");
         } finally {
             try {
-                context.runOnClient(client -> client.setScreen(null));
+                context.runOnClient(client -> client.gui.setScreen(null));
                 if (world != null) world.close();
             } finally {
                 context.getInput().resizeWindow(saved.width(), saved.height());
@@ -136,7 +135,7 @@ public final class HudScaleClientTest implements FabricClientGameTest {
 
     private static void screenshot(ClientGameTestContext context, String name) {
         context.runOnClient(client -> {
-            for (int i = 0; i < 5; i++) client.gameRenderer.render(DeltaTracker.ZERO, true);
+            for (int i = 0; i < 5; i++) client.renderFrame(true);
         });
         System.out.println("HUD 3x screenshot: " + context.takeScreenshot(name));
     }
@@ -173,9 +172,9 @@ public final class HudScaleClientTest implements FabricClientGameTest {
             for (Module module : Main.getInstance().getModuleProvider().getModules()) {
                 if (module instanceof RectHudModule || module instanceof ArmorHud) huds.add(SavedHud.capture(module));
             }
-            return new SavedState(client.screen, client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight(),
+            return new SavedState(client.gui.screen(), client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight(),
                     client.options.guiScale().get(), client.options.renderDistance().get(),
-                    client.options.hideGui, client.options.pauseOnLostFocus, HudOptimizer.getInstance().state, huds,
+                    client.gui.hud.isHidden(), client.options.pauseOnLostFocus, HudOptimizer.getInstance().state, huds,
                     listener(Setting.class, "globalChangeListener"), listener(Module.class, "globalStateChangeListener"));
         }
 
@@ -185,9 +184,9 @@ public final class HudScaleClientTest implements FabricClientGameTest {
                 HudOptimizer.getInstance().setStateSilent(optimizer);
                 client.options.guiScale().set(guiScale);
                 client.options.renderDistance().set(viewDistance);
-                client.options.hideGui = hidden;
+                if (client.gui.hud.isHidden() != hidden) client.gui.hud.toggle();
                 client.options.pauseOnLostFocus = pauseOnLostFocus;
-                client.setScreen(screen);
+                client.gui.setScreen(screen);
             } finally {
                 Setting.setGlobalChangeListener(settings);
                 Module.setGlobalStateChangeListener(modules);

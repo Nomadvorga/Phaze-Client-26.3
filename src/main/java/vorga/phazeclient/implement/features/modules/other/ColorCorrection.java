@@ -21,7 +21,7 @@ public final class ColorCorrection extends Module {
     public final ValueSetting gamma = new ValueSetting("Gamma", "Adjust gamma").range(0.2f, 3.0f).setValue(1.0f);
     public final ValueSetting temperature = new ValueSetting("Temperature", "Warm/cool tint").range(-1.0f, 1.0f).setValue(0.0f);
     public final ValueSetting vibrance = new ValueSetting("Vibrance", "Boost muted colors").range(0.0f, 2.0f).setValue(0.0f);
-    public final SectionSetting advancedSection = new SectionSetting("Advanced");
+
 
     private final WorldTargetSettings blocks = new WorldTargetSettings("Blocks", "World color correction for blocks", false);
     private final WorldTargetSettings fluids = new WorldTargetSettings("Fluids", "World color correction for fluids", false);
@@ -41,13 +41,11 @@ public final class ColorCorrection extends Module {
         gamma.setFullWidth(true);
         temperature.setFullWidth(true);
         vibrance.setFullWidth(true);
-        advancedSection.setFullWidth(true);
+
 
         setup(
                 mainSection,
-                brightness, contrast, saturation, hue, gamma, temperature, vibrance,
-                advancedSection,
-                blocks.group, fluids.group, sky.group, clouds.group, players.group, entities.group
+                brightness, contrast, saturation, hue, gamma, temperature, vibrance
         );
 
         shader = new ColorCorrectionShader(this);

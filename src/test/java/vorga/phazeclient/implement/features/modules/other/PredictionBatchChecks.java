@@ -3,13 +3,12 @@ package vorga.phazeclient.implement.features.modules.other;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import vorga.phazeclient.api.system.render.Render3DUtil;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -38,6 +37,18 @@ public final class PredictionBatchChecks {
         System.out.println("Prediction batch checks passed: " + checks);
     }
 
+    // Use vanilla's per-vertex normal transform as the reference for the batched tangent.
+    static void referenceLine(PoseStack matrices, BufferBuilder buffer, double sx, double sy, double sz,
+                              double ex, double ey, double ez, int startColor, int endColor) {
+        double dx = ex - sx, dy = ey - sy, dz = ez - sz;
+        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (length < 1.0E-7 || !Double.isFinite(length)) return;
+        float x = (float) (dx / length), y = (float) (dy / length), z = (float) (dz / length);
+        PoseStack.Pose pose = matrices.last();
+        buffer.addVertex(pose, (float) sx, (float) sy, (float) sz).setColor(startColor).setNormal(pose, x, y, z).setLineWidth(2);
+        buffer.addVertex(pose, (float) ex, (float) ey, (float) ez).setColor(endColor).setNormal(pose, x, y, z).setLineWidth(2);
+    }
+
     private static void lineParity() {
         Random random = new Random(90214);
         try (PredictionRenderBatch batch = new PredictionRenderBatch(); ByteBufferBuilder allocator = new ByteBufferBuilder(4096)) {
@@ -46,16 +57,16 @@ public final class PredictionBatchChecks {
                 matrices.mulPose(new Matrix4f().rotateXYZ(random.nextFloat(), random.nextFloat(), random.nextFloat()));
                 if ((frame & 1) == 0) matrices.scale(0.75F, 1.3F, 2.0F);
                 batch.begin(matrices, new Quaternionf(), projection(), 800, 2, true);
-                BufferBuilder reference = new BufferBuilder(allocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
+                BufferBuilder reference = new BufferBuilder(allocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
                 for (int line = 0; line < 20; line++) {
                     double x = random.nextDouble() * 300 - 150, y = random.nextDouble() * 300 - 150, z = random.nextDouble() * 300 - 150;
                     double ex = x + random.nextDouble() * 3, ey = y - random.nextDouble() * 3, ez = z + random.nextDouble() * 3;
                     int a = random.nextInt(), b = random.nextInt();
-                    Render3DUtil.vertexLine(matrices, reference, x, y, z, ex, ey, ez, a, b);
+                    PredictionBatchChecks.referenceLine(matrices, reference, x, y, z, ex, ey, ez, a, b);
                     batch.line(x, y, z, ex, ey, ez, a, b);
                 }
                 try (MeshData old = reference.buildOrThrow(); MeshData current = batch.endLines()) {
-                    compare(old, current, DefaultVertexFormat.POSITION_COLOR_NORMAL.getVertexSize(), 0, true);
+                    compare(old, current, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH.getVertexSize(), 0, true);
                 }
                 allocator.clear();
                 batch.begin(matrices, new Quaternionf(), projection(), 800, 2, true);
@@ -81,10 +92,10 @@ public final class PredictionBatchChecks {
                     try (PredictionRenderBatch batch = new PredictionRenderBatch(); ByteBufferBuilder allocator = new ByteBufferBuilder(4096)) {
                         batch.begin(matrices, new Quaternionf(), projection(), 800, 2, true);
                         batch.trail(points, camera, color, fade);
-                        BufferBuilder old = new BufferBuilder(allocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
+                        BufferBuilder old = new BufferBuilder(allocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
                         emitOldTrail(matrices, old, points, camera, color, fade);
                         try (MeshData reference = old.buildOrThrow(); MeshData current = batch.endLines()) {
-                            compare(reference, current, DefaultVertexFormat.POSITION_COLOR_NORMAL.getVertexSize(), 0.000002F, true);
+                            compare(reference, current, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH.getVertexSize(), 0.000002F, true);
                         }
                     }
                 }
@@ -112,9 +123,9 @@ public final class PredictionBatchChecks {
             if (accumulated < fade && end > fade) {
                 double t = (fade - accumulated) / length;
                 double mx = sx + dx * t, my = sy + dy * t, mz = sz + dz * t;
-                Render3DUtil.vertexLine(matrices, buffer, sx, sy, sz, mx, my, mz, aColor, color);
-                Render3DUtil.vertexLine(matrices, buffer, mx, my, mz, ex, ey, ez, color, color);
-            } else Render3DUtil.vertexLine(matrices, buffer, sx, sy, sz, ex, ey, ez, aColor, bColor);
+                PredictionBatchChecks.referenceLine(matrices, buffer, sx, sy, sz, mx, my, mz, aColor, color);
+                PredictionBatchChecks.referenceLine(matrices, buffer, mx, my, mz, ex, ey, ez, color, color);
+            } else PredictionBatchChecks.referenceLine(matrices, buffer, sx, sy, sz, ex, ey, ez, aColor, bColor);
             accumulated = end;
         }
         matrices.popPose();
@@ -132,7 +143,7 @@ public final class PredictionBatchChecks {
                 batch.begin(matrices, new Quaternionf(), projection(), 800, 2, true);
                 int level = PredictionRenderBatch.sphereLevel(batch.projectedRadius(0, 0, -depth, 0.35F));
                 batch.sphere(0, 0, -depth, 0.35F, 0x803377DD);
-                BufferBuilder old = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+                BufferBuilder old = new BufferBuilder(allocator, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR);
                 emitOldSphere(matrices.last().pose(), old, 0, 0, -depth, 0.35F, 0x803377DD, stacks[level], segments[level]);
                 try (MeshData reference = old.buildOrThrow(); MeshData current = batch.endMarkers()) {
                     compare(reference, current, 16, 0.000008F, false);
@@ -208,7 +219,7 @@ public final class PredictionBatchChecks {
                     Vector3f helper = Math.abs(nx) <= Math.abs(ny) && Math.abs(nx) <= Math.abs(nz) ? new Vector3f(1, 0, 0)
                             : Math.abs(ny) <= Math.abs(nz) ? new Vector3f(0, 1, 0) : new Vector3f(0, 0, 1);
                     Vector3f u = helper.cross(normal, new Vector3f()).normalize(), v = normal.cross(u, new Vector3f());
-                    BufferBuilder old = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+                    BufferBuilder old = new BufferBuilder(allocator, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR);
                     for (int i = 0; i < segments; i++) {
                         Vector3f a = new Vector3f(u).mul((float) Math.cos(2 * Math.PI * i / segments))
                                 .fma((float) Math.sin(2 * Math.PI * i / segments), v);
@@ -235,7 +246,7 @@ public final class PredictionBatchChecks {
                 batch.begin(matrices, rotation, new Matrix4f(projection()).mul(matrices.last().pose()), 800, 2, true);
                 batch.glow(3, 2, -10, 1.3F, 0x701345DE);
                 Vector3f right = rotation.transform(new Vector3f(1.3F, 0, 0)), up = rotation.transform(new Vector3f(0, 1.3F, 0));
-                BufferBuilder old = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+                BufferBuilder old = new BufferBuilder(allocator, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
                 for (int vertex = 0; vertex < 4; vertex++) {
                     float r = vertex == 0 || vertex == 3 ? -1 : 1, u = vertex < 2 ? -1 : 1;
                     old.addVertex(matrices.last().pose(), 3 + r * right.x + u * up.x,

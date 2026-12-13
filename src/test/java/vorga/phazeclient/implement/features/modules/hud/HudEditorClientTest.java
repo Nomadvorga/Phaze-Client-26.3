@@ -1,13 +1,13 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
+import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
+import vorga.phazeclient.api.system.hud.HudPixels;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import vorga.phazeclient.implement.hud.CustomHudRenderer;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -18,18 +18,13 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import org.lwjgl.opengl.GL11C;
-import org.lwjgl.opengl.GL30C;
-import org.lwjgl.system.MemoryUtil;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
-import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.hud.BatchedHudBuffer;
 import vorga.phazeclient.api.system.hud.HudAnimationRefreshClock;
 import vorga.phazeclient.api.system.hud.HudBuffer;
 import vorga.phazeclient.api.system.hud.HudCachedTransform;
 import vorga.phazeclient.api.system.hud.HudRefreshPolicy;
-import vorga.phazeclient.api.system.hud.Render2DState;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.config.ConfigManager;
@@ -46,14 +41,14 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.zip.CRC32;
 
-/** Native GLFW input and actual world-backed HUD rendering. All files and options stay in build/. */
+/** Native SDL input and actual world-backed HUD rendering. All files and options stay in build/. */
 public final class HudEditorClientTest implements FabricClientGameTest {
     private static int checks;
 
     @Override
     public void runTest(ClientGameTestContext context) {
         checks = 0;
-        context.waitFor(client -> client.getOverlay() == null);
+        context.waitFor(client -> client.gui.overlay() == null);
         SavedState saved = context.computeOnClient(client -> {
             check(System.getProperty("fabric.client.gametest") != null && client.level == null
                             && client.gameDirectory.toPath().toAbsolutePath().normalize().getParent().getFileName().equals(Path.of("build")),
@@ -66,12 +61,12 @@ public final class HudEditorClientTest implements FabricClientGameTest {
                 Setting.setGlobalChangeListener(null);
                 Module.setGlobalStateChangeListener(null);
                 disableModules();
-                client.options.hideGui = false;
+                if (client.gui.hud.isHidden()) client.gui.hud.toggle();
                 client.options.pauseOnLostFocus = false;
                 client.options.renderDistance().set(2);
                 client.options.guiScale().set(2);
-                client.getToastManager().clear();
-                if (client.gui.getDebugOverlay().showDebugScreen()) client.gui.getDebugOverlay().toggleOverlay();
+                client.gui.toastManager().clear();
+                if (client.getDebugOverlay().showDebugScreen()) client.debugEntries.toggleDebugOverlay();
                 MenuScreen.INSTANCE.closeModuleDetail();
                 WindowManager.INSTANCE.clear();
             });
@@ -81,7 +76,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
                 creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
                 creator.setDifficulty(Difficulty.PEACEFUL);
             }).create();
-            world.getClientWorld().waitForChunksRender();
+            world.getConnection().waitForChunksRender();
             world.getServer().runOnServer(server -> {
                 var player = server.getPlayerList().getPlayers().getFirst();
                 player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
@@ -93,12 +88,12 @@ public final class HudEditorClientTest implements FabricClientGameTest {
                 for (int slot = 9; slot < 36; slot++) player.getInventory().setItem(slot, new ItemStack(items[(slot - 9) % items.length], 16));
                 player.containerMenu.broadcastChanges();
             });
-            context.waitFor(client -> client.player != null && client.getOverlay() == null
+            context.waitFor(client -> client.player != null && client.gui.overlay() == null
                     && client.player.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET)
                     && client.player.getInventory().getItem(9).is(Items.GOLDEN_APPLE));
             context.runOnClient(client -> {
                 HudEditorProbe.start();
-                client.gui.getChat().addMessage(Component.literal("LIVE CHAT — never captured in the Phaze HUD texture"));
+                client.gui.hud.getChat().addClientSystemMessage(Component.literal("LIVE CHAT — never captured in the Phaze HUD texture"));
             });
             List<Target> targets = context.computeOnClient(client -> List.of(new Target(FpsHud.getInstance(), 0),
                     new Target(ArmorHud.getInstance(), 29), new Target(Consumable.getInstance(), 22),
@@ -115,15 +110,15 @@ public final class HudEditorClientTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 check(HudEditorProbe.cachedItems > 0 && HudEditorProbe.cachedModels > 0, "real item and entity renderers participated in cache captures");
                 check(HudEditorProbe.chatRenders > 0 && HudEditorProbe.capturedChat == 0, "vanilla chat remains live outside both caches");
-                check(HudBuffer.activeCaptureTarget == -1 && HudBuffer.getActiveCaptureFramebuffer() == null, "editor leaves no framebuffer redirect behind");
-                check(GL11C.glGetError() == GL11C.GL_NO_ERROR, "native editor rendering introduces no GL errors");
+                check(PhazeOffscreen.capturing() == null && !PhazeGfx.isRecording(), "editor leaves no framebuffer redirect behind");
+                HudPixels.awaitGpu();
             });
         } finally {
             try {
                 context.runOnClient(client -> {
                     HudEditorProbe.recording = false;
                     disableModules();
-                    client.setScreen(null);
+                    client.gui.setScreen(null);
                     MenuScreen.INSTANCE.closeModuleDetail();
                     WindowManager.INSTANCE.clear();
                     ScaleSnapOverlay.hide();
@@ -147,7 +142,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
         render(context, 2);
         Frozen drag = context.computeOnClient(client -> {
             check(target.interaction(false) && selected() == target.index(), target.label() + ": native press starts cached drag");
-            check((int) field(CursorManager.class, "lastAppliedShape", null) == CursorManager.SHAPE_MOVE, "cached drag preserves the native move cursor");
+            check(vorga.phazeclient.base.util.input.KeyCodes.isMouseDown(0) && !target.interaction(true), "only the selected interaction owns the pressed button");
             check(!hasAlpha(HudEditorProbe.batchFramebuffer, bounds(target)), "selected widget is removed from the shared texture");
             check(!hasAlpha(HudEditorProbe.batchFramebuffer, new float[]{0, 720, 420, 180}), "vanilla chat/input rows never enter the shared texture");
             check(hasAlpha(HudEditorProbe.childFramebuffer, bounds(target)), "selected texture contains the actual widget");
@@ -173,7 +168,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
         render(context, 2);
         Frozen resize = context.computeOnClient(client -> {
             check(target.interaction(true) && selected() == target.index(), target.label() + ": native corner starts cached resize");
-            check((int) field(CursorManager.class, "lastAppliedShape", null) == CursorManager.SHAPE_HRESIZE, "cached resize preserves the resize cursor");
+            check(vorga.phazeclient.base.util.input.KeyCodes.isMouseDown(0) && !target.interaction(false), "only the selected interaction owns the pressed button");
             return Frozen.capture();
         });
         float reference = context.computeOnClient(client -> target.model() ? PaperDoll.BASE_WIDTH
@@ -202,7 +197,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
         for (int fps : new int[]{10, 30, 120}) for (boolean menu : new boolean[]{false, true}) {
             context.runOnClient(client -> {
                 HudOptimizer.getInstance().refreshRate.setValue(fps);
-                if (menu) MenuScreen.INSTANCE.openGui(); else client.setScreen(new ChatScreen(""));
+                if (menu) MenuScreen.INSTANCE.openGui(); else client.gui.setScreen(new ChatScreen("", false));
                 render(client, 3);
                 park(BatchedHudBuffer.INSTANCE);
                 HudEditorProbe.Counts before = HudEditorProbe.counts();
@@ -329,9 +324,9 @@ public final class HudEditorClientTest implements FabricClientGameTest {
             check(target.interaction(false), target.label() + ": interaction is live before " + kind);
             switch (kind) {
                 case "screen" -> MenuScreen.INSTANCE.openGui();
-                case "F1" -> client.options.hideGui = true;
+                case "F1" -> { if (!client.gui.hud.isHidden()) client.gui.hud.toggle(); }
                 case "disable" -> target.module().setStateSilent(false);
-                case "guiScale" -> { client.options.guiScale().set(3); client.resizeDisplay(); }
+                case "guiScale" -> { client.options.guiScale().set(3); client.resizeGui(); }
                 case "framebuffer" -> { }
                 default -> throw new AssertionError(kind);
             }
@@ -341,9 +336,9 @@ public final class HudEditorClientTest implements FabricClientGameTest {
             render(client, 2);
             check(!target.interaction(false) && !target.interaction(true) && selected() == -1,
                     target.label() + ": " + kind + " clears both interaction guards and isolated membership");
-            client.options.hideGui = false;
+            if (client.gui.hud.isHidden()) client.gui.hud.toggle();
             target.module().setStateSilent(true);
-            client.setScreen(new ChatScreen(""));
+            client.gui.setScreen(new ChatScreen("", false));
             BatchedHudBuffer.INSTANCE.invalidate();
             render(client, 2);
             check(!target.interaction(false) && !target.interaction(true), "restoring the HUD while held does not synthesize another press");
@@ -364,16 +359,15 @@ public final class HudEditorClientTest implements FabricClientGameTest {
     private static void configure(ClientGameTestContext context, Target target, int guiScale) {
         context.runOnClient(client -> {
             disableModules();
-            client.options.hideGui = false;
+            if (client.gui.hud.isHidden()) client.gui.hud.toggle();
             client.options.guiScale().set(guiScale);
-            client.resizeDisplay();
+            client.resizeGui();
             check(client.getWindow().getGuiScale() == guiScale, "requested native GUI scale is active");
             HudOptimizer optimizer = HudOptimizer.getInstance();
             optimizer.setStateSilent(true);
             optimizer.refreshRate.setValue(30);
             optimizer.blurBackgroundFps.setValue(120);
             Animations.getInstance().setStateSilent(true);
-            Animations.getInstance().dynamicCursor.setValue(true);
             CpsHud neighbour = CpsHud.getInstance();
             neighbour.setStateSilent(true);
             solid(neighbour);
@@ -397,7 +391,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
                 armor.setHudPosition(64, 64, client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight());
             }
             target.module().setStateSilent(true);
-            client.setScreen(new ChatScreen(""));
+            client.gui.setScreen(new ChatScreen("", false));
             BatchedHudBuffer.INSTANCE.invalidate();
             render(client, 3);
             check(((boolean[]) hudField("HUD_SNAP_VALID"))[target.index()], target.label() + ": warm capture publishes native bounds");
@@ -417,8 +411,8 @@ public final class HudEditorClientTest implements FabricClientGameTest {
             float[] bounds = bounds(target);
             float coordinateScale = target.model() ? (float) client.getWindow().getGuiScale() : 1;
             if (!corner) return new double[]{bounds[0] + 20 * coordinateScale, bounds[1] + 20 * coordinateScale};
-            float inset = target.model() ? 7 * coordinateScale : target.index() == 22 ? 5 : 0;
-            return new double[]{bounds[0] + bounds[2] - inset, bounds[1] + bounds[3] - (target.index() == 22 ? 5 : 0)};
+            float inset = target.model() ? 7 * coordinateScale : 0;
+            return new double[]{bounds[0] + bounds[2] - inset, bounds[1] + bounds[3]};
         });
     }
 
@@ -442,7 +436,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
     private static void render(ClientGameTestContext context, int frames) { context.runOnClient(client -> render(client, frames)); }
 
     private static void render(Minecraft client, int frames) {
-        for (int frame = 0; frame < frames; frame++) client.gameRenderer.render(DeltaTracker.ZERO, true);
+        for (int frame = 0; frame < frames; frame++) client.renderFrame(true);
     }
 
     private static int selected() { return (int) hudField("isolatedHudIndex"); }
@@ -460,33 +454,26 @@ public final class HudEditorClientTest implements FabricClientGameTest {
 
     private static void park(Object buffer) { clock(buffer).captured(System.nanoTime() + 60_000_000_000L); }
 
-    private static long crc(RenderTarget framebuffer) {
-        var pixels = MemoryUtil.memAlloc(framebuffer.width * framebuffer.height * 4);
-        try (Render2DState state = Render2DState.capture()) {
-            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, framebuffer.frameBufferId);
-            GL11C.glReadPixels(0, 0, framebuffer.width, framebuffer.height, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
-            CRC32 crc = new CRC32();
-            crc.update(pixels);
-            return crc.getValue();
-        } finally { MemoryUtil.memFree(pixels); }
+    private static long crc(PhazeOffscreen framebuffer) {
+        CRC32 crc = new CRC32();
+        crc.update(HudPixels.read(framebuffer));
+        return crc.getValue();
     }
 
-    private static boolean hasAlpha(RenderTarget framebuffer, float[] rectangle) {
-        int left = Math.clamp((int) Math.floor(rectangle[0]), 0, framebuffer.width);
-        int top = Math.clamp((int) Math.floor(rectangle[1]), 0, framebuffer.height);
-        int right = Math.clamp((int) Math.ceil(rectangle[0] + rectangle[2]), left, framebuffer.width);
-        int bottom = Math.clamp((int) Math.ceil(rectangle[1] + rectangle[3]), top, framebuffer.height);
+    private static boolean hasAlpha(PhazeOffscreen framebuffer, float[] rectangle) {
+        int left = Math.clamp((int) Math.floor(rectangle[0]), 0, framebuffer.width());
+        int top = Math.clamp((int) Math.floor(rectangle[1]), 0, framebuffer.height());
+        int right = Math.clamp((int) Math.ceil(rectangle[0] + rectangle[2]), left, framebuffer.width());
+        int bottom = Math.clamp((int) Math.ceil(rectangle[1] + rectangle[3]), top, framebuffer.height());
         if (right == left || bottom == top) return false;
-        var pixels = MemoryUtil.memAlloc((right - left) * (bottom - top) * 4);
-        try (Render2DState state = Render2DState.capture()) {
-            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, framebuffer.frameBufferId);
-            GL11C.glReadPixels(left, framebuffer.height - bottom, right - left, bottom - top, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
-            for (int index = 3; index < pixels.capacity(); index += 4) if (pixels.get(index) != 0) return true;
-            return false;
-        } finally { MemoryUtil.memFree(pixels); }
+        byte[] pixels = HudPixels.read(framebuffer);
+        for (int y = top; y < bottom; y++) for (int x = left; x < right; x++) {
+            if (pixels[((framebuffer.height() - 1 - y) * framebuffer.width() + x) * 4 + 3] != 0) return true;
+        }
+        return false;
     }
 
-    private record Frozen(HudEditorProbe.Counts counts, HudCachedTransform transform, RenderTarget child, long crc) {
+    private record Frozen(HudEditorProbe.Counts counts, HudCachedTransform transform, PhazeOffscreen child, long crc) {
         static Frozen capture() {
             check(HudEditorClientTest.transform() != null && editedBuffer().hasContent(), "selected capture publishes pixels with their transform");
             park(BatchedHudBuffer.INSTANCE);
@@ -517,8 +504,8 @@ public final class HudEditorClientTest implements FabricClientGameTest {
         @SuppressWarnings("unchecked")
         static SavedState capture(Minecraft client) {
             return new SavedState(((JsonObject) invoke(ConfigManager.getInstance(), "buildCurrentConfigJson", new Class<?>[0])).deepCopy(),
-                    Theme.getInstance().language.getSelected(), client.screen, client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight(),
-                    client.options.guiScale().get(), client.options.renderDistance().get(), client.options.hideGui,
+                    Theme.getInstance().language.getSelected(), client.gui.screen(), client.getWindow().getScreenWidth(), client.getWindow().getScreenHeight(),
+                    client.options.guiScale().get(), client.options.renderDistance().get(), client.gui.hud.isHidden(),
                     client.options.pauseOnLostFocus, (Consumer<Setting>) field(Setting.class, "globalChangeListener", null),
                     (Consumer<Module>) field(Module.class, "globalStateChangeListener", null));
         }
@@ -527,12 +514,12 @@ public final class HudEditorClientTest implements FabricClientGameTest {
             try {
                 invoke(ConfigManager.getInstance(), "applyConfigJson", new Class<?>[]{JsonObject.class}, config);
                 client.options.guiScale().set(guiScale);
-                client.resizeDisplay();
+                client.resizeGui();
                 client.options.renderDistance().set(viewDistance);
-                client.options.hideGui = hidden;
+                if (client.gui.hud.isHidden() != hidden) client.gui.hud.toggle();
                 client.options.pauseOnLostFocus = pause;
                 Lang.setActive(language);
-                client.setScreen(screen);
+                client.gui.setScreen(screen);
                 BatchedHudBuffer.INSTANCE.invalidate();
             } finally {
                 Setting.setGlobalChangeListener(settings);

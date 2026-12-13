@@ -9,9 +9,9 @@ import vorga.phazeclient.implement.features.modules.client.Theme;
 public final class MenuTopTabClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
+        context.waitFor(client -> client.gui.overlay() == null);
         SavedState saved = context.computeOnClient(client -> new SavedState(
-                client.screen, MenuScreen.INSTANCE.getModuleDetailComponent().getModule(),
+                client.gui.screen(), MenuScreen.INSTANCE.getModuleDetailComponent().getModule(),
                 MenuScreen.INSTANCE.isCosmeticsViewOpen()));
         try {
             context.runOnClient(client -> MenuScreen.INSTANCE.openGui());
@@ -36,7 +36,7 @@ public final class MenuTopTabClientTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 MenuScreen.INSTANCE.closeCosmeticsView();
                 MenuScreen.INSTANCE.closeModuleDetail();
-                client.setScreen(saved.screen());
+                client.gui.setScreen(saved.screen());
                 if (saved.module() != null) MenuScreen.INSTANCE.openModuleDetail(saved.module());
             });
         }
@@ -74,8 +74,8 @@ public final class MenuTopTabClientTest implements FabricClientGameTest {
             throw new AssertionError("missing tab " + label);
         });
         context.getInput().setCursorPos(cursor[0], cursor[1]);
-        context.getInput().pressMouse(0);
-        context.getInput().releaseMouse(0);
+        context.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+        context.getInput().releaseMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
     }
 
     private static void check(boolean condition, String message) {

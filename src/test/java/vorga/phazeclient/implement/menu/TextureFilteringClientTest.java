@@ -1,17 +1,17 @@
 package vorga.phazeclient.implement.menu;
 
-import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import vorga.phazeclient.api.system.gfx.PhazeCommand;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
+import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.Identifier;
-import org.joml.Matrix4f;
-import vorga.phazeclient.api.system.hud.Render2DState;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.implement.Image;
 import vorga.phazeclient.implement.menu.components.implement.other.BackgroundComponent;
@@ -27,11 +27,9 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.lwjgl.opengl.GL32C.*;
 
 /** Warm resource draws must never change a previously bound world/HUD texture's sampler. */
 public final class TextureFilteringClientTest implements FabricClientGameTest {
-    private static final int ATLAS_UNIT = GL_TEXTURE0 + BootstrapLoadingRenderer.ATLAS_TEXTURE_INDEX;
     private static final String HUE = "textures/color_picker/hue.png";
     private static final String TRIANGLE = "textures/color_picker/triangle.png";
     private static final List<String> UI_TEXTURES = List.of(
@@ -43,78 +41,64 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
+        context.waitFor(client -> client.gui.overlay() == null);
         context.runOnClient(this::verifyDraws);
         var reload = context.computeOnClient(Minecraft::reloadResourcePacks);
-        context.waitFor(client -> reload.isDone() && client.getOverlay() == null);
+        context.waitFor(client -> reload.isDone() && client.gui.overlay() == null);
         check(!reload.isCompletedExceptionally(), "real resource reload succeeds");
         context.runOnClient(this::verifyDraws);
-        System.out.println("Texture filtering GL checks passed: " + checks + " (including real resource reload)");
+        System.out.println("Texture filtering RenderPearl checks passed: " + checks + " (including real resource reload)");
     }
 
     private void verifyDraws(Minecraft client) {
-        try (Render2DState original = Render2DState.capture()) {
-            int savedActive = glGetInteger(GL_ACTIVE_TEXTURE);
-            RenderSystem.activeTexture(ATLAS_UNIT);
-            int savedAtlasBinding = glGetInteger(GL_TEXTURE_BINDING_2D);
-            RenderSystem.activeTexture(GL_TEXTURE0);
-            TextureTarget target = new TextureTarget(64, 64, false);
-            TextureTarget hud = new TextureTarget(8, 8, false);
-            try {
-                hud.setFilterMode(GL_NEAREST);
-                target.bindWrite(true);
-                RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, 64, 64, 0, -100, 100), ProjectionType.ORTHOGRAPHIC);
-                RenderSystem.getModelViewStack().identity();
-                RenderSystem.setShaderColor(1, 1, 1, 1);
-                RenderSystem.disableDepthTest();
-                RenderSystem.disableCull();
-                RenderSystem.disableScissor();
-                PoseStack matrices = new PoseStack();
-                for (String texture : UI_TEXTURES) client.getTextureManager().getTexture(Identifier.parse(texture));
-                UiMsdfIconAtlas.warmup();
-                List<Draw> draws = draws(matrices);
-                // The dangerous pattern often looks safe on a cold load, because the
-                // texture loader happens to bind the image. Exercise already-loaded images.
-                for (Draw draw : draws) {
-                    prime(hud.getColorTextureId(), GL_TEXTURE0);
-                    draw.action.run();
-                }
-                hud.setFilterMode(GL_NEAREST);
-                for (int min : new int[]{GL_NEAREST, GL_NEAREST_MIPMAP_LINEAR}) {
-                    RenderSystem.activeTexture(GL_TEXTURE0);
-                    RenderSystem.bindTexture(hud.getColorTextureId());
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-                    Sampler expected = sampler(hud.getColorTextureId());
-                    for (int unit : new int[]{GL_TEXTURE0, GL_TEXTURE1, GL_TEXTURE2, ATLAS_UNIT}) {
-                        for (int repeat = 0; repeat < 4; repeat++) {
-                            for (Draw draw : draws) {
-                                prime(hud.getColorTextureId(), unit);
-                                draw.action.run();
-                                check(expected.equals(sampler(hud.getColorTextureId())),
-                                        draw.name + " preserves cached HUD filters with active unit " + (unit - GL_TEXTURE0));
-                                verifyBindingCache();
-                            }
-                        }
+        var commands = new ArrayList<PhazeCommand>();
+        var previous = PhazeGfx.record(commands);
+        try {
+            var textures = client.getTextureManager();
+            var atlas = textures.getTexture(TextureAtlas.LOCATION_BLOCKS);
+            var worldSampler = atlas.getSampler();
+            var worldView = atlas.getTextureView();
+            var cache = RenderSystem.getSamplerCache();
+            UiMsdfIconAtlas.warmup();
+            for (String path : UI_TEXTURES) textures.getTexture(Identifier.parse(path));
+            List<Draw> draws = draws(new PoseStack());
+            for (boolean mipmaps : new boolean[]{false, true}) {
+                var hud = cache.getClampToEdge(FilterMode.NEAREST, mipmaps);
+                for (int repeat = 0; repeat < 4; repeat++) {
+                    for (Draw draw : draws) {
+                        int start = commands.size();
+                        draw.action.run();
+                        BatchedRectangle.flush();
+                        check(commands.size() > start, draw.name + " records a draw");
+                        check(atlas.getSampler() == worldSampler && atlas.getTextureView() == worldView
+                                && !worldView.isClosed(), draw.name + " preserves the live block atlas");
+                        check(cache.getClampToEdge(FilterMode.NEAREST, mipmaps) == hud
+                                && hud.getMagFilter() == FilterMode.NEAREST && hud.getMinFilter() == FilterMode.NEAREST,
+                                draw.name + " preserves the cached nearest HUD sampler");
                     }
                 }
-                verifyWorldAtlas(client, draws);
-                verifyLoading(hud.getColorTextureId());
-                for (String texture : UI_TEXTURES) {
-                    int id = client.getTextureManager().getTexture(Identifier.parse(texture)).getId();
-                    Sampler actual = sampler(id);
-                    check(actual.min == GL_LINEAR && actual.mag == GL_LINEAR,
-                            "UI image keeps smooth filtering from load metadata: " + texture);
-                }
-                check(glGetError() == GL_NO_ERROR, "UI/loading draws leave no GL errors");
-            } finally {
-                BootstrapLoadingRenderer.close();
-                target.destroyBuffers();
-                hud.destroyBuffers();
-                RenderSystem.activeTexture(ATLAS_UNIT);
-                RenderSystem.bindTexture(savedAtlasBinding);
-                RenderSystem.activeTexture(savedActive);
             }
+            for (String path : UI_TEXTURES) {
+                var sampler = textures.getTexture(Identifier.parse(path)).getSampler();
+                check(sampler.getMinFilter() == FilterMode.LINEAR && sampler.getMagFilter() == FilterMode.LINEAR,
+                        "UI image uses smooth filtering: " + path);
+            }
+            for (int cycle = 0; cycle < 3; cycle++) {
+                BootstrapLoadingRenderer.close();
+                int start = commands.size();
+                BootstrapLoadingRenderer.render(64, 64, 0.5F, 1);
+                check(commands.size() > start && atlas.getSampler() == worldSampler, "loading preserves world sampler");
+                Object renderer = field(BootstrapLoadingRenderer.class, "instance", null);
+                Object font = field(renderer.getClass(), "medium", renderer);
+                var owned = ((AbstractTexture) field(font.getClass(), "texture", font)).getTextureView();
+                check(!owned.isClosed(), "loading atlas is live");
+                BootstrapLoadingRenderer.close();
+                BootstrapLoadingRenderer.close();
+                check(owned.isClosed(), "bootstrap disposal releases its owned atlas");
+            }
+        } finally {
+            PhazeGfx.record(previous);
+            BootstrapLoadingRenderer.close();
         }
     }
 
@@ -144,93 +128,6 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
         BackgroundComponent background = new BackgroundComponent();
         result.add(new Draw("configuration cross", () -> invoke(cross, background, matrices, 2F, 2F, 10F, -1)));
         return result;
-    }
-
-    private void verifyWorldAtlas(Minecraft client, List<Draw> draws) {
-        int atlas = client.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getId();
-        Sampler expected = sampler(atlas);
-        try {
-            for (Draw draw : draws) {
-                prime(atlas, GL_TEXTURE0);
-                draw.action.run();
-                check(expected.equals(sampler(atlas)), draw.name + " preserves the real block/item atlas sampler");
-            }
-        } finally {
-            // A failing baseline must not leave the fixture's real Minecraft atlas corrupted.
-            RenderSystem.activeTexture(GL_TEXTURE0);
-            RenderSystem.bindTexture(atlas);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, expected.min);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, expected.mag);
-        }
-    }
-
-    private void verifyLoading(int sentinel) {
-        for (int cycle = 0; cycle < 3; cycle++) {
-            BootstrapLoadingRenderer.close();
-            for (int unit : new int[]{GL_TEXTURE0, ATLAS_UNIT}) {
-                prime(sentinel, ATLAS_UNIT);
-                RenderSystem.activeTexture(unit);
-                Sampler expected = sampler(sentinel);
-                int selected0 = RenderSystem.getShaderTexture(0);
-                int selected7 = RenderSystem.getShaderTexture(BootstrapLoadingRenderer.ATLAS_TEXTURE_INDEX);
-                BootstrapLoadingRenderer.render(64, 64, 0.5F, 1);
-                check(glGetInteger(GL_ACTIVE_TEXTURE) == unit, "loading restores the active texture unit");
-                RenderSystem.activeTexture(ATLAS_UNIT);
-                check(glGetInteger(GL_TEXTURE_BINDING_2D) == sentinel, "loading restores reserved-unit binding");
-                check(expected.equals(sampler(sentinel)), "loading init/draw never changes another texture's sampler");
-                check(RenderSystem.getShaderTexture(0) == selected0
-                                && RenderSystem.getShaderTexture(BootstrapLoadingRenderer.ATLAS_TEXTURE_INDEX) == selected7,
-                        "loading preserves selected shader samplers (not just hardware bindings)");
-                verifyBindingCache();
-            }
-            // Deliberately leave an owned atlas bound on two units during disposal.
-            // Raw glDeleteTextures would unbind it in GL but leave a stale name in the cache.
-            Object renderer = field(BootstrapLoadingRenderer.class, "instance", null);
-            Object font = field(renderer.getClass(), "medium", renderer);
-            int owned = (int) field(font.getClass(), "texture", font);
-            prime(owned, GL_TEXTURE2);
-            prime(owned, ATLAS_UNIT);
-            BootstrapLoadingRenderer.close();
-            BootstrapLoadingRenderer.close();
-            check(!glIsTexture(owned), "bootstrap disposal releases its owned atlas");
-            for (int index : new int[]{2, BootstrapLoadingRenderer.ATLAS_TEXTURE_INDEX}) {
-                Object[] textures = (Object[]) field(GlStateManager.class, "TEXTURES", null);
-                check((int) field(textures[index].getClass(), "boundTexture", textures[index]) != owned,
-                        "bootstrap disposal invalidates GlStateManager's deleted-texture cache on unit " + index);
-            }
-            prime(sentinel, ATLAS_UNIT);
-        }
-    }
-
-    private static void prime(int texture, int unit) {
-        RenderSystem.activeTexture(unit);
-        RenderSystem.bindTexture(texture);
-    }
-
-    private static Sampler sampler(int texture) {
-        int active = glGetInteger(GL_ACTIVE_TEXTURE);
-        RenderSystem.activeTexture(GL_TEXTURE0);
-        int previous = glGetInteger(GL_TEXTURE_BINDING_2D);
-        RenderSystem.bindTexture(texture);
-        Sampler result = new Sampler(glGetTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER),
-                glGetTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER));
-        RenderSystem.bindTexture(previous);
-        RenderSystem.activeTexture(active);
-        return result;
-    }
-
-    private void verifyBindingCache() {
-        int active = glGetInteger(GL_ACTIVE_TEXTURE);
-        check(GlStateManager._getActiveTexture() == active, "cached and hardware active units agree");
-        Object[] textures = (Object[]) field(GlStateManager.class, "TEXTURES", null);
-        for (int index : new int[]{0, 1, 2, BootstrapLoadingRenderer.ATLAS_TEXTURE_INDEX}) {
-            RenderSystem.activeTexture(GL_TEXTURE0 + index);
-            int cached = (int) field(textures[index].getClass(), "boundTexture", textures[index]);
-            int hardware = glGetInteger(GL_TEXTURE_BINDING_2D);
-            check(cached == hardware || (cached == -1 && hardware == 0),
-                    "cached and hardware bindings agree (or are invalidated after deletion) on unit " + index);
-        }
-        RenderSystem.activeTexture(active);
     }
 
     private static Method method(Class<?> type, String name, Class<?>... parameters) {
@@ -269,5 +166,4 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
     }
 
     private record Draw(String name, Runnable action) { }
-    private record Sampler(int min, int mag) { }
 }

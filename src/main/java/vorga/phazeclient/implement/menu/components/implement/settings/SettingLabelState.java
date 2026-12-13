@@ -48,6 +48,9 @@ public final class SettingLabelState {
             widthTarget = target;
             widthStarted = now;
         }
+        if (currentWidth != widthTarget && now - widthStarted < WIDTH_TRANSITION_NANOS) {
+            vorga.phazeclient.api.system.animation.FrameRepaint.now();
+        }
         // A new translation returns to idle without fabricating another hover
         // entry. Width changes preserve the phase, including reset-icon motion.
         if (!this.text.equals(text)) {
@@ -110,6 +113,7 @@ public final class SettingLabelState {
 
     public float offset(long now) {
         if (!running || !isOverflowing()) return 0.0F;
+        vorga.phazeclient.api.system.animation.FrameRepaint.now();
         long elapsed = Math.max(0L, now - started);
         if (returning) {
             // Shorter remaining distance returns proportionally faster.

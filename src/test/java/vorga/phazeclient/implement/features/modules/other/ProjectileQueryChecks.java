@@ -386,6 +386,7 @@ public final class ProjectileQueryChecks {
         @Override public boolean isDescending() { return descending; }
         @Override public boolean isAbove(VoxelShape shape, BlockPos pos, boolean fallback) { return above; }
         @Override public boolean isHoldingItem(Item item) { return false; }
+        @Override public boolean alwaysCollideWithFluid() { return false; }
         @Override public boolean canStandOnFluid(FluidState state, FluidState other) { return false; }
         @Override public VoxelShape getCollisionShape(BlockState state, CollisionGetter world, BlockPos pos) { return state.getCollisionShape(world, pos, this); }
     }

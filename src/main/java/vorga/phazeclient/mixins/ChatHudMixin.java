@@ -64,8 +64,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         throw new AssertionError();
     }
 
-    @Shadow
-    public abstract boolean isChatFocused();
 
     @Shadow
     private void addMessage(Component contents, MessageSignature signature, GuiMessageSource source, GuiMessageTag tag) {
@@ -172,22 +170,25 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     }
 
     // ---------------------------------------------------------------
-    // ChatHudFadeInMixin
-    // ---------------------------------------------------------------
+    // Wrapped lines share a tick. Keep recent arrivals separate during bursts.
+    @Unique private final int[] phaze$arrivalTicks = new int[8];
+    @Unique private final long[] phaze$arrivalTimes = new long[8];
+    @Unique private long phaze$frameTime;
 
-    /** Only the unfocused chat fades by message age; an open chat shows every line at full alpha. */
+    @Unique
+    private float phaze$lineAlpha(int tick) {
+        int slot = tick & 7;
+        if (phaze$arrivalTicks[slot] != tick || phaze$arrivalTimes[slot] == 0L) return 1.0F;
+        Animations animations = Animations.getInstance();
+        return animations == null ? 1.0F : animations.computeChatFadeInMultiplier(phaze$frameTime - phaze$arrivalTimes[slot]);
+    }
+
     @ModifyExpressionValue(method = "forEachLine", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/components/ChatComponent$AlphaCalculator;calculate(Lnet/minecraft/client/multiplayer/chat/GuiMessage$Line;)F"))
     private float phaze$applyFadeIn(float original, @Local GuiMessage.Line message) {
-        Animations module = Animations.getInstance();
-        if (module == null || !module.isChatFadeEnabled() || isChatFocused()) {
-            return original;
-        }
-        float fadeIn = module.computeChatFadeInMultiplier(this.minecraft.gui.hud.getGuiTicks() - message.addedTime());
-        return fadeIn >= 1.0F ? original : original * fadeIn;
+        return original * phaze$lineAlpha(message.addedTime());
     }
 
-    // ---------------------------------------------------------------
     // ChatHudHistoryLimitMixin
     // ---------------------------------------------------------------
 
@@ -217,6 +218,9 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     )
     private void phaze$stampMessageArrival(GuiMessage line, CallbackInfo ci) {
         phaze$lastMessageNanos = System.nanoTime();
+        int slot = line.addedTime() & 7;
+        phaze$arrivalTicks[slot] = line.addedTime();
+        phaze$arrivalTimes[slot] = phaze$lastMessageNanos;
         if (!trimmedMessages.isEmpty()) {
             phaze$latestAddedTick = trimmedMessages.get(0).addedTime();
         }
@@ -234,6 +238,7 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
 
     @Override
     public void phaze$tickAnimationFrame() {
+        phaze$frameTime = System.nanoTime();
         phaze$frameActive = false;
         phaze$frameDx = 0.0F;
         phaze$frameDy = 0.0F;
@@ -244,15 +249,9 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
             return;
         }
 
-        float lifetimeMs = (System.nanoTime() - phaze$lastMessageNanos) / 1_000_000.0F;
-
-        // Vanilla-facing Chat Fade uses four 20 TPS steps. The cached row is
-        // instead multiplied continuously between the same endpoints, keeping
-        // the same ~200 ms duration without visible 20/30 FPS stepping.
-        float cachedRowAlpha = 1.0F;
-        if (module.isChatFadeEnabled() && lifetimeMs < 200.0F) {
-            cachedRowAlpha = Math.max(0.0F, Math.min(1.0F, (lifetimeMs + 50.0F) / 200.0F));
-        }
+        long elapsed = phaze$frameTime - phaze$lastMessageNanos;
+        float lifetimeMs = elapsed / 1_000_000.0F;
+        float cachedRowAlpha = module.computeChatFadeInMultiplier(elapsed);
 
         if (module.isChatSmoothScrollEnabled()
                 && !ChatScrollState.suppressSlide

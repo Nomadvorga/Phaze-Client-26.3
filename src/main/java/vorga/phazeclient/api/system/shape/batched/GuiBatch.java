@@ -85,6 +85,7 @@ public final class GuiBatch {
 
     /** The batch pipeline is tried again with the reloaded shaders. Render thread only. */
     public static void onResourcesReloaded() {
+        vorga.phazeclient.implement.menu.MenuFrameCache.onResourcesReloaded();
         if (!supported) System.err.println("[Phaze/GuiBatch] Resources reloaded; batching enabled again");
         supported = true;
     }

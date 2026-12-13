@@ -392,7 +392,6 @@ public final class CustomHudRenderer {
         // draws and are deliberately not suppressed by F1: they are
         // the operator talking, not decoration.
         vorga.phazeclient.implement.menu.AnnouncementOverlay.render(context);
-        vorga.phazeclient.implement.features.modules.hud.KillStreakHud.getInstance().render(context);
 
         if (!renderedThisFrame) {
             // Capture the clean world/vanilla-HUD framebuffer at the one safe
@@ -1109,7 +1108,7 @@ public final class CustomHudRenderer {
                 float hoverWidth = model ? Math.max(12, width - 14) : width;
                 int handleSize = model ? Math.max(4, Math.min(8, Math.round(4 * scale)))
                         : Math.max(4, Math.min(10, Math.round(5 * scale)));
-                float handleInset = index == HUD_CONSUMABLE ? handleSize : handleSize / 2.0F;
+                float handleInset = handleSize / 2.0F;
                 boolean hovered = isHovered(mx, my, hoverX, y, hoverWidth, height);
                 boolean handle = isHovered(mx, my, hoverX + hoverWidth - handleInset, y + height - handleInset, handleSize, handleSize);
                 if (armor) armorHoverProgress = approachExp(armorHoverProgress, hovered ? 1 : 0, 10, deltaSeconds);
@@ -1242,7 +1241,7 @@ public final class CustomHudRenderer {
                 int handleSize = model ? Math.max(4, Math.min(8, Math.round(4 * scale)))
                         : Math.max(4, Math.min(10, Math.round(5 * scale)));
                 float size = handleSize * coordinateScale;
-                float inset = index == HUD_CONSUMABLE ? size : size / 2;
+                float inset = size / 2;
                 float handleX = x + width - inset, handleY = y + height - inset;
                 boolean handle = isHovered(client.mouseHandler.xpos(), client.mouseHandler.ypos(), handleX, handleY, size, size);
                 float near = (model ? Math.max(12, 10 * scale) : Math.max(14, 12 * scale)) * coordinateScale;
@@ -1907,7 +1906,7 @@ public final class CustomHudRenderer {
                 textX = iconSize + textGap;
             }
 
-            float textY = rowY + 4.0f;
+            float textY = rowY + 5.0f;
 
             // Color By Durability: pick a stoplight colour from the
             // remaining vs max ratio of THIS row's stack. Falls back
@@ -2003,8 +2002,8 @@ public final class CustomHudRenderer {
         module.setHudY(y);
 
         int handleSize = Math.max(4, Math.min(10, Math.round(5.0f * scale)));
-        float handleX = x + hudWidth - handleSize;
-        float handleY = y + hudHeight - handleSize;
+        float handleX = x + hudWidth - handleSize / 2.0f;
+        float handleY = y + hudHeight - handleSize / 2.0f;
         boolean hovered = false;
         boolean hoveredHandle = false;
         boolean nearHud = false;
@@ -2062,8 +2061,8 @@ public final class CustomHudRenderer {
                     module.setHudY(newY);
                     x = newX;
                     y = newY;
-                    handleX = x + hudWidth - handleSize;
-                    handleY = y + hudHeight - handleSize;
+                    handleX = x + hudWidth - handleSize / 2.0f;
+                    handleY = y + hudHeight - handleSize / 2.0f;
                 } else if (RECT_RESIZING[hudIndex]) {
                     float deltaX = (float) mouseX - RECT_RESIZE_START_MOUSE_X[hudIndex];
                     float deltaY = (float) mouseY - RECT_RESIZE_START_MOUSE_Y[hudIndex];
@@ -2083,8 +2082,8 @@ public final class CustomHudRenderer {
                     module.setHudX(x);
                     module.setHudY(y);
                     handleSize = Math.max(4, Math.min(10, Math.round(5.0f * scale)));
-                    handleX = x + hudWidth - handleSize;
-                    handleY = y + hudHeight - handleSize;
+                    handleX = x + hudWidth - handleSize / 2.0f;
+                    handleY = y + hudHeight - handleSize / 2.0f;
                 }
             }
 

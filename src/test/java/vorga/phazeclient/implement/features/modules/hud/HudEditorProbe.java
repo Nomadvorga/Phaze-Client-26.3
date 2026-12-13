@@ -1,13 +1,12 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import vorga.phazeclient.api.system.hud.HudBuffer;
+import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
 
 /** Test-only observations. No counters or instrumentation are shipped in the client jar. */
 public final class HudEditorProbe {
     public static boolean recording;
     public static int batchCaptures, childCaptures, cachedItems, cachedModels, uncachedModels, blurMasks, chatRenders, capturedChat;
-    public static RenderTarget batchFramebuffer, childFramebuffer;
+    public static PhazeOffscreen batchFramebuffer, childFramebuffer;
 
     private HudEditorProbe() {}
 
@@ -21,16 +20,16 @@ public final class HudEditorProbe {
         if (!recording) return;
         if (child) {
             childCaptures++;
-            childFramebuffer = HudBuffer.getActiveCaptureFramebuffer();
+            childFramebuffer = PhazeOffscreen.capturing();
         } else {
             batchCaptures++;
-            batchFramebuffer = HudBuffer.getActiveCaptureFramebuffer();
+            batchFramebuffer = PhazeOffscreen.capturing();
         }
     }
 
     public static void model() {
         if (!recording) return;
-        if (HudBuffer.activeCaptureTarget >= 0) cachedModels++;
+        if (PhazeOffscreen.capturing() != null) cachedModels++;
         else uncachedModels++;
     }
 

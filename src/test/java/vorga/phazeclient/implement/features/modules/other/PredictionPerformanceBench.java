@@ -5,7 +5,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.sun.management.ThreadMXBean;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -26,7 +26,6 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.SimpleRemapper;
-import vorga.phazeclient.api.system.render.Render3DUtil;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -124,14 +123,14 @@ public final class PredictionPerformanceBench {
         }
 
         void oldFrame() {
-            BufferBuilder lines = new BufferBuilder(allocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
+            BufferBuilder lines = new BufferBuilder(allocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
             for (HeldPredictionView view : views) {
-                for (int i = 0; i < view.size() - 1; i++) Render3DUtil.vertexLine(matrices, lines,
+                for (int i = 0; i < view.size() - 1; i++) PredictionBatchChecks.referenceLine(matrices, lines,
                         view.x(i), view.y(i), view.z(i), view.x(i + 1), view.y(i + 1), view.z(i + 1), -1, -1);
             }
             consume(lines.buildOrThrow()); allocator.clear();
             for (List<Vec3> trail : trails) {
-                lines = new BufferBuilder(allocator, VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
+                lines = new BufferBuilder(allocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
                 PredictionBatchChecks.emitOldTrail(matrices, lines, trail, Vec3.ZERO, -1, 2);
                 consume(lines.buildOrThrow()); allocator.clear();
             }
@@ -139,14 +138,14 @@ public final class PredictionPerformanceBench {
                 float x = marker * 0.15F, z = -25;
                 rotation.transform(1, 0, 0, right); rotation.transform(0, 1, 0, up);
                 float radius = 1.295F;
-                BufferBuilder glow = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+                BufferBuilder glow = new BufferBuilder(allocator, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
                 Matrix4f matrix = matrices.last().pose();
                 glow.addVertex(matrix, x - right.x * radius - up.x * radius, -right.y * radius - up.y * radius, z - right.z * radius - up.z * radius).setUv(0, 1).setColor(0xA0FFFFFF);
                 glow.addVertex(matrix, x + right.x * radius - up.x * radius, right.y * radius - up.y * radius, z + right.z * radius - up.z * radius).setUv(1, 1).setColor(0xA0FFFFFF);
                 glow.addVertex(matrix, x + right.x * radius + up.x * radius, right.y * radius + up.y * radius, z + right.z * radius + up.z * radius).setUv(1, 0).setColor(0xA0FFFFFF);
                 glow.addVertex(matrix, x - right.x * radius + up.x * radius, -right.y * radius + up.y * radius, z - right.z * radius + up.z * radius).setUv(0, 0).setColor(0xA0FFFFFF);
                 consume(glow.buildOrThrow()); allocator.clear();
-                BufferBuilder sphere = new BufferBuilder(allocator, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+                BufferBuilder sphere = new BufferBuilder(allocator, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR);
                 PredictionBatchChecks.emitOldSphere(matrix, sphere, x, 0, z, 0.35F, -1, 12, 18);
                 consume(sphere.buildOrThrow()); allocator.clear();
             }

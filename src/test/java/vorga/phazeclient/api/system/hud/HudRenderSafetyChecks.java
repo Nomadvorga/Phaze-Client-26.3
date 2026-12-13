@@ -2,10 +2,9 @@ package vorga.phazeclient.api.system.hud;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.*;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
 import java.io.InputStream;
+import vorga.phazeclient.api.system.gfx.PhazeMesh;
+import org.joml.Matrix4f;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -55,10 +54,12 @@ public final class HudRenderSafetyChecks {
 
     private static void shaderBeforeBuilder() throws Exception {
         MethodNode rectangle = method(read(SHAPE + "implement/Rectangle"), "render");
-        check(index(rectangle, "setShader") < index(rectangle, "begin"), "rectangle checks shader before owned buffer allocation");
-        check(index(rectangle, "window") < index(rectangle, "enableBlend"), "invalid window checked before GL changes");
+        check(index(rectangle, "window") < index(rectangle, "getShaderColor"), "invalid window checked before standalone draw");
+        MethodNode prepare = method(read("vorga/phazeclient/api/system/gfx/PhazeQuad"), "prepare");
+        check(index(prepare, "compiled") < index(prepare, "write") && index(prepare, "write") < Integer.MAX_VALUE,
+                "pipeline is resolved before allocating uniform blocks");
         MethodNode blur = method(read(SHAPE + "implement/Blur"), "renderPreparedShape");
-        check(index(blur, "setShader") < index(blur, "drawShape"), "blur shader checked before vertices");
+        check(index(blur, "resolvePreparedBlurState") < index(blur, "drawPreparedShape"), "blur source resolved before draw");
         check(calls(blur).stream().noneMatch(c -> c.name.equals("begin")), "prepared blur cannot abandon a builder on shader-null");
     }
 
@@ -68,7 +69,7 @@ public final class HudRenderSafetyChecks {
                 "vanilla TAIL hook delegates to the HUD frame");
         ClassNode renderer = read(RENDERER);
         MethodNode fallback = method(renderer, "renderFrame");
-        check(index(fallback, "draw") < index(fallback, "capture"), "flush vanilla before HUD state boundary");
+        check(index(fallback, "capture") < index(fallback, "endCachedFrame"), "state boundary precedes cached frame cleanup");
         check(hasFinally(fallback), "fallback always unwinds state and cached blur flags");
         check(calls(fallback).stream().anyMatch(c -> c.name.equals("endCachedFrame")), "cached blur frame ends even on render failure");
         check(Stream.of(mixin, renderer).flatMap(c -> c.fields.stream()).noneMatch(f -> List.of("inBatchPass", "inGradientPass", "batchIncludesBlur", "inLogicOnlyPass").contains(f.name)), "no unscoped global pass booleans");
@@ -78,33 +79,37 @@ public final class HudRenderSafetyChecks {
             check(read(name).methods.stream().flatMap(m -> calls(m).stream()).noneMatch(c -> c.name.startsWith("glGet")), "rectangles never directly query GL per primitive");
         }
         MethodNode copy = method(read(SHAPE + "implement/Blur"), "captureFramebufferInput");
-        check(hasFinally(copy), "blur framebuffer copies always restore bindings/scissor");
-        check(calls(copy).stream().anyMatch(c -> c.name.equals("glGetInteger")), "copies save actual read and draw bindings rather than guessed main framebuffer");
+        check(index(copy, "mainRenderTarget") < index(copy, "copy") && index(copy, "copy") < Integer.MAX_VALUE,
+                "blur samples the real render target before submitting its copy");
+        check(calls(copy).stream().noneMatch(c -> c.name.startsWith("glBind")), "copy does not change global bindings");
     }
 
-    private static void incompleteVertices() {
-        for (boolean batch : new boolean[]{false, true}) {
-            BufferBuilder broken = batch ? Render2DBuffers.beginBatch(DefaultVertexFormat.POSITION_COLOR)
-                    : Render2DBuffers.begin(DefaultVertexFormat.POSITION_COLOR);
-            broken.addVertex(-123, -456, -789); // Deliberately omit COLOR; endNullable would throw.
-            if (batch) Render2DBuffers.discardBatch(); else Render2DBuffers.discardImmediate();
-            BufferBuilder clean = batch ? Render2DBuffers.beginBatch(DefaultVertexFormat.POSITION)
-                    : Render2DBuffers.begin(DefaultVertexFormat.POSITION);
-            clean.addVertex(21, 22, 0); clean.addVertex(21, 23, 0); clean.addVertex(24, 23, 0); clean.addVertex(24, 22, 0);
-            try (MeshData built = clean.buildOrThrow()) {
-                check(built.drawState().vertexCount() == 4, "new draw has only its own vertices");
-                check(built.vertexBuffer().getFloat(0) == 21, "discard rewinds incomplete, un-ended allocator bytes");
+    private static void incompleteVertices() throws Exception {
+        var count = PhazeMesh.class.getDeclaredField("count");
+        count.setAccessible(true);
+        try {
+            var matrix = new Matrix4f();
+            for (int partial = 1; partial <= 3; partial++) {
+                PhazeMesh.beginFrame();
+                var broken = PhazeMesh.quads();
+                for (int i = 0; i < partial; i++) broken.vertex(matrix, -123, -456, -1);
+                var clean = PhazeMesh.quads();
+                clean.vertex(matrix, 21, 22, -1).vertex(matrix, 21, 23, -1).vertex(matrix, 24, 23, -1);
+                check(count.getInt(null) == 0, "an abandoned corner cannot complete a fresh quad");
+                clean.vertex(matrix, 24, 22, -1);
+                check(count.getInt(null) == 6, "fresh quad contains exactly two triangles");
             }
+        } finally {
+            PhazeMesh.close();
+            PhazeMesh.close();
         }
-        Render2DBuffers.cleanup();
-        Render2DBuffers.cleanup();
     }
 
     private static void buffers() throws Exception {
         for (String name : List.of("HudBuffer", "BatchedHudBuffer")) {
             MethodNode open = method(read(HUD + name), "openCapture");
             check(hasFinally(open) || !open.tryCatchBlocks.isEmpty(), "capture allocation/clear failure closes scope");
-            String firstMutation = name.equals("BatchedHudBuffer") ? "ensureFramebufferInternal" : "clear";
+            String firstMutation = name.equals("BatchedHudBuffer") ? "ensureFramebuffer" : "resize";
             check(index(open, "capture") < index(open, firstMutation) && index(open, firstMutation) < Integer.MAX_VALUE,
                     "capture snapshots before clear/resize modifies GL");
             check(calls(method(read(HUD + name), "endCapture")).stream().anyMatch(c -> c.name.equals("commit")), "legacy endCapture publishes explicitly");
@@ -114,7 +119,7 @@ public final class HudRenderSafetyChecks {
         check(calls(close).stream().anyMatch(c -> c.name.equals("discardPending")), "abort drops partial rectangle batch");
         check(calls(close).stream().anyMatch(c -> c.name.equals("restoreRenderTargetFbHeight")), "capture restores parent raw framebuffer height");
         MethodNode blit = method(read(HUD + "HudBlit"), "draw");
-        check(hasFinally(blit), "blit owns GPU/buffer cleanup");
+        check(index(blit, "blit") < Integer.MAX_VALUE, "cache composition delegates to the offscreen texture");
         check(calls(blit).stream().noneMatch(c -> c.name.equals("getFramebuffer")), "blit respects currently bound Exordium/framebuffer target");
     }
 
@@ -122,7 +127,7 @@ public final class HudRenderSafetyChecks {
         MethodNode cleanup = method(read(HUD + "HudRenderLifecycle"), "cleanup");
         check(hasFinally(cleanup), "lifecycle attempts every cache cleanup after an error");
         for (String owner : List.of(HUD + "HudBuffer", HUD + "BatchedHudBuffer", HUD + "Render2DState",
-                SHAPE + "implement/Blur", SHAPE + "batched/BatchedRectangle", HUD + "Render2DBuffers")) {
+                SHAPE + "implement/Blur", SHAPE + "batched/BatchedRectangle", SHAPE + "batched/GuiBatch", "vorga/phazeclient/api/system/gfx/PhazeGfx")) {
             check(calls(cleanup).stream().anyMatch(c -> c.owner.equals(owner)), "unified lifecycle includes " + owner);
         }
     }

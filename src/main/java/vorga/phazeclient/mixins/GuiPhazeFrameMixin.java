@@ -4,6 +4,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.screens.Screen;
+import vorga.phazeclient.api.system.logging.FullLog;
+import vorga.phazeclient.api.system.logging.FullLogGui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.spongepowered.asm.mixin.Final;
@@ -19,6 +22,14 @@ import vorga.phazeclient.implement.features.modules.other.LowHealthWarning;
 /** Brackets the frame's GUI extraction, during which mod draws are recorded for the GUI pass. */
 @Mixin(Gui.class)
 public abstract class GuiPhazeFrameMixin {
+    @Inject(method = "setScreen", at = @At("HEAD"), require = 1)
+    private void phaze$fullLogScreen(Screen next, CallbackInfo ci) {
+        if (!FullLog.isEnabled()) return;
+        Screen current = ((Gui) (Object) this).screen();
+        if (FullLogGui.isPhazeTarget(current)) FullLog.event("PHAZE_GUI", "CLOSE screen=" + current.getClass().getSimpleName());
+        if (FullLogGui.isPhazeTarget(next)) FullLog.event("PHAZE_GUI", "OPEN screen=" + next.getClass().getSimpleName());
+    }
+
     @Shadow
     @Final
     private GuiRenderState guiRenderState;

@@ -1,12 +1,14 @@
 package vorga.phazeclient.mixins.iris;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorShaderHelper;
 
+@Pseudo
 @Mixin(targets = "net.irisshaders.iris.gl.program.Program", remap = false)
 public abstract class IrisProgramWorldColorMixin {
     @Unique

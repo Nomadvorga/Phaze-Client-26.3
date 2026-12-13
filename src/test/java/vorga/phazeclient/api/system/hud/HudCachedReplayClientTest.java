@@ -1,123 +1,90 @@
 package vorga.phazeclient.api.system.hud;
 
-import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
+import static vorga.phazeclient.api.system.hud.HudPixels.read;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11C;
-import org.lwjgl.opengl.GL13C;
-import org.lwjgl.opengl.GL30C;
 import org.lwjgl.system.MemoryUtil;
 
-/** Real GL pixel reference for cropped, fractional, premultiplied editor-cache composition. */
+/** GPU pixel reference for cropped, fractional, premultiplied editor-cache composition. */
 public final class HudCachedReplayClientTest implements FabricClientGameTest {
     private static int checks;
 
     @Override
     public void runTest(ClientGameTestContext context) {
         checks = 0;
-        context.waitFor(client -> client.getOverlay() == null);
+        context.waitFor(client -> client.gui.overlay() == null);
         context.runOnClient(client -> {
             int width = client.getWindow().getWidth(), height = client.getWindow().getHeight();
-            HudBuffer source = new HudBuffer(GL11C.GL_LINEAR), neighbour = new HudBuffer();
+            HudBuffer source = new HudBuffer(FilterMode.LINEAR), neighbour = new HudBuffer();
             try (Render2DState original = Render2DState.capture()) {
-                boolean dither = GL11C.glIsEnabled(GL11C.GL_DITHER);
-                GL11C.glDisable(GL11C.GL_DITHER);
-                TextureTarget target = new TextureTarget(width, height, true);
-                int sentinel = TextureUtil.generateTextureId();
+                PhazeOffscreen target = new PhazeOffscreen("HUD replay test");
+                target.resize(width, height);
                 try {
-                    RenderTarget pixels;
+                    PhazeOffscreen pixels;
                     try (HudCapture capture = source.openCapture()) {
                         check(capture != null, "isolated cache capture ready");
-                        pixels = client.getMainRenderTarget();
-                        check(pixels == HudBuffer.getActiveCaptureFramebuffer(), "entity/item render layers see the child target");
-                        clearRect(height, 32, 48, 16, 12, 1, 0, 0, 1);
-                        clearRect(height, 48, 48, 16, 12, 0, 0, 1, 1);
-                        clearRect(height, 32, 60, 16, 12, 0, 1, 0, 1);
-                        clearRect(height, 48, 60, 16, 12, 0.5F, 0.25F, 0, 0.5F);
-                        // This unrelated image must not appear in the cropped replay.
-                        clearRect(height, 220, 24, 12, 12, 1, 0, 1, 1);
+                        pixels = PhazeOffscreen.capturing();
+                        check(pixels != null && pixels.isCapturing(), "isolated recording has its own target");
                         capture.commit();
                     }
                     try (HudCapture capture = neighbour.openCapture()) {
                         check(capture != null, "ordinary neighbour capture ready");
-                        check(filter(client.getMainRenderTarget().getColorTextureId()) == GL11C.GL_NEAREST, "ordinary HUD textures remain nearest");
+                        check(filter(neighbour) == FilterMode.NEAREST, "ordinary HUD textures remain nearest");
                         capture.commit();
                     }
+                    var data = MemoryUtil.memCalloc(width * height * 4);
+                    try {
+                        rect(data, width, height, 32, 48, 16, 12, 0xFF0000FF);
+                        rect(data, width, height, 48, 48, 16, 12, 0x0000FFFF);
+                        rect(data, width, height, 32, 60, 16, 12, 0x00FF00FF);
+                        rect(data, width, height, 48, 60, 16, 12, 0x80400080);
+                        rect(data, width, height, 220, 24, 12, 12, 0xFF00FFFF);
+                        RenderSystem.getDevice().createCommandEncoder().writeToTexture(pixels.colorView().texture(), data, 0, 0, 0, 0, width, height);
+                    } finally { MemoryUtil.memFree(data); }
                     byte[] reference = read(pixels);
+                    check(sample(reference, width, height, 32, 48, 0) == 255, "source upload is visible");
                     HudCachedTransform transform = HudCachedTransform.capture(32, 48, 32, 24, 2, 4, width, height);
-                    check(filter(pixels.getColorTextureId()) == GL11C.GL_LINEAR, "only the isolated editor texture is linear");
-                    GlStateManager._activeTexture(GL13C.GL_TEXTURE0);
-                    GlStateManager._bindTexture(sentinel);
-                    GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_NEAREST);
-                    GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_NEAREST);
+                    check(filter(source) == FilterMode.LINEAR, "only the isolated editor texture is linear");
                     for (float[] live : new float[][]{{143, 91, 2}, {153.25F, 93.25F, 3}, {210.125F, 141.375F, 1.5F}}) {
-                        RenderSystem.disableScissor();
-                        GlStateManager._colorMask(true, true, true, true);
-                        RenderSystem.depthMask(true);
-                        target.setClearColor(0, 0, 0, 0);
-                        target.clear();
-                        target.bindWrite(false);
-                        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, client.getMainRenderTarget().frameBufferId);
-                        RenderSystem.viewport(3, 4, 25, 26);
-                        RenderSystem.setProjectionMatrix(new Matrix4f().ortho2D(0, 17, 23, 0), ProjectionType.ORTHOGRAPHIC);
                         RenderSystem.getModelViewStack().identity().translate(3, 5, 7);
-                        Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
-                        Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewStack());
                         RenderSafetyClientTest.Snapshot state = RenderSafetyClientTest.Snapshot.read();
-                        int shaderTexture = RenderSystem.getShaderTexture(0);
-                        check(source.drawCached(transform, live[0], live[1], live[2]), "transformed replay submitted");
+                        target.beginCapture();
+                        try {
+                            check(source.drawCached(transform, live[0], live[1], live[2]), "transformed replay submitted");
+                        } finally { target.endCapture(true); }
                         state.assertCurrent("transformed replay");
-                        check(projection.equals(RenderSystem.getProjectionMatrix()) && modelView.equals(RenderSystem.getModelViewStack()),
-                                "replay restores projection and model-view matrices");
-                        check(shaderTexture == RenderSystem.getShaderTexture(0), "replay restores the caller's sampler selection");
-                        check(filter(sentinel) == GL11C.GL_NEAREST, "replay never changes a foreign texture's filtering");
+                        check(filter(neighbour) == FilterMode.NEAREST, "replay preserves unrelated filtering");
                         compare(read(target), reference, width, height, transform, live);
                     }
-                    check(filter(pixels.getColorTextureId()) == GL11C.GL_LINEAR, "replay does not mutate its own allocation policy");
-                    check(GL11C.glGetError() == GL11C.GL_NO_ERROR, "cropped replay introduces no GL errors");
+                    check(filter(source) == FilterMode.LINEAR, "replay does not mutate its own allocation policy");
                 } finally {
                     source.cleanup();
                     neighbour.cleanup();
-                    target.destroyBuffers();
-                    TextureUtil.releaseTextureId(sentinel);
-                    if (dither) GL11C.glEnable(GL11C.GL_DITHER);
+                    target.close();
                 }
             }
         });
-        System.out.println("HUD transformed replay GL checks passed: " + checks);
+        System.out.println("HUD transformed replay GPU checks passed: " + checks);
     }
 
-    private static void clearRect(int framebufferHeight, int x, int y, int width, int height, float r, float g, float b, float a) {
-        RenderSystem.enableScissor(x, framebufferHeight - y - height, width, height);
-        GlStateManager._clearColor(r, g, b, a);
-        GlStateManager._clear(GL11C.GL_COLOR_BUFFER_BIT);
-    }
-
-    private static int filter(int texture) {
-        try (Render2DState state = Render2DState.capture()) {
-            GlStateManager._activeTexture(GL13C.GL_TEXTURE0);
-            GlStateManager._bindTexture(texture);
-            return GL11C.glGetTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER);
+    private static void rect(java.nio.ByteBuffer data, int width, int height, int x, int y, int w, int h, int rgba) {
+        for (int row = y; row < y + h; row++) for (int col = x; col < x + w; col++) {
+            int p = ((height - 1 - row) * width + col) * 4;
+            for (int c = 0; c < 4; c++) data.put(p + c, (byte) (rgba >>> (24 - 8 * c)));
         }
     }
 
-    private static byte[] read(RenderTarget framebuffer) {
-        var pixels = MemoryUtil.memAlloc(framebuffer.width * framebuffer.height * 4);
-        try (Render2DState state = Render2DState.capture()) {
-            GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, framebuffer.frameBufferId);
-            GL11C.glReadPixels(0, 0, framebuffer.width, framebuffer.height, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
-            byte[] result = new byte[pixels.capacity()];
-            pixels.get(result);
-            return result;
-        } finally {
-            MemoryUtil.memFree(pixels);
-        }
+    private static FilterMode filter(HudBuffer buffer) {
+        try {
+            var method = HudBuffer.class.getDeclaredMethod("sampler");
+            method.setAccessible(true);
+            var sampler = (com.mojang.renderpearl.api.textures.GpuSampler) method.invoke(buffer);
+            check(sampler.getMinFilter() == sampler.getMagFilter(), "minification and magnification agree");
+            return sampler.getMagFilter();
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
     }
 
     private static void compare(byte[] actual, byte[] source, int width, int height, HudCachedTransform captured, float[] live) {

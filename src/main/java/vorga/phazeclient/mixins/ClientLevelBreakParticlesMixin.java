@@ -19,17 +19,13 @@ public abstract class ClientLevelBreakParticlesMixin {
      * block finishes breaking. This is the single funnel for every
      * break source - own digging, neighbour break, world events.
      */
-    @Inject(method = "addDestroyBlockEffect", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "addDestroyBlockEffect", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$cancelBreakParticles(BlockPos pos, BlockState state, CallbackInfo ci) {
         NoRender mod = NoRender.getInstance();
         if (mod == null || !mod.isEnabled()) {
             return;
         }
-        // The broader {@code Particles} toggle already cancels every
-        // particle individually when it is created, so it doesn't need
-        // to be re-checked here. Only the dedicated break-block toggle
-        // gates this fast-path early-return.
-        if (mod.breakBlockParticles.isValue()) {
+        if (mod.particles.isValue() || mod.breakBlockParticles.isValue()) {
             ci.cancel();
         }
     }
@@ -42,13 +38,13 @@ public abstract class ClientLevelBreakParticlesMixin {
      * "breaking a block" experience - one toggle controls both so
      * users don't have to track the engine's internal split.
      */
-    @Inject(method = "addBreakingBlockEffects", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "addBreakingBlockEffects", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$cancelBreakingParticles(BlockPos pos, Direction direction, boolean allFaces, CallbackInfo ci) {
         NoRender mod = NoRender.getInstance();
         if (mod == null || !mod.isEnabled()) {
             return;
         }
-        if (mod.breakBlockParticles.isValue()) {
+        if (mod.particles.isValue() || mod.breakBlockParticles.isValue()) {
             ci.cancel();
         }
     }

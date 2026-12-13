@@ -7,9 +7,10 @@
 
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.client.Camera;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.DeltaTracker;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,11 +22,11 @@ import vorga.phazeclient.implement.features.modules.other.Zoom;
 public abstract class CameraZoomMixin {
 
     @Unique
-    private static double zoom$lastZoomDivisor = 1;
+    private double zoom$lastZoomDivisor = 1;
     @Unique
-    private static boolean zoom$wasActive = false;
+    private boolean zoom$wasActive = false;
     @Unique
-    private static boolean zoom$isZoomingIn = false;
+    private boolean zoom$isZoomingIn = false;
 
     /** Animation start point captured the moment a transition flips
      *  direction. Used by the eased branch to lerp between this and
@@ -34,9 +35,9 @@ public abstract class CameraZoomMixin {
      *  the original exponential-approach formula that was in place
      *  before any easing options existed. */
     @Unique
-    private static double zoom$animStart = 1.0;
+    private double zoom$animStart = 1.0;
     @Unique
-    private static long zoom$animStartedAtMs = 0L;
+    private long zoom$animStartedAtMs = 0L;
     /** Last target the eased branch was animating toward. Tracked
      *  so we can detect mid-zoom target changes (the player is
      *  scrolling the wheel to dial zoom in/out further) and restart
@@ -45,11 +46,18 @@ public abstract class CameraZoomMixin {
      *  snap instantly because t was already at 1.0 from the
      *  previous animation completion. */
     @Unique
-    private static double zoom$lastTarget = 1.0;
+    private double zoom$lastTarget = 1.0;
 
-    /** Both the world's and the hand's field of view end here, once each per frame. */
-    @ModifyReturnValue(method = "modifyFovBasedOnDeathOrFluid", at = @At("RETURN"))
-    private float injectZoom(float fov) {
+    // Camera.update computes the world first, then the hand. Advance the curve only once.
+    @ModifyReturnValue(method = "calculateHudFov", at = @At("RETURN"))
+    private float zoom$handFov(float fov) {
+        return ((Camera) (Object) this).isPanoramicMode() ? fov : (float) (fov / zoom$lastZoomDivisor);
+    }
+
+    @ModifyExpressionValue(method = "update", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Camera;calculateFov(F)F"))
+    private float injectZoom(float fov, DeltaTracker delta) {
+        if (((Camera) (Object) this).isPanoramicMode()) return fov;
         // No GUI early-return: when a screen opens we DO want the
         // unzoom animation to play out via the normal targetZoom=1
         // path. Releasing the bind on GUI open is handled in
@@ -57,13 +65,8 @@ public abstract class CameraZoomMixin {
         // off, so the rest of this method already drives the
         // zoom-out curve correctly.
 
-        float targetZoom;
-
-        if (Zoom.getInstance().isEnabled() && Zoom.isZoomActive()) {
-            targetZoom = Zoom.getInstance().getCurrentZoomLevel();
-        } else {
-            targetZoom = 1;
-        }
+        boolean active = Zoom.getInstance().isEnabled() && Zoom.isZoomActive();
+        float targetZoom = active ? Zoom.getInstance().getCurrentZoomLevel() : 1;
         if (!Float.isFinite(targetZoom) || targetZoom < 1.0f) {
             targetZoom = 1.0f;
         }
@@ -77,7 +80,6 @@ public abstract class CameraZoomMixin {
             zoom$lastTarget = 1.0;
         }
 
-        boolean active = Zoom.isZoomActive();
         boolean directionFlipped = false;
         if (active && !zoom$wasActive) {
             zoom$isZoomingIn = true;
@@ -124,7 +126,8 @@ public abstract class CameraZoomMixin {
                     animationSpeed = baseSpeed;
                 }
             }
-            zoom$lastZoomDivisor += 0.45 * (targetZoom - zoom$lastZoomDivisor) * zoom$frameStep(animationSpeed);
+            double step = Math.clamp(0.45 * delta.getGameTimeDeltaTicks() * animationSpeed, 0.0, 1.0);
+            zoom$lastZoomDivisor += (targetZoom - zoom$lastZoomDivisor) * step;
         } else {
             // Time-based eased branch. Progress runs 0..1 through
             // the configured easing curve; the lerp is on the
@@ -164,8 +167,4 @@ public abstract class CameraZoomMixin {
         return (float) (fov / zoom$lastZoomDivisor);
     }
 
-    @Unique
-    private static float zoom$frameStep(float animationSpeed) {
-        return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks() * animationSpeed;
-    }
 }

@@ -22,7 +22,7 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsSyncService;
  */
 @Mixin(WingsLayer.class)
 public abstract class ElytraFeatureRendererMixin {
-    @Inject(method = "submit", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/HumanoidRenderState;FF)V", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$hideElytraBehindCosmetic(
             PoseStack matrices,
             SubmitNodeCollector collector,
@@ -45,6 +45,7 @@ public abstract class ElytraFeatureRendererMixin {
         }
         Entity entity = client.level.getEntity(playerState.id);
         if (entity instanceof Player player
+                && CosmeticsRenderer.shouldRenderRemoteCosmetics(player)
                 && CosmeticsSyncService.getInstance()
                 .selectionFor(player.getUUID()) != null) {
             ci.cancel();

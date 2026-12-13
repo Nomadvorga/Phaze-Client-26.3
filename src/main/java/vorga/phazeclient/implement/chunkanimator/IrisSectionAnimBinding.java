@@ -31,7 +31,8 @@ public final class IrisSectionAnimBinding {
         ChunkAnimator animator = ChunkAnimator.getInstance();
         int mode = animator.getAnimationModeIndex();
         GpuBuffer buffer = SodiumSectionAnimBuffer.buffer();
-        if (mode == 0 || !(buffer instanceof GlBuffer glBuffer)) {
+        // Even when disabled, a live samplerBuffer cannot share unit zero with a sampler2D.
+        if (!(buffer instanceof GlBuffer glBuffer)) {
             GL20.glUniform4f(paramsLocation, 0.0F, 0.0F, 0.0F, 0.0F);
             return;
         }

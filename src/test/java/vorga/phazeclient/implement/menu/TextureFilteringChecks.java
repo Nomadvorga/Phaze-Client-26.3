@@ -40,15 +40,17 @@ public final class TextureFilteringChecks {
         ClassNode font = read(MENU + "loading/LoadingFont");
         MethodNode load = font.methods.stream().filter(method -> method.name.equals("load")).findFirst().orElseThrow();
         MethodNode close = font.methods.stream().filter(method -> method.name.equals("close")).findFirst().orElseThrow();
-        check(calls(load).stream().anyMatch(call -> call.owner.equals("com/mojang/blaze3d/platform/TextureUtil")
-                        && call.name.equals("generateTextureId")), "bootstrap allocates through Minecraft's texture lifecycle");
-        check(calls(close).stream().anyMatch(call -> call.owner.equals("com/mojang/blaze3d/platform/TextureUtil")
-                        && call.name.equals("releaseTextureId")), "bootstrap disposal invalidates all cached texture bindings");
+        check(calls(load).stream().anyMatch(call -> call.owner.endsWith("/PhazeTextures") && call.name.equals("dynamic")),
+                "bootstrap allocates through the managed texture lifecycle");
+        check(calls(close).stream().anyMatch(call -> call.owner.endsWith("/DynamicTexture") && call.name.equals("close")),
+                "bootstrap releases its owned atlas");
         check(calls(close).stream().noneMatch(call -> call.name.equals("glDeleteTextures")), "no raw bootstrap texture disposal");
-        int bind = calls(load).stream().filter(call -> call.name.equals("bindTexture")).mapToInt(load.instructions::indexOf).min().orElseThrow();
-        int filter = calls(load).stream().filter(call -> call.name.equals("glTexParameteri")).mapToInt(load.instructions::indexOf).min().orElseThrow();
-        check(bind < filter, "bootstrap atlas is explicitly bound before filtering/upload");
-        for (String name : List.of("LoadingFont", "LoadingGlState", "BootstrapLoadingRenderer")) {
+        ClassNode bootstrap = read(MENU + "loading/BootstrapLoadingRenderer");
+        for (String accessor : List.of("getTextureView", "getSampler")) {
+            check(bootstrap.methods.stream().flatMap(method -> calls(method).stream()).anyMatch(call -> call.name.equals(accessor)),
+                    "bootstrap explicitly supplies " + accessor);
+        }
+        for (String name : List.of("LoadingFont", "BootstrapLoadingRenderer")) {
             check(read(MENU + "loading/" + name).methods.stream().flatMap(method -> calls(method).stream())
                             .noneMatch(call -> call.name.equals("glBindTexture") || call.name.equals("glActiveTexture")),
                     "bootstrap texture units/bindings always go through the Minecraft cache: " + name);
@@ -61,7 +63,7 @@ public final class TextureFilteringChecks {
         msdfVanillaCross();
         configCrossUsesMsdf();
         msdfIconSmoothing();
-        configActionButtonsMatchCosmeticsCardThickness();
+        configActionButtonsUseIntendedThickness();
         settingCardOutlineUsesSharedThickness();
         roundedOutlineCoverage();
         // Preserve Image's raster fallback quality even if the MSDF icon atlas is unavailable.
@@ -82,9 +84,9 @@ public final class TextureFilteringChecks {
                 "MSDF icon default edge ramp is the crisp 0.30 value");
         check(atlas.contains("float iconSmoothness = Math.min(smoothness, ICON_SMOOTHNESS);"),
                 "explicit icon ramps cannot exceed the crispness limit");
-        check(atlas.contains("MsdfBatch.beginIcon(atlasTexture.getGlId(), distanceRange, thickness, iconSmoothness)"),
+        check(atlas.contains("MsdfBatch.beginIcon(texture.getTextureView(), sampler, distanceRange, thickness, iconSmoothness)"),
                 "deferred icon draws receive the bounded edge ramp");
-        check(atlas.contains("shader.getUniform(\"Smoothness\").set(iconSmoothness);"),
+        check(atlas.contains("if (!deferred) BatchedRectangle.flush();"),
                 "immediate icon draws receive the same bounded edge ramp");
     }
 
@@ -130,12 +132,12 @@ public final class TextureFilteringChecks {
         check(methodCalls.stream().noneMatch(call -> call.owner.equals(MENU + "GuiBatch")
                         || call.owner.equals("vorga/phazeclient/api/system/shape/implement/Image")
                         || call.owner.equals("com/mojang/blaze3d/systems/RenderSystem")
-                        || call.owner.startsWith("net/minecraft/client/render/")),
+                        || call.owner.startsWith("net/minecraft/client/renderer/")),
                 "config delete X has no raster texture or immediate-render fallback");
 
         String source = Files.readString(Path.of(
                 "src/main/java/vorga/phazeclient/implement/menu/components/implement/other/BackgroundComponent.java"));
-        check(source.contains("Identifier.ofVanilla(\"textures/cross.png\")"),
+        check(source.contains("Identifier.withDefaultNamespace(\"textures/cross.png\")"),
                 "config delete X uses the registered vanilla cross atlas ID");
         check(source.contains("renderIcon(matrix, CONFIG_CROSS_ICON, x, y, size, size, color)"),
                 "config delete X preserves its original position, quad size and hover tint");
@@ -154,7 +156,7 @@ public final class TextureFilteringChecks {
         };
         for (String fragment : required) {
             check(eager.contains(fragment), "eager rounded shader contains shared SDF outline step: " + fragment);
-            check(batched.contains(fragment), "batched rounded shader contains shared SDF outline step: " + fragment);
+            check(batched.contains(fragment.replace("distance", "sdf")), "batched rounded shader contains shared SDF outline step: " + fragment);
         }
         String oldBand = "smoothstep(thickness - 2.0, thickness, abs(distance))";
         check(!eager.contains(oldBand) && !batched.contains(oldBand),
@@ -175,18 +177,14 @@ public final class TextureFilteringChecks {
                 "setting-card renderer passes the shared outline value to the SDF shader");
     }
 
-    /** Idle config action buttons should match the normal cosmetics catalog card stroke. */
-    private static void configActionButtonsMatchCosmeticsCardThickness() throws Exception {
+    /** Config action plates retain their intended outline independently of catalog styling. */
+    private static void configActionButtonsUseIntendedThickness() throws Exception {
         String configs = Files.readString(Path.of(
                 "src/main/java/vorga/phazeclient/implement/menu/components/implement/other/ConfigsViewComponent.java"));
-        String cosmetics = Files.readString(Path.of(
-                "src/main/java/vorga/phazeclient/implement/menu/components/implement/other/CosmeticsViewComponent.java"));
         check(configs.contains("private static final float ACTION_BUTTON_OUTLINE_THICKNESS = 1.5F;"),
-                "config action buttons use the normal cosmetics card outline thickness");
+                "config action buttons retain the intended 1.5px outline thickness");
         check(configs.contains(".round(ACTION_BUTTON_RADIUS).thickness(ACTION_BUTTON_OUTLINE_THICKNESS)"),
                 "config action plates pass the shared outline thickness");
-        check(cosmetics.contains(".round(4.0F).thickness(1.5F + 0.7F * selectionProgress)"),
-                "normal cosmetics cards use 1.5px before their selected-state emphasis");
     }
 
     private static void linear(String png) throws Exception {

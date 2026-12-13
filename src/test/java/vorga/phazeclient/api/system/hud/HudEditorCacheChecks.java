@@ -152,26 +152,29 @@ public final class HudEditorCacheChecks {
                 "a standalone Pack Display does not get dropped by the guard");
         MethodNode child = method(hud, "renderBufferedHudInternal");
         check(index(child, "shouldUpdate") < index(child, "openCapture"), "selected content has an independent clock");
-        check(index(child, "draw") < index(child, "openCapture"), "neighbour draws are flushed before child capture");
+        MethodNode open = method(read(HUD + "HudBuffer"), "openCapture");
+        check(index(open, "flushIfBatching") < index(open, "beginCapture"), "neighbour draws are flushed before child capture");
     }
 
     private static void captures() throws Exception {
-        MethodNode redirect = method(read("vorga/phazeclient/mixins/MinecraftClientMixin"), "phaze$redirectFramebufferToBatchCapture");
-        check(calls(redirect).stream().anyMatch(call -> call.owner.equals(HUD + "HudBuffer") && call.name.equals("getActiveCaptureFramebuffer")),
-                "render layers rebind the innermost framebuffer");
-        check(calls(method(read(HUD + "HudCapture"), "close")).stream().anyMatch(call -> call.name.equals("restoreCaptureTarget")),
-                "child exit restores its parent framebuffer reference and sentinel");
+        ClassNode offscreen = read("vorga/phazeclient/api/system/gfx/PhazeOffscreen");
+        check(calls(method(offscreen, "embed")).stream().anyMatch(c -> c.name.equals("addMarker")),
+                "vanilla draws are bracketed by capture markers");
+        check(calls(method(read(HUD + "HudCapture"), "close")).stream().anyMatch(c -> c.name.equals("endCapture"))
+                && calls(method(offscreen, "endCapture")).stream().anyMatch(c -> c.name.equals("record")),
+                "child exit restores the parent recording");
         check(calls(method(read(HUD + "HudBuffer"), "abortAllCaptures")).stream().anyMatch(call -> call.owner.equals(HUD + "HudCapture") && call.name.equals("abortAll")),
                 "lifecycle aborts the stack in nesting order, not weak-set order");
         for (String name : List.of("HudBuffer", "BatchedHudBuffer")) {
             MethodNode clock = method(read(HUD + name), name.equals("HudBuffer") ? "shouldUpdate" : "shouldRefresh");
-            check(calls(clock).stream().anyMatch(call -> call.name.equals("getFramebufferWidth")), "resize invalidates " + name + " immediately");
+            check(calls(clock).stream().anyMatch(call -> call.name.equals("getWidth")), "resize invalidates " + name + " immediately");
         }
         MethodNode transformed = method(read(HUD + "HudBlit"), "drawTransformed");
         check(calls(transformed).stream().noneMatch(call -> call.name.equals("getFramebuffer") || call.name.contains("TexParameter") || call.name.equals("setTexFilter")),
                 "transformed composition neither rebinds main nor changes texture filtering");
-        check(calls(transformed).stream().anyMatch(call -> call.name.equals("capture")) && !transformed.tryCatchBlocks.isEmpty(),
-                "transformed replay restores GL state on all exits");
+        check(calls(transformed).stream().anyMatch(call -> call.name.equals("blit"))
+                && calls(method(read(offscreen.name + "$PixelBlit"), "draw")).stream().anyMatch(c -> c.name.equals("bindTarget")),
+                "transformed replay restores the target's uniforms");
         check(read(HUD + "HudBuffer").fields.stream().anyMatch(f -> f.name.equals("textureFilter") && (f.access & Opcodes.ACC_FINAL) != 0),
                 "filtering is an owned per-buffer allocation policy");
     }

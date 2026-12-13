@@ -25,7 +25,7 @@ public abstract class InGameOverlayRendererNoFireMixin {
     @Inject(method = "submitFire(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V",
             at = @At("HEAD"),
             cancellable = true,
-            require = 0)
+            require = 1)
     private static void phaze$skipFireOverlay(PoseStack matrices, SubmitNodeCollector collector, TextureAtlasSprite sprite, CallbackInfo ci) {
         NoRender mod = NoRender.getInstance();
         if (mod != null && mod.isEnabled() && mod.fire.isValue()) {

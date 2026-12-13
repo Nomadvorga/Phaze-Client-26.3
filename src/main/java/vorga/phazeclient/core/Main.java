@@ -58,6 +58,11 @@ public class Main implements ModInitializer {
         return instance;
     }
 
+    /** Access the current initializer without creating it during settings loading. */
+    public static Main getExistingInstance() {
+        return instance;
+    }
+
     @Override
     public void onInitialize() {
         HolyWorldFeatureControlService.getInstance().init();
@@ -337,17 +342,11 @@ public class Main implements ModInitializer {
         if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.TntCountdown.class) == null) {
             moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.TntCountdown.getInstance());
         }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ShinyPots.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ShinyPots.getInstance());
-        }
         if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.KillSounds.class) == null) {
             moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.KillSounds.getInstance());
         }
         if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.LowHealthWarning.class) == null) {
             moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.LowHealthWarning.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.KillStreakHud.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.KillStreakHud.getInstance());
         }
         if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.class) == null) {
             moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.getInstance());
@@ -375,6 +374,11 @@ public class Main implements ModInitializer {
         }
 
         configManager.loadCurrentConfig();
+
+        vorga.phazeclient.api.system.logging.FullLogRuntime.setEnabled(Settings.getInstance().fullLogs.isValue());
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
+                vorga.phazeclient.api.system.logging.FullLogRuntime::tick
+        );
 
         // Auto-save: every Setting.notifyChange() (BindSetting.setKey,
         // BooleanSetting.setValue, sliders, color pickers, ...) flips the
@@ -432,6 +436,9 @@ public class Main implements ModInitializer {
         // successful clean stop (and lets it retry a failed final write).
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(
                 client -> configManager.saveOnShutdown()
+        );
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(
+                client -> vorga.phazeclient.api.system.logging.FullLog.stop()
         );
 
         discordManager.init();

@@ -1,14 +1,12 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.ChatFormatting;
+import vorga.phazeclient.base.util.PhazeAnnouncements;
+import vorga.phazeclient.base.util.RuntimeMessages;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.sounds.SoundEvents;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -17,8 +15,8 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 
 /**
  * Warns the player when their currently held pickaxe drops below a
- * configurable durability threshold and (optionally) auto-swaps to
- * a pre-set hotbar slot to avoid breaking the tool mid-swing.
+ * configurable durability threshold. Only chat and sound are produced;
+ * mining, item use and the selected slot are never changed.
  *
  * <h3>How it triggers</h3>
  * On every {@code attackBlock} (forwarded from
@@ -37,14 +35,6 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
  * and the stack's identity hash so swapping back and forth correctly
  * re-warns when the stack actually changes.
  *
- * <h3>Auto-swap path</h3>
- * When {@link #autoSwitch} is on we point the player's selected
- * hotbar slot at {@link #swapSlot} (1-based, 1..9 mirroring the
- * vanilla number-key labels) and send an
- * {@link ServerboundSetCarriedItemPacket} so the server agrees on the
- * swap. If the player is already on that slot we skip both the
- * client-side flip and the network round-trip.
- *
  * <h3>Logic credits</h3>
  * Adapted from
  * {@code winvi.moscow.soupbetter.modules.PickaxeNotificationsModule};
@@ -54,8 +44,6 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
  */
 public final class PickaxeNotifier extends Module {
     private static final PickaxeNotifier INSTANCE = new PickaxeNotifier();
-    private static final int MIN_HOTBAR_SLOT = 1;
-    private static final int MAX_HOTBAR_SLOT = 9;
 
     public final SectionSetting generalSection = new SectionSetting("General");
 
@@ -64,30 +52,18 @@ public final class PickaxeNotifier extends Module {
             "Warn when remaining durability drops below this many uses"
     ).range(1, 2031).step(1).setValue(50);
 
-    public final BooleanSetting autoSwitch = new BooleanSetting(
-            "Auto Switch",
-            "Automatically switch to the configured hotbar slot when the pickaxe falls under the threshold"
-    ).setValue(false);
     public final BooleanSetting playSound = new BooleanSetting(
             "Play Sound",
             "Play a warning sound together with the low durability message"
     ).setValue(true);
-
-    public final ValueSetting swapSlot = new ValueSetting(
-            "Swap Slot",
-            "Hotbar slot (1-9) to switch to when Auto Switch fires"
-    ).range(1, 9).step(1).setValue(2)
-            .visible(() -> autoSwitch.isValue());
 
     private String warnedSignature;
 
     private PickaxeNotifier() {
         super("pickaxe_notifier", "Pickaxe Notifier", ModuleCategory.UTILITIES);
         durabilityThreshold.setFullWidth(true);
-        autoSwitch.setFullWidth(true);
         playSound.setFullWidth(true);
-        swapSlot.setFullWidth(true);
-        setup(generalSection, durabilityThreshold, autoSwitch, playSound, swapSlot);
+        setup(generalSection, durabilityThreshold, playSound);
     }
 
     public static PickaxeNotifier getInstance() {
@@ -96,7 +72,7 @@ public final class PickaxeNotifier extends Module {
 
     @Override
     public String getDescription() {
-        return "Warns when the held pickaxe is low on durability and can auto-swap to a safe hotbar slot";
+        return "Warns about low pickaxe durability without changing slots or interrupting mining";
     }
 
     @Override
@@ -111,7 +87,7 @@ public final class PickaxeNotifier extends Module {
 
     /**
      * Hook from {@code ClientPlayerInteractionManagerMixin}'s
-     * attack-block path. Decides whether to warn / swap and emits
+     * attack-block path. Decides whether to warn and emits
      * the chat line at most once per matching pickaxe stack.
      */
     public void onAttackBlock() {
@@ -139,46 +115,24 @@ public final class PickaxeNotifier extends Module {
         }
         warnedSignature = currentSignature;
 
-        boolean switched = autoSwitch.isValue() && switchToConfiguredSlot(mc);
-        sendLowDurabilityMessage(mc, remaining, switched);
+        sendLowDurabilityMessage(mc, stack, remaining);
     }
 
     private boolean isTrackedPickaxe(ItemStack stack) {
         return stack != null && !stack.isEmpty() && stack.isDamageableItem() && stack.is(ItemTags.PICKAXES);
     }
 
-    private boolean switchToConfiguredSlot(Minecraft mc) {
-        int targetSlot = clampHotbarSlot(swapSlot.getInt()) - 1;
-        if (mc.player.getInventory().getSelectedSlot() == targetSlot) {
-            return false;
-        }
-        mc.player.getInventory().setSelectedSlot(targetSlot);
-        if (mc.getConnection() != null) {
-            mc.getConnection().send(new ServerboundSetCarriedItemPacket(targetSlot));
-        }
-        return true;
-    }
-
-    private void sendLowDurabilityMessage(Minecraft mc, int remaining, boolean switched) {
+    private void sendLowDurabilityMessage(Minecraft mc, ItemStack stack, int remaining) {
         if (mc.gui == null || mc.gui.hud.getChat() == null) {
             return;
         }
-        MutableComponent line = Component.literal("[Phaze] ").withStyle(ChatFormatting.GOLD)
-                .append(Component.literal("Pickaxe durability low ").withStyle(ChatFormatting.RED))
-                .append(Component.literal("(" + remaining + " left)").withStyle(ChatFormatting.GOLD));
-        if (switched) {
-            line.append(Component.literal(" -> slot " + clampHotbarSlot(swapSlot.getInt())).withStyle(ChatFormatting.GRAY));
-        }
-        mc.gui.hud.getChat().addClientSystemMessage(line);
+        mc.gui.hud.getChat().addClientSystemMessage(
+                PhazeAnnouncements.systemMessage(RuntimeMessages.pickaxeLow(stack, remaining)));
         if (playSound.isValue() && mc.getSoundManager() != null) {
             mc.getSoundManager().play(SimpleSoundInstance.forUI(
                     SoundEvents.NOTE_BLOCK_PLING.value(), 1.25F, 1.0F
             ));
         }
-    }
-
-    private static int clampHotbarSlot(int slot) {
-        return Math.max(MIN_HOTBAR_SLOT, Math.min(MAX_HOTBAR_SLOT, slot));
     }
 
     @Override

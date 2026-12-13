@@ -505,19 +505,10 @@ public final class Animations extends Module {
         return Interpolations.getByName(smoothF5Interpolation.getSelected());
     }
 
-    /**
-     * Returns a fade-in multiplier (0..1) based on a chat message's age in
-     * ticks. Returns 1.0F for any message older than {@link #CHAT_FADE_IN_TICKS}
-     * so vanilla's existing fade-out logic remains untouched.
-     */
-    public float computeChatFadeInMultiplier(int messageAgeTicks) {
-        if (!isChatFadeEnabled()) {
-            return 1.0F;
-        }
-        if (messageAgeTicks < 0 || messageAgeTicks >= CHAT_FADE_IN_TICKS) {
-            return 1.0F;
-        }
-        return (messageAgeTicks + 1) / (float) CHAT_FADE_IN_TICKS;
+    /** Use real frame time for new lines, preserving vanilla's later fade-out. */
+    public float computeChatFadeInMultiplier(long elapsedNanos) {
+        if (!isChatFadeEnabled() || elapsedNanos < 0) return 1.0F;
+        return Math.min(1.0F, elapsedNanos / (CHAT_FADE_IN_TICKS * 50_000_000.0F));
     }
 
     /**
@@ -765,12 +756,10 @@ public final class Animations extends Module {
      * </ul>
      */
     public float currentTabAlpha() {
-        // TAB keeps vanilla opacity for every element during the whole
-        // movement. Only the existing matrix translation/scale is animated.
-        // Returning the constant also keeps the hot render path allocation-
-        // free and lets both the vanilla and Exordium renderers skip their
-        // shader-alpha flushes.
-        return 1.0F;
+        if (!isTabSlideEnabled()) return 1.0F;
+        if (isTabSlideStyle()) return smoothTabFade(1.0F + tabCurrentOffset / TAB_SLIDE_TRAVEL);
+        float progress = currentTabProgress();
+        return isTabFadeEnabled() ? smoothTabFade(progress) : Math.min(1.0F, progress / TAB_TAIL_FADE_THRESHOLD);
     }
 
     private static float smoothTabFade(float alpha) {

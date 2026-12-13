@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.base.util.shader.IrisChunkAnimShaderPatcher;
+import vorga.phazeclient.api.system.colorcorrection.WorldColorShaderHelper;
 import vorga.phazeclient.implement.chunkanimator.IrisSectionAnimBinding;
 
 /**
@@ -23,14 +24,16 @@ public abstract class IrisExtendedShaderChunkAnimatorMixin {
     @Unique
     private int phaze$chunkAnimParams = -1;
 
-    @Inject(method = "iris$setupState", at = @At("TAIL"), remap = false)
+    @Inject(method = "iris$setupState(Ljava/util/List;)V", at = @At("TAIL"), remap = false, require = 0)
     private void phaze$bindSectionAnimation(CallbackInfo ci) {
+        int program = ((GlProgram) (Object) this).getProgramId();
         if (!phaze$chunkAnimResolved) {
-            int program = ((GlProgram) (Object) this).getProgramId();
+            WorldColorShaderHelper.registerProgramInstance(program);
             phaze$chunkAnimBuffer = GL20.glGetUniformLocation(program, IrisChunkAnimShaderPatcher.BUFFER_UNIFORM);
             phaze$chunkAnimParams = GL20.glGetUniformLocation(program, IrisChunkAnimShaderPatcher.PARAMS_UNIFORM);
             phaze$chunkAnimResolved = true;
         }
+        WorldColorShaderHelper.uploadTerrainUniforms(program);
         IrisSectionAnimBinding.apply(phaze$chunkAnimBuffer, phaze$chunkAnimParams);
     }
 }

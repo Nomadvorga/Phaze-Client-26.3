@@ -1,6 +1,7 @@
 package vorga.phazeclient.mixins.test;
 
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import org.spongepowered.asm.mixin.Mixin;
@@ -34,19 +35,19 @@ public final class HudEditorTestMixins {
         }
     }
 
-    @Mixin(GuiGraphics.class)
+    @Mixin(value = PhazeGraphics.class, remap = false)
     public abstract static class Items {
         @Inject(method = "renderItem(Lnet/minecraft/world/item/ItemStack;II)V", at = @At("HEAD"))
         private void item(CallbackInfo ci) {
-            if (HudEditorProbe.recording && HudBuffer.activeCaptureTarget >= 0) HudEditorProbe.cachedItems++;
+            if (HudEditorProbe.recording && PhazeOffscreen.capturing() != null) HudEditorProbe.cachedItems++;
         }
     }
 
     @Mixin(EntityRenderDispatcher.class)
     public abstract static class Models {
-        @Inject(method = "render(Lnet/minecraft/world/entity/Entity;DDDFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+        @Inject(method = "extractEntity",
                 at = @At("HEAD"))
-        private void model(CallbackInfo ci) {
+        private void model(CallbackInfoReturnable<?> cir) {
             if (PaperDollRenderer.isDrawing()) HudEditorProbe.model();
         }
     }
@@ -55,17 +56,17 @@ public final class HudEditorTestMixins {
     public abstract static class Masks {
         @Inject(method = {"renderCached", "renderCachedBatch"}, at = @At("HEAD"))
         private void mask(CallbackInfo ci) {
-            if (HudEditorProbe.recording && HudBuffer.activeCaptureTarget >= 0) HudEditorProbe.blurMasks++;
+            if (HudEditorProbe.recording && PhazeOffscreen.capturing() != null) HudEditorProbe.blurMasks++;
         }
     }
 
     @Mixin(ChatComponent.class)
     public abstract static class Chat {
-        @Inject(method = "render", at = @At("HEAD"))
+        @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at = @At("HEAD"))
         private void chat(CallbackInfo ci) {
             if (!HudEditorProbe.recording) return;
             HudEditorProbe.chatRenders++;
-            if (HudBuffer.activeCaptureTarget >= 0) HudEditorProbe.capturedChat++;
+            if (PhazeOffscreen.capturing() != null) HudEditorProbe.capturedChat++;
         }
     }
 }

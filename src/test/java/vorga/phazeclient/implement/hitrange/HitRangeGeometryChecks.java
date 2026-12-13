@@ -11,7 +11,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
@@ -31,7 +31,7 @@ public final class HitRangeGeometryChecks {
             for (String mode : new String[]{"Line", "Thick", "Filled"}) {
                 config.renderMode.setSelected(mode);
                 MethodHandle emitter = emitter(mode);
-                VertexFormat.Mode drawMode = drawMode(mode);
+                PrimitiveTopology drawMode = drawMode(mode);
                 for (int count : new int[]{3, 60, 180}) {
                     config.circleSegments.setValue(count);
                     for (float[] dimensions : new float[][]{{3, 0.15F}, {0.05F, 2}, {5, 0.01F}}) {
@@ -56,7 +56,7 @@ public final class HitRangeGeometryChecks {
                                 for (int offset = 0; offset < av.remaining(); offset++) {
                                     check(av.get(offset) == bv.get(offset), "bit-identical " + mode + " position/color, segments=" + count + ", byte=" + offset);
                                 }
-                                if (drawMode == VertexFormat.Mode.QUADS) {
+                                if (drawMode == PrimitiveTopology.QUADS) {
                                     a.sortQuads(before, com.mojang.blaze3d.vertex.VertexSorting.DISTANCE_TO_ORIGIN);
                                     b.sortQuads(after, com.mojang.blaze3d.vertex.VertexSorting.DISTANCE_TO_ORIGIN);
                                     var ai = a.indexBuffer(); var bi = b.indexBuffer();
@@ -84,8 +84,8 @@ public final class HitRangeGeometryChecks {
         method.setAccessible(true); return MethodHandles.lookup().unreflect(method);
     }
 
-    static VertexFormat.Mode drawMode(String mode) {
-        return mode.equals("Line") ? VertexFormat.Mode.DEBUG_LINES : mode.equals("Thick") ? VertexFormat.Mode.QUADS : VertexFormat.Mode.TRIANGLES;
+    static PrimitiveTopology drawMode(String mode) {
+        return mode.equals("Line") ? PrimitiveTopology.DEBUG_LINES : mode.equals("Thick") ? PrimitiveTopology.QUADS : PrimitiveTopology.TRIANGLES;
     }
 
     private static void distanceParity() {

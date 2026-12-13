@@ -1,10 +1,9 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.TextureTransform;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.menu.MenuScreen;
@@ -14,7 +13,7 @@ import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSe
 public final class GlintClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
+        context.waitFor(client -> client.gui.overlay() == null);
         context.runOnClient(client -> {
             Theme.getInstance().language.setSelected(Lang.RU);
             GlintColorizer glint = GlintColorizer.getInstance();
@@ -39,7 +38,7 @@ public final class GlintClientTest implements FabricClientGameTest {
         context.runOnClient(client -> {
             GlintColorizer.getInstance().mode.setSelected("Custom");
             GlintColorizer.getInstance().speed.setValue(1.0f);
-            client.setScreen(new TitleScreen());
+            client.gui.setScreen(new TitleScreen());
         });
         System.out.println("Glint client smoke PASSED: measured speed ratio=" + fast / slow);
     }
@@ -57,13 +56,7 @@ public final class GlintClientTest implements FabricClientGameTest {
     }
 
     private static float sample() {
-        RenderType layer = RenderType.glint();
-        layer.setupRenderState();
-        try {
-            return RenderSystem.getTextureMatrix().m31();
-        } finally {
-            layer.clearRenderState();
-        }
+        return TextureTransform.GLINT_TEXTURING.createMatrix().m31();
     }
 
     private static void checkLayout(boolean custom) {

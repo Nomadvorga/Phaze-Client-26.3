@@ -44,14 +44,11 @@ public class ClientMain implements ClientModInitializer {
             )
     );
 
-    private int preloadTimer = 0;
-    private boolean guiPreloaded = false;
-    private static final int PRELOAD_DELAY_TICKS = 40;
-
     @Override
     public void onInitializeClient() {
         MenuPanoramaRegistry.ensureDirectoryExists();
         vorga.phazeclient.implement.messenger.MessengerToasts.install();
+        vorga.phazeclient.implement.update.UpdateService.checkAsync();
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         PictureInPictureRendererRegistry.register(context -> new PaperDollPicture.Renderer(context.minecraft()));
         PictureInPictureRendererRegistry.register(context -> new CosmeticsPreviewPicture.Renderer(context.minecraft()));
@@ -65,7 +62,7 @@ public class ClientMain implements ClientModInitializer {
                 MsdfFonts.onResourcesReloaded();
                 UiMsdfIconAtlas.onResourcesReloaded();
                 MenuPanoramaRenderer.onResourcesReloaded();
-                MenuPanoramaRegistry.onResourcesReloaded();
+                // External ZIP panoramas keep their dynamic textures across resource-pack reloads.
                 vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.getInstance().onResourcesReloaded(Minecraft.getInstance());
                 vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().invalidateNameWidths();
                 ClientRenderResources.clear(Minecraft.getInstance());
@@ -89,18 +86,11 @@ public class ClientMain implements ClientModInitializer {
             }
         }
         vorga.phazeclient.implement.messenger.ChatWorld.tick(client, GROUP_PING_KEY);
-
-        if (!guiPreloaded) {
-            preloadTimer++;
-            if (preloadTimer >= PRELOAD_DELAY_TICKS) {
-                MenuScreen.preload();
-                guiPreloaded = true;
-            }
-        }
-
     }
 
     private void onClientStopping(Minecraft client) {
+        vorga.phazeclient.implement.cosmetics.CosmeticsRenderer.releaseRenderBuffers();
+        vorga.phazeclient.implement.menu.MenuPanoramaRegistry.close(client);
         ClientRenderResources.close(client);
         vorga.phazeclient.base.util.MessengerService.getInstance().stop();
         vorga.phazeclient.base.util.RemoteRulesService.getInstance().stop();

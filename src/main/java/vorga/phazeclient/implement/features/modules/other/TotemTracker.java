@@ -1,5 +1,7 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import vorga.phazeclient.base.util.PhazeAnnouncements;
+import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -206,13 +208,14 @@ public final class TotemTracker extends Module {
             // Compose a coloured chat row: gold {prefix}, white name,
             // gray descriptor, red {-N}. Goes through the local
             // chat-message path so it doesn't leak to the server.
-            MutableComponent line = Component.literal("[Phaze] ").withStyle(ChatFormatting.GOLD)
+            MutableComponent line = Component.empty()
                     .append(Component.literal(name).withStyle(ChatFormatting.WHITE))
-                    .append(Component.literal(" lost a totem ").withStyle(ChatFormatting.GRAY))
+                    .append(Component.literal(Lang.t("alert.totem.lost"))
+                            .withStyle(ChatFormatting.GRAY))
                     .append(Component.literal("(-" + newCount + ")").withStyle(ChatFormatting.RED));
             client.execute(() -> {
                 if (client.gui != null) {
-                    client.gui.hud.getChat().addClientSystemMessage(line);
+                    client.gui.hud.getChat().addClientSystemMessage(PhazeAnnouncements.systemMessage(line));
                 }
             });
         }

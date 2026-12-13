@@ -1,5 +1,6 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import vorga.phazeclient.base.util.PhazeAnnouncements;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -130,7 +131,7 @@ public final class DeathCoords extends Module {
             // ClientPlayerEntity.sendMessage(text, false) prints a
             // client-only message - the server doesn't receive it.
             String colored = colorMessage.isValue() ? "§c" + chatLine : chatLine;
-            client.gui.hud.getChat().addClientSystemMessage(Component.literal(colored));
+            client.gui.hud.getChat().addClientSystemMessage(PhazeAnnouncements.systemMessage(Component.literal(colored)));
         }
         if (!"Chat".equalsIgnoreCase(mode)) {
             // Clipboard variant gets just the raw coords (no prefix /

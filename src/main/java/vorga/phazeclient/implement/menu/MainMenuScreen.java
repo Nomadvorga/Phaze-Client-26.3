@@ -29,6 +29,10 @@ import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.implement.Rectangle;
+import vorga.phazeclient.api.system.shape.implement.Blur;
+import vorga.phazeclient.implement.messenger.MessengerToasts;
+import vorga.phazeclient.implement.update.UpdateCandidate;
+import vorga.phazeclient.implement.update.UpdateService;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.RemoteRulesService;
 import vorga.phazeclient.base.util.render.Render2DUtil;
@@ -50,7 +54,7 @@ public class MainMenuScreen extends TitleScreen {
     private static final double MIN_OVERLAY_SCALE = 1.0D;
     private static final int DEFAULT_OVERLAY_WIDTH = 462;
     private static final int DEFAULT_OVERLAY_HEIGHT = 300;
-    private static final String FOOTER_LEFT_TEXT = "Phaze Client 1.21.4 (v1.2)";
+    private static final String FOOTER_LEFT_TEXT = "Phaze Client 26.3 (v1.3)";
     private static final String FOOTER_RIGHT_TEXT = "Not affiliated with Mojang or Microsoft. Do not distribute!";
     private static final Identifier ICON_SINGLE = Identifier.fromNamespaceAndPath("phaze", "textures/menu/user.png");
     private static final Identifier ICON_MULTI = Identifier.fromNamespaceAndPath("phaze", "textures/menu/users.png");
@@ -174,8 +178,17 @@ public class MainMenuScreen extends TitleScreen {
     private Boolean originalIasTitleTextEnabled;
     private Boolean originalIasTitleButtonEnabled;
     private boolean iasMainMenuOverrideApplied;
+    private final MainMenuUpdateNotice updateNotice;
+
     public MainMenuScreen() {
         super(false);
+        UpdateService.checkAsync();
+        updateNotice = new MainMenuUpdateNotice(UpdateService::installAvailable);
+    }
+
+    MainMenuScreen(Runnable download, UpdateCandidate candidate) {
+        super(false);
+        updateNotice = new MainMenuUpdateNotice(download, candidate);
     }
 
     public static boolean isCustomMainMenuEnabled() {
@@ -344,6 +357,7 @@ public class MainMenuScreen extends TitleScreen {
             BatchedRectangle.endScope();
             context.pose().popPose();
         }
+        MessengerToasts.render(context);
     }
 
     private void renderOverlay(PhazeGraphics context, int mouseX, int mouseY, float delta) {
@@ -352,7 +366,20 @@ public class MainMenuScreen extends TitleScreen {
         float overlayW = getOverlayViewportWidth();
         float overlayH = getOverlayViewportHeight();
         renderPhazeOnlineCounter(context);
-        if (themeSelectorOpen) {
+        if (updateNotice.isOpen()) {
+            renderMainMenuWidgets(context, -10000, -10000, delta);
+            renderAccountSwitcherCurrentUser(context);
+            renderFooterTexts(context, overlayW, overlayH);
+            float blurRadius = Math.max(0.0F, Theme.getInstance().getMenuBlurRadius());
+            if (blurRadius > 0.0F) {
+                BatchedRectangle.flush();
+                Blur.INSTANCE.captureMenuOverlayFrame();
+                Blur.INSTANCE.renderGaussianOverlay(ShapeProperties.create(context.pose(), 0, 0, overlayW, overlayH)
+                        .quality(blurRadius).color(0xFFFFFFFF).build());
+            }
+            updateNotice.layout(overlayW, overlayH, phaze$menuScale());
+            updateNotice.render(context, overlayW, overlayH, overlayMouseX, overlayMouseY, themeUiSmoothing, themeModalSmoothing);
+        } else if (themeSelectorOpen) {
             themeSelectorOpenAnim = animateThemeModalValue(themeSelectorOpenAnim, 1.0F);
             float selectorModalProgress = easeOutThemeModal(themeSelectorOpenAnim);
             renderThemeSelectorBackdrop(context, overlayW, overlayH, selectorModalProgress);
@@ -2072,6 +2099,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public void removed() {
+        updateNotice.reset();
         restoreIasMainMenuOverrides();
         super.removed();
     }
@@ -2084,6 +2112,12 @@ public class MainMenuScreen extends TitleScreen {
         updateOverlayMetrics();
         float overlayMouseX = toOverlayCoordinate(mouseX);
         float overlayMouseY = toOverlayCoordinate(mouseY);
+
+        if (updateNotice.isOpen()) {
+            updateNotice.layout(getOverlayViewportWidth(), getOverlayViewportHeight(), phaze$menuScale());
+            updateNotice.mouseClicked(overlayMouseX, overlayMouseY, button);
+            return true;
+        }
 
         if (themeSelectorOpen) {
             if (themeSelectorButton != null && isPointInside(
@@ -2175,6 +2209,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (updateNotice.isOpen()) return true;
         double mouseX = event.x();
         double mouseY = event.y();
         updateOverlayMetrics();
@@ -2187,6 +2222,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (updateNotice.isOpen()) return true;
         double mouseX = event.x();
         double mouseY = event.y();
         int button = KeyCodes.fromMouseButton(event.button());
@@ -2206,6 +2242,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (updateNotice.isOpen()) return true;
         updateOverlayMetrics();
         if (themeSelectorOpen) {
             if (!themeSelectorSettingsOpen) {
@@ -2228,6 +2265,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public void onFilesDrop(List<Path> paths) {
+        if (updateNotice.isOpen()) return;
         if (!themeSelectorOpen || themeSelectorSettingsOpen) {
             super.onFilesDrop(paths);
             return;
@@ -2248,6 +2286,10 @@ public class MainMenuScreen extends TitleScreen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int keyCode = KeyCodes.fromScancode(event.key());
+        if (updateNotice.isOpen()) {
+            updateNotice.keyPressed(keyCode, KeyCodes.fromModifiers(event.modifiers()));
+            return true;
+        }
         if (themeSelectorOpen) {
             if (keyCode == KeyCodes.KEY_ESCAPE) {
                 if (themeSelectorSettingsOpen) {
@@ -2294,6 +2336,7 @@ public class MainMenuScreen extends TitleScreen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (updateNotice.isOpen()) return true;
         if (themeSelectorOpen && !themeSelectorSettingsOpen && themeSelectorSearchFocused && !Character.isISOControl(event.codepoint())) {
             themeSelectorSearchQuery = sanitizeThemeSelectorSearch(themeSelectorSearchQuery + event.codepointAsString());
             return true;

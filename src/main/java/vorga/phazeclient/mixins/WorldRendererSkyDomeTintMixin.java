@@ -33,13 +33,17 @@ public abstract class WorldRendererSkyDomeTintMixin {
             index = 1
     )
     private Vector4f phaze$tintSkyDome(Vector4f color) {
+        SkyCustomizer module = SkyCustomizer.getInstance();
+        boolean customize = module != null && module.isEnabled();
+        if (!customize && !WorldColorCorrectionController.isTargetActive(WorldColorCorrectionController.Target.SKY)) {
+            return color;
+        }
         int rr = clamp255(Math.round(color.x * 255.0F));
         int gg = clamp255(Math.round(color.y * 255.0F));
         int bb = clamp255(Math.round(color.z * 255.0F));
         int working = 0xFF000000 | (rr << 16) | (gg << 8) | bb;
 
-        SkyCustomizer module = SkyCustomizer.getInstance();
-        if (module != null && module.isEnabled()) {
+        if (customize) {
             working = module.applyToSky(working, SkyCustomizer.skyBrightness(1.0F));
         }
 

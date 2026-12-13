@@ -1,6 +1,9 @@
 package vorga.phazeclient.mixins;
 
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.Minecraft;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.world.entity.Avatar;
@@ -21,6 +24,11 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsState;
  */
 @Mixin(AvatarRenderer.class)
 public abstract class PlayerEntityRendererCapeStateMixin {
+    @Inject(method = "shouldShowName(Lnet/minecraft/world/entity/Avatar;D)Z", at = @At("HEAD"), cancellable = true, require = 1)
+    private void phaze$previewName(Avatar avatar, double distance, CallbackInfoReturnable<Boolean> cir) {
+        if (CosmeticsRenderer.isRenderingPreview() && Minecraft.getInstance().player == avatar) cir.setReturnValue(true);
+    }
+
     @Inject(
             method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
             at = @At("RETURN")
@@ -59,6 +67,7 @@ public abstract class PlayerEntityRendererCapeStateMixin {
             float tickDelta,
             CallbackInfo ci
     ) {
+        if (avatar instanceof AbstractClientPlayer clientPlayer && CosmeticsRenderer.applyPreviewRenderState(clientPlayer, state)) return;
         if (avatar instanceof Player player
                 && vorga.phazeclient.implement.features.modules.other.OldAnimations.isSwordBlockingActive(player)) {
             if (state.mainArm == net.minecraft.world.entity.HumanoidArm.RIGHT) {

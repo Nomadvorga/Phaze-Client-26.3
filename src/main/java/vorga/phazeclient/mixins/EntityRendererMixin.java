@@ -66,6 +66,7 @@ public abstract class EntityRendererMixin {
     @Inject(method = SUBMIT_NAME_DISPLAY, at = @At("HEAD"), cancellable = true)
     private void phaze$controlNametagVisibility(EntityRenderState state, PoseStack matrices, SubmitNodeCollector collector,
                                                 CameraRenderState camera, int offset, CallbackInfo ci) {
+        if (CosmeticsRenderer.isRenderingPreview()) return;
         NametagHud module = NametagHud.getInstance();
         if (!module.isEnabled()) return;
 

@@ -4,6 +4,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.Minecraft;
+import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollection;
 import net.minecraft.client.renderer.feature.TextFeatureRenderer;
 import net.minecraft.util.FormattedCharSequence;
@@ -34,7 +36,9 @@ public abstract class SubmitNodeCollectionNametagMixin {
         if (!module.isEnabled()) {
             return original.call(pose, x, y, name, lightCoords, color, backgroundColor, displayMode);
         }
-        int background = NametagWorldRenderer.background(pose, x, y, displayMode, seeThrough, backgroundColor);
+        int background = CosmeticsRenderer.isRenderingPreview()
+                ? (module.background.isValue() ? module.getResolvedBackgroundColor(Minecraft.getInstance()) : 0)
+                : NametagWorldRenderer.background(pose, x, y, displayMode, seeThrough, backgroundColor);
         TextFeatureRenderer.Submit submit = original.call(pose, x, y, name, lightCoords, color, background, displayMode);
         if (module.nametagTextShadow.isValue() && submit.content() instanceof TextFeatureRenderer.Content.Text text
                 && !text.dropShadow()) {

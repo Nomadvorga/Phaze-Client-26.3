@@ -6,14 +6,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.URL;
+import java.net.http.HttpResponse;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +25,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.GZIPOutputStream;
 import net.minecraft.client.Minecraft;
 
 /**
@@ -121,13 +119,8 @@ public final class RemoteRulesService {
     private static final long RETRY_MIN_MS = 3_000L;
     private static final long RETRY_MAX_MS = 60_000L;
 
-    /**
-     * Per-request timeouts as plain integers because
-     * {@link HttpURLConnection} only takes int millis. Generous enough
-     * to absorb a cold TLS handshake to Cloudflare from a residential
-     * RU connection (~6-10s is normal on first hit) without locking
-     * the polling thread for an absurd amount of time.
-     */
+    private static final long MANIFEST_RETRY_MIN_MS = 15_000L;
+    private static final long MANIFEST_RETRY_MAX_MS = 15L * 60L * 1_000L;
     private static final int CONNECT_TIMEOUT_MS = 15_000;
     private static final int READ_TIMEOUT_MS = 30_000;
 
@@ -172,16 +165,10 @@ public final class RemoteRulesService {
     private final AtomicBoolean retryScheduled = new AtomicBoolean(false);
     private volatile long retryDelayMs = RETRY_MIN_MS;
 
-    /**
-     * Set after the manifest has been pushed once for this JVM. The
-     * mod's module list is statically registered in
-     * {@code Main#onInitialize}, so a single successful POST per
-     * launch keeps the dashboard's catalog fresh - retrying every
-     * heartbeat would just spam the API with identical payloads.
-     * Failed uploads roll the flag back to false so the next
-     * heartbeat re-tries.
-     */
     private final AtomicBoolean manifestUploaded = new AtomicBoolean(false);
+    private final AtomicBoolean manifestRetryScheduled = new AtomicBoolean(false);
+    private volatile long manifestRetryAtMs;
+    private volatile long manifestRetryDelayMs = MANIFEST_RETRY_MIN_MS;
 
     private final String apiBase;
     private final boolean enabled;
@@ -561,16 +548,12 @@ public final class RemoteRulesService {
         }
     }
 
-    private void fetch(String host, boolean bypassCache) throws Exception {
+    static JsonObject requestRules(String apiBase, String clientId, String username, String host,
+                                   boolean bypassCache) throws IOException, InterruptedException {
         String encodedHost = URLEncoder.encode(host == null ? "" : host, StandardCharsets.UTF_8);
         String encodedClient = URLEncoder.encode(clientId, StandardCharsets.UTF_8);
-        String encodedUsername = URLEncoder.encode(
-                getCurrentUsername() == null ? "" : getCurrentUsername(),
-                StandardCharsets.UTF_8);
+        String encodedUsername = URLEncoder.encode(username == null ? "" : username, StandardCharsets.UTF_8);
         String encodedFresh = bypassCache ? "&fresh=1" : "";
-
-        // Poll the rules endpoint with a stable client identity so
-        // the server can count this install as online right away.
         URI uri = URI.create(
                 apiBase
                         + "/api/module-rules?host="
@@ -580,52 +563,26 @@ public final class RemoteRulesService {
                         + "&username="
                         + encodedUsername
                         + encodedFresh);
-
-        URL url = uri.toURL();
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        String body;
-        int status;
-        try {
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            conn.setReadTimeout(READ_TIMEOUT_MS);
-            conn.setRequestProperty("Accept", "application/json");
-            if (bypassCache) {
-                conn.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0");
-                conn.setRequestProperty("Pragma", "no-cache");
-            }
-            // Common Chrome UA - some Cloudflare deployments reset
-            // "Java/..." or "Apache-HttpClient/..." UAs at the bot-
-            // detection layer. Browser-shaped UA passes through.
-            conn.setRequestProperty(
-                    "User-Agent",
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    + "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    + "Chrome/126.0.0.0 Safari/537.36");
-            conn.setInstanceFollowRedirects(true);
-
-            status = conn.getResponseCode();
-            if (status != 200) {
-                // Fail-open: the current snapshot stays, the retry backoff takes over.
-                throw new IOException("HTTP " + status);
-            }
-
-            InputStream in = conn.getInputStream();
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-                char[] buf = new char[2048];
-                int n;
-                while ((n = r.read(buf)) != -1) sb.append(buf, 0, n);
-            }
-            body = sb.toString();
-        } finally {
-            conn.disconnect();
+        var request = PhazeHttpTransport.request(uri, "GET", null, READ_TIMEOUT_MS)
+                .setHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                        + "Chrome/126.0.0.0 Safari/537.36");
+        if (bypassCache) {
+            request.header("Cache-Control", "no-cache, no-store, max-age=0")
+                    .header("Pragma", "no-cache");
         }
-        retryDelayMs = RETRY_MIN_MS;
-
+        HttpResponse<byte[]> response = PhazeHttpTransport.sendRetrying(request.build());
+        int status = response.statusCode();
+        if (status != 200) throw new IOException("HTTP " + status);
+        String body = PhazeHttpTransport.body(response);
         JsonElement parsed = JsonParser.parseString(body);
-        if (!parsed.isJsonObject()) return;
-        JsonObject obj = parsed.getAsJsonObject();
+        if (!parsed.isJsonObject()) throw new IOException("Invalid rules response");
+        return parsed.getAsJsonObject();
+    }
+
+    private void fetch(String host, boolean bypassCache) throws IOException, InterruptedException {
+        JsonObject obj = requestRules(apiBase, clientId, getCurrentUsername(), host, bypassCache);
+        retryDelayMs = RETRY_MIN_MS;
 
         Set<String> next = readModuleIds(obj, "blocked");
         Set<String> nextAllowed = readModuleIds(obj, "allowed");
@@ -664,25 +621,40 @@ public final class RemoteRulesService {
             lastSuccessfulFetchMs = lastRefreshMs;
         }
 
-        // Fire the manifest upload from the same thread (it's already
-        // a daemon poller, blocking it on a quick POST is fine) -
-        // exactly once per JVM. The dashboard's chip palette is
-        // populated from this catalog, so anything later than the
-        // first heartbeat is acceptable; doing it after the rules
-        // fetch instead of before keeps the rules path (the safety-
-        // critical one) completely decoupled from this best-effort
-        // metadata upload.
-        if (manifestUploaded.compareAndSet(false, true)) {
-            try {
-                pushManifest();
-            } catch (ManifestRejectedException rejected) {
-                // A 4xx means this exact bundled manifest will never be accepted.
-                LOG.warn("manifest upload rejected: {}", rejected.getMessage());
-            } catch (Throwable t) {
-                // Roll back the flag so a future heartbeat retries.
-                manifestUploaded.set(false);
-                LOG.warn("manifest upload failed: {}", t.toString());
-            }
+        uploadManifestIfDue();
+    }
+
+    private void uploadManifestIfDue() {
+        if (System.currentTimeMillis() < manifestRetryAtMs || !manifestUploaded.compareAndSet(false, true)) return;
+        try {
+            pushManifest();
+            manifestRetryAtMs = 0L;
+            manifestRetryDelayMs = MANIFEST_RETRY_MIN_MS;
+        } catch (ManifestRejectedException rejected) {
+            // A stable 4xx (for example, a bad signature) cannot be fixed by
+            // retrying. Keep it marked as handled for this client session.
+            LOG.warn("manifest upload rejected: {}", rejected.getMessage());
+        } catch (Throwable failure) {
+            manifestUploaded.set(false);
+            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            LOG.warn("manifest upload failed: {}", failure.toString());
+            scheduleManifestRetry();
+        }
+    }
+
+    private void scheduleManifestRetry() {
+        long delay = manifestRetryDelayMs;
+        manifestRetryDelayMs = Math.min(MANIFEST_RETRY_MAX_MS, delay * 2L);
+        manifestRetryAtMs = System.currentTimeMillis() + delay;
+        if (!manifestRetryScheduled.compareAndSet(false, true)) return;
+        try {
+            scheduler.schedule(() -> {
+                manifestRetryScheduled.set(false);
+                if (!started.get() || scheduler.isShutdown()) return;
+                uploadManifestIfDue();
+            }, delay, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException stopped) {
+            manifestRetryScheduled.set(false);
         }
     }
 
@@ -691,7 +663,7 @@ public final class RemoteRulesService {
      * The private key never ships with the client. A modified client can
      * replay this exact catalog, but it cannot add invented module ids.
      */
-    private void pushManifest() throws IOException {
+    private void pushManifest() throws IOException, InterruptedException {
         byte[] manifestBytes;
         String signature;
         try (InputStream manifest = RemoteRulesService.class.getResourceAsStream(
@@ -704,56 +676,52 @@ public final class RemoteRulesService {
             manifestBytes = manifest.readAllBytes();
             signature = new String(signatureStream.readAllBytes(), StandardCharsets.US_ASCII).trim();
         }
+        uploadManifest(apiBase, clientId, manifestBytes, signature);
+    }
+
+    static void uploadManifest(String apiBase, String clientId, byte[] manifestBytes, String signature)
+            throws IOException, InterruptedException {
         if (manifestBytes.length == 0 || signature.isEmpty()) {
             throw new IOException("signed module manifest is empty");
         }
-
         JsonObject body = new JsonObject();
         body.addProperty("clientId", clientId);
-        body.addProperty("payload", Base64.getEncoder().encodeToString(manifestBytes));
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(compressed)) {
+            gzip.write(manifestBytes);
+        }
+        body.addProperty("payload", Base64.getEncoder().encodeToString(compressed.toByteArray()));
+        body.addProperty("payloadEncoding", "gzip");
         body.addProperty("signature", signature);
-
-        URI uri = URI.create(apiBase + "/api/manifest");
-        HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
-        try {
-            conn.setRequestMethod("POST");
-            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            conn.setReadTimeout(READ_TIMEOUT_MS);
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setRequestProperty("Accept", "application/json");
-            // Same browser-shaped UA as fetch() - some Cloudflare
-            // edge filters reject Java/Apache user agents.
-            conn.setRequestProperty(
-                    "User-Agent",
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    + "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    + "Chrome/126.0.0.0 Safari/537.36");
-            conn.setDoOutput(true);
-            conn.setInstanceFollowRedirects(true);
-
-            byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
-            try (OutputStream out = conn.getOutputStream()) {
-                out.write(payload);
-            }
-
-            int status = conn.getResponseCode();
-            if (status >= 400 && status < 500 && status != 408 && status != 429) {
-                throw new ManifestRejectedException("manifest POST returned " + status);
-            }
-            if (status != 204 && status != 200) {
-                // Throw so the once-flag rolls back and a future
-                // heartbeat retries (5xx / timeouts are transient).
-                throw new IOException("manifest POST returned " + status);
-            }
-        } finally {
-            conn.disconnect();
+        int status = sendManifest(apiBase, body);
+        if (status == 400 || status == 415 || status == 403) {
+            // Older servers ignore payloadEncoding and try to verify the gzip
+            // bytes as the signed JSON. Retry once with their original format.
+            body.remove("payloadEncoding");
+            body.addProperty("payload", Base64.getEncoder().encodeToString(manifestBytes));
+            status = sendManifest(apiBase, body);
+        }
+        if (status >= 400 && status < 500 && status != 408 && status != 429) {
+            throw new ManifestRejectedException("manifest POST returned " + status);
+        }
+        if (status != 204 && status != 200) {
+            throw new IOException("manifest POST returned " + status);
         }
     }
 
+    private static int sendManifest(String apiBase, JsonObject body) throws IOException, InterruptedException {
+        URI uri = URI.create(apiBase + "/api/manifest");
+        var request = PhazeHttpTransport.request(uri, "POST", body.toString(), READ_TIMEOUT_MS)
+                .setHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                        + "Chrome/126.0.0.0 Safari/537.36")
+                .build();
+        HttpResponse<byte[]> response = PhazeHttpTransport.sendRetrying(request);
+        return response.statusCode();
+    }
     private static final class ManifestRejectedException extends IOException {
         ManifestRejectedException(String message) {
             super(message);
         }
     }
-
 }

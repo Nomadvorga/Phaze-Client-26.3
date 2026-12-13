@@ -74,6 +74,7 @@ public abstract class Animation implements AnimationCalculation {
      * (ModuleComponent, MenuStyle palette mix coefficients, etc.).
      */
     public double getOutputDouble() {
+        if (!isDone()) FrameRepaint.now();
         double time = (1 - calculation(counter.getTime())) * value;
         return direction == FORWARDS ? endValue() : isDone() ? 0.0 : time;
     }

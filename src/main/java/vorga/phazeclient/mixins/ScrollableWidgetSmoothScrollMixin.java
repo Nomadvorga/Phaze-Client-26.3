@@ -1,9 +1,9 @@
 package vorga.phazeclient.mixins;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.components.AbstractScrollArea;
 import net.minecraft.client.gui.components.AbstractSelectionList;
+import net.minecraft.client.input.MouseButtonEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -14,203 +14,92 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.Animations;
 
-/**
- * Smooth scrolling for any {@link AbstractScrollArea} that's actually an
- * {@link AbstractSelectionList} (option lists, server lists, resource pack lists,
- * etc.). Text-edit widgets also extend ScrollableWidget but we deliberately
- * skip those via an instanceof check so typing/cursor behaviour is untouched.
- *
- * <p>In 1.21.4 the field {@code scrollY} and the method {@code setScrollY}
- * live on {@link AbstractScrollArea}; in earlier versions they lived on
- * {@link AbstractSelectionList} as {@code scrollAmount} / {@code setScrollAmount}.
- * Targeting the parent class is forward-compatible with however the subclass
- * hierarchy evolves and lets us shadow the private field directly.
- *
- * <p>Strategy:
- *   - Track a per-widget {@code displayScroll} that's eased toward
- *     {@code targetScroll} using frame-rate independent exponential decay.
- *   - {@code setScrollY} TAIL: capture the just-clamped {@code scrollY} as
- *     the new target, then RESTORE the field to {@code displayScroll} so
- *     vanilla's renderList picks up the smooth value rather than the jump.
- *   - {@code drawScrollbar} HEAD: per-render-frame tick that advances
- *     displayScroll and writes it back into the field; vanilla draws the
- *     scrollbar thumb against this value moments later.
- *   - {@code mouseScrolled} HEAD: prime {@code scrollY = targetScroll} so
- *     vanilla's "scrollY -= delta * deltaPerScroll" math chains against the
- *     latest target instead of the in-flight smoothed value.
- */
 @Mixin(AbstractScrollArea.class)
 public abstract class ScrollableWidgetSmoothScrollMixin {
-
     @Shadow private double scrollAmount;
+    @Shadow public abstract void setScrollAmount(double amount);
+    @Shadow public abstract int maxScrollAmount();
 
     @Unique private double phaze$targetScroll;
     @Unique private double phaze$displayScroll;
-    @Unique private long phaze$lastFrameNanos = 0L;
-    @Unique private boolean phaze$initialized = false;
-    /**
-     * True while we're inside the vanilla {@code mouseDragged} body.
-     * The flag exists purely so {@link #phaze$captureTargetAndRestore}
-     * can tell scrollbar-thumb drags apart from every other scroll
-     * source (wheel, programmatic, keyboard) and skip smoothing for
-     * drags only - smoothing a drag would visibly desync the thumb
-     * from the cursor, which is exactly the lag bug we're fixing.
-     */
-    @Unique private boolean phaze$insideMouseDragged = false;
+    @Unique private long phaze$lastFrameNanos;
+    @Unique private boolean phaze$initialized;
+    @Unique private boolean phaze$dragging;
+    @Unique private boolean phaze$applyingFrame;
 
     @Unique
-    private boolean phaze$shouldApply() {
-        if (!((Object) this instanceof AbstractSelectionList)) {
-            return false;
-        }
+    private boolean phaze$smooth() {
+        if (!((Object) this instanceof AbstractSelectionList<?>)) return false;
         Animations module = Animations.getInstance();
         return module != null && module.isListSmoothScrollEnabled();
     }
 
-    @Inject(method = "setScrollAmount", at = @At("TAIL"))
-    private void phaze$captureTargetAndRestore(double y, CallbackInfo ci) {
-        if (!phaze$shouldApply()) {
-            // Sync state so a later toggle-on doesn't see a stale display.
-            phaze$displayScroll = scrollAmount;
-            phaze$targetScroll = scrollAmount;
+    @Unique
+    private void phaze$syncScroll(boolean initialized) {
+        phaze$targetScroll = phaze$displayScroll = scrollAmount;
+        phaze$initialized = initialized;
+        phaze$lastFrameNanos = 0L;
+    }
+
+    @Inject(method = "setScrollAmount", at = @At("TAIL"), require = 1)
+    private void phaze$captureTarget(double amount, CallbackInfo ci) {
+        if (phaze$applyingFrame) return;
+        boolean smooth = phaze$smooth();
+        if (!smooth || phaze$dragging || !phaze$initialized) {
+            phaze$syncScroll(smooth);
             return;
         }
-
-        // Drag-from-scrollbar-thumb path: skip smoothing entirely so
-        // the thumb tracks the cursor pixel-for-pixel. Without this,
-        // every dragged frame would set targetScroll to the cursor
-        // and then roll scrollY back to the in-flight displayScroll,
-        // leaving the thumb visibly behind the cursor by however far
-        // the lerp hadn't caught up yet.
-        if (phaze$insideMouseDragged) {
-            phaze$displayScroll = scrollAmount;
-            phaze$targetScroll = scrollAmount;
-            phaze$initialized = true;
-            return;
-        }
-
         phaze$targetScroll = scrollAmount;
-
-        if (!phaze$initialized) {
-            phaze$displayScroll = scrollAmount;
-            phaze$initialized = true;
-            return;
-        }
-
-        // Roll vanilla's instant jump back: keep the field at the smooth
-        // value so the upcoming renderList still draws from where we are,
-        // not where we're going.
-        scrollAmount = phaze$displayScroll;
+        scrollAmount = phaze$displayScroll = Math.min(phaze$displayScroll, maxScrollAmount());
     }
 
-    /*
-     * Mark the surrounding mouseDragged call so any setScrollY invoked
-     * from inside it can identify itself as a thumb-drag and bypass
-     * the smoothing logic. HEAD/RETURN bracket guarantees the flag is
-     * always cleared even if the body throws (RETURN fires on normal
-     * exit; mixin {@code @Inject} doesn't run on exception, but in
-     * practice mouseDragged in vanilla never throws and a stuck flag
-     * would only "snap" a single subsequent setScrollY anyway, so the
-     * blast radius of a missed clear is one frame at worst).
-     */
-    @Inject(method = "mouseDragged", at = @At("HEAD"), require = 0)
-    private void phaze$dragHead(MouseButtonEvent event, double deltaX, double deltaY,
-                                CallbackInfoReturnable<Boolean> cir) {
-        phaze$insideMouseDragged = true;
+    @Inject(method = "mouseDragged", at = @At("HEAD"), require = 1)
+    private void phaze$dragHead(MouseButtonEvent event, double dx, double dy, CallbackInfoReturnable<Boolean> cir) {
+        phaze$dragging = true;
     }
 
-    @Inject(method = "mouseDragged", at = @At("RETURN"), require = 0)
-    private void phaze$dragTail(MouseButtonEvent event, double deltaX, double deltaY,
-                                CallbackInfoReturnable<Boolean> cir) {
-        phaze$insideMouseDragged = false;
+    @Inject(method = "mouseDragged", at = @At("RETURN"), require = 1)
+    private void phaze$dragTail(MouseButtonEvent event, double dx, double dy, CallbackInfoReturnable<Boolean> cir) {
+        phaze$dragging = false;
     }
 
-    @Inject(method = "extractScrollbar", at = @At("HEAD"))
-    private void phaze$tickDecay(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
-        if (!phaze$shouldApply()) {
-            return;
-        }
-        if (!phaze$initialized) {
-            phaze$displayScroll = scrollAmount;
-            phaze$targetScroll = scrollAmount;
-            phaze$initialized = true;
-            return;
-        }
+    @ModifyArg(method = "mouseScrolled", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/components/AbstractScrollArea;setScrollAmount(D)V"), require = 1)
+    private double phaze$wheelDelta(double next) {
+        if (!((Object) this instanceof AbstractSelectionList<?>)) return next;
+        Animations module = Animations.getInstance();
+        if (module == null || !module.isEnabled()) return next;
+        boolean smooth = module.isListSmoothScrollEnabled();
+        if (smooth && !phaze$initialized) phaze$syncScroll(true);
+        // Chain rapid ticks from the pending goal, keeping the displayed position intact.
+        double anchor = smooth ? phaze$targetScroll : scrollAmount;
+        return anchor + (next - scrollAmount) * module.linesPerScroll();
+    }
 
+    @Inject(method = "extractScrollbar", at = @At("HEAD"), require = 1)
+    private void phaze$tickDecay(GuiGraphicsExtractor graphics, int x, int y, CallbackInfo ci) {
+        boolean smooth = phaze$smooth();
+        if (!smooth || !phaze$initialized) {
+            phaze$syncScroll(smooth);
+            return;
+        }
         long now = System.nanoTime();
-        float dt;
-        if (phaze$lastFrameNanos == 0L) {
-            dt = 1.0F / 60.0F;
-        } else {
-            dt = (now - phaze$lastFrameNanos) / 1_000_000_000.0F;
-            if (dt > 0.25F) dt = 0.25F;
-        }
+        double dt = phaze$lastFrameNanos == 0L ? 1.0 / 60 : Math.min(0.25, (now - phaze$lastFrameNanos) * 1e-9);
         phaze$lastFrameNanos = now;
-
+        if (scrollAmount == phaze$targetScroll) return;
         Animations module = Animations.getInstance();
-        float smoothness = module.smoothnessForSpeed(module.listSpeed.getValue());
-        double decay = Math.pow(smoothness, dt);
-        phaze$displayScroll = (phaze$displayScroll - phaze$targetScroll) * decay + phaze$targetScroll;
-        if (Math.abs(phaze$displayScroll - phaze$targetScroll) < 0.5) {
-            phaze$displayScroll = phaze$targetScroll;
-        }
+        double decay = Math.pow(module.smoothnessForSpeed(module.listSpeed.getValue()), dt);
+        double next = phaze$targetScroll + (scrollAmount - phaze$targetScroll) * decay;
+        if (Math.abs(next - phaze$targetScroll) < 0.5) next = phaze$targetScroll;
 
-        scrollAmount = phaze$displayScroll;
-    }
-
-    @Inject(method = "mouseScrolled", at = @At("HEAD"), require = 0)
-    private void phaze$wheelChain(double mouseX, double mouseY, double horizontal, double vertical,
-                                  CallbackInfoReturnable<Boolean> cir) {
-        if (!phaze$shouldApply() || !phaze$initialized) {
-            return;
+        // In 26.3 AbstractSelectionList.setScrollAmount also repositions the cached rows.
+        phaze$applyingFrame = true;
+        try {
+            setScrollAmount(next);
+            phaze$displayScroll = scrollAmount;
+            if (next != scrollAmount) phaze$targetScroll = scrollAmount;
+        } finally {
+            phaze$applyingFrame = false;
         }
-        // Vanilla's body does setScrollY(scrollY - vertical * deltaPerScroll).
-        // Priming scrollY to targetScroll makes successive wheel ticks chain
-        // from the latest target instead of the in-flight smoothed value -
-        // otherwise rapid wheels would spread out as displayScroll caught up.
-        scrollAmount = phaze$targetScroll;
-    }
-
-    /**
-     * Multiply the wheel-tick scroll delta by the user-configured lines-
-     * per-scroll value. Vanilla's {@code mouseScrolled} body passes
-     * {@code scrollY - vertical * deltaPerScroll} to {@code setScrollY};
-     * we rewrite that argument to extend the implied delta by the
-     * multiplier. Result for {@code lines = N} is the wheel advancing
-     * N entries instead of the vanilla 1.
-     *
-     * <p>Skipped for non-{@link AbstractSelectionList} widgets (e.g. text edits)
-     * and for any module-disabled state - in both cases the original
-     * argument is returned untouched so vanilla feel is preserved.
-     */
-    @ModifyArg(
-            method = "mouseScrolled",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/components/AbstractScrollArea;setScrollAmount(D)V"),
-            require = 0
-    )
-    private double phaze$multiplyWheelDelta(double newScrollY) {
-        if (!((Object) this instanceof AbstractSelectionList)) {
-            return newScrollY;
-        }
-        Animations module = Animations.getInstance();
-        if (module == null) {
-            return newScrollY;
-        }
-        int lines = module.linesPerScroll();
-        if (lines <= 1) {
-            return newScrollY;
-        }
-        // newScrollY = current - vertical * deltaPerScroll
-        // delta = current - newScrollY = vertical * deltaPerScroll
-        // multipliedDelta = delta * lines
-        // newY' = current - multipliedDelta = current + (newScrollY - current) * lines
-        // Use phaze$targetScroll if initialized to chain rapid ticks
-        // from the latest target rather than the in-flight smoothed
-        // value (mirrors phaze$wheelChain's reasoning - phaze$shouldApply
-        // there primed scrollY = targetScroll, but we may run before
-        // phaze$shouldApply ever gated, so fall back to the field).
-        double anchor = phaze$initialized ? phaze$targetScroll : scrollAmount;
-        return anchor + (newScrollY - anchor) * lines;
     }
 }

@@ -1,11 +1,11 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import org.joml.Vector3f;
+import org.joml.Vector2f;
 import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
@@ -19,7 +19,6 @@ public final class BossBarProbe {
     public static int renders, passes, textDraws, widthReads, images, uploads, registrations;
     public static int bufferCalls, captures, cachedDraws, suppressedDraws;
     public static long renderNanos;
-    public static Identifier sprite;
     public static final List<Quad> quads = new ArrayList<>();
     public static final List<Component> names = new ArrayList<>();
     private static int renderDepth;
@@ -44,7 +43,6 @@ public final class BossBarProbe {
         recording = timing = false;
         samplingLayoutWidths = false;
         renderDepth = 0;
-        sprite = null;
     }
 
     public static void startWidths() {
@@ -91,11 +89,11 @@ public final class BossBarProbe {
         if (recording && (renderDepth > 0 || samplingLayoutWidths)) widthReads++;
     }
 
-    public static void quad(GuiGraphics context, int x1, int x2, int y1, int y2, int color) {
+    public static void quad(GuiGraphicsExtractor context, Identifier sprite, int x1, int x2, int y1, int y2, int color) {
         if (!recording || sprite == null) return;
-        var matrix = context.pose().last().pose();
-        Vector3f first = matrix.transformPosition(new Vector3f(x1, y1, 0));
-        Vector3f second = matrix.transformPosition(new Vector3f(x2, y2, 0));
+        var matrix = context.pose();
+        Vector2f first = matrix.transformPosition(new Vector2f(x1, y1));
+        Vector2f second = matrix.transformPosition(new Vector2f(x2, y2));
         quads.add(new Quad(sprite, Math.min(first.x, second.x), Math.min(first.y, second.y),
                 Math.max(first.x, second.x), Math.max(first.y, second.y), color, renderDepth > 0));
     }

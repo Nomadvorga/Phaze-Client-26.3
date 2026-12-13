@@ -24,13 +24,14 @@ public final class RenderLifecycleChecks {
         MethodNode restore = method(snapshots, "restoreCaptureState", "(Lvorga/phazeclient/api/system/snapshot/CardSnapshotCache$CaptureState;)V");
         check(calls(restore, "close", "()V"), "snapshots use the shared 2D state boundary");
         MethodNode stateClose = method(read(ROOT + "api/system/hud/Render2DState"), "close", "()V");
-        for (String call : new String[]{"_glBindFramebuffer", "viewport", "setProjectionMatrix", "enableScissor", "disableScissor", "setShader", "setShaderTexture", "blendFuncSeparate", "depthMask"}) {
+        for (String call : new String[]{"onBox", "onEnable", "onDisable", "setProjectionMatrix", "getModelViewStack", "setShaderColor"}) {
             check(calls(stateClose, call, null), "capture restoration includes " + call);
         }
         check(calls(method(snapshots, "clearAll", "()V"), "endCapture", "(Z)V"), "cache disposal aborts active capture first");
-        ClassNode allocationState = read(ROOT + "api/system/snapshot/CardSnapshotCache$FramebufferState");
-        check(calls(method(allocationState, "close", "()V"), "_glBindFramebuffer", null), "snapshot allocation/deletion restores framebuffer bindings");
-        check(calls(method(allocationState, "close", "()V"), "viewport", null), "snapshot allocation/deletion restores viewport");
+        ClassNode offscreen = read(ROOT + "api/system/gfx/PhazeOffscreen");
+        check(calls(method(offscreen, "endCapture", "(Z)V"), "record", null), "offscreen restores the outer recording");
+        check(calls(end, "restoreRenderTargetFbHeight", null), "capture restores the caller's framebuffer height");
+        check(calls(method(offscreen, "close", "()V"), "retire", null), "offscreen disposal retires GPU resources");
 
         ClassNode overlays = read(ROOT + "api/system/render/WorldOverlayRenderer");
         MethodNode clear = method(overlays, "clear", "()V");
@@ -39,7 +40,7 @@ public final class RenderLifecycleChecks {
 
         ClassNode client = read(ROOT + "core/client/ClientMain");
         check(client.methods.stream().noneMatch(m -> calls(m, "saveCurrentConfig", null)), "client resource lifecycle does not duplicate config saves");
-        check(calls(method(client, "onClientStopping", "(Lnet/minecraft/client/MinecraftClient;)V"), "close", null), "normal shutdown closes render resources");
+        check(calls(method(client, "onClientStopping", "(Lnet/minecraft/client/Minecraft;)V"), "close", null), "normal shutdown closes render resources");
         check(read(ROOT + "core/client/ClientRenderResources").methods.stream().anyMatch(m -> calls(m, "execute", null)), "GPU lifecycle is scheduled on client thread");
         ClassNode rpc = read(ROOT + "api/system/discord/DiscordManager");
         check(rpc.fields.stream().anyMatch(f -> f.name.equals("running") && (f.access & Opcodes.ACC_VOLATILE) != 0), "RPC shutdown flag is visible to its worker");

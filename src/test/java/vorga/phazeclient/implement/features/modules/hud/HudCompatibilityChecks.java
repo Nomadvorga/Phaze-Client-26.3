@@ -44,42 +44,25 @@ public final class HudCompatibilityChecks {
 
     private static void debugTextHooks() throws Exception {
         ClassNode mixin = readClass("vorga/phazeclient/mixins/DebugHudMixin");
-        boolean left = false;
-        boolean right = false;
-        for (MethodNode method : mixin.methods) {
-            AnnotationNode inject = findInject(method);
-            if (inject == null) continue;
-            List<?> targets = (List<?>) annotationValue(inject, "method");
-            boolean cancellable = Boolean.TRUE.equals(annotationValue(inject, "cancellable"));
-            check(!(targets.contains("render") && cancellable), "Custom F3 must not cancel vanilla chart rendering");
-            if (targets.contains("drawLeftText") || targets.contains("drawRightText")) {
-                check(cancellable && Integer.valueOf(1).equals(annotationValue(inject, "require")),
-                        "both text replacements are required cancellable hooks");
-                List<?> points = (List<?>) annotationValue(inject, "at");
-                check(points.size() == 1 && "HEAD".equals(annotationValue((AnnotationNode) points.getFirst(), "value")),
-                        "text replacements avoid building the unused vanilla columns");
-                long customDraws = calls(method).stream().filter(call -> call.owner.equals(
-                        "vorga/phazeclient/implement/features/modules/other/BetterF3Renderer") && call.name.equals("render")).count();
-                if (targets.contains("drawLeftText")) {
-                    left = true;
-                    check(customDraws == 1, "custom text is drawn exactly once from the left column");
-                } else {
-                    right = true;
-                    check(customDraws == 0, "hiding the right column does not duplicate custom text");
-                }
-            }
-        }
-        check(left && right, "both vanilla text columns are replaced independently of charts");
-
-        MethodNode render = method(readClass("net/minecraft/client/gui/hud/DebugHud"), "render");
-        for (String chart : Set.of("PieChart", "RenderingChart", "TickChart", "PacketSizeChart", "PingChart")) {
+        MethodNode hook = method(mixin, "phaze$debugText");
+        AnnotationNode wrap = findWrap(hook);
+        check(wrap != null && List.of("extractLines").equals(annotationValue(wrap, "method")),
+                "Better F3 wraps the shared column extractor independently of charts");
+        check(calls(hook).stream().filter(call -> call.owner.endsWith("/BetterF3Renderer")
+                && call.name.equals("render")).count() == 1, "one custom text draw site");
+        check(calls(hook).stream().anyMatch(call -> call.name.equals("call")), "vanilla text remains reachable");
+        String overlay = "net/minecraft/client/gui/components/DebugScreenOverlay";
+        MethodNode render = method(readClass(overlay), "extractRenderState");
+        check(calls(render).stream().filter(c -> c.name.equals("extractLines")).count() == 2,
+                "both vanilla columns use the same hook");
+        for (String chart : Set.of("ProfilerPieChart", "FpsDebugChart", "TpsDebugChart", "BandwidthDebugChart", "PingDebugChart")) {
             check(calls(render).stream().anyMatch(call -> call.owner.equals(
-                            "net/minecraft/client/gui/hud/debug/" + chart) && call.name.equals("render")),
+                            "net/minecraft/client/gui/components/debugchart/" + chart) && call.name.equals("extractRenderState")),
                     "the preserved vanilla render path contains " + chart);
         }
-        MethodNode keyboard = method(readClass("net/minecraft/client/Keyboard"), "processF3");
-        for (String toggle : Set.of("toggleRenderingChart", "toggleRenderingAndTickCharts", "togglePacketSizeAndPingCharts")) {
-            check(calls(keyboard).stream().anyMatch(call -> call.owner.equals("net/minecraft/client/gui/hud/DebugHud")
+        ClassNode keyboard = readClass("net/minecraft/client/KeyboardHandler");
+        for (String toggle : Set.of("toggleProfilerChart", "toggleFpsCharts", "toggleNetworkCharts")) {
+            check(keyboard.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(call -> call.owner.equals(overlay)
                     && call.name.equals(toggle)), "vanilla F3 key processing retains " + toggle);
         }
     }
@@ -88,11 +71,11 @@ public final class HudCompatibilityChecks {
         ClassNode module = readClass("vorga/phazeclient/implement/features/modules/hud/PackDisplayHud");
         MethodNode draw = method(module, "drawPackIcon");
         List<MethodInsnNode> textureDraws = calls(draw).stream().filter(call -> call.owner.equals(
-                "net/minecraft/client/gui/DrawContext") && call.name.equals("drawTexture")).toList();
+                "vorga/phazeclient/api/system/gfx/PhazeGraphics") && call.name.equals("blit")).toList();
         check(textureDraws.size() == 1, "pack icon needs only one textured-quad draw");
         check(textureDraws.getFirst().desc.equals(
-                        "(Ljava/util/function/Function;Lnet/minecraft/util/Identifier;IIFFIIIIII)V"),
-                "drawTexture uses separate destination size and full source-image region");
+                        "(Lvorga/phazeclient/api/system/gfx/PhazeGraphics$Layer;Lnet/minecraft/resources/Identifier;IIFFIIIIII)V"),
+                "blit uses separate destination size and full source-image region");
         List<String> dimensions = new ArrayList<>();
         for (AbstractInsnNode instruction : draw.instructions) {
             if (instruction == textureDraws.getFirst()) break;
@@ -106,21 +89,21 @@ public final class HudCompatibilityChecks {
                         "cachedIconWidth", "cachedIconHeight")),
                 "UVs sample the entire cached PNG, not a 28-by-28 corner");
         check(calls(draw).stream().noneMatch(call -> call.name.equals("loadIcon") || call.name.equals("setIconSize")
-                        || call.name.equals("registerTexture") || call.owner.contains("NativeImage") || call.owner.startsWith("java/io/")),
+                        || call.name.equals("register") || call.owner.contains("NativeImage") || call.owner.startsWith("java/io/")),
                 "rendering neither decodes nor uploads nor refits the cached image");
         check(calls(method(module, "updatePackName")).stream().noneMatch(call -> call.name.equals("loadIcon")
-                        || call.owner.contains("NativeImage") || call.name.equals("registerTexture")),
+                        || call.owner.contains("NativeImage") || call.name.equals("register")),
                 "the pack scan never decodes or uploads on the render thread");
         List<MethodInsnNode> requestCalls = calls(method(module, "requestIcon"));
         check(requestCalls.stream().anyMatch(call -> call.name.equals("supplyAsync"))
                         && requestCalls.stream().anyMatch(call -> call.name.equals("thenAcceptAsync")),
                 "pack.png is decoded on a worker and handed back to the client thread");
-        check(calls(method(module, "loadIcon")).stream().noneMatch(call -> call.name.equals("registerTexture")
-                        || call.owner.endsWith("NativeImageBackedTexture")),
+        check(calls(method(module, "loadIcon")).stream().noneMatch(call -> call.name.equals("register")
+                        || call.owner.endsWith("DynamicTexture")),
                 "the worker step never touches GL textures");
         List<MethodInsnNode> applyCalls = calls(method(module, "applyIcon"));
         check(applyCalls.stream().anyMatch(call -> call.name.equals("releaseOwnedIcon"))
-                        && applyCalls.stream().anyMatch(call -> call.name.equals("registerTexture")),
+                        && applyCalls.stream().anyMatch(call -> call.name.equals("register")),
                 "a new icon replaces the single owned texture, and the fallback releases it");
         check(calls(method(module, "onResourcesReloaded")).stream().noneMatch(call -> call.name.equals("releaseOwnedIcon")),
                 "resource reload keeps the current icon until its replacement is decoded");
@@ -172,7 +155,7 @@ public final class HudCompatibilityChecks {
         }
         check(store != null, "pack text calculates its shared left edge once");
         int textX = ((VarInsnNode) store).var;
-        List<MethodInsnNode> draws = renderCalls.stream().filter(call -> call.name.equals("drawText")).toList();
+        List<MethodInsnNode> draws = renderCalls.stream().filter(call -> call.name.equals("drawString")).toList();
         check(draws.size() == 2, "one title draw and one cached description-line draw");
         for (MethodInsnNode draw : draws) {
             boolean sharedLeft = false;
@@ -183,7 +166,7 @@ public final class HudCompatibilityChecks {
             check(sharedLeft, "title and every description line use exactly the same left coordinate");
         }
         for (MethodNode hotPath : List.of(render, method(moduleClass, "getPanelBaseWidth"))) {
-            check(calls(hotPath).stream().noneMatch(call -> call.name.equals("getWidth") || call.name.equals("split")
+            check(calls(hotPath).stream().noneMatch(call -> call.name.equals("width") || call.name.equals("split")
                             || call.name.equals("splitDescription") || call.name.equals("literal")),
                     "pack text layout and rendering use cached styled lines and measured widths");
         }
@@ -237,11 +220,11 @@ public final class HudCompatibilityChecks {
         List<Run> first = runs(lines.getFirst());
         check(first.size() == 2 && first.get(0).text.equals("Зелёный ") && first.get(1).text.equals("жирный"),
                 "descriptions cache formatting runs, not an object for every character");
-        check(first.get(0).style.getColor().getValue() == ChatFormatting.GREEN.getColor() && !first.get(0).style.isBold()
+        check(first.get(0).style.getColor().getValue() == 0x55FF55 && !first.get(0).style.isBold()
                         && first.get(1).style.isBold(), "legacy color and bold formatting are preserved");
         check(runs(lines.get(1)).getFirst().style.getColor() == null && !runs(lines.get(1)).getFirst().style.isBold(),
                 "legacy reset does not leak the preceding line's formatting");
-        check(runs(lines.get(2)).getFirst().style.getColor().getValue() == ChatFormatting.RED.getColor(),
+        check(runs(lines.get(2)).getFirst().style.getColor().getValue() == 0xFF5555,
                 "color codes remain effective after a line break");
 
         Component styled = Component.empty().setStyle(Style.EMPTY.withColor(0x336699).withItalic(true))
@@ -316,7 +299,7 @@ public final class HudCompatibilityChecks {
         for (Class<?> type : List.of(ArmorHud.class, RectHudModule.class)) {
             MethodNode resolver = method(readClass(type.getName().replace('.', '/')), "getResolvedBackgroundColor");
             List<MethodInsnNode> vanillaColors = calls(resolver).stream().filter(call -> call.owner.equals(
-                    "net/minecraft/client/option/GameOptions") && call.name.equals("getTextBackgroundColor")
+                    "net/minecraft/client/Options") && call.name.equals("getBackgroundColor")
                     && call.desc.equals("(F)I")).toList();
             check(vanillaColors.size() == 1, type.getSimpleName() + ": Vanilla retains Minecraft's opacity override");
             MethodInsnNode vanillaColor = vanillaColors.getFirst();
@@ -393,12 +376,12 @@ public final class HudCompatibilityChecks {
         return calls;
     }
 
-    private static AnnotationNode findInject(MethodNode method) {
+    private static AnnotationNode findWrap(MethodNode method) {
         List<AnnotationNode> annotations = new ArrayList<>();
         if (method.visibleAnnotations != null) annotations.addAll(method.visibleAnnotations);
         if (method.invisibleAnnotations != null) annotations.addAll(method.invisibleAnnotations);
         return annotations.stream().filter(annotation -> annotation.desc.equals(
-                "Lorg/spongepowered/asm/mixin/injection/Inject;")).findFirst().orElse(null);
+                "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;")).findFirst().orElse(null);
     }
 
     private static Object annotationValue(AnnotationNode annotation, String name) {

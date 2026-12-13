@@ -31,7 +31,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.VanillaPackResources;
 import net.minecraft.server.packs.metadata.MetadataSectionType;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.IoSupplier;
@@ -76,8 +75,8 @@ public final class PackPreviewCacheChecks {
         ClassNode loader = readClass(PACKAGE + "PackPreviewAssets$Loader");
         for (MethodNode method : loader.methods) {
             check(calls(method).stream().noneMatch(call -> call.owner.contains("TextureManager")
-                            || call.owner.contains("NativeImageBackedTexture") || call.owner.contains("RenderSystem")
-                            || call.owner.equals("net/minecraft/client/MinecraftClient")),
+                            || call.owner.contains("DynamicTexture") || call.owner.contains("RenderSystem")
+                            || call.owner.equals("net/minecraft/client/Minecraft")),
                     "background inspection only reads and prepares CPU images");
         }
         ClassNode renderer = readClass(PACKAGE + "PackPreviewRenderer");
@@ -85,13 +84,13 @@ public final class PackPreviewCacheChecks {
                         || call.name.equals("decode") || call.name.equals("upload")),
                 "hover rendering cannot scan ZIPs, decode PNGs or upload textures");
         ClassNode screen = readClass("vorga/phazeclient/mixins/PackScreenMixin");
-        MethodNode screenRender = method(screen, "render");
+        MethodNode screenRender = method(screen, "extractRenderState");
         check(calls(screenRender).stream().filter(call -> call.owner.equals(
                         PACKAGE + "PackPreviewRenderer") && call.name.equals("beginFrame")).count() == 1,
                 "the pack screen advances the cache even when no row is hovered");
-        check(readClass("net/minecraft/client/gui/screen/pack/PackScreen").methods.stream().noneMatch(method -> method.name.equals("render"))
+        check(readClass("net/minecraft/client/gui/screens/packs/PackSelectionScreen").methods.stream().noneMatch(method -> method.name.equals("extractRenderState"))
                         && calls(screenRender).stream().anyMatch(call -> call.getOpcode() == Opcodes.INVOKESPECIAL
-                        && call.owner.equals("net/minecraft/client/gui/screen/Screen") && call.name.equals("render")),
+                        && call.owner.equals("net/minecraft/client/gui/screens/Screen") && call.name.equals("extractRenderState")),
                 "the frame pump overrides the inherited render method and preserves vanilla screen drawing");
         MethodNode row = method(readClass("vorga/phazeclient/mixins/ResourcePackEntryPreviewMixin"), "phaze$renderPackPreview");
         MethodInsnNode preview = calls(row).stream().filter(call -> call.owner.equals(PACKAGE + "PackPreviewRenderer")
@@ -235,7 +234,7 @@ public final class PackPreviewCacheChecks {
         AtomicReference<Thread> decodingThread = new AtomicReference<>();
         EmptyPack pack = new EmptyPack();
         Pack profile = new Pack(null, null, null, null) {
-            @Override public PackResources open() {
+            @Override public java.util.stream.Stream<PackResources> open() {
                 decodingThread.set(Thread.currentThread());
                 entered.countDown();
                 try {
@@ -244,7 +243,7 @@ public final class PackPreviewCacheChecks {
                     Thread.currentThread().interrupt();
                     throw new CancellationException();
                 }
-                return pack;
+                return java.util.stream.Stream.of(pack);
             }
         };
         PackPreviewCache cache = new PackPreviewCache(worker,
@@ -278,7 +277,7 @@ public final class PackPreviewCacheChecks {
     private static Fixture prepared(String packId, long textureBytes) throws Exception {
         Class<?> loaderClass = Class.forName(PackPreviewAssets.class.getName() + "$Loader");
         Constructor<?> loaderConstructor = loaderClass.getDeclaredConstructor(Minecraft.class, String.class,
-                VanillaPackResources.class, BooleanSupplier.class);
+                PackResources.class, BooleanSupplier.class);
         loaderConstructor.setAccessible(true);
         Object loader = loaderConstructor.newInstance(null, packId, null, (BooleanSupplier) () -> false);
         field(loader, "textureBytes").setLong(loader, textureBytes);

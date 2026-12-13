@@ -252,7 +252,8 @@ public final class MsdfFont {
         }
 
         public MsdfFont build() {
-            FontData data = ResourceProvider.fromJsonToInstance(dataIdentifier, FontData.class);
+            FontData data = FontData.loadCached(dataIdentifier.getPath(),
+                    ResourceProvider.toString(dataIdentifier).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             AbstractTexture texture = MC.getTextureManager().getTexture(atlasIdentifier);
 
             float atlasWidth = data.atlas().width();

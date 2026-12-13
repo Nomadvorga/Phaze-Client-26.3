@@ -4,7 +4,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.Items;
-import org.lwjgl.glfw.GLFW;
+import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.Setting;
@@ -29,8 +29,8 @@ import java.util.List;
 public final class SettingsRowHeightClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
-        SavedState saved = context.computeOnClient(client -> new SavedState(client.screen,
+        context.waitFor(client -> client.gui.overlay() == null);
+        SavedState saved = context.computeOnClient(client -> new SavedState(client.gui.screen(),
                 MenuScreen.INSTANCE.getModuleDetailComponent().getModule(),
                 new ArrayList<>(WindowManager.INSTANCE.getWindows()),
                 client.mouseHandler.xpos(), client.mouseHandler.ypos(),
@@ -99,7 +99,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
                 MenuScreen.INSTANCE.getModuleDetailComponent().scroll = saved.scroll();
                 MenuScreen.INSTANCE.getModuleDetailComponent().smoothedScroll = saved.smoothedScroll();
                 setField(TextComponent.class, "ACTIVE_TEXT_COMPONENT_ID", null, saved.textActivation());
-                client.setScreen(saved.screen());
+                client.gui.setScreen(saved.screen());
             });
             context.getInput().setCursorPos(saved.mouseX(), saved.mouseY());
         }
@@ -161,10 +161,10 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         row.charTyped('4', 0);
         row.charTyped('2', 0);
         check(setting.getText().equals("seed"), "typing does not commit until Enter");
-        row.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        row.keyPressed(KeyCodes.KEY_ENTER, 0, 0);
         check(setting.getText().equals("seed42"), "typing and Enter commit through the rendered input");
         row.charTyped('x', 0);
-        row.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        row.keyPressed(KeyCodes.KEY_ENTER, 0, 0);
         check(setting.getText().equals("seed42"), "Enter ends input focus");
     }
 
@@ -172,12 +172,12 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         for (int direction : new int[]{-1, 1}) {
             check(!row.mouseClicked(row.x + row.width - 12,
                     centerY(row) + direction * (row.height / 2 + 0.25), 0), "bind rejects clicks outside its row");
-            check(!row.keyPressed(GLFW.GLFW_KEY_Z, 0, 0), "outside bind click does not arm capture");
+            check(!row.keyPressed(KeyCodes.KEY_Z, 0, 0), "outside bind click does not arm capture");
         }
         check(row.mouseClicked(row.x + row.width - 12, centerY(row), 0), "bind is clickable at row center");
-        check(row.keyPressed(GLFW.GLFW_KEY_K, 0, 0), "focused bind captures a key");
-        check(setting.getKey() == GLFW.GLFW_KEY_K, "bind stores the captured key");
-        check(!row.keyPressed(GLFW.GLFW_KEY_Z, 0, 0), "binding ends after one key");
+        check(row.keyPressed(KeyCodes.KEY_K, 0, 0), "focused bind captures a key");
+        check(setting.getKey() == KeyCodes.KEY_K, "bind stores the captured key");
+        check(!row.keyPressed(KeyCodes.KEY_Z, 0, 0), "binding ends after one key");
     }
 
     private static void checkButton(AbstractSettingComponent row, Fixture fixture) {
@@ -343,7 +343,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             check(row.mouseClicked(toggle.x + CheckComponent.getToggleWidth() / 2, centerY(row), 0),
                     "ItemPicker toggle handles the center click");
             check(!fixture.item.isEnabled(), "ItemPicker toggle changes enabled state without opening a screen");
-            check(client.screen == MenuScreen.INSTANCE, "toggle preserves the menu screen");
+            check(client.gui.screen() == MenuScreen.INSTANCE, "toggle preserves the menu screen");
             check(row.mouseClicked(row.x + row.width - 16, centerY(row) - 5.75, 0),
                     "ItemPicker color swatch top edge opens its popup");
         });
@@ -365,9 +365,9 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             check(!fixture.fixedItem.isEnabled(), "fixed ItemPicker row toggles instead of opening a screen");
             AbstractSettingComponent row = component(fixture.item);
             check(row.mouseClicked(row.x + 45, centerY(row), 0), "custom ItemPicker row opens item selection");
-            check(client.screen instanceof ItemPickerScreen, "custom ItemPicker opens the real selection screen");
-            client.screen.onClose();
-            check(client.screen == MenuScreen.INSTANCE, "closing item selection restores its parent menu");
+            check(client.gui.screen() instanceof ItemPickerScreen, "custom ItemPicker opens the real selection screen");
+            client.gui.screen().onClose();
+            check(client.gui.screen() == MenuScreen.INSTANCE, "closing item selection restores its parent menu");
         });
         context.waitTicks(8);
     }
@@ -448,7 +448,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         private final BooleanSetting bool = new BooleanSetting("Row checkbox", "").setValue(false);
         private final SelectSetting select = new SelectSetting("Row select", "").value("First", "Second").selected("First");
         private final TextSetting text = new TextSetting("Row text", "").setText("seed");
-        private final BindSetting bind = new BindSetting("Row bind", "").setKey(GLFW.GLFW_KEY_UNKNOWN);
+        private final BindSetting bind = new BindSetting("Row bind", "").setKey(KeyCodes.KEY_UNKNOWN);
         private int buttonClicks;
         private final ButtonSetting button = new ButtonSetting("Row button", "").setButtonName("Apply").setRunnable(() -> buttonClicks++);
         private final GroupSetting openGroup = group("Open group", true);
@@ -472,7 +472,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             return new GroupSetting(name, "", false).colorPickerStyleWindow(openStyle).popupMaxHeight(190)
                     .settings(new TextSetting("Child text", "").setText("child"),
                             new BooleanSetting("Child checkbox", "").setValue(false),
-                            new BindSetting("Child bind", "").setKey(GLFW.GLFW_KEY_UNKNOWN));
+                            new BindSetting("Child bind", "").setKey(KeyCodes.KEY_UNKNOWN));
         }
 
         private static void isolate(Setting setting) {

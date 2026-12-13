@@ -13,7 +13,8 @@ public final class IrisChunkAnimShaderPatcher {
     public static final String BUFFER_UNIFORM = "u_PhazeChunkAnim";
     public static final String PARAMS_UNIFORM = "u_PhazeChunkAnimParams";
 
-    private static final Pattern DRAW_ID_ASSIGN = Pattern.compile("_draw_id\\s*=\\s*[^;]+;");
+    private static final Pattern VERT_INIT = Pattern.compile("\\b_vert_init\\s*\\(\\s*\\)\\s*;");
+    private static final Pattern CHUNK_FADE = Pattern.compile("\\bmc_chunkFade\\s*=(?!=)[^;]+;");
 
     private static final String DECLARATIONS = """
 
@@ -46,16 +47,25 @@ public final class IrisChunkAnimShaderPatcher {
                 || !source.contains("iris_RegionID")) {
             return source;
         }
-        Matcher drawId = DRAW_ID_ASSIGN.matcher(source);
+        // Iris assigns mc_chunkFade inside _vert_init. Apply our progress after the whole initializer.
+        Matcher init = VERT_INIT.matcher(source);
         int declarationsAt = endOfLeadingDirectives(source);
-        if (!drawId.find() || declarationsAt < 0 || declarationsAt > drawId.start()) {
+        if (!init.find() || declarationsAt < 0 || declarationsAt > init.start() || !source.contains("_draw_id")) {
             return source;
+        }
+        String body = BODY;
+        if (CHUNK_FADE.matcher(source).find() && !source.contains("const float mc_chunkFade")) {
+            body = BODY.replace("if (u_PhazeChunkAnimParams.w == 1.0)", """
+                    if (u_PhazeChunkAnimParams.w >= 2.0) {
+                                mc_chunkFade = 1.0 - phazeAnim;
+                            }
+                            if (u_PhazeChunkAnimParams.w == 1.0)""");
         }
         return source.substring(0, declarationsAt)
                 + DECLARATIONS
-                + source.substring(declarationsAt, drawId.end())
-                + BODY
-                + source.substring(drawId.end());
+                + source.substring(declarationsAt, init.end())
+                + body
+                + source.substring(init.end());
     }
 
     /** End of the last {@code #} line before the first declaration; {@code #extension} has to stay in front. */

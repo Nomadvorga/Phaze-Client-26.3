@@ -2,11 +2,9 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -71,14 +69,14 @@ public final class LowHealthOverlayProbe {
         }
     }
 
-    public static void flushed(GuiGraphics context) {
+    public static void flushed(PhazeGraphics context) {
         if (frame == null) return;
         frame.lastFlush = ++frame.sequence;
         frame.lastFlushContext = context;
         if (frame.returned && context == frame.warningContext) frame.flushesAfterWarning++;
     }
 
-    public static void beginWarning(GuiGraphics context) {
+    public static void beginWarning(PhazeGraphics context) {
         if (frame == null) return;
         frame.warningCalls++;
         frame.inWarning = true;
@@ -95,7 +93,7 @@ public final class LowHealthOverlayProbe {
         frame.rendered = rendered;
     }
 
-    public static void mask(GuiGraphics context, Function<Identifier, RenderType> layer,
+    public static void mask(PhazeGraphics context, PhazeGraphics.Layer layer,
                             Identifier id, int x, int y, int width, int height, int color) {
         if (frame == null || !MASK.equals(id)) return;
         frame.quads++;
@@ -103,7 +101,7 @@ public final class LowHealthOverlayProbe {
         frame.validQuad &= frame.inWarning && context == frame.warningContext
                 && x == 0 && y == 0 && width == context.guiWidth()
                 && height == context.guiHeight() && (color >>> 24) > 0
-                && layer.apply(id) == RenderType.guiTexturedOverlay(id);
+                && layer == PhazeGraphics.Layer.TEXTURED_OVERLAY;
         AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(id);
         if (cachedTexture == null) cachedTexture = texture;
         frame.validQuad &= texture == cachedTexture && texture instanceof DynamicTexture;
@@ -146,11 +144,12 @@ public final class LowHealthOverlayProbe {
         for (int i = 0; i < frames.size(); i++) {
             Frame f = frames.get(i);
             String at = name + " frame " + i;
-            check(f.warningCalls == 1, at + ": warning.render runs exactly once (" + f.warningCalls + ")");
+            boolean enabled = !name.equals("disabled");
+            check(f.warningCalls == (enabled ? 1 : 0), at + ": unexpected warning.render count=" + f.warningCalls);
             check(f.quads == (active ? 1 : 0), at + ": mask quad count=" + f.quads);
             check(f.rendered == active, at + ": render return value matches visual work");
             check(f.flushesAfterWarning == (active ? 1 : 0), at + ": conditional overlay flush count=" + f.flushesAfterWarning);
-            check(f.flushedVanilla && f.hud > 0, at + ": vanilla GUI is flushed before warning.render");
+            check(f.hud > 0 && (!enabled || f.flushedVanilla), at + ": vanilla GUI is flushed before warning.render");
             check((f.debug > 0) == debug, at + ": actual F3 rendering matches fixture");
             check((f.scoreboard > 0) == scoreboard, at + ": populated sidebar was actually rendered");
             check(f.screenClass == screen, at + ": actual screen render=" + f.screenClass);
@@ -182,7 +181,7 @@ public final class LowHealthOverlayProbe {
         int warningCalls, quads, flushesAfterWarning, allocations, uploads, framebuffers;
         boolean inWarning, returned, rendered, flushedVanilla;
         boolean validQuad = true;
-        GuiGraphics lastFlushContext, warningContext;
+        PhazeGraphics lastFlushContext, warningContext;
         Class<? extends Screen> screenClass;
     }
 }

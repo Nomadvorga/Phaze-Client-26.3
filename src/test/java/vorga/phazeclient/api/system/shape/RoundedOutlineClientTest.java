@@ -1,10 +1,11 @@
 package vorga.phazeclient.api.system.shape;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
@@ -24,10 +25,10 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
-        Screen saved = context.computeOnClient(client -> client.screen);
+        context.waitFor(client -> client.gui.overlay() == null);
+        Screen saved = context.computeOnClient(client -> client.gui.screen());
         try {
-            context.runOnClient(client -> client.setScreen(new FixtureScreen()));
+            context.runOnClient(client -> client.gui.setScreen(new FixtureScreen()));
             Path screenshot = context.takeScreenshot("rounded-outline-alpha-regression");
             try (var input = Files.newInputStream(screenshot); NativeImage pixels = NativeImage.read(input)) {
                 check(pixels.getWidth() >= 380 && pixels.getHeight() >= 190, "fixture fits framebuffer");
@@ -54,7 +55,7 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
         } catch (IOException e) {
             throw new RuntimeException("Could not read rounded outline fixture screenshot", e);
         } finally {
-            context.runOnClient(client -> client.setScreen(saved));
+            context.runOnClient(client -> client.gui.setScreen(saved));
         }
     }
 
@@ -83,7 +84,10 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
             int channelShift = column == 3 ? 0 : 16;
             int straightEdge = pixels.getPixel(left + SIZE / 2, top);
             int roundedCorner = pixels.getPixel(left + 5, top + 5);
-            check(channel(straightEdge, channelShift) > 24,
+            // At a half-pixel edge the 1.2px stroke covers smoothstep(0,1,.7)-.5 = .284.
+            // With AA alpha 170, that rounds to 24 for grey and 48 for blue.
+            int expected = Math.round(channel(OUTLINES[column], channelShift) * (170f / 255f) * .284f);
+            check(Math.abs(channel(straightEdge, channelShift) - expected) <= 2,
                     "sub-2px outline remains visible at the clipped viewport edge");
             check(Math.abs(channel(straightEdge, channelShift) - channel(roundedCorner, channelShift)) <= 35,
                     "1.2px SDF stroke has comparable coverage on the straight edge and rounded corner");
@@ -111,13 +115,13 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
         private FixtureScreen() { super(Component.literal("Rounded outline alpha fixture")); }
 
         @Override
-        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+            PhazeGraphics context = PhazeGraphics.of(graphics);
             context.fill(0, 0, width, height, 0xFF000000);
-            context.flush();
-            float[] shaderColor = RenderSystem.getShaderColor().clone();
+            float[] shaderColor = PhazeGfx.getShaderColor().clone();
             context.pose().pushPose();
             try {
-                RenderSystem.setShaderColor(1, 1, 1, 1);
+                PhazeGfx.setShaderColor(1, 1, 1, 1);
                 // Exact framebuffer pixels independent of Minecraft GUI scale.
                 float inverseScale = (float) (1.0 / minecraft.getWindow().getGuiScale());
                 context.pose().scale(inverseScale, inverseScale, 1);
@@ -131,11 +135,11 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
                 }
             } finally {
                 context.pose().popPose();
-                RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
+                PhazeGfx.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
             }
         }
 
-        private void renderRow(GuiGraphics context, int row) {
+        private void renderRow(PhazeGraphics context, int row) {
             ScissorManager scissor = new ScissorManager();
             for (int column = 0; column < FILLS.length; column++) {
                 // Half-pixel placement plus a matching clip exercises the

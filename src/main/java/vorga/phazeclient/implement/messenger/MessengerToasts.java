@@ -1,5 +1,8 @@
 package vorga.phazeclient.implement.messenger;
 
+import net.minecraft.client.Minecraft;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -17,9 +20,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import net.minecraft.client.Minecraft;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 
 /**
  * In-game messenger toasts in the top-right corner: a new message, a friend
@@ -40,6 +40,9 @@ public final class MessengerToasts implements QuickImports {
     private static final float AVATAR = HEIGHT - PAD * 2.0F;
     private static final float TITLE_SIZE = 6.6F;
     private static final float BODY_SIZE = 5.8F;
+    private static final long UPDATE_TOAST_LIFETIME_MS = 6_000L;
+    private static volatile long updateToastShownAt;
+    private static volatile boolean updateToastFailed;
 
     private record Toast(String username, String title, String body, long shownAt) {}
 
@@ -57,6 +60,16 @@ public final class MessengerToasts implements QuickImports {
 
     public static void render(PhazeGraphics context) {
         INSTANCE.draw(context);
+    }
+
+    public static void showRestartRequired() {
+        updateToastFailed = false;
+        updateToastShownAt = System.currentTimeMillis();
+    }
+
+    public static void showUpdateFailed() {
+        updateToastFailed = true;
+        updateToastShownAt = System.currentTimeMillis();
     }
 
     private void offer(MessengerService.Notice notice) {
@@ -130,11 +143,32 @@ public final class MessengerToasts implements QuickImports {
                 visible.add(new Toast(next.username(), next.title(), next.body(), now));
             }
         }
-        if (visible.isEmpty() || client.gui.hud.isHidden() || client.gui.screen() instanceof MenuScreen) return;
+        boolean updateVisible = updateToastShownAt > 0 && now - updateToastShownAt <= UPDATE_TOAST_LIFETIME_MS;
+        if ((visible.isEmpty() && !updateVisible) || (client.level != null && client.gui.hud.isHidden())
+                || (client.gui.screen() instanceof MenuScreen && !updateVisible)) return;
 
         float screenW = client.getWindow().getGuiScaledWidth();
         float y = MARGIN;
         Matrix4f matrix = context.pose().last().pose();
+        if (updateVisible) {
+            long age = now - updateToastShownAt;
+            float fadeIn = Math.min(1, age / (float) FADE_MS);
+            float fadeOut = Math.min(1, (UPDATE_TOAST_LIFETIME_MS - age) / (float) FADE_MS);
+            float alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+            float ease = 1 - (1 - fadeIn) * (1 - fadeIn);
+            float width = Math.min(190, screenW - 2 * MARGIN);
+            float x = screenW - MARGIN - width + (1 - ease) * 18;
+            rectangle.render(ShapeProperties.create(context.pose(), x, y, width, 38)
+                    .round(5).softness(1).thickness(1.2F)
+                    .outlineColor(MenuStyle.withAlpha(updateToastFailed ? 0xFF663333 : 0xFF27324A, alpha))
+                    .color(MenuStyle.withAlpha(0xFF090F1C, alpha)).build());
+            MsdfRenderer.renderText(MsdfFonts.bold(), Lang.t(updateToastFailed ? "updates.failed" : "updates.ready"), TITLE_SIZE,
+                    MenuStyle.withAlpha(0xFFDCE1EC, alpha), matrix, x + PAD, y + PAD, 0);
+            MsdfRenderer.renderText(MsdfFonts.medium(), Lang.t(updateToastFailed ? "updates.failed_toast" : "updates.restart"), BODY_SIZE,
+                    MenuStyle.withAlpha(0xFFB8BCC8, alpha), matrix, x + PAD, y + PAD + 11, 0);
+            y += 38 + GAP;
+        }
+        if (client.gui.screen() instanceof MenuScreen) return;
         for (Toast toast : visible) {
             long age = now - toast.shownAt();
             float in = Math.min(1.0F, age / (float) FADE_MS);

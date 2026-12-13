@@ -2,7 +2,8 @@ package vorga.phazeclient.implement.features.modules.other;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
@@ -26,7 +27,7 @@ public final class LowHealthClientTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
+        context.waitFor(client -> client.gui.overlay() == null);
         SavedState saved = context.computeOnClient(client -> new SavedState(
                 Theme.getInstance().language.getSelected(), Lang.getActive(),
                 LowHealthWarning.getInstance().heartbeatSound.isValue(),
@@ -35,7 +36,7 @@ public final class LowHealthClientTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 check(client.player == null && client.level == null, "vignette fixture runs without a player or health state");
                 LowHealthSettingsChecks.main(new String[0]);
-                client.setScreen(new VignetteScreen());
+                client.gui.setScreen(new VignetteScreen());
             });
             resize(context, 854, 480);
             int[] smallBlue = capture(context, "low-health-vignette-blue", BLUE);
@@ -66,7 +67,7 @@ public final class LowHealthClientTest implements FabricClientGameTest {
                     Theme.getInstance().language.setSelected(saved.language());
                     Lang.setActive(saved.activeLanguage());
                     MenuScreen.INSTANCE.closeModuleDetail();
-                    client.setScreen(new TitleScreen());
+                    client.gui.setScreen(new TitleScreen());
                 });
             }
         }
@@ -82,8 +83,8 @@ public final class LowHealthClientTest implements FabricClientGameTest {
 
     private static int[] capture(ClientGameTestContext context, String name, int tint) throws IOException {
         context.runOnClient(client -> {
-            check(client.screen instanceof VignetteScreen, "isolated vignette screen remains open after resize");
-            ((VignetteScreen) client.screen).tint = tint;
+            check(client.gui.screen() instanceof VignetteScreen, "isolated vignette screen remains open after resize");
+            ((VignetteScreen) client.gui.screen()).tint = tint;
         });
         context.waitTicks(3);
         int[] framebuffer = context.computeOnClient(client -> new int[]{
@@ -291,13 +292,13 @@ public final class LowHealthClientTest implements FabricClientGameTest {
         }
 
         @Override
-        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             context.fill(0, 0, context.guiWidth(), context.guiHeight(), 0xFFFFFFFF);
-            LowHealthWarning.drawVignette(context, tint, OPACITY);
+            LowHealthWarning.drawVignette(PhazeGraphics.of(context), tint, OPACITY);
         }
 
         @Override
-        public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             // Deliberately no panorama, blur, widgets or world behind the white reference.
         }
     }

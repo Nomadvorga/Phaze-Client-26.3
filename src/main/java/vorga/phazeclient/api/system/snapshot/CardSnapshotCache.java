@@ -291,6 +291,17 @@ public final class CardSnapshotCache {
      * multiplies the texel alpha, so a card can fade without being captured again.
      */
     public static void blit(PhazeGraphics context, Snapshot snapshot, float x, float y, float widthGui, float heightGui, float alpha) {
+        blitSaturation(context, snapshot, x, y, widthGui, heightGui, alpha, -1.0F);
+    }
+
+    public static void blitSaturation(PhazeGraphics context, Snapshot snapshot, float x, float y,
+                                      float widthGui, float heightGui, float alpha, float saturation) {
+        blitSaturation(context, snapshot, x, y, widthGui, heightGui, alpha, saturation, 0.0F);
+    }
+
+    /** Negative saturation uses a plain blit. Corner radius is a fraction of the quad size. */
+    public static void blitSaturation(PhazeGraphics context, Snapshot snapshot, float x, float y,
+                                      float widthGui, float heightGui, float alpha, float saturation, float cornerRadius) {
         GpuTextureView view = contentView(snapshot);
         if (view == null) {
             return;
@@ -304,8 +315,16 @@ public final class CardSnapshotCache {
         int color = (alphaByte << 24) | 0x00FFFFFF;
 
         // The texture's first row is its bottom, so v runs downwards.
-        PhazeQuad.submitTextured(PhazePipelines.TEXTURED, matrix, x, y, widthGui, heightGui, 0.0F, 1.0F, 1.0F, 0.0F,
-                view, linear(), textureParams(color));
+        if (saturation < 0) {
+            PhazeQuad.submitTextured(PhazePipelines.TEXTURED, matrix, x, y, widthGui, heightGui, 0.0F, 1.0F, 1.0F, 0.0F,
+                    view, linear(), textureParams(color));
+        } else {
+            float[] modulator = PhazeGfx.getShaderColor();
+            PhazeQuad.submitTextured(PhazePipelines.SNAPSHOT_SATURATION, matrix, x, y, widthGui, heightGui,
+                    0.0F, 1.0F, 1.0F, 0.0F, view, linear(), new float[]{
+                            modulator[0], modulator[1], modulator[2], modulator[3] * ColorUtil.alphaf(color),
+                            saturation, cornerRadius, 0.0F, 0.0F});
+        }
     }
 
     /**

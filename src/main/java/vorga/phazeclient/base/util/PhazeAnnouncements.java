@@ -276,6 +276,10 @@ public final class PhazeAnnouncements {
         return prefix;
     }
 
+    public static MutableComponent systemMessage(Component body) {
+        return brandPrefix().append(body);
+    }
+
     private static int lerpColor(int from, int to, float t) {
         int r = (int) (((from >> 16) & 0xFF) + (((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * t);
         int g = (int) (((from >> 8) & 0xFF) + (((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * t);

@@ -1,11 +1,12 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
@@ -45,12 +46,12 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
-        Screen saved = context.computeOnClient(client -> client.screen);
+        context.waitFor(client -> client.gui.overlay() == null);
+        Screen saved = context.computeOnClient(client -> client.gui.screen());
         try {
             for (Case testCase : CASES) {
                 FixtureScreen fixture = context.computeOnClient(client -> new FixtureScreen(testCase));
-                context.runOnClient(client -> client.setScreen(fixture));
+                context.runOnClient(client -> client.gui.setScreen(fixture));
                 context.waitTicks(1);
                 Path referencePath = context.takeScreenshot("settings-fade-" + testCase.name() + "-reference");
                 context.runOnClient(client -> fixture.reference = false);
@@ -66,7 +67,7 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
         } catch (IOException e) {
             throw new RuntimeException("Could not read settings fade fixture screenshots", e);
         } finally {
-            context.runOnClient(client -> client.setScreen(saved));
+            context.runOnClient(client -> client.gui.setScreen(saved));
         }
     }
 
@@ -218,15 +219,15 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
         }
 
         @Override
-        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+            PhazeGraphics context = PhazeGraphics.of(graphics);
             check(!MsdfRenderer.isUsingFallback(), testCase.name() + ": real MSDF shader required");
             context.fill(0, 0, width, height, 0xFF000000);
-            context.flush();
-            float[] shaderColor = RenderSystem.getShaderColor().clone();
+            float[] shaderColor = PhazeGfx.getShaderColor().clone();
             PoseStack matrices = context.pose();
             matrices.pushPose();
             try {
-                RenderSystem.setShaderColor(1, 1, 1, 1);
+                PhazeGfx.setShaderColor(1, 1, 1, 1);
                 double guiScale = minecraft.getWindow().getGuiScale();
                 int scale = (int) guiScale;
                 check(scale >= 1 && Math.abs(guiScale - scale) < 0.0001,
@@ -265,11 +266,11 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
                 check(!MsdfRenderer.isUsingFallback(), testCase.name() + ": drawing did not trigger fallback");
             } finally {
                 matrices.popPose();
-                RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
+                PhazeGfx.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
             }
         }
 
-        private void renderFaded(GuiGraphics context, float textX, float labelWidth, float labelHeight,
+        private void renderFaded(PhazeGraphics context, float textX, float labelWidth, float labelHeight,
                                  int guiScale, long now) {
             PoseStack matrices = context.pose();
             Matrix4f matrix = matrices.last().pose();
@@ -310,7 +311,6 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
                     // A child pop must restore its parent, not disable scissoring.
                     // This magenta guard is outside the parent but inside our scan.
                     context.fill(-2, 0, 0, 3, 0xFFFF00FF);
-                    context.flush();
                 }
             } finally {
                 if (testCase.parent()) scissor.pop();

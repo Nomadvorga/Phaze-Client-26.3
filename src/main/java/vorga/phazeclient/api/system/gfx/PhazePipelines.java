@@ -54,13 +54,17 @@ public final class PhazePipelines {
 
     public static final int GUI_BATCH_TEXTURES = 8;
 
+    // Cached GUI layers are composited premultiplied. Accumulate coverage across overlapping draws.
+    private static final BlendFunction GUI_BLEND = new BlendFunction(
+            BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA);
+
     private static final RenderPipeline.Snippet GUI_BATCHED_SNIPPET = RenderPipeline.builder()
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
             .withBindGroupLayout(samplers(GUI_BATCH_TEXTURES))
             .withVertexShader(phaze("core/gui_batched"))
             .withFragmentShader(phaze("core/gui_batched"))
-            .withColorTargetState(new ColorTargetState(BLEND_DEFAULT))
+            .withColorTargetState(new ColorTargetState(GUI_BLEND))
             .withCull(false)
             .withVertexBinding(0, GUI_BATCH_INSTANCE)
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLE_STRIP)
@@ -85,12 +89,14 @@ public final class PhazePipelines {
     private static final BlendFunction BLEND_INVERT = new BlendFunction(
             BlendFactor.ONE_MINUS_DST_COLOR, BlendFactor.ONE_MINUS_SRC_COLOR, BlendFactor.ONE, BlendFactor.ZERO);
 
-    public static final Pair ROUND = quad("round", BLEND_DEFAULT);
+    public static final Pair ROUND = quad("round", GUI_BLEND);
     public static final Pair ROUND_INVERTED = quad("round_inverted", BLEND_INVERT);
-    public static final Pair ARC = quad("arc", BLEND_DEFAULT);
+    public static final Pair ARC = quad("arc", GUI_BLEND);
     public static final Pair ARC_INVERTED = quad("arc_inverted", BLEND_INVERT);
     /** {@code POSITION_TEX_COLOR} for one quad: {@code Sampler0} times a color times a modulator. */
-    public static final Pair TEXTURED = texturedQuad("textured", new ColorTargetState(BLEND_DEFAULT));
+    public static final Pair TEXTURED = texturedQuad("textured", new ColorTargetState(GUI_BLEND));
+    public static final Pair SNAPSHOT_SATURATION = quad("snapshot_saturation", "quad_tex", "snapshot_saturation",
+            new ColorTargetState(GUI_BLEND), 1);
     /** {@link #TEXTURED} with blending off: color and alpha replace what is in the target. */
     public static final Pair TEXTURED_OPAQUE = texturedQuad("textured_opaque", ColorTargetState.DEFAULT);
     /** {@link #TEXTURED} for premultiplied content. */
@@ -172,12 +178,12 @@ public final class PhazePipelines {
 
     /** The blurred backdrop cut to a rounded box: blended, never depth tested or culled. */
     public static final Pair BLUR_MASK = undepthed(RenderPipeline.builder(
-                    quadSnippet("blur", "blur", new ColorTargetState(BLEND_DEFAULT), 2, false))
+                    quadSnippet("blur", "blur", new ColorTargetState(GUI_BLEND), 2, false))
             .withLocation(phaze("pipeline/blur")).build());
 
     /** {@link #BLUR_MASK} in the world: tested against the scene's depth without writing it. */
     public static final Pair BLUR_MASK_DEPTH_TESTED = new Pair(
-            RenderPipeline.builder(quadSnippet("blur", "blur", new ColorTargetState(BLEND_DEFAULT), 2, false))
+            RenderPipeline.builder(quadSnippet("blur", "blur", new ColorTargetState(GUI_BLEND), 2, false))
                     .withLocation(phaze("pipeline/blur_depth_tested"))
                     .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false)).build(),
             BLUR_MASK.noDepth());

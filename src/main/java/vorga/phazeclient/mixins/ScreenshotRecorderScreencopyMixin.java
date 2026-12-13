@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import com.mojang.blaze3d.platform.NativeImage;
+import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.features.modules.other.ChatHelper;
 
 import java.util.function.Consumer;
@@ -52,7 +53,9 @@ public abstract class ScreenshotRecorderScreencopyMixin {
                     helper.copyImageToClipboardAsync(image, messageReceiver);
                 } catch (Throwable t) {
                     if (messageReceiver != null) {
-                        messageReceiver.accept(Component.literal("Screencopy failed: " + t.getClass().getSimpleName()));
+                        messageReceiver.accept(Component.literal((Lang.RU.equals(Lang.getActive())
+                                ? "Screencopy: не удалось скопировать изображение: "
+                                : "Screencopy failed: ") + t.getClass().getSimpleName()));
                     }
                 }
             }

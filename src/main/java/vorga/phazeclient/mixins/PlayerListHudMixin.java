@@ -13,7 +13,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.base.util.PhazeBadgeUtil;
 import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
@@ -167,28 +166,14 @@ public class PlayerListHudMixin {
                     target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;header:Lnet/minecraft/network/chat/Component;",
                     opcode = Opcodes.GETFIELD,
                     ordinal = 0
-            ),
-            locals = LocalCapture.CAPTURE_FAILHARD
+            )
     )
     private void phaze$pushTabSlide(GuiGraphicsExtractor context, int scaledWindowWidth,
                                     net.minecraft.world.scores.Scoreboard scoreboard,
                                     net.minecraft.world.scores.Objective objective,
                                     CallbackInfo ci,
-                                    List<PlayerInfo> entries,
-                                    List<?> scoreEntries,
-                                    int emptyWidth,
-                                    int maxNameWidth,
-                                    int maxScoreWidth,
-                                    int totalPlayers,
-                                    int rowsPerColumn,
-                                    int columns,
-                                    boolean showSkins,
-                                    int scoreWidth,
-                                    int columnWidth,
-                                    int left,
-                                    int top,
-                                    int totalWidth,
-                                    List<?> headerLines) {
+                                    @Local(index = 11) int rowsPerColumn,
+                                    @Local(index = 17) int top) {
         Animations module = Animations.getInstance();
         if (module == null || !module.isTabSlideEnabled() || phaze$tabTransformPushed) {
             return;
@@ -234,8 +219,7 @@ public class PlayerListHudMixin {
                                    net.minecraft.world.scores.Scoreboard scoreboard,
                                    net.minecraft.world.scores.Objective objective,
                                    CallbackInfo ci) {
-        Animations module = Animations.getInstance();
-        if (module == null || !module.isTabSlideEnabled() || !phaze$tabTransformPushed) {
+        if (!phaze$tabTransformPushed) {
             return;
         }
         context.pose().popMatrix();
@@ -321,8 +305,8 @@ public class PlayerListHudMixin {
         if (ExordiumAnimationBridge.isCapturingPlayerList()) {
             ExordiumAnimationBridge.recordTabElement(PhazeGraphics.of(context), x, y, x + size, y + size);
         }
-        // The head fades twice as fast as the text: once through its color, once as a texture.
-        operation.call(context, texture, x, y, size, drawHat, upsideDown, phaze$applyTabAlpha(phaze$applyTabAlpha(color)));
+
+        operation.call(context, texture, x, y, size, drawHat, upsideDown, phaze$applyTabAlpha(color));
     }
 
     @WrapOperation(
@@ -347,13 +331,14 @@ public class PlayerListHudMixin {
         ExordiumAnimationBridge.recordTabElement(
                 graphics, x - 3.0F, y - 3.0F, x + renderer.width(text) + 1.0F, y + 10.0F
         );
-        int fadedColor = phaze$textColor(phaze$applyTabAlpha(color));
+        int fadedColor = phaze$applyTabAlpha(color);
         if (entry != null && PhazeBadgeUtil.isPhazeUser(entry.getProfile().name())) {
             boolean codeBadge = PhazeBadgeUtil.isCodeBadgeUser(entry.getProfile().name());
-            PhazeBadgeUtil.drawGuiBadge(
-                    graphics, x, y, PhazeBadgeUtil.TAB_BADGE_SIZE,
-                    PhazeBadgeUtil.alphaWhite(fadedColor), codeBadge
-            );
+            // Draw in the same local coordinates as the name, including fractional TAB scales.
+            int size = (int) PhazeBadgeUtil.TAB_BADGE_SIZE;
+            context.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
+                    codeBadge ? PhazeBadgeUtil.CODE_BADGE_ICON : PhazeBadgeUtil.BADGE_ICON,
+                    x, y, 0.0F, 0.0F, size, size, 16, 16, 16, 16, PhazeBadgeUtil.alphaWhite(fadedColor));
         }
         if (!TabEditor.getInstance().drawsNameShadow()) {
             context.text(renderer, text, x, y, fadedColor, false);
@@ -382,11 +367,11 @@ public class PlayerListHudMixin {
         ExordiumAnimationBridge.recordTabElement(
                 PhazeGraphics.of(context), x - 1.0F, y - 1.0F, x + renderer.width(text) + 1.0F, y + 10.0F
         );
-        operation.call(context, renderer, text, x, y, phaze$textColor(phaze$applyTabAlpha(color)));
+        operation.call(context, renderer, text, x, y, phaze$applyTabAlpha(color));
     }
 
     @WrapOperation(
-            method = {"extractTablistScore", "extractPingIcon"},
+            method = {"extractTablistHearts", "extractPingIcon"},
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"
@@ -413,7 +398,7 @@ public class PlayerListHudMixin {
     }
 
     @WrapOperation(
-            method = "extractTablistScore",
+            method = {"extractTablistScore", "extractTablistHearts"},
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V"
@@ -432,7 +417,7 @@ public class PlayerListHudMixin {
         ExordiumAnimationBridge.recordTabElement(
                 PhazeGraphics.of(context), x - 1.0F, y - 1.0F, x + renderer.width(text) + 1.0F, y + 10.0F
         );
-        operation.call(context, renderer, text, x, y, phaze$textColor(phaze$applyTabAlpha(color)));
+        operation.call(context, renderer, text, x, y, phaze$applyTabAlpha(color));
     }
 
     private static boolean phaze$needsExtraNickHiderPadding(PlayerInfo entry) {
@@ -471,16 +456,8 @@ public class PlayerListHudMixin {
 
     @Unique
     private static int phaze$applyTabFillAlpha(int color) {
-        // The animation may fade text, heads and icons, but the vanilla TAB
-        // background must keep its original opacity throughout the motion.
-        // Returning the existing color is also the cheapest possible path:
-        // no extra fill, framebuffer or blend-state pass.
-        return color;
-    }
-
-    /** Text colors whose alpha is below 4 are drawn opaque, as the tab list always did. */
-    @Unique
-    private static int phaze$textColor(int color) {
-        return (color & 0xFC000000) == 0 ? color | 0xFF000000 : color;
+        Animations module = Animations.getInstance();
+        if (module == null || !module.isTabSlideEnabled()) return color;
+        return (color & 0xFFFFFF) | (Math.round((color >>> 24) * module.currentTabAlpha()) << 24);
     }
 }

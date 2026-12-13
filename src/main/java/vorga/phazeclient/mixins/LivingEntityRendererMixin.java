@@ -240,6 +240,7 @@ public abstract class LivingEntityRendererMixin<
                         stableLightingEntry
                 );
                 matrices.popPose();
+                CosmeticsRenderer.renderLimbCosmetics(matrices, collector, playerState, playerModel, state.lightCoords);
             } else {
                 CosmeticsRenderer.renderLocalPlayer(
                         matrices, collector, playerState, state.lightCoords,

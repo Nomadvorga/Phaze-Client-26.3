@@ -57,6 +57,10 @@ public final class PhazeGui {
         return extracting != null;
     }
 
+    public static boolean ownsRecording(GuiRenderState state) {
+        return extracting != null && extracting == state && !closing && PhazeGfx.recordingInto(pending);
+    }
+
     /** Called before vanilla adds to {@code state}: what the mod drew so far has to land below it. */
     public static void closeSegment(GuiRenderState state) {
         if (closing || extracting != state) return;

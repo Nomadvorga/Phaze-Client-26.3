@@ -50,6 +50,7 @@ public final class UiMsdfIconAtlas {
     private static final Map<Identifier, Float> ASPECT_RATIO_CACHE = new HashMap<>();
 
     private static AbstractTexture atlasTexture;
+    private static GpuSampler atlasSampler;
     private static float distanceRange = DEFAULT_DISTANCE_RANGE;
     private static boolean atlasLoaded;
     private static boolean globalFailed;
@@ -57,16 +58,31 @@ public final class UiMsdfIconAtlas {
     private UiMsdfIconAtlas() {
     }
 
-    public static void warmup() {
-        synchronized (UiMsdfIconAtlas.class) {
-            ensureAtlasLoaded();
+    public static synchronized void warmup() {
+        if (RenderSystem.isOnRenderThread() && ensureAtlasLoaded()) {
+            atlasTexture.getTextureView();
+            linearSampler(atlasTexture);
         }
     }
 
-    /** Resource reloads reset the atlas sampler parameters in-place. */
+    private static GpuSampler linearSampler(AbstractTexture texture) {
+        if (atlasSampler == null) {
+            GpuSampler own = texture.getSampler();
+            atlasSampler = RenderSystem.getSamplerCache().getSampler(own.getAddressModeU(), own.getAddressModeV(),
+                    FilterMode.LINEAR, FilterMode.LINEAR, false);
+        }
+        return atlasSampler;
+    }
+
     public static synchronized void onResourcesReloaded() {
+        atlasSampler = null;
         atlasTexture = null;
         atlasLoaded = false;
+        globalFailed = false;
+        distanceRange = DEFAULT_DISTANCE_RANGE;
+        ATLAS_ICONS.clear();
+        MISSING_ICONS.clear();
+        ASPECT_RATIO_CACHE.clear();
     }
 
     public static void registerTexture(String texture) {
@@ -411,9 +427,7 @@ public final class UiMsdfIconAtlas {
         float iconSmoothness = Math.min(smoothness, ICON_SMOOTHNESS);
         AbstractTexture texture = atlasTexture != null ? atlasTexture : MC.getTextureManager().getTexture(ATLAS_TEXTURE_ID);
         // Linear without mipmaps, whatever the atlas's .mcmeta asks for.
-        GpuSampler own = texture.getSampler();
-        GpuSampler sampler = RenderSystem.getSamplerCache().getSampler(own.getAddressModeU(), own.getAddressModeV(),
-                FilterMode.LINEAR, FilterMode.LINEAR, false);
+        GpuSampler sampler = linearSampler(texture);
 
         // Outside a batching scope the icon is a batch of its own: the batch's MSDF branch is the icon shader.
         boolean deferred = MsdfBatch.canDefer();

@@ -65,7 +65,10 @@ public abstract class BackgroundRendererSkyCustomizerMixin {
     @Inject(method = "computeFogColor", at = @At("TAIL"))
     private void phaze$tintFogColor(Camera camera, float tickDelta, ClientLevel world,
                                     int viewDistance, float skyDarkness, Vector4f vanilla, CallbackInfo ci) {
-        if (vanilla == null) {
+        SkyCustomizer module = SkyCustomizer.getInstance();
+        boolean customize = module != null && module.isEnabled();
+        if (vanilla == null || (!customize && !WorldColorCorrectionController.isTargetActive(
+                WorldColorCorrectionController.Target.SKY))) {
             return;
         }
         if (camera != null) {
@@ -90,8 +93,7 @@ public abstract class BackgroundRendererSkyCustomizerMixin {
         int incoming = 0xFF000000 | (r << 16) | (g << 8) | b;
 
         int working = incoming;
-        SkyCustomizer module = SkyCustomizer.getInstance();
-        if (module != null && module.isEnabled()) {
+        if (customize) {
             float brightness = world != null ? SkyCustomizer.skyBrightness(tickDelta) : 0.5F;
             working = module.applyToSky(incoming, brightness);
         }

@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * Gates the mixins that only make sense with, or without, an optional mod. Mixins into Sodium, Iris
- * or Reese's classes are skipped when the mod is missing (their targets would not resolve), and
+ * classes are skipped when the mod is missing (their targets would not resolve), and
  * the vanilla terrain path of the ChunkAnimator is skipped with Sodium, which draws terrain itself.
  */
 public final class PhazeMixinPlugin implements IMixinConfigPlugin {
@@ -55,6 +55,8 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
      * the {@link IMixinConfigPlugin} contract passes in.
      */
     private static final Set<String> VANILLA_ONLY = Set.of(
+            "vorga.phazeclient.mixins.CosmeticsBufferBuilderAccessor",
+            "vorga.phazeclient.mixins.CosmeticsBufferBuilderMixin",
             "vorga.phazeclient.mixins.WorldRendererChunkAnimatorMixin"
     );
 
@@ -110,18 +112,23 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         if (SODIUM_LOADED && VANILLA_ONLY.contains(mixinClassName)) {
-            return false;
+            return skip(targetClassName, mixinClassName, "Sodium replaces vanilla renderer");
         }
         if (!SODIUM_LOADED && SODIUM_ONLY.contains(mixinClassName)) {
-            return false;
+            return skip(targetClassName, mixinClassName, "Sodium absent");
         }
         if (!IRIS_LOADED && IRIS_ONLY.contains(mixinClassName)) {
-            return false;
+            return skip(targetClassName, mixinClassName, "Iris absent");
         }
         if (SCREENCOPY_MOD_LOADED && SKIP_IF_SCREENCOPY_MOD.contains(mixinClassName)) {
-            return false;
+            return skip(targetClassName, mixinClassName, "standalone screencopy owns this hook");
         }
         return true;
+    }
+
+    private static boolean skip(String target, String mixin, String reason) {
+        vorga.phazeclient.api.system.logging.FullLog.mixinSetup("SKIPPED " + mixin + " -> " + target + " reason=" + reason);
+        return false;
     }
 
     @Override
@@ -138,11 +145,13 @@ public final class PhazeMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
-        // No-op.
+        vorga.phazeclient.api.system.logging.FullLog.mixinSetup("APPLY_BEGIN " + mixinClassName + " -> " + targetClassName);
     }
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
-        // No-op.
+        int methods = vorga.phazeclient.api.system.logging.MixinLogTransformer.instrument(targetClass, mixinClassName);
+        vorga.phazeclient.api.system.logging.FullLog.mixinSetup("APPLIED_OK " + mixinClassName + " -> "
+                + targetClassName + " tracedMethods=" + methods);
     }
 }

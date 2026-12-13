@@ -8,6 +8,8 @@ public final class GuiDrawStats {
     public static int bufferDraws;
     public static int scissorChanges;
     public static int batchInstances;
+    public static int menuCaptures;
+    public static int menuReplays;
 
     private GuiDrawStats() {
     }
@@ -19,5 +21,6 @@ public final class GuiDrawStats {
         bufferDraws = 0;
         scissorChanges = 0;
         batchInstances = 0;
+        menuCaptures = menuReplays = 0;
     }
 }

@@ -27,6 +27,19 @@ public final class BootstrapLoadingRenderer {
 
     /** Progress and alpha are clamped to [0, 1]; minimized (zero-sized) targets are skipped. */
     public static void render(int framebufferWidth, int framebufferHeight, float progress, float alpha) {
+        render(framebufferWidth, framebufferHeight, progress, alpha, "Starting Phaze Client");
+    }
+
+    public static void renderReload(int width, int height, float progress, float alpha) {
+        render(width, height, progress, alpha, null, false);
+    }
+
+    public static void render(int width, int height, float progress, float alpha, String status) {
+        render(width, height, progress, alpha, status, true);
+    }
+
+    private static void render(int framebufferWidth, int framebufferHeight, float progress, float alpha,
+                               String status, boolean startup) {
         if (!Float.isFinite(progress) || !Float.isFinite(alpha)) {
             throw new IllegalArgumentException("Bootstrap loading progress and alpha must be finite");
         }
@@ -43,7 +56,7 @@ public final class BootstrapLoadingRenderer {
                 throw new IllegalStateException("Failed to initialize independent Phaze loading renderer", exception);
             }
         }
-        instance.draw(framebufferWidth, framebufferHeight, clamp(progress, 0, 1), alpha);
+        instance.draw(framebufferWidth, framebufferHeight, clamp(progress, 0, 1), alpha, status, startup);
     }
 
     /** Idempotent. Must run on the render thread, outside a render call. */
@@ -58,7 +71,15 @@ public final class BootstrapLoadingRenderer {
         medium = LoadingFont.load("medium", "CLIENT");
     }
 
-    private void draw(int width, int height, float progress, float alpha) {
+    public static float barWidth(int width) {
+        return Math.min(width, Math.max(16, Math.min(width - 24, Math.max(110, width * 0.26F))));
+    }
+
+    public static float reloadBarWidth(int width) {
+        return Math.min(width, Math.max(16, Math.min(width - 24, 2.0F * barWidth(width))));
+    }
+
+    private void draw(int width, int height, float progress, float alpha, String status, boolean startup) {
         float guiScale = Minecraft.getInstance().getWindow().getGuiScale();
         pixels.scaling(1.0F / guiScale, 1.0F / guiScale, 1.0F);
         rectangle(0, 0, width, height, 0, 79 / 255.0F, 157 / 255.0F, 118 / 255.0F, alpha, 0, 0);
@@ -69,13 +90,18 @@ public final class BootstrapLoadingRenderer {
         float gap = Math.max(2, titleSize * 0.035F);
         float logoHeight = titleSize + gap + subtitleSize;
         float logoTop = height * 0.46F - logoHeight / 2;
-        word(bold, titleSize, width, logoTop, titleSize, alpha);
-        word(medium, subtitleSize, width, logoTop + titleSize + gap, subtitleSize, alpha);
+        word(bold, bold.layout("PHAZE"), titleSize, width, logoTop, titleSize, alpha);
+        word(medium, medium.layout("CLIENT"), subtitleSize, width, logoTop + titleSize + gap, subtitleSize, alpha);
 
-        float barWidth = Math.min(width, Math.max(32, Math.min(width - 48, Math.max(220, width * 0.52F))));
+        float barWidth = startup ? barWidth(width) : reloadBarWidth(width);
         float barHeight = Math.min(height, clamp(height * 0.009F, 6, 12) + 4.0F);
         float barX = (width - barWidth) / 2;
         float barY = Math.min(height - barHeight, height * 0.82F);
+        if (startup && status != null && !status.isEmpty()) {
+            LoadingFont.Layout layout = medium.layout(status);
+            float size = Math.min(clamp(height * 0.025F, 12, 24), Math.max(1, width - 32) / Math.max(1, layout.width()));
+            word(medium, layout, size, width, barY - size - 14, size, alpha);
+        }
         rectangle(barX, barY, barWidth, barHeight, barHeight / 2,
                 1, 1, 1, alpha * 0.20F, alpha * 0.75F, Math.min(1, barHeight / 4));
         if (progress > 0) {
@@ -85,11 +111,12 @@ public final class BootstrapLoadingRenderer {
         }
     }
 
-    private void word(LoadingFont font, float size, int screenWidth, float boxTop, float boxHeight, float alpha) {
-        float x = (screenWidth - font.width * size) / 2 - font.left * size;
-        float baseline = boxTop + (boxHeight - font.height * size) / 2 - font.top * size;
+    private void word(LoadingFont font, LoadingFont.Layout layout, float size, int screenWidth,
+                      float boxTop, float boxHeight, float alpha) {
+        float x = (screenWidth - layout.width() * size) / 2 - layout.left() * size;
+        float baseline = boxTop + (boxHeight - layout.height() * size) / 2 - layout.top() * size;
         float[] params = {font.atlasWidth, font.atlasHeight, font.range, alpha};
-        for (LoadingFont.Glyph glyph : font.glyphs) {
+        for (LoadingFont.Glyph glyph : layout.glyphs()) {
             PhazeQuad.submitTextured(PhazePipelines.LOADING_MSDF, pixels, x + glyph.x() * size, baseline + glyph.y() * size,
                     glyph.width() * size, glyph.height() * size,
                     glyph.u(), glyph.v(), glyph.u() + glyph.uw(), glyph.v() + glyph.vh(),

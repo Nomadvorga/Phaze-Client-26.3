@@ -100,6 +100,15 @@ public final class PhazeOffscreen {
      * @param projection the {@code Projection} matrix, see {@link #ortho}
      */
     public void beginCapture(@Nullable Matrix4f projection, @Nullable Matrix4f modelView) {
+        beginCapture(projection, modelView, false);
+    }
+
+    /** A full-window layer shares the enclosing GUI's coordinate system and vanilla clip stack. */
+    public void beginWindowCapture() {
+        beginCapture(null, null, true);
+    }
+
+    private void beginCapture(@Nullable Matrix4f projection, @Nullable Matrix4f modelView, boolean windowLayer) {
         if (captured != null) throw new IllegalStateException("Capture of " + label + " already open");
         if (target == null) throw new IllegalStateException("Capture of " + label + " without a texture");
         this.projection = projection != null ? projection.get(new float[16]) : null;
@@ -109,7 +118,7 @@ public final class PhazeOffscreen {
         outerCapturing = capturing;
         capturing = this;
         // Like the mod's clip, the vanilla one does not reach into a capture.
-        outerScissors = PhazeGraphics.suspendScissors();
+        outerScissors = windowLayer ? null : PhazeGraphics.suspendScissors();
     }
 
     /**

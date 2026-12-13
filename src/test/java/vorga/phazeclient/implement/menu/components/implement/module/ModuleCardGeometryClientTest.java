@@ -1,10 +1,11 @@
 package vorga.phazeclient.implement.menu.components.implement.module;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.feature.module.Module;
@@ -30,8 +31,8 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
-        SavedState saved = context.computeOnClient(client -> new SavedState(client.screen,
+        context.waitFor(client -> client.gui.overlay() == null);
+        SavedState saved = context.computeOnClient(client -> new SavedState(client.gui.screen(),
                 MenuScreen.INSTANCE.getModuleDetailComponent().getModule(),
                 MenuScreen.INSTANCE.getModuleDetailComponent().scroll,
                 MenuScreen.INSTANCE.getModuleDetailComponent().smoothedScroll,
@@ -40,7 +41,7 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
         try {
             context.runOnClient(client -> {
                 WindowManager.INSTANCE.clear();
-                client.setScreen(fixture);
+                client.gui.setScreen(fixture);
             });
             for (boolean batched : new boolean[]{false, true}) {
                 context.runOnClient(client -> fixture.batched = batched);
@@ -64,7 +65,7 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
                 MenuScreen.INSTANCE.getModuleDetailComponent().scroll = saved.scroll();
                 MenuScreen.INSTANCE.getModuleDetailComponent().smoothedScroll = saved.smoothedScroll();
                 saved.windows().forEach(WindowManager.INSTANCE::add);
-                client.setScreen(saved.screen());
+                client.gui.setScreen(saved.screen());
             });
         }
     }
@@ -275,13 +276,13 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
         private FixtureScreen() { super(Component.literal("Module card geometry fixture")); }
 
         @Override
-        public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+            PhazeGraphics context = PhazeGraphics.of(graphics);
             context.fill(0, 0, width, height, 0xFF000000);
-            context.flush();
-            float[] shaderColor = RenderSystem.getShaderColor().clone();
+            float[] shaderColor = PhazeGfx.getShaderColor().clone();
             context.pose().pushPose();
             try {
-                RenderSystem.setShaderColor(1, 1, 1, 1);
+                PhazeGfx.setShaderColor(1, 1, 1, 1);
                 float scale = (float) (PIXEL_SCALE / minecraft.getWindow().getGuiScale());
                 context.pose().scale(scale, scale, 1);
                 if (batched) {
@@ -303,7 +304,7 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
                 }
             } finally {
                 context.pose().popPose();
-                RenderSystem.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
+                PhazeGfx.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
             }
         }
     }

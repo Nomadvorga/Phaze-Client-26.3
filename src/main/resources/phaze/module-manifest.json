@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "manifestVersion": 16,
-  "clientVersion": "1.1",
+  "manifestVersion": 19,
+  "clientVersion": "1.3",
   "modules": [
     {
       "id": "animations",
@@ -279,11 +279,6 @@
       "category": "OTHER"
     },
     {
-      "id": "killstreak_hud",
-      "name": "Killstreak",
-      "category": "HUD"
-    },
-    {
       "id": "lockslot",
       "name": "Lock Slot",
       "category": "UTILITIES"
@@ -412,11 +407,6 @@
       "id": "shifttap",
       "name": "Shift Tap",
       "category": "UTILITIES"
-    },
-    {
-      "id": "shiny_pots",
-      "name": "Shiny Pots",
-      "category": "OTHER"
     },
     {
       "id": "shulker_preview",

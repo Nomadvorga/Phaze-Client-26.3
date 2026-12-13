@@ -3,7 +3,7 @@ package vorga.phazeclient.implement.menu;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.DeltaTracker;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.world.Difficulty;
@@ -33,12 +33,14 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.waitFor(client -> client.getOverlay() == null);
+        context.waitFor(client -> client.gui.overlay() == null);
         context.runOnClient(client -> {
             client.options.pauseOnLostFocus = false;
+            client.options.framerateLimit().set(260);
+            client.options.enableVsync().set(false);
             client.options.renderDistance().set(2);
             client.options.guiScale().set(2);
-            client.getToastManager().clear();
+            client.gui.toastManager().clear();
         });
         context.getInput().resizeWindow(1920, 1080);
         TestSingleplayerContext world = context.worldBuilder().adjustSettings(creator -> {
@@ -50,7 +52,7 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         Scene[] scenes = {
                 new Scene("world only", client -> {
                     BatchedRectangle.setEnabled(true);
-                    client.setScreen(null);
+                    client.gui.setScreen(null);
                 }),
                 new Scene("world + mods page", client -> openMenu(client, savedBlur, false)),
                 new Scene("world + mods page, unbatched", client -> {
@@ -65,7 +67,7 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
                 }),
         };
         try {
-            world.getClientWorld().waitForChunksRender();
+            world.getConnection().waitForChunksRender();
             context.runOnClient(client -> client.options.renderDistance().set(8));
             context.waitTicks(300);
             if (Boolean.getBoolean("phaze.guiBench.profile")) {
@@ -78,23 +80,34 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
                 });
                 return;
             }
-            context.runOnClient(client -> bench(client, scenes));
+            context.runOnClient(client -> {
+                MenuFrameCache.setEnabled(false);
+                openMenu(client, savedBlur, false);
+            });
+            context.waitTicks(60);
+            System.out.println("Direct GUI " + context.takeScreenshot("mods-direct"));
+            context.runOnClient(client -> {
+                GuiDrawStats.reset();
+                MenuFrameCache.setEnabled(true);
+            });
+            context.waitTicks(60);
+            System.out.println("Idle GUI " + context.takeScreenshot("mods-idle"));
+            context.runOnClient(client -> {
+                System.out.println("captures="+GuiDrawStats.menuCaptures+" Idle menu replays=" + GuiDrawStats.menuReplays);
+                if (GuiDrawStats.menuReplays == 0) throw new AssertionError("No idle menu replay");
+                bench(client, scenes);
+            });
             context.runOnClient(client -> scenes[scenes.length - 1].apply().accept(client));
             context.waitTicks(10);
             System.out.println("GUI world bench screenshot: " + context.takeScreenshot("cosmetics-cached"));
-            context.runOnClient(client -> System.out.println("GUI world bench preview state: live="
-                    + previewField("livePlayerPreview") + " validated=" + previewField("playerPreviewValidated")
-                    + " liveCards=" + previewField("livePreviewFallback")));
-            context.runOnClient(client -> setLivePreview(true));
-            context.waitTicks(2);
-            System.out.println("GUI world bench screenshot: " + context.takeScreenshot("cosmetics-live"));
-            context.runOnClient(client -> setLivePreview(false));
+            context.runOnClient(client -> System.out.println("GUI world bench live cards=" + previewField("livePreviewFallback")));
         } finally {
             context.runOnClient(client -> {
+                MenuFrameCache.setEnabled(true);
                 BatchedRectangle.setEnabled(true);
                 Theme.getInstance().blurRadius.setValue(savedBlur);
                 MenuScreen.INSTANCE.closeModuleDetail();
-                client.setScreen(null);
+                client.gui.setScreen(null);
             });
             world.close();
         }
@@ -114,27 +127,10 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         }
     }
 
-    private static void setLivePreview(boolean live) {
-        setPreviewField("livePlayerPreview", live);
-    }
-
-    private static void setPreviewField(String name, boolean value) {
-        try {
-            var viewField = MenuScreen.class.getDeclaredField("cosmeticsView");
-            viewField.setAccessible(true);
-            Object view = viewField.get(MenuScreen.INSTANCE);
-            var field = view.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            field.setBoolean(view, value);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
-    }
-
     private static void openMenu(Minecraft client, float blur, boolean settings) {
         BatchedRectangle.setEnabled(true);
         Theme.getInstance().blurRadius.setValue(blur);
-        if (client.screen != MenuScreen.INSTANCE) MenuScreen.INSTANCE.openGui();
+        if (client.gui.screen() != MenuScreen.INSTANCE) MenuScreen.INSTANCE.openGui();
         MenuScreen.INSTANCE.animation.setDirectionAndFinish(Direction.FORWARDS);
         MenuScreen.INSTANCE.closeCosmeticsView();
         if (settings) MenuScreen.INSTANCE.openModuleDetail(Theme.getInstance());
@@ -168,7 +164,7 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
                     // CPU and GPU overlap across frames here, as in the real render loop.
                     GL11C.glFinish();
                     long start = System.nanoTime();
-                    for (int i = 0; i < FRAMES_PER_ROUND; i++) client.gameRenderer.render(DeltaTracker.ZERO, true);
+                    for (int i = 0; i < FRAMES_PER_ROUND; i++) client.renderFrame(true);
                     GL11C.glFinish();
                     pipelined[s][round] = (System.nanoTime() - start) / (double) FRAMES_PER_ROUND / 1_000_000.0;
                 }
@@ -194,7 +190,7 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         GL11C.glFinish();
         long start = System.nanoTime();
         GL15C.glBeginQuery(GL33C.GL_TIME_ELAPSED, query);
-        client.gameRenderer.render(DeltaTracker.ZERO, true);
+        client.renderFrame(true);
         GL15C.glEndQuery(GL33C.GL_TIME_ELAPSED);
         long submitted = System.nanoTime();
         GL11C.glFinish();

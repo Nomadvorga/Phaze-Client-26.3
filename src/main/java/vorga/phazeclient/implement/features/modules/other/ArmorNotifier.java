@@ -1,16 +1,15 @@
 package vorga.phazeclient.implement.features.modules.other;
 
+import vorga.phazeclient.base.util.PhazeAnnouncements;
+import vorga.phazeclient.base.util.RuntimeMessages;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.sounds.SoundManager;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -33,7 +32,7 @@ public final class ArmorNotifier extends Module {
     ).range(1, 50).setValue(5);
     public final BooleanSetting chatNotify = new BooleanSetting(
             "Show in Chat",
-            "Also print '[Phaze] <piece> almost broke!' to chat (English) when an armor piece crosses the threshold"
+            "Also print a chat warning when an armor piece crosses the threshold"
     ).setValue(false);
     public final BooleanSetting repeat = new BooleanSetting(
             "Repeat",
@@ -76,12 +75,11 @@ public final class ArmorNotifier extends Module {
      */
     private final Map<EquipmentSlot, Integer> lastRemaining = new EnumMap<>(EquipmentSlot.class);
     /**
-     * Last-seen display name (custom anvil name or vanilla localized
-     * label) for the damageable stack in this slot. Retained past the
-     * break so the {@code <name> broke!} chat line can still identify
-     * the piece even though the {@link ItemStack} is already gone.
+     * Last-seen stack, retained past the break so the chat line can
+     * still identify the piece in the active Phaze language and retain
+     * its custom name and styling after the equipped stack is gone.
      */
-    private final Map<EquipmentSlot, String> lastName = new EnumMap<>(EquipmentSlot.class);
+    private final Map<EquipmentSlot, ItemStack> lastStack = new EnumMap<>(EquipmentSlot.class);
     private long lastAlertMs = 0L;
     /**
      * How many repeat alerts still need to fire. Decremented each
@@ -140,7 +138,7 @@ public final class ArmorNotifier extends Module {
     public void deactivate() {
         wasBelow.clear();
         lastRemaining.clear();
-        lastName.clear();
+        lastStack.clear();
         // A disabled module must NOT continue nagging the player - clear
         // any pending sequence so the next enable starts from a clean
         // slate. {@code lastAlertMs} is intentionally left alone so the
@@ -156,7 +154,7 @@ public final class ArmorNotifier extends Module {
         // Singleplayer pause freezes the world: durability cannot tick
         // down, sound + chat would queue against a static scene, and
         // the user explicitly does not want reminders while the game
-        // is not "moving". {@link MinecraftClient#isPaused()} returns
+        // is not "moving". {@link Minecraft#isPaused()} returns
         // true only for the integrated-server pause; multiplayer pause
         // screens leave the client running and continue to nag, which
         // is correct because the server is still ticking.
@@ -198,11 +196,14 @@ public final class ArmorNotifier extends Module {
                 }
                 wasBelow.put(slot, below);
                 lastRemaining.put(slot, rem);
-                // Refresh the cached display name every tick so anvil
-                // renames applied mid-game propagate to the next break
-                // alert. {@code getString} strips formatting codes; we
-                // re-apply our own colour around the body when sending.
-                lastName.put(slot, stack.getHoverName().getString());
+                // Keep a snapshot: vanilla may empty the live stack on
+                // break. Resolve its styled name only when emitting so
+                // a Phaze language change also applies to break alerts.
+                // Reuse it until the item or its components change.
+                ItemStack snapshot = lastStack.get(slot);
+                if (snapshot == null || !ItemStack.isSameItemSameComponents(snapshot, stack)) {
+                    lastStack.put(slot, stack.copy());
+                }
             } else {
                 // Stack disappeared. If we had a damageable stack last
                 // tick AND it was already inside the user's "almost
@@ -216,11 +217,11 @@ public final class ArmorNotifier extends Module {
                 }
                 wasBelow.put(slot, false);
                 lastRemaining.put(slot, -1);
-                // {@code lastName} is intentionally NOT cleared - the
+                // {@code lastStack} is intentionally NOT cleared - the
                 // break handler below consumes it after the empty
                 // transition, and a stale entry is harmless once a
-                // fresh damageable item lands in the slot (the present
-                // branch above overwrites it on the very next tick).
+                // different damageable item lands in the slot (the
+                // present branch above refreshes it on the next tick).
             }
         }
 
@@ -232,8 +233,7 @@ public final class ArmorNotifier extends Module {
             playBreakSound(mc);
             if (chatNotify.isValue()) {
                 for (EquipmentSlot slot : brokenSlots) {
-                    String name = lastName.getOrDefault(slot, fallbackName(slot));
-                    sendBrokeMessage(mc, name);
+                    sendArmorMessage(mc, slot, lastStack.get(slot), true);
                 }
             }
             pendingSlots.removeAll(brokenSlots);
@@ -267,10 +267,7 @@ public final class ArmorNotifier extends Module {
             if (chatNotify.isValue()) {
                 for (EquipmentSlot slot : pendingSlots) {
                     ItemStack st = mc.player.getItemBySlot(slot);
-                    String name = (st != null && !st.isEmpty())
-                            ? st.getHoverName().getString()
-                            : lastName.getOrDefault(slot, fallbackName(slot));
-                    sendAlmostBrokeMessage(mc, name);
+                    sendArmorMessage(mc, slot, st != null && !st.isEmpty() ? st : lastStack.get(slot), false);
                 }
             }
             pendingRepeats--;
@@ -288,10 +285,7 @@ public final class ArmorNotifier extends Module {
                 if (chatNotify.isValue()) {
                     for (EquipmentSlot slot : newSlots) {
                         ItemStack st = mc.player.getItemBySlot(slot);
-                        String name = (st != null && !st.isEmpty())
-                                ? st.getHoverName().getString()
-                                : fallbackName(slot);
-                        sendAlmostBrokeMessage(mc, name);
+                        sendArmorMessage(mc, slot, st, false);
                     }
                 }
                 lastAlertMs = now;
@@ -316,58 +310,9 @@ public final class ArmorNotifier extends Module {
         }
     }
 
-    /**
-     * Hard-coded English fallback used only when we cannot recover the
-     * stack's actual display name (slot was empty before we ever
-     * observed it). The hot paths funnel renamed / localized stack
-     * names through {@link ItemStack#getHoverName()} so the chat line
-     * respects custom anvil names and the player's current locale -
-     * the user explicitly asked for that; this fallback is a last
-     * resort label.
-     */
-    private static String fallbackName(EquipmentSlot slot) {
-        return switch (slot) {
-            case HEAD -> "Helmet";
-            case CHEST -> "Chestplate";
-            case LEGS -> "Leggings";
-            case FEET -> "Boots";
-            default -> "Armor";
-        };
-    }
-
-    /**
-     * Pushes a client-side chat line of the form
-     * {@code [Phaze] <name> almost broke!}. {@code name} is the stack's
-     * actual {@link ItemStack#getHoverName() display name}, which already
-     * respects anvil renames and the active game locale. The verb is
-     * kept English ("almost broke!") to match the existing client log
-     * style. Routed through {@code ChatHud.addMessage} so it shares
-     * the fade-in / collapse pipeline with every other chat message.
-     */
-    private static void sendAlmostBrokeMessage(Minecraft mc, String pieceName) {
-        if (mc.gui == null) {
-            return;
-        }
-        MutableComponent prefix = Component.literal("[Phaze] ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD);
-        MutableComponent body = Component.literal(pieceName + " almost broke!").withStyle(ChatFormatting.WHITE);
-        mc.gui.hud.getChat().addClientSystemMessage(prefix.append(body));
-    }
-
-    /**
-     * Pushes a client-side chat line of the form
-     * {@code [Phaze] <name> broke!} coloured red, fired exactly once
-     * when vanilla destroys the armor stack. Mirrors
-     * {@link #sendAlmostBrokeMessage} for naming rules (localized /
-     * renamed name + English verb), red to emphasise the piece is
-     * actually gone now.
-     */
-    private static void sendBrokeMessage(Minecraft mc, String pieceName) {
-        if (mc.gui == null) {
-            return;
-        }
-        MutableComponent prefix = Component.literal("[Phaze] ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD);
-        MutableComponent body = Component.literal(pieceName + " broke!").withStyle(ChatFormatting.RED);
-        mc.gui.hud.getChat().addClientSystemMessage(prefix.append(body));
+    private static void sendArmorMessage(Minecraft mc, EquipmentSlot slot, ItemStack stack, boolean broken) {
+        if (mc.gui != null) mc.gui.hud.getChat().addClientSystemMessage(
+                PhazeAnnouncements.systemMessage(RuntimeMessages.armor(stack, slot, broken)));
     }
 
     /**
@@ -399,7 +344,7 @@ public final class ArmorNotifier extends Module {
 
     /**
      * Distinct cue for an actual break - vanilla's
-     * {@link SoundEvents#ITEM_BREAK item break} sound at
+     * {@link SoundEvents#ENTITY_ITEM_BREAK item break} sound at
      * pitch 1.0 + volume 1.0 so the audio language matches the
      * in-game event the player is being notified about and cuts
      * through the usual sound bed. Intentionally a different sound
@@ -410,6 +355,10 @@ public final class ArmorNotifier extends Module {
         if (soundManager == null) {
             return;
         }
+        // {@code ENTITY_ITEM_BREAK} is one of the SoundEvents fields
+        // exposed as a bare {@code SoundEvent} (no RegistryEntry wrap),
+        // unlike {@code NOTE_BLOCK_PLING} above which needs
+        // {@code .value()}. The asymmetry is upstream - yarn mirrors it.
         SoundEvent sound = SoundEvents.ITEM_BREAK.value();
         soundManager.play(SimpleSoundInstance.forUI(sound, 1.0F, 1.0F));
     }

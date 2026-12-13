@@ -14,13 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.NoRender;
 
 /**
- * Drops particle creation requests at the {@link ParticleEngine}
- * funnel. In 1.21.4 the public surface is a single 7-arg
- * {@code addParticle(ParticleEffect, double x, y, z, double vx, vy,
- * vz)} (verified by {@code javap -p}); the older 8/9-arg overloads
- * with {@code alwaysSpawn} / {@code canSpawnOnMinimal} flags were
- * removed. Targeting just the 7-arg method covers every
- * {@code World#addParticle} client-side call site.
+ * Filter typed requests before allocation and direct particle submissions before enqueueing.
  *
  * <p>Two gating modes:
  * <ul>
@@ -49,10 +43,16 @@ import vorga.phazeclient.implement.features.modules.other.NoRender;
 @Mixin(ParticleEngine.class)
 public abstract class ParticleManagerNoRenderMixin {
 
+    @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", at = @At("HEAD"), cancellable = true, require = 1)
+    private void phaze$cancelDirectParticle(Particle particle, CallbackInfo ci) {
+        NoRender mod = NoRender.getInstance();
+        if (mod.isEnabled() && mod.particles.isValue()) ci.cancel();
+    }
+
     @Inject(method = "createParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;",
             at = @At("HEAD"),
             cancellable = true,
-            require = 0)
+            require = 1)
     private void phaze$cancelAdd7(ParticleOptions parameters,
                                   double x, double y, double z,
                                   double velocityX, double velocityY, double velocityZ,

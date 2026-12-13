@@ -16,6 +16,14 @@ public final class IrisWorldColorShaderPatcher {
     private IrisWorldColorShaderPatcher() {
     }
 
+    public static String patchProgram(String name, String source, boolean fragment) {
+        if (source == null) return null;
+        String patched = patch(IrisChunkAnimShaderPatcher.patch(source));
+        if (fragment) patched = IrisSkyShaderPatcher.patch(name, patched);
+        patched = IrisEntityShaderPatcher.patch(name, patched);
+        return fragment && !patched.contains(FRAGMENT_MARKER) ? IrisFluidShaderPatcher.patch(name, patched) : patched;
+    }
+
     public static String patch(String original) {
         if (original == null) {
             return null;

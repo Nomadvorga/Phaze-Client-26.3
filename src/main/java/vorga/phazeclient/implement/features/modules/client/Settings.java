@@ -74,14 +74,15 @@ public final class Settings extends Module {
     /**
      * UI language for the menu's user-facing strings (modals, kebab
      * popups, etc). English is the default; selecting Russian flips
-     * {@link Lang} to its RU table on the next render frame.
+     * {@link Lang} to its RU table as soon as the selection changes.
      * Module / category names are NOT translated - the user
      * explicitly asked for those to stay in their canonical English
      * form regardless of locale.
      */
     public final SelectSetting language = new SelectSetting("Language", "UI language for menu strings")
             .value(Lang.EN, Lang.RU)
-            .selected(Lang.EN);
+            .selected(Lang.EN)
+            .onChange(Lang::setActive);
 
     public final BooleanSetting renderOtherPlayerCosmetics = new BooleanSetting(
             "Render Other Player Cosmetics",
@@ -93,6 +94,11 @@ public final class Settings extends Module {
             "Use the custom Phaze splash screen instead of Minecraft's vanilla screen"
     ).setValue(true).onChange(MenuUiSettings::syncCustomLoadingScreenEnabled);
 
+    public final BooleanSetting fullLogs = new BooleanSetting(
+            "Full Logs",
+            "Summarize mixin calls, player actions, Phaze GUI and errors once per second in Phaze/logs. Managed logs are limited to 64 MiB"
+    ).setValue(false).onChange(vorga.phazeclient.api.system.logging.FullLogRuntime::setEnabled);
+
     private Settings() {
         super("themes", "Settings", ModuleCategory.OTHER, false, false);
         hudTextColor.setFullWidth(true);
@@ -100,13 +106,13 @@ public final class Settings extends Module {
         guiScale.setFullWidth(true);
         renderOtherPlayerCosmetics.setFullWidth(true);
         customLoadingScreen.setFullWidth(true);
+        fullLogs.setFullWidth(true);
         setup(menuTheme, blurRadius, language, hudTextColor, guiScale, renderOtherPlayerCosmetics,
-                customLoadingScreen);
+                customLoadingScreen, fullLogs);
 
-        // Push the initial selection through to the Lang table so
-        // any code reading {@link Lang#t} during boot sees the
-        // configured locale, not the default. Subsequent changes
-        // are picked up on each modal render via syncLanguage().
+        // The fluent selected(...) initializer does not fire onChange,
+        // so synchronize its initial value explicitly. Config restores
+        // and later setSelected(...) calls use the callback above.
         Lang.setActive(language.getSelected());
 
         applyTheme();
@@ -114,10 +120,8 @@ public final class Settings extends Module {
     }
 
     /**
-     * Re-syncs {@link Lang#setActive} with the SelectSetting's
-     * current value. Called from the modal's render path so a
-     * mid-game language switch takes effect immediately without a
-     * restart. Cheap (volatile write) so per-frame is fine.
+     * Keeps existing menu render callers synchronized. Actual setting
+     * changes already update Lang through the language callback.
      */
     public void syncLanguage() {
         Lang.setActive(language.getSelected());

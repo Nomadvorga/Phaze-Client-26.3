@@ -18,16 +18,9 @@ public final class TabListSlide {
 
     public static void tick(Minecraft client) {
         Animations module = Animations.getInstance();
-        if (module == null || !module.isTabSlideEnabled()) {
-            tabWasOpenedThisCycle = false;
-            return;
-        }
-        if (client == null || client.options == null) {
-            tabWasOpenedThisCycle = false;
-            return;
-        }
-        if (client.gui.hud.isHidden()) {
-            module.snapTabClosed();
+        if (module == null || !module.isTabSlideEnabled() || client == null || client.options == null
+                || client.level == null || client.player == null || client.gui.hud.isHidden()) {
+            if (module != null) module.snapTabClosed();
             tabWasOpenedThisCycle = false;
             return;
         }
@@ -67,12 +60,12 @@ public final class TabListSlide {
         // Exordium is optional. When it is absent or has not completed its
         // first player-list capture yet, preserve the original full-render
         // close path as a correctness fallback.
-        playerListHud.setVisible(true);
-        Scoreboard scoreboard = client.level == null ? null : client.level.getScoreboard();
-        Objective objective = scoreboard == null ? null
-                : scoreboard.getDisplayObjective(DisplaySlot.LIST);
+        if (client.level == null || client.player == null) return;
+        Scoreboard scoreboard = client.level.getScoreboard();
+        Objective objective = scoreboard.getDisplayObjective(DisplaySlot.LIST);
+        // Vanilla already hid the overlay. Toggling visibility again narrates the list every frame.
+        context.vanilla().nextStratum();
         playerListHud.extractRenderState(context.vanilla(), context.guiWidth(), scoreboard, objective);
-        playerListHud.setVisible(false);
     }
 
     private static boolean vanillaTabListWouldRender(Minecraft client) {

@@ -1,9 +1,8 @@
 package vorga.phazeclient.implement.features.modules.other;
 
-import net.minecraft.ChatFormatting;
+import vorga.phazeclient.base.util.PhazeAnnouncements;
+import vorga.phazeclient.base.util.RuntimeMessages;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import vorga.phazeclient.api.feature.module.Module;
@@ -67,11 +66,7 @@ public final class ItemPickupLogger extends Module {
             return;
         }
 
-        MutableComponent itemName = stack.getHoverName().copy();
-        Component message = Component.literal("[Pickup] ")
-                .withStyle(ChatFormatting.GOLD)
-                .append(itemName)
-                .append(Component.literal(" x" + amount).withStyle(ChatFormatting.GRAY));
-        mc.gui.hud.getChat().addClientSystemMessage(message);
+        mc.gui.hud.getChat().addClientSystemMessage(
+                PhazeAnnouncements.systemMessage(RuntimeMessages.pickup(stack, amount)));
     }
 }

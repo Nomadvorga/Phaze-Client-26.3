@@ -63,7 +63,37 @@ dependencies {
     }
 }
 
+// One deterministic stamp, generated only when sources/resources actually change.
+def startupFingerprintDir = layout.buildDirectory.dir('generated/startup-resources')
+tasks.register('generateStartupFingerprint') {
+    def sources = files(fileTree('src/main/java'), fileTree('src/main/resources') {
+        exclude 'assets/phazeclient/shaders/core/post/post.rar'
+    }, 'build.gradle', 'gradle.properties')
+    inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(startupFingerprintDir.map { it.file('phaze/startup-fingerprint.txt') })
+    doLast {
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        sources.files.findAll { it.isFile() }.sort { a, b ->
+            project.relativePath(a).replace('\\', '/') <=> project.relativePath(b).replace('\\', '/')
+        }.each { source ->
+            digest.update(project.relativePath(source).replace('\\', '/').getBytes('UTF-8'))
+            digest.update((byte) 0)
+            source.withInputStream { input ->
+                byte[] buffer = new byte[65536]
+                int count
+                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+            }
+        }
+        def target = startupFingerprintDir.get().file('phaze/startup-fingerprint.txt').asFile
+        target.parentFile.mkdirs()
+        target.setText(digest.digest().encodeHex().toString() + '\n', 'UTF-8')
+    }
+}
+sourceSets.main.resources.srcDir(tasks.named('generateStartupFingerprint').map { startupFingerprintDir.get() })
+
 processResources {
+    exclude 'assets/phazeclient/shaders/core/post/post.rar'
+    dependsOn tasks.named('generateStartupFingerprint')
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version
     inputs.property "loader_version", project.loader_version
@@ -93,8 +123,38 @@ tasks.named('processResources') {
 
 sourceSets.test.java.srcDir('scripts')
 
+// Checks run as JavaExec tasks or Fabric GameTests. There are no JUnit classes.
+tasks.named('test') {
+    failOnNoDiscoveredTests = false
+    dependsOn tasks.withType(JavaExec).matching { it.name.startsWith('verify') }
+}
+
 // Dedicated GL runs select their fixtures without changing the normal client suite.
 tasks.named('processTestResources') {
+    inputs.property 'notificationLocalizationOnly', project.hasProperty('notificationLocalizationOnly')
+    if (project.hasProperty('notificationLocalizationOnly')) {
+        filesMatching('fabric.mod.json') {
+            filter { String line ->
+                if (line.contains('"mixins"')) return '  "mixins": []'
+                if (line.contains('"vorga.')) return line.contains('GuiWorldBenchmarkClientTest') ? '      "vorga.phazeclient.implement.features.modules.other.NotificationLocalizationClientTest"' : null
+                return line
+            }
+        }
+        return
+    }
+    inputs.property 'portParity', project.hasProperty('portParity')
+    inputs.property 'startupCacheOnly', project.hasProperty('startupCacheOnly')
+    if (project.hasProperty('portParity') || project.hasProperty('startupCacheOnly')) {
+        def fixture = project.hasProperty('startupCacheOnly') ? 'StartupCacheClientTest' : 'PortParityClientTest'
+        filesMatching('fabric.mod.json') {
+            filter { String line ->
+                if (line.contains('"mixins"')) return fixture == 'PortParityClientTest' ? '  "mixins": ["phaze-aspect-test.mixins.json"]' : '  "mixins": []'
+                if (line.contains('"vorga.')) return line.contains('GuiWorldBenchmarkClientTest') ? '      "vorga.phazeclient.implement.menu.' + fixture + '"' : null
+                return line
+            }
+        }
+        return
+    }
     def blurOnly = project.hasProperty('hudBlurOnly')
     def textureFilterOnly = project.hasProperty('textureFilterOnly')
     def hudEditorOnly = project.hasProperty('hudEditorOnly')
@@ -162,7 +222,13 @@ tasks.register('verifyMessenger', JavaExec) {
     environment 'APPDATA', sandbox.absolutePath
     doFirst { sandbox.mkdirs() }
 }
-tasks.named('check') { dependsOn 'verifyMessenger' }
+tasks.register('verifyChatTransport', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'vorga.phazeclient.base.util.PhazeHttpTransportChecks'
+}
+tasks.named('check') { dependsOn 'verifyMessenger', 'verifyChatTransport' }
 
 tasks.register('verifyWaypoints', JavaExec) {
     group = 'verification'
@@ -178,6 +244,20 @@ tasks.register('verifyWaypoints', JavaExec) {
 tasks.named('check') { dependsOn 'verifyWaypoints' }
 
 [
+    verifyMenuFrameCache: 'vorga.phazeclient.implement.menu.MenuFrameCacheChecks',
+    verifyRulesTransport: 'vorga.phazeclient.base.util.RemoteRulesTransportChecks',
+    verifyCosmeticsPrewarm: 'vorga.phazeclient.implement.cosmetics.CosmeticsPrewarmChecks',
+    verifyStartupCache: 'vorga.phazeclient.api.system.cache.StartupCacheChecks',
+    verifyUpdates: 'vorga.phazeclient.implement.update.UpdateServiceChecks',
+    verifyUpdatePreferences: 'vorga.phazeclient.implement.update.UpdatePreferencesChecks',
+    verifyUpdateInstaller: 'vorga.phazeclient.implement.update.UpdateInstallerChecks',
+    verifyDiscordIpc: 'vorga.phazeclient.api.system.discord.DiscordIpcChecks',
+    verifyDiscordTemplates: 'vorga.phazeclient.api.system.discord.DiscordTemplateChecks',
+    verifyDiscordPrivacy: 'vorga.phazeclient.api.system.discord.DiscordPrivacyChecks',
+    verifyDiscordRpcLocalization: 'vorga.phazeclient.api.system.discord.DiscordRpcLocalizationChecks',
+    verifyFullLogs: 'vorga.phazeclient.api.system.logging.FullLogChecks',
+    verifyCosmeticsAnimations: 'vorga.phazeclient.implement.cosmetics.BlockbenchAnimationChecks',
+    verifyCosmeticsModelAnimations: 'vorga.phazeclient.implement.cosmetics.BlockbenchModelAnimationChecks',
     verifyGlintSettings: 'vorga.phazeclient.implement.features.modules.other.GlintSettingsChecks',
     verifyHandAnimationTransforms: 'vorga.phazeclient.implement.features.modules.other.HandAnimationTransformChecks',
     verifyProjectileLaunch: 'vorga.phazeclient.implement.features.modules.other.ProjectileLaunchChecks',
@@ -299,10 +379,31 @@ loom {
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
         }
+        startupCacheSmoke {
+            client()
+            source sourceSets.test
+            if (project.hasProperty('remotePreviews')) vmArg '-Dphaze.test.remotePreviews=true'
+            runDir 'build/startup-cache-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+            vmArg "-Dphaze.startupCache.expectWarm=${project.hasProperty('expectWarm')}"
+        }
         guiBench {
             client()
             source sourceSets.test
-            runDir 'build/gui-bench-client-test'
+            if (project.hasProperty('portParity')) {
+                def probe = project.hasProperty('probeSettings')
+                if (project.hasProperty('probeHooks')) {
+                    def profile = project.property('probeHooks') ?: 'vanilla'
+                    if (!(profile in ['vanilla', 'sodium', 'iris', 'irisOff'])) throw new GradleException('Unknown hook profile')
+                    runDir "build/hook-${profile}"
+                    vmArg "-Dphaze.probeHooks=${profile}"
+                } else runDir probe ? 'build/port-settings-test' : 'build/port-fps-test'
+                if (probe) vmArg '-Dphaze.probeSettings=true'
+            } else {
+                runDir 'build/gui-bench-client-test'
+            }
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
             if (project.hasProperty('guiBenchProfile')) {
@@ -313,6 +414,18 @@ loom {
         }
     }
 }
+
+// Provide six local faces even in a fresh test directory. Reuse the same ZIP on warm runs.
+def startupPanorama = tasks.register('startupPanorama', Zip) {
+    destinationDirectory = layout.buildDirectory.dir('startup-cache-client-test/Phaze/Panoramas')
+    archiveFileName = 'startup-check.zip'
+    (0..5).each { face ->
+        from('src/main/resources/assets/minecraft/textures/settings.png') {
+            rename { "panorama_${face}.png" }
+        }
+    }
+}
+tasks.matching { it.name == 'runStartupCacheSmoke' }.configureEach { dependsOn startupPanorama }
 
 def targetJavaVersion = 25
 tasks.withType(JavaCompile).configureEach {

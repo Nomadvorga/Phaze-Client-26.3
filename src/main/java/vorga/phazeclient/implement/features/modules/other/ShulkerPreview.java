@@ -26,10 +26,12 @@
  */
 package vorga.phazeclient.implement.features.modules.other;
 
-import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
+import net.minecraft.world.item.ItemDisplayContext;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BlockItem;
@@ -67,7 +69,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
  * <h3>Tinting (Color By Shulker)</h3>
  * Dye-coloured shulker boxes tint the panel sprite via the
  * per-vertex {@code int color} channel of {@code drawGuiTexture}.
- * The 1.21.4 GUI shader samples that channel directly, so the tint
+ * The GUI shader samples that channel directly, so the tint
  * reaches every pixel including the chest-frame borders. Each RGB
  * channel is clamped to a minimum of 0.15 (matching upstream
  * {@code ColorKey.ofDye}) so very dark dyes (black, gray) don't
@@ -136,6 +138,7 @@ public final class ShulkerPreview extends Module {
 
     private static final ItemStack[] CACHED_STACKS = new ItemStack[GRID_COLS * GRID_ROWS];
     private static final boolean[] CACHED_OVERLAYS = new boolean[GRID_COLS * GRID_ROWS];
+    private static final int[] MODEL_SLOTS = new int[CACHED_STACKS.length];
     private static int cachedSlotsToDraw = 0;
     private static ItemStack lastHoveredStack = null;
     private static ItemContainerContents lastContainer = null;
@@ -258,11 +261,10 @@ public final class ShulkerPreview extends Module {
         if (y < 4) y = 4;
         if (y + PREVIEW_H > screenH - 4) y = screenH - 4 - PREVIEW_H;
 
-        // High Z so the mod's own draws cover whatever was drawn before the preview.
-        context.pose().pushPose();
-        context.pose().translate(0.0F, 0.0F, 500.0F);
+        // The extractor orders deferred draws by stratum, not by the pose's Z offset.
+        context.vanilla().nextStratum();
 
-        // Tint resolution. The 1.21.4 GUI render layer samples
+        // Tint resolution. The GUI render layer samples
         // {@code .color(int)} per vertex - global setShaderColor is
         // ignored. So we feed the tint through drawGuiTexture's
         // {@code int color} overload. -1 (0xFFFFFFFF) = no tint.
@@ -312,6 +314,13 @@ public final class ShulkerPreview extends Module {
                 ItemStack stack = iter.next();
                 CACHED_STACKS[idx] = stack;
                 CACHED_OVERLAYS[idx] = computeOverlayFlag(stack, mc);
+                MODEL_SLOTS[idx] = idx;
+                for (int previous = 0; previous < idx; previous++) {
+                    if (ItemStack.matches(stack, CACHED_STACKS[previous])) {
+                        MODEL_SLOTS[idx] = previous;
+                        break;
+                    }
+                }
                 idx++;
             }
             cachedSlotsToDraw = idx;
@@ -341,9 +350,16 @@ public final class ShulkerPreview extends Module {
             }
         }
 
-        // Slot pass: highlight (back) -> item -> overlay -> highlight (front).
-        // Layering matches upstream so the halo halo's outer rim
-        // sits OVER the item, while the inner glow sits UNDER it.
+        // Keep resolved models local to this extraction. Vanilla batches lighting and
+        // holds the submitted states until the GUI is rendered later in the frame.
+        var models = new TrackingItemStackRenderState[cachedSlotsToDraw];
+        var gui = context.vanilla();
+        var clip = PhazeGraphics.clipArea();
+        if (clip == null) clip = gui.scissorStack.peek();
+        else if (gui.scissorStack.peek() != null) {
+            clip = clip.intersection(gui.scissorStack.peek());
+            if (clip == null) return;
+        }
         for (int i = 0; i < cachedSlotsToDraw; i++) {
             ItemStack stack = CACHED_STACKS[i];
             if (stack == null || stack.isEmpty()) continue;
@@ -366,7 +382,14 @@ public final class ShulkerPreview extends Module {
                         HIGHLIGHT_SIZE, HIGHLIGHT_SIZE);
             }
 
-            context.renderItem(stack, slotX, slotY);
+            int modelSlot = MODEL_SLOTS[i];
+            if (modelSlot == i) {
+                models[i] = new TrackingItemStackRenderState();
+                mc.getItemModelResolver().updateForTopItem(models[i], stack, ItemDisplayContext.GUI,
+                        mc.level, mc.player, 0);
+            }
+            gui.guiRenderState.addItem(new GuiItemRenderState(new Matrix3x2f(gui.pose()),
+                    models[modelSlot], slotX, slotY, clip));
             if (CACHED_OVERLAYS[i]) {
                 context.renderItemDecorations(mc.font, stack, slotX, slotY);
             }
@@ -378,8 +401,6 @@ public final class ShulkerPreview extends Module {
                         HIGHLIGHT_SIZE, HIGHLIGHT_SIZE);
             }
         }
-
-        context.pose().popPose();
     }
 
     private static boolean computeOverlayFlag(ItemStack stack, Minecraft mc) {

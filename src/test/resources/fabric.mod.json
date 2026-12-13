@@ -16,6 +16,8 @@
       "vorga.phazeclient.implement.menu.MenuTopTabClientTest",
       "vorga.phazeclient.implement.menu.components.implement.module.ModuleCardGeometryClientTest",
       "vorga.phazeclient.implement.menu.TextureFilteringClientTest",
+      "vorga.phazeclient.implement.menu.PanoramaTextureClientTest",
+      "vorga.phazeclient.implement.menu.components.implement.other.MessengerViewportClientTest",
       "vorga.phazeclient.implement.menu.LoadingOverlayClientTest",
       "vorga.phazeclient.implement.features.modules.hud.HudScaleClientTest",
       "vorga.phazeclient.implement.features.modules.hud.BossBarClientTest",

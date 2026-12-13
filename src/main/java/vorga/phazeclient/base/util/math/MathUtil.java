@@ -61,12 +61,14 @@ public class MathUtil {
     }
 
     public float blinking(double speed, float f) {
+        vorga.phazeclient.api.system.animation.FrameRepaint.now();
         float red = (float) (System.currentTimeMillis() % speed / (speed / f));
         if (red > f / 2) red = f - red;
         return red;
     }
 
     public float textScrolling(float textWidth) {
+        vorga.phazeclient.api.system.animation.FrameRepaint.now();
         int speed = (int) (textWidth * 75);
         return (float) Mth.clamp((System.currentTimeMillis() % speed * Math.PI / speed), 0, 1) * textWidth;
     }
@@ -145,11 +147,13 @@ public class MathUtil {
     }
 
     public float interpolateSmooth(double smooth, float prev, float orig) {
+        if (Math.abs(prev - orig) > 0.02F) vorga.phazeclient.api.system.animation.FrameRepaint.now();
         DeltaTracker tickCounter = currentTickCounter();
         return tickCounter != null ? (float) lerp(tickCounter.getRealtimeDeltaTicks() / smooth, prev, orig) : orig;
     }
 
     public double interpolateSmooth(double smooth, double prev, double orig) {
+        if (Math.abs(prev - orig) > 0.02D) vorga.phazeclient.api.system.animation.FrameRepaint.now();
         DeltaTracker tickCounter = currentTickCounter();
         return tickCounter != null ? lerp(tickCounter.getRealtimeDeltaTicks() / smooth, prev, orig) : orig;
     }

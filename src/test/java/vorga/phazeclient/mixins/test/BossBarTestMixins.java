@@ -17,13 +17,12 @@ import vorga.phazeclient.implement.features.modules.hud.BossBarProbe;
 
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.components.LerpingBossEvent;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -40,30 +39,30 @@ public final class BossBarTestMixins {
 
     @Mixin(MouseHandler.class)
     public interface MouseState {
-        @Accessor("activeButton") int phazeTest$getActiveButton();
+        @Accessor("activeButton") net.minecraft.client.input.MouseButtonInfo phazeTest$getActiveButton();
     }
 
     @Mixin(value = BossHealthOverlay.class, priority = 900)
     public abstract static class ForeignHooks {
         @Shadow @Final private static Identifier[] BAR_PROGRESS_SPRITES;
 
-        @Inject(method = "render", at = @At("HEAD"), cancellable = true)
-        private void foreignRender(GuiGraphics context, CallbackInfo ci) {
+        @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
+        private void foreignRender(GuiGraphicsExtractor context, CallbackInfo ci) {
             BossBarProbe.foreignRender();
             if (BossBarProbe.cancelRender) ci.cancel();
         }
 
-        @Inject(method = "drawBar(Lnet/minecraft/client/gui/GuiGraphics;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V",
+        @Inject(method = "extractBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V",
                 at = @At("HEAD"), cancellable = true)
-        private void foreignProgress(GuiGraphics context, int x, int y, BossEvent bar, int width,
+        private void foreignProgress(GuiGraphicsExtractor context, int x, int y, BossEvent bar, int width,
                                      Identifier[] textures, Identifier[] notches, CallbackInfo ci) {
             boolean progress = textures == BAR_PROGRESS_SPRITES;
             BossBarProbe.foreignPass(progress);
             if (progress && BossBarProbe.cancelProgress) ci.cancel();
         }
 
-        @ModifyArg(method = "drawBar(Lnet/minecraft/client/gui/GuiGraphics;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V",
-                at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Ljava/util/function/Function;Lnet/minecraft/resources/Identifier;IIIIIIII)V", ordinal = 0), index = 1)
+        @ModifyArg(method = "extractBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V",
+                at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIII)V", ordinal = 0), index = 1)
         private Identifier foreignTexture(Identifier texture) {
             return BossBarProbe.replaceProgress && texture.getPath().endsWith("_progress")
                     ? BossBarProbe.FOREIGN_TEXTURE : texture;
@@ -72,8 +71,8 @@ public final class BossBarTestMixins {
 
     @Mixin(BossHealthOverlay.class)
     public abstract static class Renders {
-        @WrapMethod(method = "render")
-        private void observeRender(GuiGraphics context, Operation<Void> original) {
+        @WrapMethod(method = "extractRenderState")
+        private void observeRender(GuiGraphicsExtractor context, Operation<Void> original) {
             long started = BossBarProbe.enterRender();
             try {
                 original.call(context);
@@ -83,30 +82,17 @@ public final class BossBarTestMixins {
         }
     }
 
-    @Mixin(GuiGraphics.class)
+    @Mixin(GuiGraphicsExtractor.class)
     public abstract static class Draws {
-        @WrapMethod(method = "blitSprite(Ljava/util/function/Function;Lnet/minecraft/resources/Identifier;IIIIIIII)V")
-        private void observeSprite(Function<Identifier, RenderType> layer, Identifier texture,
+        @Inject(method = "blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIIII)V", at = @At("RETURN"))
+        private void observeSprite(RenderPipeline layer, Identifier texture,
                                    int textureWidth, int textureHeight, int u, int v,
-                                   int x, int y, int width, int height, Operation<Void> original) {
-            Identifier previous = BossBarProbe.sprite;
-            if (BossBarProbe.recording) BossBarProbe.sprite = texture;
-            try {
-                original.call(layer, texture, textureWidth, textureHeight, u, v, x, y, width, height);
-            } finally {
-                BossBarProbe.sprite = previous;
-            }
+                                   int x, int y, int width, int height, int color, CallbackInfo ci) {
+            BossBarProbe.quad((GuiGraphicsExtractor) (Object) this, texture, x, x + width, y, y + height, color);
         }
 
-        @Inject(method = "innerBlit(Ljava/util/function/Function;Lnet/minecraft/resources/Identifier;IIIIFFFFI)V", at = @At("RETURN"))
-        private void observeQuad(Function<Identifier, RenderType> layer, Identifier atlas,
-                                 int x1, int x2, int y1, int y2, float u1, float u2, float v1, float v2,
-                                 int color, CallbackInfo ci) {
-            BossBarProbe.quad((GuiGraphics) (Object) this, x1, x2, y1, y2, color);
-        }
-
-        @Inject(method = "drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)I", at = @At("HEAD"))
-        private void observeName(Font renderer, Component name, int x, int y, int color, CallbackInfoReturnable<Integer> cir) {
+        @Inject(method = "text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V", at = @At("HEAD"))
+        private void observeName(Font renderer, Component name, int x, int y, int color, CallbackInfo ci) {
             BossBarProbe.text(name);
         }
     }
@@ -132,14 +118,17 @@ public final class BossBarTestMixins {
     public abstract static class Images {
         @Inject(method = "<init>(Lcom/mojang/blaze3d/platform/NativeImage$Format;IIZ)V", at = @At("RETURN"))
         private void image(CallbackInfo ci) { if (BossBarProbe.insideRender()) BossBarProbe.images++; }
+    }
 
-        @Inject(method = "_upload(IIIIIIIZ)V", at = @At("HEAD"))
+    @Mixin(net.minecraft.client.renderer.texture.DynamicTexture.class)
+    public abstract static class Uploads {
+        @Inject(method = "upload", at = @At("HEAD"))
         private void upload(CallbackInfo ci) { if (BossBarProbe.insideRender()) BossBarProbe.uploads++; }
     }
 
     @Mixin(TextureManager.class)
     public abstract static class Textures {
-        @Inject(method = "registerTexture", at = @At("HEAD"))
+        @Inject(method = "register", at = @At("HEAD"))
         private void register(CallbackInfo ci) { if (BossBarProbe.insideRender()) BossBarProbe.registrations++; }
     }
 }

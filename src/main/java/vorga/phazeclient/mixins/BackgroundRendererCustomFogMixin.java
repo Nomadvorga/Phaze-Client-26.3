@@ -1,5 +1,6 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -9,12 +10,10 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
-import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.CustomFog;
 
@@ -55,23 +54,13 @@ public class BackgroundRendererCustomFogMixin {
         return false;
     }
 
-    @Inject(method = "computeFogColor", at = @At("TAIL"))
-    private void phaze$getFogColor(Camera camera,
-                                   float tickDelta,
-                                   ClientLevel world,
-                                   int viewDistance,
-                                   float skyDarkness,
-                                   Vector4f dest,
-                                   CallbackInfo ci) {
-        if (phaze$shouldntApplyCustomFog(camera)) {
-            return;
-        }
-        CustomFog module = CustomFog.getInstance();
-        int rgb = module.getResolvedRgb();
-        float r = ((rgb >> 16) & 0xFF) / 255.0F;
-        float g = ((rgb >> 8) & 0xFF) / 255.0F;
-        float b = (rgb & 0xFF) / 255.0F;
-        dest.set(r, g, b, 1.0F);
+    @Unique
+    private boolean phaze$customWorldFog;
+
+    @ModifyExpressionValue(method = "getBuffer", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/fog/FogRenderer;fogEnabled:Z"))
+    private boolean phaze$useWorldFog(boolean enabled, FogRenderer.FogMode mode) {
+        return enabled || (mode == FogRenderer.FogMode.WORLD && phaze$customWorldFog);
     }
 
     @Inject(method = "setupFog", at = @At("RETURN"))
@@ -81,7 +70,8 @@ public class BackgroundRendererCustomFogMixin {
                                 float skyDarkness,
                                 ClientLevel world,
                                 CallbackInfoReturnable<FogData> cir) {
-        if (phaze$shouldntApplyCustomFog(camera)) {
+        phaze$customWorldFog = !phaze$shouldntApplyCustomFog(camera);
+        if (!phaze$customWorldFog) {
             CustomFog.setSkyFogActive(false);
             return;
         }
@@ -90,11 +80,15 @@ public class BackgroundRendererCustomFogMixin {
         float density = clamp01(module.getDensity());
 
         FogData fog = cir.getReturnValue();
+        // Resolve after all computeFogColor hooks, including Sky Customizer.
+        int rgb = module.getResolvedRgb();
+        fog.color.set((rgb >> 16 & 255) / 255F, (rgb >> 8 & 255) / 255F, (rgb & 255) / 255F, 1F);
         fog.environmentalStart = Float.MAX_VALUE;
         fog.environmentalEnd = Float.MAX_VALUE;
         fog.renderDistanceStart = distance * (1.0F - density);
         fog.renderDistanceEnd = distance;
         if (module.isAffectSky()) {
+            fog.skyEnd = distance;
             fog.cloudEnd = distance;
         }
         CustomFog.setSkyFogActive(module.isAffectSky());
