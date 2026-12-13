@@ -1191,7 +1191,7 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("24 Hour Format", "24-часовой формат");
         SETTING_TRANSLATIONS.put("Abilities", "Способности");
         SETTING_TRANSLATIONS.put("Adds a stats panel to the death screen with killer / weapon / session counters", "Добавляет панель статистики на экран смерти: убийца, оружие, счётчик сессии");
-        SETTING_TRANSLATIONS.put("Adds smooth UI animations: chat message fade-in, tab list slide-in/out", "Плавные анимации UI: затухание сообщений чата, выезд таб-листа");
+        SETTING_TRANSLATIONS.put("Adds smooth animations for chat messages and the tab list", "Плавные анимации сообщений чата и списка игроков");
         SETTING_TRANSLATIONS.put("Adds tier-coloured ping, version, and raw MOTD to the vanilla multiplayer server list", "Добавляет цветной пинг, версию и сырой MOTD в ванильный список серверов");
         SETTING_TRANSLATIONS.put("Advanced", "Расширенное");
         SETTING_TRANSLATIONS.put("Affect Clouds", "Влиять на облака");
@@ -1280,7 +1280,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Change the weather in the world (client-side, works on any server)", "Меняет погоду в мире (клиентски, работает на любом сервере)");
         SETTING_TRANSLATIONS.put("Changes the visual properties of your hands - position, scale, and active side", "Меняет вид рук: позицию, масштаб и активную сторону");
         SETTING_TRANSLATIONS.put("Chat", "Чат");
-        SETTING_TRANSLATIONS.put("Chat Fade", "Затухание чата");
         SETTING_TRANSLATIONS.put("Chat Height", "Высота чата");
         SETTING_TRANSLATIONS.put("Chat History", "История чата");
         SETTING_TRANSLATIONS.put("Chat Notify", "Уведомление в чат");

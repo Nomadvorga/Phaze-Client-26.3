@@ -18,7 +18,7 @@ public final class TabSmoothScrollClientTest {
     public static void run(Minecraft mc) {
         check(mc.isSameThread() && mc.level != null && mc.player != null, "Requires client thread in world");
         Animations a = Animations.getInstance();
-        boolean fade = a.tabFade.isValue(), chatFade = a.chatFade.isValue();
+        boolean fade = a.tabFade.isValue();
         boolean enabled = a.isEnabled(), tab = a.tabSlide.isValue(), smooth = a.listSmoothScroll.isValue();
         String style = a.tabAnimationType.getSelected(), open = a.tabInterpolationOpen.getSelected();
         float lines = a.listLinesPerScroll.getValue(), speed = a.listSpeed.getValue();
@@ -85,7 +85,6 @@ public final class TabSmoothScrollClientTest {
             check(rows.scrollAmount() == 80, "Vanilla wheel delta");
         } finally {
             a.tabFade.setValue(fade);
-            a.chatFade.setValue(chatFade);
             a.snapTabClosed();
             a.tabSlide.setValue(tab);
             a.tabAnimationType.setSelected(style);
@@ -98,29 +97,29 @@ public final class TabSmoothScrollClientTest {
     }
 
     private static void checkChat(Minecraft mc, Animations a) {
+        boolean enabled = a.isState();
         try {
             var color = GuiTextRenderState.class.getDeclaredField("color");
             color.setAccessible(true);
             for (var mode : new ChatComponent.DisplayMode[]{ChatComponent.DisplayMode.BACKGROUND, ChatComponent.DisplayMode.FOREGROUND}) {
-                var chat = new ChatComponent(mc);
-                chat.addClientSystemMessage(Component.literal("Fade test"));
-                var times = ChatComponent.class.getDeclaredField("phaze$arrivalTimes");
-                times.setAccessible(true);
-                int[] opacity = new int[3];
-                for (int i = 0; i < 3; i++) {
-                    a.chatFade.setValue(i != 2);
-                    if (i == 1) java.util.Arrays.fill((long[]) times.get(chat), System.nanoTime() - 100_000_000L);
+                int[] opacity = new int[2];
+                for (int i = 0; i < opacity.length; i++) {
+                    a.setStateSilent(i == 1);
+                    var chat = new ChatComponent(mc);
+                    chat.addClientSystemMessage(Component.literal("First frame"));
                     var state = new GuiRenderState();
                     chat.extractRenderState(new GuiGraphicsExtractor(mc, state, 0, 0), mc.font, mc.gui.hud.getGuiTicks(), 0, 0, mode, false);
                     var texts = new java.util.ArrayList<GuiTextRenderState>();
                     state.forEachText(texts::add);
                     opacity[i] = texts.isEmpty() ? 0 : color.getInt(texts.getFirst()) >>> 24;
                 }
-                check(opacity[0] < opacity[1] && opacity[1] < opacity[2], mode + " chat fade " + java.util.Arrays.toString(opacity));
-                System.out.println(mode + " chat fade start/mid/off " + java.util.Arrays.toString(opacity));
+                check(opacity[0] > 0 && opacity[0] == opacity[1], mode + " first frame " + java.util.Arrays.toString(opacity));
+                System.out.println(mode + " first frame opacity off/on " + java.util.Arrays.toString(opacity));
             }
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
+        } finally {
+            a.setStateSilent(enabled);
         }
     }
 

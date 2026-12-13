@@ -34,7 +34,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MessageSignature;
 
 /**
- * Consolidated mixin for {@link ChatComponent}: Collapse, FadeIn, HistoryLimit,
+ * Consolidated mixin for {@link ChatComponent}: Collapse, HistoryLimit,
  * MentionHighlight, MessageSlide, NickHider and Translator. The shadowed fields
  * belong to MessageSlide. The chat badge is drawn by {@code ChatLineBadgeMixin},
  * on the surfaces the lines are extracted to. {@code ChatHudAccessor} (interface)
@@ -170,25 +170,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     }
 
     // ---------------------------------------------------------------
-    // Wrapped lines share a tick. Keep recent arrivals separate during bursts.
-    @Unique private final int[] phaze$arrivalTicks = new int[8];
-    @Unique private final long[] phaze$arrivalTimes = new long[8];
-    @Unique private long phaze$frameTime;
-
-    @Unique
-    private float phaze$lineAlpha(int tick) {
-        int slot = tick & 7;
-        if (phaze$arrivalTicks[slot] != tick || phaze$arrivalTimes[slot] == 0L) return 1.0F;
-        Animations animations = Animations.getInstance();
-        return animations == null ? 1.0F : animations.computeChatFadeInMultiplier(phaze$frameTime - phaze$arrivalTimes[slot]);
-    }
-
-    @ModifyExpressionValue(method = "forEachLine", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/components/ChatComponent$AlphaCalculator;calculate(Lnet/minecraft/client/multiplayer/chat/GuiMessage$Line;)F"))
-    private float phaze$applyFadeIn(float original, @Local GuiMessage.Line message) {
-        return original * phaze$lineAlpha(message.addedTime());
-    }
-
     // ChatHudHistoryLimitMixin
     // ---------------------------------------------------------------
 
@@ -218,9 +199,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     )
     private void phaze$stampMessageArrival(GuiMessage line, CallbackInfo ci) {
         phaze$lastMessageNanos = System.nanoTime();
-        int slot = line.addedTime() & 7;
-        phaze$arrivalTicks[slot] = line.addedTime();
-        phaze$arrivalTimes[slot] = phaze$lastMessageNanos;
         if (!trimmedMessages.isEmpty()) {
             phaze$latestAddedTick = trimmedMessages.get(0).addedTime();
         }
@@ -238,7 +216,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
 
     @Override
     public void phaze$tickAnimationFrame() {
-        phaze$frameTime = System.nanoTime();
         phaze$frameActive = false;
         phaze$frameDx = 0.0F;
         phaze$frameDy = 0.0F;
@@ -249,9 +226,7 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
             return;
         }
 
-        long elapsed = phaze$frameTime - phaze$lastMessageNanos;
-        float lifetimeMs = elapsed / 1_000_000.0F;
-        float cachedRowAlpha = module.computeChatFadeInMultiplier(elapsed);
+        float lifetimeMs = (System.nanoTime() - phaze$lastMessageNanos) / 1_000_000.0F;
 
         if (module.isChatSmoothScrollEnabled()
                 && !ChatScrollState.suppressSlide
@@ -282,7 +257,7 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         ExordiumAnimationBridge.updateChatAnimation(
                 phaze$frameDx,
                 phaze$frameDy,
-                cachedRowAlpha,
+                1.0F,
                 phaze$frameActive
         );
     }
