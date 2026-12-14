@@ -27,6 +27,7 @@
     "PlayerListHudMixin",
     "ClientPlayerEntityMixin",
     "ClientPlayerInteractionManagerMixin",
+    "CreativeInventoryLockMixin",
     "ClientWorldPropertiesMixin",
     "WeatherVisualsMixin",
     "WeatherFogMixin",
