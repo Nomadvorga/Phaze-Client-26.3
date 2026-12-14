@@ -217,6 +217,7 @@ public final class HookParity {
         if (profile.equals("vanilla")) context.waitTicks(80);
         context.runOnClient(mc -> {
             if (profile.equals("vanilla")) {
+                vorga.phazeclient.implement.features.modules.other.MentionHighlightChecks.run(mc);
                 checkWeather(mc);
                 checkSprint(mc);
                 checkFastExp(mc);
