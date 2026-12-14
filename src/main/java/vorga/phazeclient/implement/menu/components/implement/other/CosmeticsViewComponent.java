@@ -894,6 +894,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         float progress = itemPickerAnimation.getOutputFloat();
         if (progress < 0.002F) return;
         Rect rail = layout.itemRail();
+        boolean overRail = itemPickerOpen && inViewport(mouseX, mouseY, rail.x, rail.y, rail.width * progress, rail.height);
         BatchedRectangle.flushIfBatching();
         Main.getInstance().getScissorManager().push(context.pose().last().pose(),
                 rail.x, rail.y, rail.width * progress, rail.height);
@@ -901,23 +902,25 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             fill(context, rail, darkControlSurface(0), 3);
             for (int i = 0; i < PREVIEW_ITEMS.length; i++) {
                 Rect slot = layout.itemTypeRect(i);
-                float hover = hoverProgress("item-type:" + i, itemPickerOpen && slot.contains(mouseX, mouseY));
+                float hover = hoverProgress("item-type:" + i, overRail && slot.contains(mouseX, mouseY));
                 float selected = materialPickerOpen && i == selectedItemType ? 0.04F : 0;
                 fill(context, slot, darkControlSurface(selected + hover * 0.1F), 3);
                 drawItem(context, new ItemStack(PREVIEW_ITEMS[i][selectedMaterial]), slot, 0.15F + 0.85F * hover);
             }
-            iconButton(context, layout.itemClear(), "cross", false, mouseX, mouseY);
+            iconButton(context, layout.itemClear(), "cross", false, overRail ? mouseX : INACTIVE_MOUSE, mouseY);
         } finally {
             BatchedRectangle.flushIfBatching();
             Main.getInstance().getScissorManager().pop();
         }
         for (int i = 0; i < PREVIEW_ITEMS.length; i++) {
-            tooltip(context, layout.itemTypeRect(i), new ItemStack(PREVIEW_ITEMS[i][selectedMaterial]).getHoverName().getString(), mouseX, mouseY);
+            if (overRail) tooltip(context, layout.itemTypeRect(i), new ItemStack(PREVIEW_ITEMS[i][selectedMaterial]).getHoverName().getString(), mouseX, mouseY);
         }
-        if (itemPickerOpen) tooltip(context, layout.itemClear(), tr("Убрать предмет", "No item selected"), mouseX, mouseY);
+        if (overRail) tooltip(context, layout.itemClear(), tr("Убрать предмет", "No item selected"), mouseX, mouseY);
         float materialProgress = materialPickerAnimation.getOutputFloat();
         if (materialProgress > 0.002F) {
             Rect materialRail = layout.materialRail();
+            boolean overMaterials = materialPickerOpen && itemPickerOpen && inViewport(mouseX, mouseY,
+                    materialRail.x, materialRail.y, materialRail.width, materialRail.height * materialProgress);
             BatchedRectangle.flushIfBatching();
             Main.getInstance().getScissorManager().push(context.pose().last().pose(),
                     materialRail.x, materialRail.y, materialRail.width, materialRail.height * materialProgress);
@@ -926,7 +929,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 for (int i = 0; i < PREVIEW_ITEMS[0].length; i++) {
                     Rect slot = layout.materialRect(i);
                     float hover = hoverProgress("item-material:" + i,
-                            materialPickerOpen && itemPickerOpen && slot.contains(mouseX, mouseY));
+                            overMaterials && slot.contains(mouseX, mouseY));
                     fill(context, slot, darkControlSurface((i == selectedMaterial ? 0.04F : 0) + hover * 0.1F), 3);
                     drawItem(context, new ItemStack(PREVIEW_ITEMS[selectedItemType][i]), slot, 0.15F + 0.85F * hover);
                 }
@@ -935,7 +938,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 Main.getInstance().getScissorManager().pop();
             }
             for (int i = 0; i < PREVIEW_ITEMS[0].length; i++) {
-                tooltip(context, layout.materialRect(i), new ItemStack(PREVIEW_ITEMS[selectedItemType][i]).getHoverName().getString(), mouseX, mouseY);
+                if (overMaterials) tooltip(context, layout.materialRect(i), new ItemStack(PREVIEW_ITEMS[selectedItemType][i]).getHoverName().getString(), mouseX, mouseY);
             }
         }
     }

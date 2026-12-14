@@ -136,7 +136,7 @@ public class CategoryComponent extends AbstractComponent {
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
         scissorManager.push(positionMatrix, gridX, gridY, gridWidth, gridHeight);
         // Scissoring hides the part of a scrolled card behind the tabs, but doesn't clip input.
-        boolean overGrid = MathUtil.isHovered(mouseX, mouseY, gridX, gridY, gridWidth, gridHeight);
+        boolean overGrid = inViewport(mouseX, mouseY, gridX, gridY, gridWidth, gridHeight);
         int cardMouseX = overGrid ? mouseX : INACTIVE_MOUSE;
         int cardMouseY = overGrid ? mouseY : INACTIVE_MOUSE;
 

@@ -57,6 +57,9 @@ public class GroupWindow extends AbstractWindow {
         boolean isLimitedHeight = Mth.clamp(height, 0, 200) == 200;
         if (isLimitedHeight) scissorManager.push(matrix.last().pose(), x, y + 23, width, height - 28);
 
+        if (isLimitedHeight && !inViewport(mouseX, mouseY, x, y + 23, width, height - 28)) {
+            mouseX = mouseY = INACTIVE_MOUSE;
+        }
         float offset = 0;
         float totalHeight = 0.0F;
         for (int i = components.size() - 1; i >= 0; i--) {

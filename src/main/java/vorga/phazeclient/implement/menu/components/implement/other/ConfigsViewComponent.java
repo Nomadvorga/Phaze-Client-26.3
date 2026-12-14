@@ -262,6 +262,10 @@ public class ConfigsViewComponent extends AbstractComponent {
         context.enableScissor((int) listX, (int) listY,
                 (int) (listX + listW), (int) listBottom);
 
+        if (!inViewport(mouseX, mouseY, (int) listX, (int) listY,
+                (int) (listX + listW) - (int) listX, (int) listBottom - (int) listY)) {
+            mouseX = mouseY = INACTIVE_MOUSE;
+        }
         // Equal side margins + equal column gaps keep the grid centred.
         float cardW = (listW - CARD_GAP * (CARD_COLUMNS - 1)) / CARD_COLUMNS;
         for (int i = 0; i < names.length; i++) {

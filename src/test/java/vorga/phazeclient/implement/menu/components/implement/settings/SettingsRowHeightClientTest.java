@@ -53,6 +53,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             open(context, fixture.controls);
             context.runOnClient(client -> {
                 checkFractionalDetailLayout();
+                checkClippedHover(component(fixture.bool));
                 checkTextInput(component(fixture.text), fixture.text);
                 checkBind(component(fixture.bind), fixture.bind);
                 checkButton(component(fixture.button), fixture);
@@ -167,6 +168,20 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
                 check(!left.isHover(left.x + left.width / 2, previous.y + previous.height + 4),
                         "space between rows is not part of a card hitbox");
             }
+        }
+    }
+
+    private static void checkClippedHover(AbstractSettingComponent row) {
+        var panel = MenuScreen.INSTANCE.getModuleDetailComponent();
+        float originalY = row.y;
+        float x = row.x + row.width / 2;
+        try {
+            row.y -= 14;
+            check(row.isHover(x, originalY - 8), "hidden point still lies within the raw card");
+            check(!panel.isInteractiveHover(x, originalY - 8), "header masks the clipped part of a card");
+            check(panel.isInteractiveHover(x, originalY + 2), "visible strip still accepts hover");
+        } finally {
+            row.y = originalY;
         }
     }
 

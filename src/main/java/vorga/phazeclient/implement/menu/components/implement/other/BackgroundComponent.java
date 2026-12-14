@@ -290,6 +290,7 @@ public class BackgroundComponent extends AbstractComponent {
         }
 
         String currentConfig = configManager.getCurrentConfigName();
+        boolean overList = inViewport(mouseX, mouseY, rowX, viewportY, rowWidth, viewportHeight);
         Main.getInstance().getScissorManager().push(
                 matrix.last().pose(), rowX, viewportY, rowWidth, viewportHeight
         );
@@ -302,8 +303,8 @@ public class BackgroundComponent extends AbstractComponent {
                 continue;
             }
 
-            boolean rowHovered = MathUtil.isHovered(mouseX, mouseY, rowX, rowY, rowWidth, CONFIG_ROW_HEIGHT);
-            boolean deleteHovered = isDeleteHovered(mouseX, mouseY, rowY);
+            boolean rowHovered = overList && MathUtil.isHovered(mouseX, mouseY, rowX, rowY, rowWidth, CONFIG_ROW_HEIGHT);
+            boolean deleteHovered = overList && isDeleteHovered(mouseX, mouseY, rowY);
             boolean active = config.equalsIgnoreCase(currentConfig);
             Animation rowHoverAnimation = configHoverAnimation(config);
             Animation deleteHoverAnimation = configDeleteHoverAnimation(config);
@@ -325,7 +326,7 @@ public class BackgroundComponent extends AbstractComponent {
 
             float labelRight = deleteSectionX(rowX, rowWidth) + (CONFIG_DELETE_WIDTH - CONFIG_DELETE_ICON_SIZE) / 2.0F - 3.0F;
             SettingLabel configLabel = configLabels.computeIfAbsent(config, ignored -> new SettingLabel());
-            configLabel.updateHover(rowHovered && mouseY >= viewportY && mouseY < viewportY + viewportHeight);
+            configLabel.updateHover(rowHovered);
             configLabel.renderMsdf(
                     matrix,
                     config,

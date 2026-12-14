@@ -935,6 +935,8 @@ public class MainMenuScreen extends TitleScreen {
         themeCardClipY = layout.cardsViewportY;
         themeCardClipW = layout.panelW - 16.0F * layout.scale;
         themeCardClipH = layout.cardsViewportH;
+        interactive &= mouseX >= themeCardClipX && mouseX < themeCardClipX + themeCardClipW
+                && mouseY >= themeCardClipY && mouseY < themeCardClipY + themeCardClipH;
         enableOverlayScissor(context, themeCardClipX, themeCardClipY, themeCardClipW, themeCardClipH);
 
         for (int row = 0; row < rowCount; row++) {

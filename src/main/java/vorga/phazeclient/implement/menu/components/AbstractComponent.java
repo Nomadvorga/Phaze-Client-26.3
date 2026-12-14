@@ -10,6 +10,11 @@ import vorga.phazeclient.implement.menu.MenuStyle;
 
 public abstract class AbstractComponent implements Component, QuickImports, ResizableMovable {
     public static final int INACTIVE_MOUSE = Integer.MIN_VALUE / 4;
+    // Match the visible viewport in local coordinates before forwarding hover to children.
+    protected static boolean inViewport(double mx, double my, float x, float y, float width, float height) {
+        return mx >= x && my >= y && mx < x + width && my < y + height;
+    }
+
     public float x, y, width, height;
     public float globalAlpha = 1.0F;
 

@@ -470,10 +470,14 @@ public final class MessengerViewComponent extends AbstractComponent {
         listClipTop = listTop;
         listClipBottom = bottom;
         context.enableScissor((int) listX, (int) listTop, (int) (listX + listW), (int) bottom);
+        boolean overRows = mouseX >= (int) listX && mouseX < (int) (listX + listW)
+                && mouseY >= (int) listTop && mouseY < (int) bottom;
+        int rowMouseX = overRows ? mouseX : INACTIVE_MOUSE;
+        int rowMouseY = overRows ? mouseY : INACTIVE_MOUSE;
         for (int index = 0; index < friends.size(); index++) {
             float rowY = listTop - offset + index * COMPACT_FRIEND_STEP;
             if (rowY + COMPACT_FRIEND_ROW < listTop || rowY > bottom) continue;
-            renderCompactFriend(context, friends.get(index), listX, rowY, listW, mouseX, mouseY);
+            renderCompactFriend(context, friends.get(index), listX, rowY, listW, rowMouseX, rowMouseY);
         }
         context.disableScissor();
     }
@@ -561,13 +565,17 @@ public final class MessengerViewComponent extends AbstractComponent {
         listClipTop = listTop;
         listClipBottom = listBottom;
         context.enableScissor((int) contentX, (int) listTop, (int) (contentX + contentW), (int) listBottom);
+        boolean overRows = mouseX >= (int) contentX && mouseX < (int) (contentX + contentW)
+                && mouseY >= (int) listTop && mouseY < (int) listBottom;
+        int rowMouseX = overRows ? mouseX : INACTIVE_MOUSE;
+        int rowMouseY = overRows ? mouseY : INACTIVE_MOUSE;
         if (section == Section.GLOBAL) {
-            renderGlobalMessages(context, contentX, listTop, contentW, listBottom, mouseX, mouseY);
+            renderGlobalMessages(context, contentX, listTop, contentW, listBottom, rowMouseX, rowMouseY);
         } else if (conversationOpen) {
             renderConversationMessages(context, openConversationId(), group != null,
-                    contentX, listTop, contentW, listBottom, mouseX, mouseY);
+                    contentX, listTop, contentW, listBottom, rowMouseX, rowMouseY);
         } else {
-            renderSectionRows(context, contentX, listTop, contentW, listBottom, mouseX, mouseY);
+            renderSectionRows(context, contentX, listTop, contentW, listBottom, rowMouseX, rowMouseY);
         }
         context.disableScissor();
 
@@ -865,6 +873,10 @@ public final class MessengerViewComponent extends AbstractComponent {
             float rowsTop = listTop + ADD_ROW_RESERVE;
             listClipTop = rowsTop;
             context.enableScissor((int) contentX, (int) rowsTop, (int) (contentX + contentW), (int) listBottom);
+            boolean overRows = mouseX >= (int) contentX && mouseX < (int) (contentX + contentW)
+                    && mouseY >= (int) rowsTop && mouseY < (int) listBottom;
+            int rowMouseX = overRows ? mouseX : INACTIVE_MOUSE;
+            int rowMouseY = overRows ? mouseY : INACTIVE_MOUSE;
             List<MessengerService.FriendRequest> rows = requestTab == RequestTab.INCOMING
                     ? service.getRequests() : service.getOutgoingRequests();
             float offset = clampListScroll(rows.size(), REQUEST_ROW_STEP, REQUEST_CARD_HEIGHT, listBottom - rowsTop);
@@ -872,9 +884,9 @@ public final class MessengerViewComponent extends AbstractComponent {
                 float rowY = rowsTop - offset + index * REQUEST_ROW_STEP;
                 if (rowY + REQUEST_CARD_HEIGHT < rowsTop || rowY > listBottom) continue;
                 if (requestTab == RequestTab.INCOMING) {
-                    renderFriendRequestCard(context, rows.get(index), contentX, rowY, contentW, mouseX, mouseY);
+                    renderFriendRequestCard(context, rows.get(index), contentX, rowY, contentW, rowMouseX, rowMouseY);
                 } else {
-                    renderOutgoingRequestCard(context, rows.get(index), contentX, rowY, contentW, mouseX, mouseY);
+                    renderOutgoingRequestCard(context, rows.get(index), contentX, rowY, contentW, rowMouseX, rowMouseY);
                 }
             }
             if (rows.isEmpty()) {
@@ -1756,11 +1768,15 @@ public final class MessengerViewComponent extends AbstractComponent {
         listClipTop = listTop;
         listClipBottom = listBottom;
         context.enableScissor((int) listX, (int) listTop, (int) (listX + listW), (int) listBottom);
+        boolean overRows = mouseX >= (int) listX && mouseX < (int) (listX + listW)
+                && mouseY >= (int) listTop && mouseY < (int) listBottom;
+        int rowMouseX = overRows ? mouseX : INACTIVE_MOUSE;
+        int rowMouseY = overRows ? mouseY : INACTIVE_MOUSE;
         float offset = clampListScroll(friends.size(), DIRECT_ROW_STEP, DIRECT_CARD_HEIGHT, listBottom - listTop);
         for (int index = 0; index < friends.size(); index++) {
             float rowY = listTop - offset + index * DIRECT_ROW_STEP;
             if (rowY + DIRECT_CARD_HEIGHT < listTop || rowY > listBottom) continue;
-            renderPickRow(context, friends.get(index), listX, rowY, listW, mouseX, mouseY);
+            renderPickRow(context, friends.get(index), listX, rowY, listW, rowMouseX, rowMouseY);
         }
         if (friends.isEmpty()) {
             drawEmptyState(context, Lang.t("messenger.no_friends_to_invite"), listX, listTop, listW, listBottom);
@@ -2181,12 +2197,16 @@ public final class MessengerViewComponent extends AbstractComponent {
         float total = group.members().isEmpty() ? 0.0F : (group.members().size() - 1) * MEMBER_STEP + MEMBER_ROW;
         membersScroll = Math.max(0.0D, Math.min(Math.max(0.0D, total - (listBottom - listTop)), membersScroll));
         context.enableScissor((int) panelX, (int) listTop, (int) (panelX + panelW), (int) listBottom);
+        boolean overRows = mouseX >= (int) panelX && mouseX < (int) (panelX + panelW)
+                && mouseY >= (int) listTop && mouseY < (int) listBottom;
+        int rowMouseX = overRows ? mouseX : INACTIVE_MOUSE;
+        int rowMouseY = overRows ? mouseY : INACTIVE_MOUSE;
         for (int index = 0; index < group.members().size(); index++) {
             float rowY = listTop - (float) membersScroll + index * MEMBER_STEP;
             if (rowY + MEMBER_ROW < listTop || rowY > listBottom) continue;
             MessengerService.GroupMember member = group.members().get(index);
-            boolean hovered = mouseY >= listTop && mouseY <= listBottom
-                    && inside(mouseX, mouseY, panelX, rowY, panelW, MEMBER_ROW);
+            boolean hovered = overRows
+                    && inside(rowMouseX, rowMouseY, panelX, rowY, panelW, MEMBER_ROW);
             String memberKey = memberKeys.computeIfAbsent(member.id(), id -> "member:" + id);
             float hover = animatedHover(memberKey, hovered);
             if (hover > 0.0F) drawChatCard(context, panelX, rowY, panelW, MEMBER_ROW, hover, hover);

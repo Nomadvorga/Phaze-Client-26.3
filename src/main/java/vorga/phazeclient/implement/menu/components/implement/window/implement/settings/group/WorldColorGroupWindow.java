@@ -91,6 +91,9 @@ public final class WorldColorGroupWindow extends AbstractWindow {
             scissorManager.push(matrices.last().pose(), x + 4.0F, y + CONTENT_TOP - 2.0F, width - 8.0F, viewportHeight + 2.0F);
         }
 
+        if (clip && !inViewport(mouseX, mouseY, x + 4.0F, y + CONTENT_TOP - 2.0F, width - 8.0F, viewportHeight + 2.0F)) {
+            mouseX = mouseY = INACTIVE_MOUSE;
+        }
         float offset = 0.0F;
         float totalHeight = 0.0F;
         for (int i = components.size() - 1; i >= 0; i--) {
