@@ -11,6 +11,7 @@ import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.implement.*;
 import vorga.phazeclient.implement.menu.ItemPickerScreen;
 import vorga.phazeclient.implement.menu.MenuScreen;
+import vorga.phazeclient.implement.menu.MenuUiSettings;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.other.CheckComponent;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
@@ -367,6 +368,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             check(picker.getSetting() == fixture.color, "color popup edits the clicked color setting");
             return picker;
         });
+        checkResize(context, window);
         context.runOnClient(client -> {
             AbstractSettingComponent row = component(fixture.color);
             check(row.mouseClicked(row.x + row.width - 16, centerY(row), 0), "second color click closes its popup");
@@ -480,6 +482,44 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
 
     private static float number(Object owner, String name) {
         return ((Number) field(owner.getClass(), name, owner)).floatValue();
+    }
+
+    private static void checkResize(ClientGameTestContext context, AbstractWindow picker) {
+        var menu = MenuScreen.INSTANCE;
+        var settings = MenuUiSettings.getInstance();
+        var saved = context.computeOnClient(client -> new int[]{client.getWindow().getScreenWidth(),
+                client.getWindow().getScreenHeight(), (int) field(MenuScreen.class, "customX", menu),
+                (int) field(MenuScreen.class, "customY", menu)});
+        float zoom = settings.getGuiScale();
+        try {
+            context.runOnClient(client -> {
+                setField(MenuScreen.class, "customX", menu, menu.getOverlayViewportWidth() - menu.width);
+                setField(MenuScreen.class, "customY", menu, menu.getOverlayViewportHeight() - menu.height);
+                picker.position(menu.getOverlayViewportWidth() - picker.width, menu.getOverlayViewportHeight() - picker.height);
+                settings.setGuiScale(1.5F);
+                client.getWindow().setWindowed(640, 360);
+            });
+            context.waitTicks(8);
+            context.runOnClient(client -> {
+                check(client.getWindow().getScreenWidth() == 640, "test window resized");
+                check(onlyWindow(SettingColorPickerWindow.class) == picker, "resize keeps the picker open");
+                double cx = menu.x + menu.width * 0.5, cy = menu.y + menu.height * 0.5;
+                int w = menu.getOverlayViewportWidth(), h = menu.getOverlayViewportHeight();
+                check(cx >= menu.width * .75 && cx + menu.width * .75 <= w
+                        && cy >= menu.height * .75 && cy + menu.height * .75 <= h, "zoomed menu fits after resize");
+                check(cx + (picker.x - cx) * 1.5 >= 0 && cx + (picker.x + picker.width - cx) * 1.5 <= w
+                        && cy + (picker.y - cy) * 1.5 >= 0 && cy + (picker.y + picker.height - cy) * 1.5 <= h,
+                        "zoomed picker fits after resize");
+            });
+        } finally {
+            context.runOnClient(client -> {
+                settings.setGuiScale(zoom);
+                setField(MenuScreen.class, "customX", menu, saved[2]);
+                setField(MenuScreen.class, "customY", menu, saved[3]);
+                client.getWindow().setWindowed(saved[0], saved[1]);
+            });
+            context.waitTicks(8);
+        }
     }
 
     private static Object field(Class<?> type, String name, Object owner) {

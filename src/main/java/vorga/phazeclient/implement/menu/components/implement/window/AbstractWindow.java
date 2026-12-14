@@ -55,16 +55,17 @@ public abstract class AbstractWindow extends AbstractComponent {
         return false;
     }
     
+    public void fitToViewport() {
+        x = MenuScreen.INSTANCE.clampOverlayX(x, width);
+        y = MenuScreen.INSTANCE.clampOverlayY(y, height);
+    }
+
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (dragging && draggable) {
             x = mouseX + dragX;
             y = mouseY + dragY;
-
-            int screenWidth = MenuScreen.INSTANCE.getOverlayViewportWidth();
-            int screenHeight = MenuScreen.INSTANCE.getOverlayViewportHeight();
-            x = Math.max(0, Math.min(x, screenWidth - width));
-            y = Math.max(0, Math.min(y, screenHeight - height));
+            fitToViewport();
         }
 
         float scale = scaleAnimation.getOutputFloat();
