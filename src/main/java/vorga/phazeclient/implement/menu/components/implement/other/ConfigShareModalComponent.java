@@ -156,13 +156,17 @@ public class ConfigShareModalComponent extends AbstractComponent {
         return open;
     }
 
+    public boolean shouldRender() {
+        return open || openAnimation.getOutputFloat() > 0.001F;
+    }
+
     /* ============================================================ */
     /* render                                                       */
     /* ============================================================ */
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
-        if (!open && openAnimation.getOutputFloat() <= 0.001F) {
+        if (!shouldRender()) {
             return;
         }
         // Pull the latest language selection from Theme so a

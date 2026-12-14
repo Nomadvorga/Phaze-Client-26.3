@@ -78,6 +78,9 @@ import net.minecraft.client.gui.Hud;
 import net.minecraft.world.entity.player.Inventory;
 import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import net.minecraft.util.Mth;
+import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
@@ -135,7 +138,7 @@ public final class CustomHudRenderer {
     private static final int KEYSTROKE_RMB = 5;
     private static final int KEYSTROKE_SPACE = 6;
     private static final List<ShapeProperties> KEYSTROKE_BLUR_RECTS = List.of(
-            createKeystrokeBlurRect(20.0f, 0.0f, 16.0f, 18.0f),
+            createKeystrokeBlurRect(19.0f, 0.0f, 16.0f, 18.0f),
             createKeystrokeBlurRect(0.0f, 19.0f, 18.0f, 18.0f),
             createKeystrokeBlurRect(19.0f, 19.0f, 16.0f, 18.0f),
             createKeystrokeBlurRect(36.0f, 19.0f, 18.0f, 18.0f),
@@ -199,14 +202,16 @@ public final class CustomHudRenderer {
     private static long potionSampleCycle = Long.MIN_VALUE;
     private static int potionSampleIndex;
     private static final Random POTION_PREVIEW_RANDOM = new Random();
-    private static final String[][] POTION_PREVIEW_SAMPLES = {
-            {"Speed II", "01:48"},
-            {"Strength", "02:31"},
-            {"Regeneration II", "00:45"},
-            {"Invisibility", "02:14"},
-            {"Fire Resistance", "04:12"},
-            {"Night Vision", "03:06"}
-    };
+    private record PotionPreview(Holder<MobEffect> effect, String name, String duration) {
+        static final PotionPreview[] SAMPLES = {
+                new PotionPreview(MobEffects.SPEED, "Speed II", "01:48"),
+                new PotionPreview(MobEffects.STRENGTH, "Strength", "02:31"),
+                new PotionPreview(MobEffects.REGENERATION, "Regeneration II", "00:45"),
+                new PotionPreview(MobEffects.INVISIBILITY, "Invisibility", "02:14"),
+                new PotionPreview(MobEffects.FIRE_RESISTANCE, "Fire Resistance", "04:12"),
+                new PotionPreview(MobEffects.NIGHT_VISION, "Night Vision", "03:06")
+        };
+    }
 
     private static boolean armorDragging = false;
     private static boolean armorResizing = false;
@@ -250,8 +255,6 @@ public final class CustomHudRenderer {
     private static float hudHorizontalGuideLeft = 0.0f;
     private static float hudHorizontalGuideRight = 0.0f;
     private static final HudPassState PHAZE_HUD_PASS = new HudPassState();
-    /** Actual blur state, separate from animated-gradient high-refresh state. */
-    private static boolean hasActiveHudBlurThisFrame = false;
     /**
      * Last observed {@link RectHudModule#hasActiveBackgroundBlur()} value per
      * HUD instance. Used to detect the exact frame a HUD migrates between the
@@ -281,7 +284,6 @@ public final class CustomHudRenderer {
      * surface.
      */
     private static final Map<Object, Boolean> PHAZE_LAST_BLUR_STATE = new IdentityHashMap<>();
-    private static final Map<Object, Boolean> PHAZE_LAST_GRADIENT_STATE = new IdentityHashMap<>();
     private static float directionDisplayYaw = Float.NaN;
 
     public static void resetGuiRenderState() {
@@ -398,7 +400,7 @@ public final class CustomHudRenderer {
             // point shared by normal gameplay and open GUIs. Doing this before
             // any Phaze FBO capture prevents live HUD blur from sampling the
             // cleared/intermediate framebuffer used during Screen rendering.
-            boolean hasLiveHudAnimation = !hudHidden && prescanBlurStateFlips();
+            boolean hasActiveHudBlurThisFrame = !hudHidden && prescanBlurStateFlips();
             if (!hudHidden && hasActiveHudBlurThisFrame) {
                 Blur.INSTANCE.captureBaseFrameForBlur();
             }
@@ -433,11 +435,8 @@ public final class CustomHudRenderer {
                 // sampled, so the cache is rebuilt on this frame and
                 // blit shows fresh content matching what Pass 2 draws.
                 int configuredRefreshRate = HudOptimizer.getInstance().refreshRate.getInt();
-                // Animated HUDs keep native-resolution geometry/text together in the
-                // existing FBO. Rebuilding them once per 120 Hz animation sample avoids
-                // repeating all text, item and driver work at uncapped game FPS.
                 // Blur can request a higher cadence; never cap it at the data refresh.
-                int effectiveRefreshRate = HudRefreshPolicy.batch(configuredRefreshRate, hasLiveHudAnimation,
+                int effectiveRefreshRate = HudRefreshPolicy.batch(configuredRefreshRate,
                         hasActiveHudBlurThisFrame, HudOptimizer.getInstance().blurBackgroundFps.getInt());
                 BatchedHudBuffer.INSTANCE.setTargetFps(effectiveRefreshRate);
 
@@ -446,7 +445,7 @@ public final class CustomHudRenderer {
                 boolean shouldRefresh = BatchedHudBuffer.INSTANCE.shouldRefresh(false);
 
                 // Refresh frames only: draw all HUDs in their original order,
-                // including blur/gradient, into the native-resolution batched FBO.
+                // including blur, into the native-resolution batched FBO.
                 if (shouldRefresh) {
                     boolean keepIsolatedBounds = isolatedHudIndex >= 0 && HUD_SNAP_VALID[isolatedHudIndex];
                     Arrays.fill(HUD_SNAP_VALID, false);
@@ -758,9 +757,8 @@ public final class CustomHudRenderer {
             if (client.player == null) return "";
             return getWailaText(client);
         });
-        final String wailaTextWrapped = wrapTextWithBrackets(wailaText, WailaHud.getInstance());
         renderBufferedHud(context, WailaHud.getInstance(), chatEditing, () ->
-                renderWailaHud(context, client, WailaHud.getInstance(), wailaTextWrapped, wailaIcon, HUD_WAILA,
+                renderWailaHud(context, client, WailaHud.getInstance(), wailaText, wailaIcon, HUD_WAILA,
                         chatEditing, mouseX, mouseY, mouseDown, getHudDelta(WailaHud.getInstance(), chatEditing, deltaSeconds), inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY));
 
         // Health Indicator: lives in ModuleCategory.OTHER but extends
@@ -868,15 +866,8 @@ public final class CustomHudRenderer {
     }
 
     private static void renderBufferedHud(PhazeGraphics context, RectHudModule module, boolean chatEditing, Runnable renderLogic) {
-        boolean liveBackground = module.hasActiveBackgroundBlur() || module.hasActiveAnimatedBackground();
-        trackBlurStateChange(module, module.hasActiveBackgroundBlur());
-        trackGradientStateChange(module, module.hasActiveAnimatedBackground());
-        if (PHAZE_HUD_PASS.isGradientPass()) {
-            if (module.hasActiveAnimatedBackground()) {
-                renderBufferedHudInternal(context, module, renderLogic);
-            }
-            return;
-        }
+        boolean liveBackground = module.hasActiveBackgroundBlur();
+        trackBlurStateChange(module, liveBackground);
         if (shouldSkipForCurrentPass(liveBackground)) return;
         renderBufferedHudInternal(context, module, renderLogic);
     }
@@ -897,13 +888,6 @@ public final class CustomHudRenderer {
     private static void trackBlurStateChange(Object module, boolean current) {
         Boolean prev = PHAZE_LAST_BLUR_STATE.put(module, current);
         if (prev != null && prev != current) {
-            invalidateHudContent(module);
-        }
-    }
-
-    private static void trackGradientStateChange(Object module, boolean current) {
-        Boolean previous = PHAZE_LAST_GRADIENT_STATE.put(module, current);
-        if (previous != null && previous != current) {
             invalidateHudContent(module);
         }
     }
@@ -945,53 +929,34 @@ public final class CustomHudRenderer {
     private static boolean prescanBlurStateFlips() {
         Main main = Main.getInstance();
         if (main == null) {
-            hasActiveHudBlurThisFrame = false;
             return false;
         }
         var provider = main.getModuleProvider();
         if (provider == null) {
-            hasActiveHudBlurThisFrame = false;
             return false;
         }
-        boolean anyLiveBackground = false;
         boolean anyActualBlur = false;
         for (Module module : provider.getModules()) {
             boolean current;
-            boolean animatedGradient;
             if (module instanceof RectHudModule rectModule) {
-                animatedGradient = rectModule.hasActiveAnimatedBackground();
                 current = rectModule.hasActiveBackgroundBlur();
             } else if (module instanceof ArmorHud armorModule) {
-                animatedGradient = armorModule.hasActiveAnimatedBackground();
                 current = armorModule.hasActiveBackgroundBlur();
             } else {
                 continue;
             }
             anyActualBlur |= module.isEnabled() && current;
-            anyLiveBackground |= module.isEnabled() && (current || animatedGradient);
             Boolean prev = PHAZE_LAST_BLUR_STATE.put(module, current);
             if (prev != null && prev != current) {
                 invalidateHudContent(module);
             }
-            Boolean previousGradient = PHAZE_LAST_GRADIENT_STATE.put(module, animatedGradient);
-            if (previousGradient != null && previousGradient != animatedGradient) {
-                invalidateHudContent(module);
-            }
         }
-        hasActiveHudBlurThisFrame = anyActualBlur;
-        return anyLiveBackground;
+        return anyActualBlur;
     }
 
     private static void renderBufferedHud(PhazeGraphics context, ArmorHud module, boolean chatEditing, Runnable renderLogic) {
-        boolean liveBackground = module.hasActiveBackgroundBlur() || module.hasActiveAnimatedBackground();
-        trackBlurStateChange(module, module.hasActiveBackgroundBlur());
-        trackGradientStateChange(module, module.hasActiveAnimatedBackground());
-        if (PHAZE_HUD_PASS.isGradientPass()) {
-            if (module.hasActiveAnimatedBackground()) {
-                renderBufferedHudInternal(context, module, renderLogic);
-            }
-            return;
-        }
+        boolean liveBackground = module.hasActiveBackgroundBlur();
+        trackBlurStateChange(module, liveBackground);
         if (shouldSkipForCurrentPass(liveBackground)) return;
         renderBufferedHudInternal(context, module, renderLogic);
     }
@@ -1022,11 +987,9 @@ public final class CustomHudRenderer {
             renderLogic.run();
             return;
         }
-        boolean gradient = module instanceof RectHudModule rect ? rect.hasActiveAnimatedBackground()
-                : ((ArmorHud) module).hasActiveAnimatedBackground();
         boolean blur = module instanceof RectHudModule rect ? rect.hasActiveBackgroundBlur()
                 : ((ArmorHud) module).hasActiveBackgroundBlur();
-        int fps = HudRefreshPolicy.edited(HudOptimizer.getInstance().refreshRate.getInt(), gradient, blur,
+        int fps = HudRefreshPolicy.edited(HudOptimizer.getInstance().refreshRate.getInt(), blur,
                 HudOptimizer.getInstance().blurBackgroundFps.getInt());
         if (!PHAZE_EDITED_HUD_BUFFER.shouldUpdate(fps)) return;
 
@@ -1315,6 +1278,10 @@ public final class CustomHudRenderer {
             return;
         }
 
+        // Fixed panel sizes are minimums. Pack Display measures its styled lines separately.
+        if (!text.isEmpty() && hudIndex != HUD_PACK_DISPLAY) {
+            baseWidth = Math.max(baseWidth, getTextHudBaseWidth(client, text));
+        }
         module.setHudScale(Mth.clamp(module.getHudScale(), module.getMinHudScale(), module.getMaxHudScale()));
         float scale = module.getRenderHudScale();
 
@@ -1495,32 +1462,22 @@ public final class CustomHudRenderer {
         }
 
         if (module.background.isValue()) {
-            if (module.isGradientPreset()) {
-                int hoverFill = chatEditing ? withAlpha(0xFFFFFF, (int) (30.0f * RECT_HOVER_PROGRESS[hudIndex])) : 0;
-                if (hudIndex != HUD_KEYSTROKES) {
-                    renderGradientRect(context, 0.0F, 0.0F, baseWidth, baseHeight, hoverFill,
-                            module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
-                            module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
-                            module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
-                }
+            int targetBgColor = module.getResolvedBackgroundColor(client);
+            if (!RECT_BG_COLOR_INITIALIZED[hudIndex]) {
+                RECT_BG_ANIMATED_COLOR[hudIndex] = targetBgColor;
+                RECT_BG_COLOR_INITIALIZED[hudIndex] = true;
             } else {
-                int targetBgColor = module.getResolvedBackgroundColor(client);
-                if (!RECT_BG_COLOR_INITIALIZED[hudIndex]) {
-                    RECT_BG_ANIMATED_COLOR[hudIndex] = targetBgColor;
-                    RECT_BG_COLOR_INITIALIZED[hudIndex] = true;
-                } else {
-                    RECT_BG_ANIMATED_COLOR[hudIndex] = approachColorExp(RECT_BG_ANIMATED_COLOR[hudIndex], targetBgColor, 12.0f, deltaSeconds);
-                }
+                RECT_BG_ANIMATED_COLOR[hudIndex] = approachColorExp(RECT_BG_ANIMATED_COLOR[hudIndex], targetBgColor, 12.0f, deltaSeconds);
+            }
 
-                int bgColor = RECT_BG_ANIMATED_COLOR[hudIndex];
-                if (chatEditing) {
-                    int hoverFill = withAlpha(0xFFFFFF, (int) (30.0f * RECT_HOVER_PROGRESS[hudIndex]));
-                    bgColor = blendARGB(bgColor, hoverFill);
-                }
-                if (hudIndex != HUD_KEYSTROKES) {
-                    renderSolidHudBackground(context, 0.0F, 0.0F, baseWidth, baseHeight, bgColor,
-                            module.cornerRounding.getValue());
-                }
+            int bgColor = RECT_BG_ANIMATED_COLOR[hudIndex];
+            if (chatEditing) {
+                int hoverFill = withAlpha(0xFFFFFF, (int) (30.0f * RECT_HOVER_PROGRESS[hudIndex]));
+                bgColor = blendARGB(bgColor, hoverFill);
+            }
+            if (hudIndex != HUD_KEYSTROKES) {
+                renderSolidHudBackground(context, 0.0F, 0.0F, baseWidth, baseHeight, bgColor,
+                        module.cornerRounding.getValue());
             }
         }
 
@@ -1555,7 +1512,7 @@ public final class CustomHudRenderer {
         }
 
         if (module instanceof PackDisplayHud packDisplay) {
-            renderPackDisplayText(context, client, packDisplay, x, y, baseHeight, scale, textColor);
+            renderPackDisplayText(context, client, packDisplay, x, y, baseWidth, baseHeight, scale, textColor);
         } else if (hudIndex != HUD_BOSS_BAR) {
             float textX = (baseWidth - getHudTextWidth(client, text, HUD_TEXT_SIZE)) / 2.0f;
             renderScaledHudTextColored(context, client, text, x, y, textX, textY, HUD_TEXT_SIZE, scale, module.textShadow.isValue(), textColor);
@@ -1591,12 +1548,13 @@ public final class CustomHudRenderer {
             PackDisplayHud module,
             float x,
             float y,
+            float baseWidth,
             float baseHeight,
             float scale,
             int textColor
     ) {
         net.minecraft.network.chat.Component title = module.getNameText(client);
-        int textX = Math.round(module.getTextStartX());
+        int textX = module.getLineX(baseWidth, -1);
         boolean hasDescription = module.hasDescription(client);
         float titleY = hasDescription ? 3.0f : (baseHeight - 8.0f) * 0.5f;
 
@@ -1607,8 +1565,10 @@ public final class CustomHudRenderer {
 
         if (hasDescription) {
             float lineY = 14.0f;
+            int index = 0;
             for (Component line : module.getDescriptionLines(client)) {
-                context.drawString(client.font, line, textX, Math.round(lineY), textColor, module.textShadow.isValue());
+                int lineX = module.getLineX(baseWidth, index++);
+                context.drawString(client.font, line, lineX, Math.round(lineY), textColor, module.textShadow.isValue());
                 lineY += 8.0f;
             }
         }
@@ -1847,29 +1807,21 @@ public final class CustomHudRenderer {
         }
 
         if (module.background.isValue()) {
-            if (module.isGradientPreset()) {
-                int hoverFill = chatEditing ? withAlpha(0xFFFFFF, (int) (30.0f * armorHoverProgress)) : 0;
-                renderGradientRect(context, 0.0F, 0.0F, baseWidth, baseHeight, hoverFill,
-                        module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
-                        module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
-                        module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
+            int targetBgColor = module.getResolvedBackgroundColor(client);
+            if (!armorBackgroundColorInitialized) {
+                armorAnimatedBackgroundColor = targetBgColor;
+                armorBackgroundColorInitialized = true;
             } else {
-                int targetBgColor = module.getResolvedBackgroundColor(client);
-                if (!armorBackgroundColorInitialized) {
-                    armorAnimatedBackgroundColor = targetBgColor;
-                    armorBackgroundColorInitialized = true;
-                } else {
-                    armorAnimatedBackgroundColor = approachColorExp(armorAnimatedBackgroundColor, targetBgColor, 12.0f, deltaSeconds);
-                }
-
-                int bgColor = armorAnimatedBackgroundColor;
-                if (chatEditing) {
-                    int hoverFill = withAlpha(0xFFFFFF, (int) (30.0f * armorHoverProgress));
-                    bgColor = blendARGB(bgColor, hoverFill);
-                }
-                renderSolidHudBackground(context, 0.0F, 0.0F, baseWidth, baseHeight, bgColor,
-                        module.cornerRounding.getValue());
+                armorAnimatedBackgroundColor = approachColorExp(armorAnimatedBackgroundColor, targetBgColor, 12.0f, deltaSeconds);
             }
+
+            int bgColor = armorAnimatedBackgroundColor;
+            if (chatEditing) {
+                int hoverFill = withAlpha(0xFFFFFF, (int) (30.0f * armorHoverProgress));
+                bgColor = blendARGB(bgColor, hoverFill);
+            }
+            renderSolidHudBackground(context, 0.0F, 0.0F, baseWidth, baseHeight, bgColor,
+                    module.cornerRounding.getValue());
         }
 
         for (int i = 0; i < stacks.size(); i++) {
@@ -2136,28 +2088,20 @@ public final class CustomHudRenderer {
         }
 
         if (module.background.isValue()) {
-            if (module.isGradientPreset()) {
-                int hoverFill = chatEditing ? withAlpha(0xFFFFFF, (int) (30.0f * RECT_HOVER_PROGRESS[hudIndex])) : 0;
-                renderGradientRect(context, 0.0F, 0.0F, baseWidth, baseHeight, hoverFill,
-                        module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
-                        module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
-                        module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
+            int targetBgColor = module.getResolvedBackgroundColor(client);
+            if (!RECT_BG_COLOR_INITIALIZED[hudIndex]) {
+                RECT_BG_ANIMATED_COLOR[hudIndex] = targetBgColor;
+                RECT_BG_COLOR_INITIALIZED[hudIndex] = true;
             } else {
-                int targetBgColor = module.getResolvedBackgroundColor(client);
-                if (!RECT_BG_COLOR_INITIALIZED[hudIndex]) {
-                    RECT_BG_ANIMATED_COLOR[hudIndex] = targetBgColor;
-                    RECT_BG_COLOR_INITIALIZED[hudIndex] = true;
-                } else {
-                    RECT_BG_ANIMATED_COLOR[hudIndex] = approachColorExp(RECT_BG_ANIMATED_COLOR[hudIndex], targetBgColor, 12.0f, deltaSeconds);
-                }
-                int bgColor = RECT_BG_ANIMATED_COLOR[hudIndex];
-                if (chatEditing) {
-                    int hoverFill = withAlpha(0xFFFFFF, (int) (30.0f * RECT_HOVER_PROGRESS[hudIndex]));
-                    bgColor = blendARGB(bgColor, hoverFill);
-                }
-                renderSolidHudBackground(context, 0.0F, 0.0F, baseWidth, baseHeight, bgColor,
-                        module.cornerRounding.getValue());
+                RECT_BG_ANIMATED_COLOR[hudIndex] = approachColorExp(RECT_BG_ANIMATED_COLOR[hudIndex], targetBgColor, 12.0f, deltaSeconds);
             }
+            int bgColor = RECT_BG_ANIMATED_COLOR[hudIndex];
+            if (chatEditing) {
+                int hoverFill = withAlpha(0xFFFFFF, (int) (30.0f * RECT_HOVER_PROGRESS[hudIndex]));
+                bgColor = blendARGB(bgColor, hoverFill);
+            }
+            renderSolidHudBackground(context, 0.0F, 0.0F, baseWidth, baseHeight, bgColor,
+                    module.cornerRounding.getValue());
         }
 
         // Icon pass: drawItem internally pushes its own
@@ -2405,7 +2349,9 @@ public final class CustomHudRenderer {
         // colorised segment in both layouts; only its X anchor and the
         // surrounding label string change.
         boolean reversed = module.reverseOrder.isValue();
-        String label = reversed ? " Ping" : "Ping: ";
+        boolean brackets = HudInfoText.usesBrackets(module);
+        String prefix = (brackets ? "[" : "") + (reversed ? "" : "Ping: ");
+        String suffix = (reversed ? " Ping" : "") + (brackets ? "]" : "");
         String value = getCachedHudText(module, HUD_PING, chatEditing, () -> {
             if (local) {
                 module.resetPingCache();
@@ -2416,9 +2362,10 @@ public final class CustomHudRenderer {
             int displayPing = module.getCachedPing();
             return displayPing >= 0 ? displayPing + " ms" : "... ms";
         });
-        String fullText = reversed ? value + label : label + value;
-        fullText = wrapTextWithBrackets(fullText, module);
-        float baseWidth = Math.max(48.0f, getHudTextWidth(client, fullText, HUD_TEXT_SIZE) + 12.0f);
+        float prefixWidth = getHudTextWidth(client, prefix, HUD_TEXT_SIZE);
+        float valueWidth = getHudTextWidth(client, value, HUD_TEXT_SIZE);
+        float totalWidth = prefixWidth + valueWidth + getHudTextWidth(client, suffix, HUD_TEXT_SIZE);
+        float baseWidth = Math.max(48.0f, totalWidth + 12.0f);
 
         renderRectHud(context, client, module, "", HUD_PING, chatEditing, mouseX, mouseY, mouseDown,
                 deltaSeconds, inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY, baseWidth, BASE_HEIGHT);
@@ -2426,14 +2373,11 @@ public final class CustomHudRenderer {
         float x = module.getHudX();
         float y = module.getHudY();
         float scale = module.getRenderHudScale();
-        float totalWidth = getHudTextWidth(client, fullText, HUD_TEXT_SIZE);
         float textX = (baseWidth - totalWidth) * 0.5f;
         float textY = (BASE_HEIGHT - 8.0f) / 2.0f;
 
         context.pose().pushPose();
         context.pose().scale(inverseGuiScale, inverseGuiScale, 1.0f);
-        renderScaledHudText(context, client, fullText, x, y, textX, textY, HUD_TEXT_SIZE, scale, module.textShadow.isValue());
-        float labelWidth = getHudTextWidth(client, label, HUD_TEXT_SIZE);
         int pingColor;
         if (local) {
             pingColor = 0xFFFF55;
@@ -2448,12 +2392,15 @@ public final class CustomHudRenderer {
                 pingColor = resolveHudTextColor();
             }
         }
-        // In reversed layout the value segment leads the line, so it
-        // sits flush at {@code textX}. In default layout the label
-        // takes the leading position and the value lives just after
-        // it (offset by {@code labelWidth}).
-        float valueX = reversed ? textX : textX + labelWidth;
-        renderScaledHudTextColored(context, client, value, x, y, valueX, textY, HUD_TEXT_SIZE, scale, module.textShadow.isValue(), pingColor);
+        boolean shadow = module.textShadow.isValue();
+        float valueX = textX + prefixWidth;
+        if (!prefix.isEmpty()) {
+            renderScaledHudText(context, client, prefix, x, y, textX, textY, HUD_TEXT_SIZE, scale, shadow);
+        }
+        renderScaledHudTextColored(context, client, value, x, y, valueX, textY, HUD_TEXT_SIZE, scale, shadow, pingColor);
+        if (!suffix.isEmpty()) {
+            renderScaledHudText(context, client, suffix, x, y, valueX + valueWidth, textY, HUD_TEXT_SIZE, scale, shadow);
+        }
         context.pose().popPose();
     }
 
@@ -2618,7 +2565,7 @@ public final class CustomHudRenderer {
             } catch (Throwable ignored) {
                 hasScore = false;
             }
-            int scoreWidth = hasScore ? (int)getHudTextWidth(client, formattedScore.getString(), HUD_TEXT_SIZE) : 0;
+            int scoreWidth = hasScore ? client.font.width(formattedScore) : 0;
 
             sidebarEntries.add(new ScoreboardSidebarEntry(decoratedName, formattedScore, hasScore, scoreWidth));
         }
@@ -2628,12 +2575,12 @@ public final class CustomHudRenderer {
         if (shouldHideNick) {
             title = nickHider.rewrite(title);
         }
-        int titleWidth = (int)getHudTextWidth(client, title.getString(), HUD_TEXT_SIZE);
+        int titleWidth = client.font.width(title);
         int maxContentWidth = titleWidth;
         int entryCount = sidebarEntries.size();
 
         for (var sidebarEntry : sidebarEntries) {
-            int textWidth = (int)getHudTextWidth(client, sidebarEntry.name().getString(), HUD_TEXT_SIZE);
+            int textWidth = client.font.width(sidebarEntry.name());
             boolean hideZeroScore = sidebarEntry.hasScore()
                     && module.showNumbers.isValue()
                     && !module.showZeros.isValue()
@@ -2642,29 +2589,19 @@ public final class CustomHudRenderer {
             if (scoreWidth > 0) {
                 // Vanilla sidebar aligns score to the right edge with a small
                 // fixed gap; no extra ": " separator is rendered.
-                maxContentWidth = Math.max(maxContentWidth, textWidth + scoreWidth + 2);
+                maxContentWidth = Math.max(maxContentWidth, textWidth + scoreWidth + client.font.width(": "));
             } else {
                 maxContentWidth = Math.max(maxContentWidth, textWidth);
             }
         }
 
-        int vanillaHorizontalPadding = 3;
-        float baseWidth = maxContentWidth + vanillaHorizontalPadding + 2;
+        float baseWidth = maxContentWidth + 4;
         int topInset = module.showTitle.isValue() ? 10 : 1;
         float baseHeight = entryCount * 9.0f + topInset;
 
-        // If the HUD has not been placed/loaded yet, place it at
-        // vanilla-like sidebar position (right side, vertically centered).
-        if (!module.isPositionInitialized()) {
-            float scale = module.getRenderHudScale();
-            float hudWidth = baseWidth * scale;
-            float hudHeight = baseHeight * scale;
-            float vanillaX = Math.max(0.0f, screenWidth - hudWidth - 2.0f);
-            float vanillaY = Math.max(0.0f, (screenHeight - hudHeight) * 0.5f);
-            module.setHudX(vanillaX);
-            module.setHudY(vanillaY);
-            module.setPositionInitialized(true);
-        }
+        boolean automatic = !module.isPositionInitialized();
+        module.layoutSidebar(baseWidth, entryCount, client.getWindow().getGuiScaledHeight(),
+                screenWidth, (float) client.getWindow().getGuiScale());
 
         // Keep drag/resize logic from RectHud, but prevent its own background
         // from drawing here: scoreboard renders a vanilla-style background below.
@@ -2675,6 +2612,10 @@ public final class CustomHudRenderer {
                     deltaSeconds, inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY, baseWidth, baseHeight);
         } finally {
             module.background.setValue(prevBackground);
+            // renderRectHud writes clamped coordinates even without editor input.
+            if (automatic && !RECT_DRAGGING[HUD_SCOREBOARD] && !RECT_RESIZING[HUD_SCOREBOARD]) {
+                module.retainAutomaticPosition();
+            }
         }
 
         // Get actual position and scale after renderRectHud
@@ -2686,7 +2627,6 @@ public final class CustomHudRenderer {
         int rightEdgeLocal = Math.round(baseWidth);
         int textLeftLocal = 2;
         int verticalPosLocal = entryCount * 9;
-        boolean gradientBackground = module.isGradientPreset();
 
         // Get colors
         int targetTitleBgColor;
@@ -2756,19 +2696,19 @@ public final class CustomHudRenderer {
                             .color(0xFFFFFFFF)
                             .build());
                 }
-                renderScoreboardBackground(module, context, gradientBackground, topInset, rightEdgeLocal, verticalPosLocal,
+                renderScoreboardBackground(module, context, topInset, rightEdgeLocal, verticalPosLocal,
                         titleBgColor, rowBgColor);
             } else {
-                renderScoreboardBackground(module, context, gradientBackground, topInset, rightEdgeLocal, verticalPosLocal,
+                renderScoreboardBackground(module, context, topInset, rightEdgeLocal, verticalPosLocal,
                         titleBgColor, rowBgColor);
             }
         }
 
         // Render title (in local coordinates)
         if (module.showTitle.isValue()) {
-            float titleX = (rightEdgeLocal - titleWidth) / 2.0f;
+            int titleX = textLeftLocal + maxContentWidth / 2 - titleWidth / 2;
             var textRenderer = client.font;
-            context.drawString(textRenderer, title, (int)titleX, -topInset + 1, -1, false);
+            context.drawString(textRenderer, title, titleX, -topInset + 1, -1, false);
         }
 
         // Render entries (in local coordinates)
@@ -2797,26 +2737,12 @@ public final class CustomHudRenderer {
     private static void renderScoreboardBackground(
             ScoreboardHud module,
             PhazeGraphics context,
-            boolean gradientBackground,
             int topInset,
             int rightEdgeLocal,
             int verticalPosLocal,
             int titleBgColor,
             int rowBgColor
     ) {
-        if (gradientBackground) {
-            if (module.showTitle.isValue()) {
-                renderGradientRect(context, 0.0F, -topInset, rightEdgeLocal, topInset - 1.0F, 0,
-                        module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
-                        module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
-                        module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
-            }
-            renderGradientRect(context, 0.0F, -1.0F, rightEdgeLocal, verticalPosLocal + 1.0F, 0,
-                    module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
-                    module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
-                    module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
-            return;
-        }
         if (module.showTitle.isValue()) {
             renderSolidHudBackground(context, 0.0F, -topInset, rightEdgeLocal, topInset - 1.0F,
                     titleBgColor, module.cornerRounding.getValue());
@@ -3045,26 +2971,16 @@ public final class CustomHudRenderer {
         context.pose().scale(scale, scale, 1.0f);
         renderKeystrokeButtonBlur(context, module, scale);
         float cachedProgressScale = PHAZE_HUD_PASS.isBatchPass() ? 0.0f : 1.0f;
-        if (module.background.isValue() && module.isGradientPreset()) {
-            renderGradientKeyButton(context, module, 20, 0, 16, 18, KEYSTROKE_PROGRESS[KEYSTROKE_W] * cachedProgressScale);
-            renderGradientKeyButton(context, module, 0, 19, 18, 18, KEYSTROKE_PROGRESS[KEYSTROKE_A] * cachedProgressScale);
-            renderGradientKeyButton(context, module, 19, 19, 16, 18, KEYSTROKE_PROGRESS[KEYSTROKE_S] * cachedProgressScale);
-            renderGradientKeyButton(context, module, 36, 19, 18, 18, KEYSTROKE_PROGRESS[KEYSTROKE_D] * cachedProgressScale);
-            renderGradientKeyButton(context, module, 0, 38, 54, 8, KEYSTROKE_PROGRESS[KEYSTROKE_SPACE] * cachedProgressScale);
-            renderGradientKeyButton(context, module, 0, 47, 26, 16, KEYSTROKE_PROGRESS[KEYSTROKE_LMB] * cachedProgressScale);
-            renderGradientKeyButton(context, module, 28, 47, 26, 16, KEYSTROKE_PROGRESS[KEYSTROKE_RMB] * cachedProgressScale);
-        } else {
-            renderKeyButton(context, module, 20, 0, 16, 18, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_W] * cachedProgressScale);
-            renderKeyButton(context, module, 0, 19, 18, 18, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_A] * cachedProgressScale);
-            renderKeyButton(context, module, 19, 19, 16, 18, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_S] * cachedProgressScale);
-            renderKeyButton(context, module, 36, 19, 18, 18, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_D] * cachedProgressScale);
-            renderKeyButton(context, module, 0, 38, 54, 8, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_SPACE] * cachedProgressScale);
-            renderKeyButton(context, module, 0, 47, 26, 16, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_LMB] * cachedProgressScale);
-            renderKeyButton(context, module, 28, 47, 26, 16, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_RMB] * cachedProgressScale);
-        }
+        renderKeyButton(context, module, 19, 0, 16, 18, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_W] * cachedProgressScale);
+        renderKeyButton(context, module, 0, 19, 18, 18, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_A] * cachedProgressScale);
+        renderKeyButton(context, module, 19, 19, 16, 18, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_S] * cachedProgressScale);
+        renderKeyButton(context, module, 36, 19, 18, 18, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_D] * cachedProgressScale);
+        renderKeyButton(context, module, 0, 38, 54, 8, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_SPACE] * cachedProgressScale);
+        renderKeyButton(context, module, 0, 47, 26, 16, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_LMB] * cachedProgressScale);
+        renderKeyButton(context, module, 28, 47, 26, 16, idleColor, KEYSTROKE_PROGRESS[KEYSTROKE_RMB] * cachedProgressScale);
         context.pose().popPose();
 
-        renderKeyLabel(context, client, "W", x, y, 20, 4, 16, KEYSTROKE_PROGRESS[KEYSTROKE_W] * cachedProgressScale, scale, module.textShadow.isValue());
+        renderKeyLabel(context, client, "W", x, y, 19, 4, 16, KEYSTROKE_PROGRESS[KEYSTROKE_W] * cachedProgressScale, scale, module.textShadow.isValue());
         renderKeyLabel(context, client, "A", x, y, 0, 23, 18, KEYSTROKE_PROGRESS[KEYSTROKE_A] * cachedProgressScale, scale, module.textShadow.isValue());
         renderKeyLabel(context, client, "S", x, y, 19, 23, 16, KEYSTROKE_PROGRESS[KEYSTROKE_S] * cachedProgressScale, scale, module.textShadow.isValue());
         renderKeyLabel(context, client, "D", x, y, 36, 23, 18, KEYSTROKE_PROGRESS[KEYSTROKE_D] * cachedProgressScale, scale, module.textShadow.isValue());
@@ -3097,7 +3013,7 @@ public final class CustomHudRenderer {
         boolean updatedSample = chatEditing && updatedEffects.isEmpty();
         long previewCycle = updatedSample ? System.currentTimeMillis() / 3_000L : Long.MIN_VALUE;
         if (updatedSample && potionSampleCycle != previewCycle) {
-            potionSampleIndex = POTION_PREVIEW_RANDOM.nextInt(POTION_PREVIEW_SAMPLES.length);
+            potionSampleIndex = POTION_PREVIEW_RANDOM.nextInt(PotionPreview.SAMPLES.length);
         }
         if (!potionCacheInitialized || !chatEditing || !updatedSample
                 || !potionSampleCache || potionSampleCycle != previewCycle) {
@@ -3105,9 +3021,9 @@ public final class CustomHudRenderer {
             List<String> updatedNames = new ArrayList<>();
             List<String> updatedDurations = new ArrayList<>();
             if (updatedSample) {
-                String[] preview = POTION_PREVIEW_SAMPLES[potionSampleIndex];
-                updatedNames.add(preview[0]);
-                updatedDurations.add(preview[1]);
+                PotionPreview preview = PotionPreview.SAMPLES[potionSampleIndex];
+                updatedNames.add(preview.name());
+                updatedDurations.add(preview.duration());
             } else {
                 for (MobEffectInstance effect : updatedEffects) {
                     updatedNames.add(getEffectName(effect));
@@ -3131,7 +3047,7 @@ public final class CustomHudRenderer {
         float rowHeight = 24.0f;
         float iconSize = 18.0f;
         float paddingX = 6.0f;
-        float paddingY = 4.0f;
+        float paddingY = 3.0f;
         // Effect-name column shifted 2 px to the left (was iconSize + 5,
         // now iconSize + 3) so the text sits closer to the icon and
         // gives the rect a tighter visual feel.
@@ -3147,18 +3063,10 @@ public final class CustomHudRenderer {
         // Min width also drops by 3 (94 -> 91) so the user-perceived
         // width matches across the empty / non-empty cases.
         float baseWidth = Math.max(91.0f, textX + maxTextWidth + paddingX - 3.0f);
-        // Height: -1 from top (rect's top edge moves DOWN 1 px) and
-        // -3 from bottom (rect's bottom edge moves UP 3 px). Total -4.
-        // We achieve the top-edge shift via a matrix translate on Y by
-        // +1, and the bottom-edge shift by feeding renderRectHud a
-        // baseHeight reduced by 4. Content (icons + text) renders
-        // outside this matrix scope so it stays at its original Y.
-        float baseHeight = paddingY * 2.0f + rows * rowHeight;
-        context.pose().pushPose();
-        context.pose().translate(0.0f, 1.0f, 0.0f);
+        // Keep the panel at the editor origin. Only the content has an inset.
+        float baseHeight = 4.0f + rows * rowHeight;
         renderRectHud(context, client, module, "", HUD_POTION, chatEditing, mouseX, mouseY, mouseDown,
-                deltaSeconds, inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY, baseWidth, baseHeight - 4.0f);
-        context.pose().popPose();
+                deltaSeconds, inverseGuiScale, screenWidth, screenHeight, screenCenterX, screenCenterY, baseWidth, baseHeight);
 
         float x = module.getHudX();
         float y = module.getHudY();
@@ -3171,12 +3079,10 @@ public final class CustomHudRenderer {
             context.pose().pushPose();
             context.pose().translate(x, y, HUD_RENDER_Z + 25.0f);
             context.pose().scale(scale, scale, 1.0f);
-            if (sample) {
-                context.renderItem(new ItemStack(Items.POTION), Math.round(paddingX), Math.round(rowY + 2.0f));
-            } else {
-                Identifier sprite = Hud.getMobEffectSprite(effects.get(i).getEffect());
-                context.blitSprite(PhazeGraphics.Layer.TEXTURED, sprite, Math.round(paddingX), Math.round(rowY + 2.0f), Math.round(iconSize), Math.round(iconSize));
-            }
+            Identifier sprite = Hud.getMobEffectSprite(sample
+                    ? PotionPreview.SAMPLES[potionSampleIndex].effect() : effects.get(i).getEffect());
+            context.blitSprite(PhazeGraphics.Layer.TEXTURED, sprite, Math.round(paddingX),
+                    Math.round(rowY + 2.0f), Math.round(iconSize), Math.round(iconSize));
             context.pose().popPose();
         }
         for (int i = 0; i < rows; i++) {
@@ -3277,7 +3183,7 @@ public final class CustomHudRenderer {
         context.pose().pushPose();
         context.pose().translate(x, y, HUD_RENDER_Z + 20.0f);
         context.pose().scale(scale, scale, 1.0f);
-        renderLiveKeystrokeButton(context, module, 20, 0, 16, 18, KEYSTROKE_PROGRESS[KEYSTROKE_W]);
+        renderLiveKeystrokeButton(context, module, 19, 0, 16, 18, KEYSTROKE_PROGRESS[KEYSTROKE_W]);
         renderLiveKeystrokeButton(context, module, 0, 19, 18, 18, KEYSTROKE_PROGRESS[KEYSTROKE_A]);
         renderLiveKeystrokeButton(context, module, 19, 19, 16, 18, KEYSTROKE_PROGRESS[KEYSTROKE_S]);
         renderLiveKeystrokeButton(context, module, 36, 19, 18, 18, KEYSTROKE_PROGRESS[KEYSTROKE_D]);
@@ -3287,7 +3193,7 @@ public final class CustomHudRenderer {
         context.pose().popPose();
 
         boolean shadow = module.textShadow.isValue();
-        renderLiveKeystrokeLabel(context, client, "W", x, y, 20, 4, 16, KEYSTROKE_PROGRESS[KEYSTROKE_W], scale, shadow);
+        renderLiveKeystrokeLabel(context, client, "W", x, y, 19, 4, 16, KEYSTROKE_PROGRESS[KEYSTROKE_W], scale, shadow);
         renderLiveKeystrokeLabel(context, client, "A", x, y, 0, 23, 18, KEYSTROKE_PROGRESS[KEYSTROKE_A], scale, shadow);
         renderLiveKeystrokeLabel(context, client, "S", x, y, 19, 23, 16, KEYSTROKE_PROGRESS[KEYSTROKE_S], scale, shadow);
         renderLiveKeystrokeLabel(context, client, "D", x, y, 36, 23, 18, KEYSTROKE_PROGRESS[KEYSTROKE_D], scale, shadow);
@@ -3371,21 +3277,6 @@ public final class CustomHudRenderer {
         renderSolidHudBackground(context, x, y, width, height, color, module.cornerRounding.getValue());
     }
 
-    private static void renderGradientKeyButton(
-            PhazeGraphics context,
-            KeystrokesHud module,
-            int x,
-            int y,
-            int width,
-            int height,
-            float progress
-    ) {
-        renderGradientRect(context, x, y, width, height, withAlpha(0xFFFFFF, Math.round(185.0F * progress)),
-                module.getResolvedGradientStartColor(), module.getResolvedGradientEndColor(),
-                module.getGradientDirection(), module.getGradientAnimationOffset(System.currentTimeMillis()),
-                module.hasActiveAnimatedBackground(), module.cornerRounding.getValue());
-    }
-
     private static void renderKeyLabel(
             PhazeGraphics context,
             Minecraft client,
@@ -3399,9 +3290,13 @@ public final class CustomHudRenderer {
             float scale,
             boolean shadow
     ) {
-        float textWidth = getHudTextWidth(client, label, HUD_TEXT_SIZE);
+        // Vanilla capitals have seven visible rows and a one-pixel trailing advance.
+        // Translate before drawing so the integer text API preserves half-pixel offsets.
+        float textWidth = getHudTextWidth(client, label, HUD_TEXT_SIZE) - 1.0f;
+        float left = keyX + (keyWidth - textWidth) * 0.5f;
+        float top = keyY + (10.0f - 7.0f) * 0.5f;
         int color = progress > 0.45f ? 0x111111 : resolveHudTextColor();
-        renderScaledHudTextColored(context, client, label, hudX, hudY, keyX + (keyWidth - textWidth) * 0.5f, keyY, HUD_TEXT_SIZE, scale, shadow, color);
+        renderScaledHudTextColored(context, client, label, hudX + left * scale, hudY + top * scale, 0, 0, HUD_TEXT_SIZE, scale, shadow, color);
     }
 
     private static void renderSpacebarLabel(PhazeGraphics context, float hudX, float hudY, float keyX, float keyY, float keyWidth, float keyHeight, float progress, float scale) {

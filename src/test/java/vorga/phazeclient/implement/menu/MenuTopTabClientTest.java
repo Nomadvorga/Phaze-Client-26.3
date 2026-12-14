@@ -22,6 +22,14 @@ public final class MenuTopTabClientTest implements FabricClientGameTest {
                     MenuScreen.INSTANCE.getModuleDetailComponent().getModule() == Theme.getInstance(),
                     "MODS -> SETTINGS is not swallowed by module detail"));
 
+            context.runOnClient(client -> MenuScreen.INSTANCE.openConfigShareModal());
+            context.waitTicks(6);
+            clickTab(context, "COSMETICS");
+            context.runOnClient(client -> check(!MenuScreen.INSTANCE.isConfigShareModalOpen()
+                            && !MenuScreen.INSTANCE.isCosmeticsViewOpen()
+                            && MenuScreen.INSTANCE.getModuleDetailComponent().getModule() == Theme.getInstance(),
+                    "clicking a tab behind the share modal dismisses only the modal"));
+            context.waitFor(client -> !MenuScreen.INSTANCE.getConfigShareModal().shouldRender());
             clickTab(context, "COSMETICS");
             context.waitTicks(2);
             context.runOnClient(client -> check(MenuScreen.INSTANCE.isCosmeticsViewOpen(),

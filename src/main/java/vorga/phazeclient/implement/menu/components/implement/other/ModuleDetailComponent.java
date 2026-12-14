@@ -6,6 +6,7 @@ import org.joml.Matrix4f;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
+import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.SettingComponentAdder;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -24,6 +25,7 @@ import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
+import vorga.phazeclient.implement.menu.components.implement.settings.TextComponent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +61,7 @@ public class ModuleDetailComponent extends AbstractComponent {
             return;
         }
 
+        clearTextFocus();
         if (this.module != module) {
             settingComponents.clear();
             new SettingComponentAdder().addSettingComponent(module.settings(), settingComponents);
@@ -74,9 +77,16 @@ public class ModuleDetailComponent extends AbstractComponent {
     }
 
     public void closeDetail() {
+        clearTextFocus();
         module = null;
         scroll = 0.0;
         smoothedScroll = 0.0;
+    }
+
+    private void clearTextFocus() {
+        for (AbstractSettingComponent component : settingComponents) {
+            if (component instanceof TextComponent text) text.clearFocus();
+        }
     }
 
     public boolean isOpen() {
@@ -261,8 +271,10 @@ public class ModuleDetailComponent extends AbstractComponent {
         // "invisible setting still steals my hover" interaction bug.
         float visibleTop = scissorY;
         float visibleBottom = scissorY + scissorHeight;
-        for (AbstractSettingComponent component : settingComponents) {
-            if (!shouldRenderSetting(component.getSetting())) {
+        for (int index = 0; index < settingComponents.size(); index++) {
+            AbstractSettingComponent component = settingComponents.get(index);
+            if (!shouldRenderSetting(component.getSetting())
+                    || (component.getSetting() instanceof SectionSetting && !hasVisibleRows(index))) {
                 continue;
             }
 
@@ -314,6 +326,15 @@ public class ModuleDetailComponent extends AbstractComponent {
         double maxScroll = Math.max(0.0, lastMeasuredHeight - innerHeight);
         scroll = Math.max(0.0, Math.min(scroll, maxScroll));
         smoothedScroll = MathUtil.interpolateSmooth(2, smoothedScroll, scroll);
+    }
+
+    private boolean hasVisibleRows(int headerIndex) {
+        for (int i = headerIndex + 1; i < settingComponents.size(); i++) {
+            Setting row = settingComponents.get(i).getSetting();
+            if (row instanceof SectionSetting) break;
+            if (shouldRenderSetting(row)) return true;
+        }
+        return false;
     }
 
     private boolean shouldRenderSetting(Setting setting) {
@@ -395,6 +416,10 @@ public class ModuleDetailComponent extends AbstractComponent {
             return false;
         }
 
+        for (AbstractSettingComponent component : settingComponents) {
+            if (component instanceof TextComponent text) text.clearFocusIfOutside(mouseX, mouseY);
+        }
+
         if (button == 0 && hasBackButton()
                 && MathUtil.isHovered(mouseX, mouseY, backButtonX(), backButtonY(), BACK_BUTTON_SIZE, BACK_BUTTON_SIZE)) {
             playButtonClickSound();
@@ -465,6 +490,10 @@ public class ModuleDetailComponent extends AbstractComponent {
         }
 
         if (keyCode == KeyCodes.KEY_ESCAPE) {
+            for (AbstractSettingComponent component : settingComponents) {
+                if (component instanceof TextComponent text && shouldRenderSetting(text.getSetting())
+                        && text.keyPressed(keyCode, scanCode, modifiers)) return true;
+            }
             return false;
         }
 

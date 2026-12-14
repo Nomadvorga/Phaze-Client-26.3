@@ -18,18 +18,18 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Lightweight cross-server cosmetic presence.
@@ -68,8 +68,8 @@ public final class CosmeticsSyncService {
     private static final long RATE_LIMITED_BACKOFF_MS = 65_000L;
     private static final String SLOT_SEPARATOR = "|";
 
-    private final ScheduledExecutorService io =
-            Executors.newSingleThreadScheduledExecutor(r -> {
+    private final ExecutorService io =
+            Executors.newSingleThreadExecutor(r -> {
                 Thread thread = new Thread(r, "phaze-cosmetics-sync");
                 thread.setDaemon(true);
                 return thread;
@@ -78,17 +78,19 @@ public final class CosmeticsSyncService {
     /** Local time a UUID's state was last confirmed, present or absent. */
     private final Map<UUID, Long> confirmedAt = new ConcurrentHashMap<>();
     /** Last payload the server accepted per local UUID during this launch. */
-    private final Map<UUID, String> publishedPayloads = new ConcurrentHashMap<>();
+    private final LinkedHashMap<UUID, Publication> publishedPayloads = new LinkedHashMap<>();
     private final AtomicBoolean queryInFlight = new AtomicBoolean(false);
-    private final AtomicInteger cacheEpoch = new AtomicInteger();
+    private int cacheEpoch;
+    private boolean cacheChanged;
 
-    private ScheduledFuture<?> pendingPublish;
+    private volatile boolean publishInFlight;
+    private volatile long nextPublishAllowedMs;
+    private volatile long publishAfterMs = Long.MAX_VALUE;
     private UUID localPlayerUuid;
     private long lastRosterCheckMs;
     private long pendingSinceMs;
     private volatile long nextQueryAllowedMs;
     private volatile long failureBackoffMs = FAILURE_BACKOFF_MIN_MS;
-    private volatile boolean publishOnJoin = true;
 
     private CosmeticsSyncService() {
     }
@@ -103,21 +105,18 @@ public final class CosmeticsSyncService {
                 || client.getConnection() == null) {
             localPlayerUuid = null;
             pendingSinceMs = 0L;
-            publishOnJoin = true;
             return;
         }
 
         UUID currentUuid = client.player.getUUID();
         if (!currentUuid.equals(localPlayerUuid)) {
             localPlayerUuid = currentUuid;
-            publishOnJoin = true;
-        }
-        if (publishOnJoin) {
-            publishOnJoin = false;
             publishLocalState();
         }
-
         long now = System.currentTimeMillis();
+        if (!publishInFlight && now >= publishAfterMs && now >= nextPublishAllowedMs) {
+            prepareLocalState(currentUuid);
+        }
         if (now - lastRosterCheckMs < ROSTER_CHECK_MS) return;
         lastRosterCheckMs = now;
 
@@ -135,23 +134,23 @@ public final class CosmeticsSyncService {
 
     /**
      * Coalesces setSelected + setEquipped into one write. A quick series of UI
-     * clicks replaces the pending task instead of producing one request each.
+     * clicks pushes back the deadline until the next quiet client tick.
      */
-    public synchronized void publishLocalState() {
-        if (pendingPublish != null) pendingPublish.cancel(false);
-        pendingPublish = io.schedule(this::postLocalState, 120L, TimeUnit.MILLISECONDS);
+    public void publishLocalState() {
+        publishAfterMs = System.currentTimeMillis() + 120L;
     }
 
     /** Called on SSE {@code hello}: anything may have changed while the stream was down. */
-    public void requestRefresh() {
-        cacheEpoch.incrementAndGet();
+    public synchronized void requestRefresh() {
+        cacheEpoch++;
         confirmedAt.clear();
         nextQueryAllowedMs = 0L;
     }
 
     /** Applies an immediate cosmetic SSE event; each one carries the player's full state. */
-    public void acceptEvent(JsonObject event) {
+    public synchronized void acceptEvent(JsonObject event) {
         try {
+            if (event.has("source") && !"phaze".equals(event.get("source").getAsString())) return;
             UUID uuid = UUID.fromString(event.get("playerUuid").getAsString());
             RemoteCosmetic decoded = decode(
                     event.get("cosmetic").getAsString(),
@@ -160,6 +159,7 @@ public final class CosmeticsSyncService {
             );
             putIfNewer(uuid, decoded);
             confirmedAt.put(uuid, System.currentTimeMillis());
+            cacheChanged = true;
         } catch (Throwable error) {
             LOG.debug("invalid cosmetic event: {}", error.toString());
         }
@@ -201,45 +201,59 @@ public final class CosmeticsSyncService {
         return CosmeticsState.getInstance().isAvailable(id) ? id : null;
     }
 
-    private void postLocalState() {
-        Minecraft client = Minecraft.getInstance();
-        if (client == null || client.player == null) {
-            publishOnJoin = true;
+    private record Publication(String apiBase, String clientId, String cosmetic, boolean equipped) {}
+
+    private void prepareLocalState(UUID playerUuid) {
+        RemoteRulesService rules = RemoteRulesService.getInstance();
+        String apiBase = rules.getApiBase();
+        if (apiBase == null || apiBase.isBlank()) {
+            nextPublishAllowedMs = System.currentTimeMillis() + FAILURE_BACKOFF_MIN_MS;
             return;
         }
-        RemoteRulesService rules = RemoteRulesService.getInstance();
-        if (rules.getApiBase() == null || rules.getApiBase().isBlank()) return;
 
+        publishAfterMs = Long.MAX_VALUE;
         CosmeticsState local = CosmeticsState.getInstance();
-        UUID playerUuid = client.player.getUUID();
         String wing = local.isWingEquipped() ? local.getSelectedWing() : CosmeticsState.NONE;
         String cape = local.isCapeEquipped() ? local.getSelectedCape() : CosmeticsState.NONE;
         String hat = local.isHatEquipped() ? local.getSelectedHat() : CosmeticsState.NONE;
         String pet = local.isPetEquipped() ? local.getSelectedPet() : CosmeticsState.NONE;
         String cosmetic = String.join(SLOT_SEPARATOR, wing, cape, hat, pet);
         boolean equipped = local.isEquipped();
-        String payloadKey = cosmetic + "#" + equipped;
-        if (payloadKey.equals(publishedPayloads.get(playerUuid))) return;
+        Publication payload = new Publication(apiBase, rules.getClientId(), cosmetic, equipped);
+        publishInFlight = true;
+        io.execute(() -> sendLocalState(playerUuid, payload));
+    }
 
-        JsonObject body = new JsonObject();
-        body.addProperty("clientId", rules.getClientId());
-        body.addProperty("playerUuid", playerUuid.toString());
-        body.addProperty("cosmetic", cosmetic);
-        body.addProperty("equipped", equipped);
+    private void sendLocalState(UUID playerUuid, Publication payload) {
         try {
-            request("/api/cosmetics/state", body);
-            publishedPayloads.put(playerUuid, payloadKey);
+            if (payload.equals(publishedPayloads.get(playerUuid))) return;
+            JsonObject body = new JsonObject();
+            body.addProperty("clientId", payload.clientId);
+            body.addProperty("playerUuid", playerUuid.toString());
+            body.addProperty("cosmetic", payload.cosmetic);
+            body.addProperty("equipped", payload.equipped);
+            request(payload.apiBase, "/api/cosmetics/state", body);
+            publishedPayloads.putLast(playerUuid, payload);
+            if (publishedPayloads.size() > 64) publishedPayloads.pollFirstEntry();
         } catch (HttpStatusException error) {
             LOG.debug("state publish rejected: HTTP {}", error.status);
-            if (error.status == 429 || error.status >= 500) publishOnJoin = true;
+            if (error.status == 429 || error.status >= 500) retryPublish(error.status);
         } catch (Throwable error) {
             LOG.debug("state publish failed: {}", error.toString());
-            publishOnJoin = true;
+            retryPublish(0);
+        } finally {
+            publishInFlight = false;
         }
     }
 
+    private void retryPublish(int status) {
+        nextPublishAllowedMs = System.currentTimeMillis()
+                + (status == 429 ? RATE_LIMITED_BACKOFF_MS : FAILURE_BACKOFF_MIN_MS);
+        publishLocalState();
+    }
+
     /** Returns false when nothing was sent, so the caller keeps the batch pending. */
-    private boolean query(List<UUID> playerUuids) {
+    private synchronized boolean query(List<UUID> playerUuids) {
         if (playerUuids.isEmpty() || !queryInFlight.compareAndSet(false, true)) return false;
         String apiBase = RemoteRulesService.getInstance().getApiBase();
         if (apiBase == null || apiBase.isBlank()) {
@@ -250,7 +264,7 @@ public final class CosmeticsSyncService {
                 ? playerUuids.subList(0, MAX_QUERY_PLAYERS)
                 : playerUuids);
         long startedAt = System.currentTimeMillis();
-        int epoch = cacheEpoch.get();
+        int epoch = cacheEpoch;
         nextQueryAllowedMs = startedAt + MIN_QUERY_INTERVAL_MS;
         io.execute(() -> {
             try {
@@ -261,9 +275,9 @@ public final class CosmeticsSyncService {
                 JsonArray sources = new JsonArray();
                 sources.add("phaze");
                 body.add("sources", sources);
-                JsonObject response = request("/api/cosmetics/query", body);
+                JsonObject response = request(apiBase, "/api/cosmetics/query", body);
                 JsonArray array = response.getAsJsonArray("states");
-                Set<UUID> returned = new HashSet<>();
+                Map<UUID, RemoteCosmetic> returned = new HashMap<>();
                 if (array != null) {
                     for (JsonElement element : array) {
                         if (!element.isJsonObject()) continue;
@@ -271,39 +285,20 @@ public final class CosmeticsSyncService {
                         String source = value.has("source") ? value.get("source").getAsString() : "phaze";
                         if (!"phaze".equals(source)) continue;
                         UUID uuid = UUID.fromString(value.get("playerUuid").getAsString());
-                        returned.add(uuid);
-                        putIfNewer(uuid, decode(
+                        returned.merge(uuid, decode(
                                 value.get("cosmetic").getAsString(),
                                 value.get("equipped").getAsBoolean(),
                                 value.get("updatedAt").getAsLong()
-                        ));
+                        ), (a, b) -> a.updatedAt > b.updatedAt ? a : b);
                     }
                 }
-                for (UUID uuid : requested) {
-                    if (!returned.contains(uuid)) {
-                        states.computeIfPresent(uuid, (ignored, current) ->
-                                current.receivedAt < startedAt ? null : current);
-                    }
-                }
-                if (cacheEpoch.get() == epoch) {
-                    long confirmed = System.currentTimeMillis();
-                    requested.forEach(uuid -> confirmedAt.put(uuid, confirmed));
-                }
-                failureBackoffMs = FAILURE_BACKOFF_MIN_MS;
+                applyRoster(epoch, startedAt, requested, returned);
             } catch (HttpStatusException error) {
                 LOG.debug("roster query rejected: HTTP {}", error.status);
-                if (error.status == 429) {
-                    nextQueryAllowedMs = System.currentTimeMillis() + RATE_LIMITED_BACKOFF_MS;
-                } else if (error.status >= 400 && error.status < 500) {
-                    // The same body would be rejected again; don't ask about these players.
-                    long confirmed = System.currentTimeMillis();
-                    requested.forEach(uuid -> confirmedAt.put(uuid, confirmed));
-                } else {
-                    backOff();
-                }
+                queryFailed(epoch, requested, error.status);
             } catch (Throwable error) {
                 LOG.debug("roster query failed: {}", error.toString());
-                backOff();
+                queryFailed(epoch, requested, 0);
             } finally {
                 queryInFlight.set(false);
             }
@@ -311,14 +306,39 @@ public final class CosmeticsSyncService {
         return true;
     }
 
-    private void backOff() {
+    private synchronized void applyRoster(int epoch, long startedAt, List<UUID> requested,
+                                          Map<UUID, RemoteCosmetic> returned) {
+        if (cacheEpoch != epoch) return;
+        cacheChanged = true;
+        long confirmed = System.currentTimeMillis();
+        for (UUID uuid : requested) {
+            RemoteCosmetic next = returned.get(uuid);
+            if (next != null) putIfNewer(uuid, next);
+            else states.computeIfPresent(uuid, (ignored, current) ->
+                    current.receivedAt < startedAt ? null : current);
+            confirmedAt.put(uuid, confirmed);
+        }
+        failureBackoffMs = FAILURE_BACKOFF_MIN_MS;
+    }
+
+    private synchronized void queryFailed(int epoch, List<UUID> requested, int status) {
+        if (cacheEpoch != epoch) return;
+        if (status == 429) {
+            nextQueryAllowedMs = System.currentTimeMillis() + RATE_LIMITED_BACKOFF_MS;
+            return;
+        }
+        if (status >= 400 && status < 500) {
+            cacheChanged = true;
+            long confirmed = System.currentTimeMillis();
+            requested.forEach(uuid -> confirmedAt.put(uuid, confirmed));
+            return;
+        }
         long delay = failureBackoffMs;
         failureBackoffMs = Math.min(FAILURE_BACKOFF_MAX_MS, delay * 2L);
         nextQueryAllowedMs = System.currentTimeMillis() + delay;
     }
 
-    private JsonObject request(String path, JsonObject body) throws Exception {
-        String base = RemoteRulesService.getInstance().getApiBase();
+    private JsonObject request(String base, String path, JsonObject body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection)
                 URI.create(base + path).toURL().openConnection();
         try {
@@ -381,11 +401,20 @@ public final class CosmeticsSyncService {
         return result;
     }
 
-    private void trimCache(List<UUID> loaded) {
-        if (confirmedAt.size() <= MAX_CACHED_PLAYERS && states.size() <= MAX_CACHED_PLAYERS) return;
+    private synchronized void trimCache(List<UUID> loaded) {
+        if (!cacheChanged) return;
+        cacheChanged = false;
+        if (confirmedAt.size() + states.size() <= MAX_CACHED_PLAYERS) return;
+        Set<UUID> cached = new HashSet<>(confirmedAt.keySet());
+        cached.addAll(states.keySet());
+        if (cached.size() <= MAX_CACHED_PLAYERS) return;
         Set<UUID> keep = new HashSet<>(loaded);
-        confirmedAt.keySet().retainAll(keep);
-        states.keySet().retainAll(keep);
+        cached.stream().sorted(Comparator.comparing((UUID uuid) -> keep.contains(uuid))
+                .thenComparingLong(uuid -> confirmedAt.getOrDefault(uuid, 0L)))
+                .limit(cached.size() - MAX_CACHED_PLAYERS).forEach(uuid -> {
+                    confirmedAt.remove(uuid);
+                    states.remove(uuid);
+                });
     }
 
     private void putIfNewer(UUID uuid, RemoteCosmetic next) {

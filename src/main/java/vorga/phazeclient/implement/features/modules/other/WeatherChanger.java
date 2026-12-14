@@ -43,6 +43,10 @@ public final class WeatherChanger extends Module {
         return isEnabled();
     }
 
+    public static float visualRain(float original) {
+        return INSTANCE.isWeatherOverrideActive() ? INSTANCE.getRainGradient() : original;
+    }
+
     public float getRainGradient() {
         if (!isEnabled() || weatherType.getSelected().equals("Clear")) {
             prevRainGradient = 0.0f;

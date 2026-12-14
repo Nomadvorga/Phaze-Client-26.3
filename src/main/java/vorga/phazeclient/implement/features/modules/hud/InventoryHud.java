@@ -5,7 +5,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
-import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
 /**
  * On-screen mini-inventory: paints the 27 main inventory slots from
@@ -33,7 +32,7 @@ public final class InventoryHud extends RectHudModule {
         // We let the user drag from the default top-left after the
         // first render, so the initial position is just a sane
         // starting point.
-        super("inventory_hud", "Inventory", 22.0F, 22.0F, 1.5F);
+        super("inventory_hud", "Inventory");
         // Hide every inherited RectHudModule setting that doesn't
         // apply to the slot grid - the Inventory HUD draws its own
         // backdrop matching the vanilla inventory look, so the
@@ -61,6 +60,8 @@ public final class InventoryHud extends RectHudModule {
         // upstream so we set one explicitly here.
         mainSection.setVisible(() -> false);
         colorSection.setVisible(() -> false);
+        settings().remove(otherSection);
+        settings().remove(cornerRounding);
 
         drawCounts.setFullWidth(true);
         setup(drawCounts);

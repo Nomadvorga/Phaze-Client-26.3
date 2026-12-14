@@ -15,7 +15,6 @@ public final class HudBackgroundGeometry {
     public final int strips, centerStart, centerEnd;
     private final float[] x0, x1, xProgress, inset, solidTop, solidBottom;
     private final boolean[] cap;
-    private Colors colors;
 
     private HudBackgroundGeometry(float width, float height, float radius, int strips, float antialias) {
         this.width = width;
@@ -77,21 +76,6 @@ public final class HudBackgroundGeometry {
     public float solidBottom(int strip) { return solidBottom[strip]; }
     public boolean isCap(int strip) { return cap[strip]; }
 
-    /** One cap-only palette per geometry; hover transitions do not allocate full-width color arrays. */
-    public Colors staticColors(int first, int second, int direction) {
-        if (colors == null || colors.first != first || colors.second != second || colors.direction != direction) {
-            colors = new Colors(this, first, second, direction);
-        }
-        return colors;
-    }
-
-    /** Number of cosine segments needed for <0.31 continuous ARGB-channel error over the center. */
-    public int horizontalCenterSegments() {
-        if (centerStart == centerEnd) return 0;
-        float span = (x1[centerEnd - 1] - x0[centerStart]) / width;
-        return Math.max(1, (int) Math.ceil(span * 64.0F));
-    }
-
     private static float capInset(float radius, float distance) {
         float dx = radius - distance;
         return radius - (float) Math.sqrt(Math.max(0.0F, radius * radius - dx * dx));
@@ -129,39 +113,5 @@ public final class HudBackgroundGeometry {
         public float x1(int strip) { return x1[strip]; }
         public float width(int strip) { return width[strip]; }
         public float inset(int strip) { return inset[strip]; }
-    }
-
-    public static final class Colors {
-        private final int first, second, direction;
-        private final int centerStart, centerEnd;
-        private final int[] top, bottom, exactTop, exactBottom;
-
-        private Colors(HudBackgroundGeometry geometry, int first, int second, int direction) {
-            this.first = first; this.second = second; this.direction = direction;
-            centerStart = geometry.centerStart; centerEnd = geometry.centerEnd;
-            int count = geometry.strips;
-            int capCount = count - (centerEnd - centerStart);
-            top = new int[capCount]; bottom = new int[capCount]; exactTop = new int[capCount]; exactBottom = new int[capCount];
-            for (int i = 0; i < count; i++) {
-                if (!geometry.isCap(i)) continue;
-                int index = capIndex(i);
-                float x = geometry.xProgress(i);
-                top[index] = HudBackgroundGeometryGradients.sample(first, second, direction, x, geometry.solidTop(i) / geometry.height, 0, false);
-                bottom[index] = HudBackgroundGeometryGradients.sample(first, second, direction, x, geometry.solidBottom(i) / geometry.height, 0, false);
-                exactTop[index] = HudBackgroundGeometryGradients.sample(first, second, direction, x, geometry.inset(i) / geometry.height, 0, false);
-                exactBottom[index] = HudBackgroundGeometryGradients.sample(first, second, direction, x, 1.0F - geometry.inset(i) / geometry.height, 0, false);
-            }
-        }
-
-        private int capIndex(int strip) {
-            if (strip < centerStart) return strip;
-            if (strip >= centerEnd) return strip - (centerEnd - centerStart);
-            throw new IllegalArgumentException("Straight-center colors are interpolated, not cached");
-        }
-
-        public int top(int strip) { return top[capIndex(strip)]; }
-        public int bottom(int strip) { return bottom[capIndex(strip)]; }
-        public int exactTop(int strip) { return exactTop[capIndex(strip)]; }
-        public int exactBottom(int strip) { return exactBottom[capIndex(strip)]; }
     }
 }

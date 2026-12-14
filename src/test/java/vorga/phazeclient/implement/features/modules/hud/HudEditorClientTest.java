@@ -96,6 +96,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
                 client.gui.hud.getChat().addClientSystemMessage(Component.literal("LIVE CHAT — never captured in the Phaze HUD texture"));
             });
             List<Target> targets = context.computeOnClient(client -> List.of(new Target(FpsHud.getInstance(), 0),
+                    new Target(PotionHud.getInstance(), 7),
                     new Target(ArmorHud.getInstance(), 29), new Target(Consumable.getInstance(), 22),
                     new Target(InventoryHud.getInstance(), 26), new Target(PaperDoll.getInstance(), 24)));
             for (int guiScale : new int[]{1, 2, 3}) for (Target target : targets) dragAndResize(context, mouse, target, guiScale);
@@ -130,7 +131,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
             }
         }
         System.out.println("HUD cached editor native integration PASSED: " + checks
-                + " checks; five input paths at GUI scale 1/2/3, independent background clocks and interruptions (no game FPS benchmark)");
+                + " checks; six widgets at GUI scale 1/2/3, independent background clocks and interruptions (no game FPS benchmark)");
     }
 
     private static void dragAndResize(ClientGameTestContext context, NativeMouseInput mouse, Target target, int guiScale) {
@@ -219,7 +220,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
     private static void backgroundBudgets(ClientGameTestContext context, NativeMouseInput mouse, Target target) {
         configure(context, target, 2);
         context.runOnClient(client -> {
-            CpsHud.getInstance().backgroundPreset.setSelected("Gradient");
+            CpsHud.getInstance().backgroundPreset.setSelected("Custom Color");
             CpsHud.getInstance().backgroundBlurRadius.setValue(4);
             HudOptimizer.getInstance().blurBackgroundFps.setValue(180);
             render(client, 3);
@@ -232,7 +233,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
         context.runOnClient(client -> {
             Frozen selected = Frozen.capture();
             check(clock(editedBuffer()).due(System.nanoTime()) == false && (int) field(HudAnimationRefreshClock.class, "fps", clock(editedBuffer())) == 30,
-                    "a static selection keeps 30 Hz beside a faster animated/blurred neighbour");
+                    "a static selection keeps 30 Hz beside a faster blurred neighbour");
             for (int frame = 0; frame < 5; frame++) {
                 clock(BatchedHudBuffer.INSTANCE).reset();
                 int parent = HudEditorProbe.batchCaptures;
@@ -253,26 +254,24 @@ public final class HudEditorClientTest implements FabricClientGameTest {
 
             CpsHud.getInstance().backgroundPreset.setSelected("Vanilla");
             CpsHud.getInstance().backgroundBlurRadius.setValue(0);
-            for (int blurFps : new int[]{30, 180, 360}) for (boolean gradient : new boolean[]{false, true}) for (boolean blur : new boolean[]{false, true}) {
+            for (int blurFps : new int[]{30, 180, 360}) for (boolean blur : new boolean[]{false, true}) {
                 HudOptimizer.getInstance().blurBackgroundFps.setValue(blurFps);
-                FpsHud.getInstance().backgroundPreset.setSelected(gradient ? "Gradient" : "Custom Color");
+                FpsHud.getInstance().backgroundPreset.setSelected("Custom Color");
                 FpsHud.getInstance().backgroundBlurRadius.setValue(blur ? 4 : 0);
                 clock(BatchedHudBuffer.INSTANCE).reset();
                 clock(editedBuffer()).reset();
                 render(client, 1);
-                int expected = HudRefreshPolicy.edited(30, gradient, blur, blurFps);
+                int expected = HudRefreshPolicy.edited(30, blur, blurFps);
                 check((int) field(HudAnimationRefreshClock.class, "fps", clock(editedBuffer())) == expected,
-                        "selected background respects configured blur/gradient cadence");
-                check(BatchedHudBuffer.INSTANCE.getTargetFps() == HudRefreshPolicy.batch(30, gradient || blur, blur, blurFps),
+                        "selected background respects configured blur cadence");
+                check(BatchedHudBuffer.INSTANCE.getTargetFps() == HudRefreshPolicy.batch(30, blur, blurFps),
                         "shared cache preserves the existing background budget");
                 Frozen frozen = Frozen.capture();
                 render(client, 12);
                 frozen.assertUnchanged();
             }
 
-            // Blur toggles must invalidate even when Gradient keeps the combined live-background flag true.
             HudOptimizer.getInstance().blurBackgroundFps.setValue(30);
-            FpsHud.getInstance().backgroundPreset.setSelected("Gradient");
             FpsHud.getInstance().backgroundBlurRadius.setValue(0);
             clock(BatchedHudBuffer.INSTANCE).reset();
             clock(editedBuffer()).reset();
@@ -281,7 +280,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
             FpsHud.getInstance().backgroundBlurRadius.setValue(4);
             render(client, 1);
             check(HudEditorProbe.childCaptures == frozen.counts().child() + 1 && transform() != frozen.transform(),
-                    "blur flip immediately repairs a selected animated gradient despite unchanged 120 Hz policy");
+                    "blur flip immediately repairs the selected background");
             check(HudEditorProbe.uncachedModels == 0, "PaperDoll has no separate unthrottled render path");
         });
         release(context, mouse, target, false);
@@ -402,7 +401,6 @@ public final class HudEditorClientTest implements FabricClientGameTest {
         hud.background.setValue(true);
         hud.backgroundPreset.setSelected("Custom Color");
         hud.backgroundBlurRadius.setValue(0);
-        hud.gradientSpeed.setValue(0.75F);
         hud.cornerRounding.setValue(4);
     }
 

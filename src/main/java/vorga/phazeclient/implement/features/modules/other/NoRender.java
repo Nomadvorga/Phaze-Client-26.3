@@ -130,6 +130,10 @@ public final class NoRender extends Module {
         return INSTANCE;
     }
 
+    public boolean shouldHidePrecipitation() {
+        return isEnabled() && (particles.isValue() || rain.isValue());
+    }
+
     @Override
     public String getDescription() {
         return "Render-pipeline tweaks: hide glowing, fire, particles, scoreboard, boss bar and rain";

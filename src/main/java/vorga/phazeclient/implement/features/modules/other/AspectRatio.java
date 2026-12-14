@@ -6,6 +6,8 @@ import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 
+import java.util.regex.Pattern;
+
 /**
  * Aspect Ratio override. Forces the world projection matrix to use a
  * custom width/height ratio instead of the actual window's, so the user
@@ -15,8 +17,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
  *
  * <p>Two operating modes selected by {@link #usePreset}:
  * <ul>
- *   <li>{@code usePreset = true} - {@link #preset} picks a named ratio
- *       ({@code 16:9}, {@code 5:4}, {@code 4:3}, {@code 21:9}). The
+ *   <li>{@code usePreset = true} - {@link #preset} picks a width:height ratio. The
  *       preset slider is hidden when this mode is off.</li>
  *   <li>{@code usePreset = false} - {@link #factor} is the raw aspect
  *       ratio applied directly. {@code 1.0} = perfect square, values
@@ -31,7 +32,11 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
  * call {@link #getRatio()} when those projections are set up.
  */
 public final class AspectRatio extends Module {
+    private static final Pattern PRESET_RATIO = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*:\\s*(\\d+(?:\\.\\d+)?)");
+    private static final float FALLBACK_RATIO = 16.0F / 9.0F;
     private static final AspectRatio INSTANCE = new AspectRatio();
+    private String cachedPreset;
+    private float cachedRatio = FALLBACK_RATIO;
 
     public final vorga.phazeclient.api.feature.module.setting.implement.SectionSetting generalSection =
             new vorga.phazeclient.api.feature.module.setting.implement.SectionSetting("General");
@@ -44,7 +49,7 @@ public final class AspectRatio extends Module {
     public final SelectSetting preset = new SelectSetting(
             "Aspect Preset",
             "Common cinematic / vanilla aspect ratios"
-    ).value("16:9", "5:4", "4:3", "21:9").selected("16:9");
+    ).value("4:3", "5:4", "1:1", "3:2", "16:10", "16:9", "21:9", "32:9").selected("16:9");
 
     public final ValueSetting factor = new ValueSetting(
             "Aspect Factor",
@@ -75,16 +80,23 @@ public final class AspectRatio extends Module {
      * preset string can never blank the world out.
      */
     public float getRatio() {
-        if (usePreset.isValue()) {
-            return switch (preset.getSelected()) {
-                case "16:9" -> 16.0F / 9.0F;
-                case "5:4" -> 5.0F / 4.0F;
-                case "4:3" -> 4.0F / 3.0F;
-                case "21:9" -> 21.0F / 9.0F;
-                default -> 16.0F / 9.0F;
-            };
+        if (!usePreset.isValue()) {
+            return factor.getValue();
         }
-        return factor.getValue();
+        String selected = preset.getSelected();
+        if (!java.util.Objects.equals(selected, cachedPreset)) {
+            cachedRatio = parsePresetRatio(selected);
+            cachedPreset = selected;
+        }
+        return cachedRatio;
+    }
+
+    private static float parsePresetRatio(String preset) {
+        if (preset == null) return FALLBACK_RATIO;
+        var matcher = PRESET_RATIO.matcher(preset);
+        if (!matcher.matches()) return FALLBACK_RATIO;
+        float ratio = Float.parseFloat(matcher.group(1)) / Float.parseFloat(matcher.group(2));
+        return Float.isFinite(ratio) && ratio > 0.0F ? ratio : FALLBACK_RATIO;
     }
 
     @Override

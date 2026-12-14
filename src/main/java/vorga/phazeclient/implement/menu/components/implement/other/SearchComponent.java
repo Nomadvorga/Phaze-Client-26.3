@@ -51,8 +51,9 @@ public class SearchComponent extends AbstractComponent {
     private static final Identifier SEARCH_ICON = Identifier.withDefaultNamespace("textures/search_lunar.png");
     // Text is deliberately closer to the search icon. Keep the clip inset
     // slightly wider than the text inset so the first glyph is never cut.
-    private static final float INPUT_TEXT_X_OFFSET = 12.0F;
-    private static final float INPUT_SCISSOR_X_OFFSET = 7.0F;
+    private static final float ICON_PADDING = 4.0F;
+    private static final float INPUT_TEXT_X_OFFSET = ICON_SIZE + 2 * ICON_PADDING;
+    private static final float INPUT_SCISSOR_X_OFFSET = INPUT_TEXT_X_OFFSET;
     private static final float INPUT_SCISSOR_RIGHT_INSET = 2.0F;
     private static final float SELECTION_X_OFFSET = 0.0F;
     private static final float SELECTION_EXPANSION = 1.5F;
@@ -139,17 +140,8 @@ public class SearchComponent extends AbstractComponent {
         rectangle.render(ShapeProperties.create(matrix, x, y, width, height)
                 .round(2).thickness(3.0F).softness(1).outlineColor(applyGlobalAlpha(outlineColor)).color(0).build());
 
-        float iconX;
+        float iconX = x + ICON_PADDING;
         float iconY = y + (height - ICON_SIZE) / 2;
-
-        if (animatedWidth < EXPANDED_WIDTH - 1) {
-            float progress = (animatedWidth - COLLAPSED_WIDTH) / (EXPANDED_WIDTH - COLLAPSED_WIDTH);
-            float collapsedIconX = x + 4;
-            float expandedIconX = x + 4;
-            iconX = Mth.lerp(progress, collapsedIconX, expandedIconX);
-        } else {
-            iconX = x + 4;
-        }
 
         UiMsdfIconAtlas.renderIcon(context, SEARCH_ICON, iconX, iconY, ICON_SIZE, ICON_SIZE,
                 applyGlobalAlpha(iconColor), true);

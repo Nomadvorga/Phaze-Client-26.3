@@ -14,6 +14,11 @@ import vorga.phazeclient.implement.features.modules.other.CustomFog;
  */
 @Mixin(SkyRenderer.class)
 public class SkyRendererCustomFogMixin {
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "extractRenderState", require = 1,
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;getRainLevel(F)F"))
+    private float phaze$skyRain(float original) {
+        return vorga.phazeclient.implement.features.modules.other.WeatherChanger.visualRain(original);
+    }
 
     @ModifyArg(
             method = {"renderSkyDisc", "renderDarkDisc"},

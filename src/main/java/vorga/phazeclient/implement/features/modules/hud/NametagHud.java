@@ -33,6 +33,9 @@ public final class NametagHud extends RectHudModule {
 
     private NametagHud() {
         super("nametag_hud", "Nametag", 22.0f, 408.0f, 1.0f);
+        settings().remove(showBrackets);
+        settings().remove(cornerRounding);
+        settings().remove(otherSection);
         // Nametag-specific override of the parent's 40% default. The
         // slider here means "fraction of CUSTOM_PRESET_MAX_ALPHA" so 100
         // is the natural starting point - users get nametag backgrounds

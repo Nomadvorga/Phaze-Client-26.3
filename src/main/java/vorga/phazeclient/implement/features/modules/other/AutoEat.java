@@ -3,11 +3,11 @@ package vorga.phazeclient.implement.features.modules.other;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
@@ -18,6 +18,9 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 public final class AutoEat extends Module {
     private static final AutoEat INSTANCE = new AutoEat();
     private static final long FEED_COMMAND_COOLDOWN_MS = 2000L;
+    private static final long USE_RETRY_DELAY_MS = 250L;
+    private static final long EAT_TIMEOUT_MS = 10000L;
+    private static final long NEXT_BITE_DELAY_MS = 500L;
 
     public final SectionSetting generalSection = new SectionSetting("General");
     public final BooleanSetting useCommand = new BooleanSetting(
@@ -29,9 +32,18 @@ public final class AutoEat extends Module {
             "Auto-eat when the food bar drops to this value (out of 20)"
     ).range(1, 19).setValue(17);
 
-    private boolean eating = false;
-    private int previousSlot = -1;
-    private long lastCommandMs = 0L;
+    private boolean eating;
+    private boolean startedUsingItem;
+    private Inventory activeInventory;
+    private int activeHotbarSlot = -1;
+    private int sourceScreenSlot = -1;
+    private Item foodItem;
+    private int foodCountBefore;
+    private int hungerBefore;
+    private long eatStartedMs;
+    private long nextUseAttemptMs;
+    private long nextBiteMs;
+    private long lastCommandMs;
 
     private AutoEat() {
         super("auto_eat", "Auto Eat", ModuleCategory.UTILITIES);
@@ -61,46 +73,32 @@ public final class AutoEat extends Module {
         return 21.0F;
     }
 
-    /**
-     * Returns true while a physical-eating cycle is currently in progress.
-     * The {@link vorga.phazeclient.mixins.ClientPlayerInteractionManagerMixin}
-     * uses this to suppress vanilla's automatic {@code stopUsingItem} call
-     * that would otherwise fire every tick because the use-key isn't held.
-     */
     public boolean isAutoEating() {
         return isEnabled() && eating;
     }
 
     @Override
     public void deactivate() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc != null) {
-            finishEating(mc);
+        if (eating) {
+            finishEating(Minecraft.getInstance(), true);
         }
     }
 
     private void tick(Minecraft mc) {
-        if (mc == null || mc.player == null || mc.gameMode == null) {
-            if (eating && mc != null) {
-                finishEating(mc);
+        if (activeInventory != null && !eating) {
+            restoreItems(mc);
+            if (activeInventory != null) {
+                return;
             }
-            return;
         }
-
-        if (!isEnabled()) {
+        if (!isEnabled() || mc == null || mc.player == null || mc.gameMode == null) {
             if (eating) {
-                finishEating(mc);
+                finishEating(mc, true);
             }
             return;
         }
 
-        // Block any user-visible activity while a screen is open: vanilla
-        // GUIs (inventory, chest, ESC menu, advancements...), the chat
-        // screen, and our own ClickGui all populate mc.currentScreen, so
-        // a single null-check covers them. We still let an in-flight
-        // physical bite tick to its natural completion below - the bite
-        // is server-tick driven and would resolve weirdly if we cancelled
-        // it mid-use just because the user opened their inventory.
+        // Screens block new bites and commands, but an active bite can finish.
         boolean screenOpen = mc.gui.screen() != null;
 
         int hunger = mc.player.getFoodData().getFoodLevel();
@@ -108,14 +106,14 @@ public final class AutoEat extends Module {
 
         if (useCommand.isValue()) {
             if (eating) {
-                finishEating(mc);
+                finishEating(mc, true);
             }
             if (screenOpen) {
                 return;
             }
             if (hunger <= threshold && mc.getConnection() != null) {
                 long now = System.currentTimeMillis();
-                if (now - lastCommandMs > FEED_COMMAND_COOLDOWN_MS) {
+                if (now - lastCommandMs >= FEED_COMMAND_COOLDOWN_MS) {
                     mc.getConnection().sendCommand("feed");
                     lastCommandMs = now;
                 }
@@ -123,69 +121,89 @@ public final class AutoEat extends Module {
             return;
         }
 
-        // Physical eating mode.
         if (eating) {
-            if (mc.player.isUsingItem()) {
-                // Still eating - the ClientPlayerInteractionManager mixin
-                // suppresses vanilla's stopUsingItem call so the use ticks
-                // through to natural completion.
-                return;
-            }
-            // Vanilla finished using the item (Item.finishUsing fired).
-            finishEating(mc);
+            tickEating(mc, hunger);
+        } else if (!screenOpen && hunger <= threshold && System.currentTimeMillis() >= nextBiteMs) {
+            startEating(mc, hunger);
+        }
+    }
+
+    private void startEating(Minecraft mc, int hunger) {
+        Inventory inventory = mc.player.getInventory();
+        int selected = inventory.getSelectedSlot();
+        if (selected < 0 || selected > 8 || mc.player.containerMenu != mc.player.inventoryMenu) {
             return;
         }
-
-        // Don't START a new bite while any screen is open - the user is
-        // interacting with a GUI, chat, ESC menu, or our ClickGui and
-        // wouldn't expect a hotbar-slot swap + interactItem behind the
-        // back of whatever they're doing.
-        if (screenOpen) {
-            return;
-        }
-
-        if (hunger > threshold) {
-            return;
-        }
-
-        int foodSlot = findFoodInHotbar(mc.player);
+        int foodSlot = findFoodInInventory(inventory, selected);
         if (foodSlot < 0) {
             return;
         }
-
-        Inventory inventory = mc.player.getInventory();
-        previousSlot = inventory.getSelectedSlot();
-        selectHotbarSlot(mc, foodSlot);
-        InteractionResult result = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
-        if (result.consumesAction()) {
-            eating = true;
-        } else {
-            // Item couldn't be used - swap back immediately.
-            selectHotbarSlot(mc, previousSlot);
-            previousSlot = -1;
+        activeInventory = inventory;
+        activeHotbarSlot = selected;
+        if (foodSlot != selected) {
+            sourceScreenSlot = foodSlot < 9 ? 36 + foodSlot : foodSlot;
+            swapItems(mc);
         }
-    }
-
-    /**
-     * Switches the player's currently held hotbar slot and syncs the change
-     * to the server, mirroring how vanilla updates the slot when the user
-     * scrolls or presses a number key.
-     */
-    private void selectHotbarSlot(Minecraft mc, int slot) {
-        if (mc == null || mc.player == null) {
+        ItemStack held = inventory.getItem(selected);
+        if (!isFood(held)) {
+            swapItems(mc);
+            resetState();
             return;
         }
-        mc.player.getInventory().setSelectedSlot(slot);
-        if (mc.getConnection() != null) {
-            mc.getConnection().send(new ServerboundSetCarriedItemPacket(slot));
+        foodItem = held.getItem();
+        foodCountBefore = held.getCount();
+        hungerBefore = hunger;
+        eatStartedMs = System.currentTimeMillis();
+        nextUseAttemptMs = eatStartedMs + 50L;
+        eating = true;
+    }
+
+    private void tickEating(Minecraft mc, int hunger) {
+        long now = System.currentTimeMillis();
+        Inventory inventory = mc.player.getInventory();
+        if (inventory != activeInventory || inventory.getSelectedSlot() != activeHotbarSlot) {
+            finishEating(mc, true);
+            return;
+        }
+        ItemStack held = inventory.getItem(activeHotbarSlot);
+        if (hunger > hungerBefore || held.isEmpty() || held.getItem() != foodItem
+                || held.getCount() < foodCountBefore) {
+            finishEating(mc, false);
+            return;
+        }
+        if (!isFood(held) || now - eatStartedMs >= EAT_TIMEOUT_MS) {
+            finishEating(mc, true);
+            return;
+        }
+
+        mc.options.keyUse.setDown(true);
+        if (mc.player.isUsingItem()) {
+            startedUsingItem = true;
+        } else if (startedUsingItem) {
+            startedUsingItem = false;
+            nextUseAttemptMs = now + USE_RETRY_DELAY_MS;
+        } else if (now >= nextUseAttemptMs) {
+            InteractionResult result = mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
+            startedUsingItem = result.consumesAction() && mc.player.isUsingItem();
+            nextUseAttemptMs = now + USE_RETRY_DELAY_MS;
         }
     }
 
-    private int findFoodInHotbar(Player player) {
-        Inventory inventory = player.getInventory();
-        for (int i = 0; i < 9; i++) {
-            ItemStack stack = inventory.getItem(i);
-            if (isFood(stack)) {
+    private void swapItems(Minecraft mc) {
+        if (sourceScreenSlot < 0 || sourceScreenSlot >= mc.player.inventoryMenu.slots.size()
+                || mc.player.containerMenu != mc.player.inventoryMenu) {
+            return;
+        }
+        mc.gameMode.handleContainerInput(mc.player.inventoryMenu.containerId, sourceScreenSlot,
+                activeHotbarSlot, ContainerInput.SWAP, mc.player);
+    }
+
+    private int findFoodInInventory(Inventory inventory, int selected) {
+        if (isFood(inventory.getItem(selected))) {
+            return selected;
+        }
+        for (int i = 0; i < 36; i++) {
+            if (i != selected && isFood(inventory.getItem(i))) {
                 return i;
             }
         }
@@ -199,12 +217,36 @@ public final class AutoEat extends Module {
         return stack.has(DataComponents.FOOD);
     }
 
-    private void finishEating(Minecraft mc) {
-        boolean wasEating = eating;
+    private void finishEating(Minecraft mc, boolean cancelled) {
+        // Allow explicit cancellation through ClientPlayerInteractionManagerMixin.
         eating = false;
-        if (wasEating && previousSlot >= 0 && mc != null && mc.player != null) {
-            selectHotbarSlot(mc, previousSlot);
+        if (mc != null && mc.options != null) {
+            mc.options.keyUse.setDown(false);
         }
-        previousSlot = -1;
+        if (cancelled && mc != null && mc.player != null && mc.gameMode != null
+                && mc.player.getInventory() == activeInventory && mc.player.isUsingItem()) {
+            mc.gameMode.releaseUsingItem(mc.player);
+        }
+        restoreItems(mc);
+        nextBiteMs = System.currentTimeMillis() + NEXT_BITE_DELAY_MS;
+    }
+
+    private void restoreItems(Minecraft mc) {
+        if (sourceScreenSlot >= 0 && mc != null && mc.player != null && mc.player.getInventory() == activeInventory) {
+            // Player menu slot IDs are invalid in a chest or other container.
+            if (mc.gameMode == null || mc.player.containerMenu != mc.player.inventoryMenu) {
+                return;
+            }
+            swapItems(mc);
+        }
+        resetState();
+    }
+
+    private void resetState() {
+        activeInventory = null;
+        startedUsingItem = false;
+        activeHotbarSlot = -1;
+        sourceScreenSlot = -1;
+        foodItem = null;
     }
 }

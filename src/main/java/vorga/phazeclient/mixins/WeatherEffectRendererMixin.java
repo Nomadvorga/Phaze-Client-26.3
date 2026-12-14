@@ -11,14 +11,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.other.NoRender;
 import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 
-/** NoRender rain and WeatherChanger "Clear": no rain or snow columns are extracted for the frame. */
+/** Suppress rain and snow columns for NoRender Particles, Rain or WeatherChanger Clear. */
 @Mixin(WeatherEffectRenderer.class)
 public abstract class WeatherEffectRendererMixin {
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
     private void phaze$cancelWeatherIfClear(ClientLevel level, float partialTicks, Vec3 cameraPos, WeatherRenderState renderState,
                                             CallbackInfo ci) {
         NoRender noRender = NoRender.getInstance();
-        boolean hide = noRender != null && noRender.isEnabled() && noRender.rain.isValue();
+        boolean hide = noRender != null && noRender.shouldHidePrecipitation();
         if (!hide) {
             WeatherChanger weatherChanger = WeatherChanger.getInstance();
             hide = weatherChanger.isWeatherOverrideActive() && weatherChanger.weatherType.getSelected().equals("Clear");

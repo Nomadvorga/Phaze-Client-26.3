@@ -33,9 +33,8 @@ public final class HudRenderSafetyChecks {
             RuntimeException injected = new RuntimeException("injected " + mode);
             try {
                 state.run(mode, () -> {
-                    check(state.isBatchPass() == (mode == HudPassState.Mode.CAPTURE || mode == HudPassState.Mode.GRADIENT), "batch mode");
+                    check(state.isBatchPass() == (mode == HudPassState.Mode.CAPTURE), "batch mode");
                     check(state.includesBlur() == (mode == HudPassState.Mode.CAPTURE), "capture contains static blur HUDs");
-                    check(state.isGradientPass() == (mode == HudPassState.Mode.GRADIENT), "live gradient mode");
                     check(state.isLogicOnlyPass() == (mode == HudPassState.Mode.LOGIC), "logic-only mode");
                     throw injected;
                 });
@@ -43,12 +42,12 @@ public final class HudRenderSafetyChecks {
             } catch (RuntimeException e) {
                 check(e == injected, "preserves render exception");
             }
-            check(!state.isBatchPass() && !state.isGradientPass() && !state.isLogicOnlyPass(), "failure restores direct mode");
+            check(!state.isBatchPass() && !state.isLogicOnlyPass(), "failure restores direct mode");
         }
         state.run(HudPassState.Mode.CAPTURE, () -> {
-            try { state.run(HudPassState.Mode.GRADIENT, () -> { throw new IllegalArgumentException(); }); }
+            try { state.run(HudPassState.Mode.LOGIC, () -> { throw new IllegalArgumentException(); }); }
             catch (IllegalArgumentException ignored) {}
-            check(state.isBatchPass() && state.includesBlur() && !state.isGradientPass(), "nested failure restores parent capture");
+            check(state.isBatchPass() && state.includesBlur(), "nested failure restores parent capture");
         });
     }
 
@@ -72,7 +71,7 @@ public final class HudRenderSafetyChecks {
         check(index(fallback, "capture") < index(fallback, "endCachedFrame"), "state boundary precedes cached frame cleanup");
         check(hasFinally(fallback), "fallback always unwinds state and cached blur flags");
         check(calls(fallback).stream().anyMatch(c -> c.name.equals("endCachedFrame")), "cached blur frame ends even on render failure");
-        check(Stream.of(mixin, renderer).flatMap(c -> c.fields.stream()).noneMatch(f -> List.of("inBatchPass", "inGradientPass", "batchIncludesBlur", "inLogicOnlyPass").contains(f.name)), "no unscoped global pass booleans");
+        check(Stream.of(mixin, renderer).flatMap(c -> c.fields.stream()).noneMatch(f -> List.of("inBatchPass", "batchIncludesBlur", "inLogicOnlyPass").contains(f.name)), "no unscoped global pass booleans");
         MethodNode state = method(read(HUD + "Render2DState"), "join");
         check(calls(state).stream().noneMatch(c -> c.name.startsWith("glGet")), "joining a managed pass never queries GL");
         for (String name : List.of(SHAPE + "implement/Rectangle", SHAPE + "batched/BatchedRectangle")) {

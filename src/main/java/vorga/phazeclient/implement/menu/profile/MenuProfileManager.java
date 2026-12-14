@@ -13,6 +13,7 @@ import vorga.phazeclient.core.Main;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
 import vorga.phazeclient.implement.features.modules.hud.BossBarHud;
+import vorga.phazeclient.implement.features.modules.hud.ScoreboardHud;
 import vorga.phazeclient.implement.features.modules.hud.RectHudModule;
 
 import java.io.IOException;
@@ -326,6 +327,10 @@ public final class MenuProfileManager implements QuickImports {
                     float savedScale = moduleData.get("hud_scale").getAsFloat();
                     rectHudModule.setHudScale(savedScale);
                 }
+                if (rectHudModule instanceof ScoreboardHud sidebar) {
+                    sidebar.restorePositionMode(moduleData.has("hud_auto_position")
+                            ? moduleData.get("hud_auto_position").getAsBoolean() : null);
+                }
                 if (rectHudModule instanceof BossBarHud bossBar && moduleData.has("hud_auto_position")
                         && moduleData.get("hud_auto_position").getAsBoolean()) {
                     bossBar.resetAutomaticPosition();
@@ -382,6 +387,9 @@ public final class MenuProfileManager implements QuickImports {
                 moduleData.addProperty("hud_ref_w", rectHudModule.getHudRefWidth());
                 moduleData.addProperty("hud_ref_h", rectHudModule.getHudRefHeight());
                 moduleData.addProperty("hud_scale", rectHudModule.getHudScale());
+                if (rectHudModule instanceof ScoreboardHud sidebar) {
+                    moduleData.addProperty("hud_auto_position", !sidebar.isPositionInitialized());
+                }
                 if (rectHudModule instanceof BossBarHud bossBar) {
                     moduleData.addProperty("hud_auto_position", bossBar.isHudPositionAutomatic());
                 }

@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.network.chat.Component;
+import vorga.phazeclient.base.util.PhazeBadgeUtil;
 import org.joml.Matrix3x2f;
 
 public final class TabSmoothScrollClientTest {
@@ -17,6 +18,10 @@ public final class TabSmoothScrollClientTest {
 
     public static void run(Minecraft mc) {
         check(mc.isSameThread() && mc.level != null && mc.player != null, "Requires client thread in world");
+        for (boolean code : new boolean[]{false, true}) {
+            var badge = PhazeBadgeUtil.withWorldBadge(Component.empty(), code);
+            check(mc.font.width(badge) == 8, "Missing world badge glyph, code=" + code + " width=" + mc.font.width(badge));
+        }
         Animations a = Animations.getInstance();
         boolean fade = a.tabFade.isValue();
         boolean enabled = a.isEnabled(), tab = a.tabSlide.isValue(), smooth = a.listSmoothScroll.isValue();

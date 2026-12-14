@@ -49,6 +49,7 @@ public class PackDisplayHud extends RectHudModule {
     private Component cachedNameText = Component.literal("Default");
     private Component cachedDescriptionText = Component.empty();
     private List<Component> cachedDescriptionLines = List.of();
+    private int[] cachedLineWidths = new int[0];
     private Identifier cachedIcon;
     private Identifier ownedIcon;
     private int cachedIconWidth = 16;
@@ -141,8 +142,10 @@ public class PackDisplayHud extends RectHudModule {
             cachedDescriptionLines = splitDescription(topDescriptionText);
             cachedTextWidth = client.font.width(cachedNameText);
             cachedDescriptionWidth = 0;
-            for (Component line : cachedDescriptionLines) {
-                cachedDescriptionWidth = Math.max(cachedDescriptionWidth, client.font.width(line));
+            cachedLineWidths = new int[cachedDescriptionLines.size()];
+            for (int i = 0; i < cachedLineWidths.length; i++) {
+                cachedLineWidths[i] = client.font.width(cachedDescriptionLines.get(i));
+                cachedDescriptionWidth = Math.max(cachedDescriptionWidth, cachedLineWidths[i]);
             }
             invalidateHud();
         }
@@ -208,7 +211,12 @@ public class PackDisplayHud extends RectHudModule {
         return (displayPackIcon.isValue() ? ICON_SIZE : 0) + TEXT_PADDING;
     }
 
-    /** Name and description share the same left edge, with padding beside the icon. */
+    public int getLineX(float panelWidth, int line) {
+        if (displayPackIcon.isValue()) return Math.round(getTextStartX());
+        int width = line < 0 ? cachedTextWidth : cachedLineWidths[line];
+        return Math.round((panelWidth - width) * 0.5f);
+    }
+
     public float getPanelBaseWidth(Minecraft client) {
         updatePackName(client);
         int width = hasDescription(client) ? Math.max(cachedTextWidth, cachedDescriptionWidth) : cachedTextWidth;

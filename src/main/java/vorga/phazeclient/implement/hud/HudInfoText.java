@@ -136,8 +136,12 @@ final class HudInfoText {
         };
     }
 
+    static boolean usesBrackets(RectHudModule module) {
+        return module != null && !module.background.isValue() && module.showBrackets.isValue();
+    }
+
     static String wrapTextWithBrackets(String text, RectHudModule module) {
-        if (module != null && !module.background.isValue() && module.showBrackets.isValue()) {
+        if (usesBrackets(module)) {
             return "[" + text + "]";
         }
         return text;

@@ -162,8 +162,8 @@ public final class MenuFrameCacheChecks {
             check(calls(method(menu, input)).getFirst().equals("invalidateFrame"), "every input invalidates before early returns: " + input);
         }
         List<String> cacheable = calls(method(menu, "isFrameCacheable"));
-        check(cacheable.contains("getWindows") && cacheable.stream().filter("isOpen"::equals).count() == 2
-                        && cacheable.contains("nanoTime"), "windows and modal fades bypass caching");
+        check(cacheable.containsAll(List.of("getWindows", "shouldRender", "isOpen", "nanoTime")),
+                "windows, config sharing and waypoint editor fades bypass caching");
         check(calls(method(menu, "prewarmCategory")).containsAll(List.of("extractRenderState", "nextStratum")),
                 "category warmup still extracts a separate stratum");
         List<String> removed = calls(method(menu, "removed"));

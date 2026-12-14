@@ -8,8 +8,6 @@ public final class HudRoundedContour {
     public final int capSegments;
     // Left cap, straight centre, right cap. Each boundary stores inner/outer top/bottom.
     private final float[] ix, ox, iy, oy;
-    private int[] palette;
-    private int firstColor, secondColor, colorDirection;
 
     private HudRoundedContour(float width, float height, float radius, float scaleX, float scaleY) {
         this.width = width; this.height = height; this.radius = radius;
@@ -59,17 +57,6 @@ public final class HudRoundedContour {
     }
 
     public int points() { return ix.length; }
-    public int[] colors(int first, int second, int direction) {
-        if (palette == null || firstColor != first || secondColor != second || colorDirection != direction) {
-            if (palette == null) palette = new int[points() * 2];
-            firstColor = first; secondColor = second; colorDirection = direction;
-            for (int i = 0; i < points(); i++) {
-                palette[i * 2] = HudBackgroundGeometryGradients.sample(first, second, direction, ix[i] / width, iy[i] / height, 0, false);
-                palette[i * 2 + 1] = HudBackgroundGeometryGradients.sample(first, second, direction, ix[i] / width, 1 - iy[i] / height, 0, false);
-            }
-        }
-        return palette;
-    }
     public float innerX(int i) { return ix[i]; }
     public float outerX(int i) { return ox[i]; }
     public float innerY(int i) { return iy[i]; }

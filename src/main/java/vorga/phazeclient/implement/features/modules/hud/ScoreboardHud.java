@@ -1,8 +1,6 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
-import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
 public final class ScoreboardHud extends RectHudModule {
     private static final ScoreboardHud INSTANCE = new ScoreboardHud();
@@ -25,6 +23,7 @@ public final class ScoreboardHud extends RectHudModule {
     private ScoreboardHud() {
         // Default position: right side, vertically centered
         super("scoreboard_hud", "Scoreboard", 0.0f, 0.0f, 1.0f);
+        settings().remove(showBrackets);
         showTitle.setFullWidth(true);
         setup(showTitle);
     }
@@ -33,8 +32,22 @@ public final class ScoreboardHud extends RectHudModule {
         return positionInitialized;
     }
 
-    public void setPositionInitialized(boolean positionInitialized) {
-        this.positionInitialized = positionInitialized;
+    public void restorePositionMode(Boolean automatic) {
+        // Old profiles saved the unplaced sidebar as (0, 0).
+        positionInitialized = automatic == null ? getHudX() != 0 || getHudY() != 0 : !automatic;
+    }
+
+    public void layoutSidebar(float width, int rows, int guiHeight, float screenWidth, float guiScale) {
+        if (positionInitialized) return;
+        float scale = getRenderHudScale();
+        int rowHeight = rows * 9;
+        int inset = showTitle.isValue() ? 10 : 1;
+        super.setHudX(Math.max(0, screenWidth - guiScale - width * scale));
+        super.setHudY(Math.max(0, (guiHeight / 2) * guiScale - (rowHeight - rowHeight / 3 + inset) * scale));
+    }
+
+    public void retainAutomaticPosition() {
+        positionInitialized = false;
     }
 
     @Override
@@ -64,6 +77,12 @@ public final class ScoreboardHud extends RectHudModule {
     @Override
     public void setHudYRatio(float ratio) {
         super.setHudYRatio(ratio);
+        this.positionInitialized = true;
+    }
+
+    @Override
+    public void setHudPositionRatio(float xRatio, float yRatio) {
+        super.setHudPositionRatio(xRatio, yRatio);
         this.positionInitialized = true;
     }
 

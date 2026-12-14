@@ -21,6 +21,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
 import vorga.phazeclient.implement.features.modules.hud.BossBarHud;
+import vorga.phazeclient.implement.features.modules.hud.ScoreboardHud;
 import vorga.phazeclient.implement.features.modules.hud.RectHudModule;
 import vorga.phazeclient.implement.menu.MenuUiSettings;
 
@@ -464,6 +465,9 @@ public final class ConfigManager {
                 moduleData.addProperty("hud_scale", rectHudModule.getHudScale());
                 moduleData.addProperty("hud_layout_w", rectHudModule.getHudLayoutWidth());
                 moduleData.addProperty("hud_layout_h", rectHudModule.getHudLayoutHeight());
+                if (rectHudModule instanceof ScoreboardHud sidebar) {
+                    moduleData.addProperty("hud_auto_position", !sidebar.isPositionInitialized());
+                }
                 if (rectHudModule instanceof BossBarHud bossBar) {
                     moduleData.addProperty("hud_auto_position", bossBar.isHudPositionAutomatic());
                 }
@@ -1035,6 +1039,10 @@ public final class ConfigManager {
                 }
                 if (moduleData.has("hud_scale")) {
                     rectHudModule.setHudScale(moduleData.get("hud_scale").getAsFloat());
+                }
+                if (rectHudModule instanceof ScoreboardHud sidebar) {
+                    sidebar.restorePositionMode(moduleData.has("hud_auto_position")
+                            ? moduleData.get("hud_auto_position").getAsBoolean() : null);
                 }
                 if (rectHudModule instanceof BossBarHud bossBar && moduleData.has("hud_auto_position")
                         && moduleData.get("hud_auto_position").getAsBoolean()) {

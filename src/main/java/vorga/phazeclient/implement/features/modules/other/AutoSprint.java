@@ -30,15 +30,7 @@ public final class AutoSprint extends Module {
             return;
         }
 
-        if (!isEnabled()) {
-            // Release the sprint key whenever the module is off so we don't
-            // hold sprint after toggling.
-            client.options.keySprint.setDown(false);
-            return;
-        }
-
-        // Hold sprint key down while enabled.
-        client.options.keySprint.setDown(true);
+        if (!isEnabled()) return;
 
         // Mirror upstream conditions: only auto-sprint when actually moving
         // forward, not sneaking / using an item, and with enough hunger.

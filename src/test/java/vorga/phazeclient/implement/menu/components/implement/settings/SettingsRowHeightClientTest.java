@@ -49,6 +49,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
                 WindowManager.INSTANCE.clear();
                 MenuScreen.INSTANCE.openGui();
             });
+            checkEmptySection(context);
             open(context, fixture.controls);
             context.runOnClient(client -> {
                 checkFractionalDetailLayout();
@@ -66,6 +67,8 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
                 check(fixture.text.getText().equals("seed"), "text reset updates the committed setting");
             });
 
+            open(context, fixture.completions);
+            context.runOnClient(client -> checkCompletion(fixture.template));
             open(context, fixture.popups);
             context.runOnClient(client -> checkFractionalDetailLayout());
             checkGroup(context, fixture.openGroup, true);
@@ -104,6 +107,28 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             context.getInput().setCursorPos(saved.mouseX(), saved.mouseY());
         }
         System.out.println("Uniform 23.5-pixel setting row client checks PASSED");
+    }
+
+    private static void checkEmptySection(ClientGameTestContext context) {
+        var module = new Module("SectionVisibilityFixture", ModuleCategory.OTHER, false);
+        var background = new BooleanSetting("Background", "").setValue(true);
+        var rounding = new ValueSetting("Corner Rounding", "").range(0, 10).visible(background::isValue);
+        var next = new SectionSetting("Nametag");
+        background.setFullWidth(true);
+        rounding.setFullWidth(true);
+        module.setup(background, new SectionSetting("Other"), rounding, next, new BooleanSetting("Shadow", ""));
+        context.runOnClient(client -> MenuScreen.INSTANCE.openModuleDetail(module));
+        context.waitTicks(8);
+        float expanded = context.computeOnClient(client -> component(next).y - component(background).y);
+        context.runOnClient(client -> background.setValue(false));
+        context.waitTicks(4);
+        context.runOnClient(client -> {
+            float collapsed = component(next).y - component(background).y;
+            check(expanded - collapsed > AbstractSettingComponent.ROW_HEIGHT + 12, "empty Other section collapses with its last row");
+            background.setValue(true);
+        });
+        context.waitTicks(4);
+        context.runOnClient(client -> near(component(next).y - component(background).y, expanded, "Other section returns with background"));
     }
 
     private static void open(ClientGameTestContext context, Module module) {
@@ -166,6 +191,33 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         row.charTyped('x', 0);
         row.keyPressed(KeyCodes.KEY_ENTER, 0, 0);
         check(setting.getText().equals("seed42"), "Enter ends input focus");
+    }
+
+    private static void checkCompletion(TextSetting setting) {
+        TextComponent row = (TextComponent) component(setting);
+        double x = number(row, "rectX") + number(row, "rectWidth") - 2;
+        double y = centerY(row);
+        check(row.mouseClicked(x, y, 0), "template accepts focus");
+        row.mouseReleased(x, y, 0);
+        var detail = MenuScreen.INSTANCE.getModuleDetailComponent();
+        detail.charTyped('{', 0);
+        check(setting.getText().equals("{"), "template edits persist immediately");
+        detail.keyPressed(KeyCodes.KEY_TAB, 0, 0);
+        check(setting.getText().equals("{a}"), "Tab completes a variable");
+        detail.keyPressed(KeyCodes.KEY_LEFT_SHIFT, 0, KeyCodes.MOD_SHIFT);
+        detail.keyPressed(KeyCodes.KEY_TAB, 0, KeyCodes.MOD_SHIFT);
+        check(setting.getText().equals("{c}"), "Shift+Tab wraps backwards");
+        check(detail.keyPressed(KeyCodes.KEY_ESCAPE, 0, 0) && !row.isTyping() && detail.isOpen(),
+                "Escape releases the template before the detail view");
+        check(!detail.keyPressed(KeyCodes.KEY_ESCAPE, 0, 0), "second Escape reaches the menu");
+        row.mouseClicked(x, y, 0);
+        row.mouseReleased(x, y, 0);
+        row.mouseClicked(x, y, 0);
+        row.mouseReleased(x, y, 0);
+        detail.charTyped('z', 0);
+        check(setting.getText().equals("z"), "typing replaces a full-length selection");
+        detail.mouseClicked(-1, -1, 0);
+        check(!row.isTyping(), "outside click clears focus");
     }
 
     private static void checkBind(AbstractSettingComponent row, BindSetting setting) {
@@ -448,6 +500,9 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         private final BooleanSetting bool = new BooleanSetting("Row checkbox", "").setValue(false);
         private final SelectSetting select = new SelectSetting("Row select", "").value("First", "Second").selected("First");
         private final TextSetting text = new TextSetting("Row text", "").setText("seed");
+        private final TextSetting template = new TextSetting("Template", "") {
+            @Override public List<String> getTabCompletions() { return List.of("{a}", "{b}", "{c}"); }
+        }.setMax(3).setText("");
         private final BindSetting bind = new BindSetting("Row bind", "").setKey(KeyCodes.KEY_UNKNOWN);
         private int buttonClicks;
         private final ButtonSetting button = new ButtonSetting("Row button", "").setButtonName("Apply").setRunnable(() -> buttonClicks++);
@@ -458,6 +513,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         private final MultiColorSetting multi = new MultiColorSetting("Multi color", "").colors("One", "Two").defaultColors(0xFF336699, 0xFF99CC55);
         private final ItemPickerSetting fixedItem = new ItemPickerSetting("Fixed item", "", 0xFF5599CC).fixedSelection(Items.STONE, "");
         private final Module controls = new Module("StandardRowControlsFixture", ModuleCategory.OTHER, false);
+        private final Module completions = new Module("CompletionFixture", ModuleCategory.OTHER, false);
         private final Module popups = new Module("StandardRowPopupsFixture", ModuleCategory.OTHER, false);
 
         private Fixture() {
@@ -465,6 +521,8 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
                 isolate(setting);
             }
             controls.setup(value, bool, select, text, bind, button);
+            isolate(template);
+            completions.setup(template);
             popups.setup(openGroup, regularGroup, color, item, multi, fixedItem);
         }
 

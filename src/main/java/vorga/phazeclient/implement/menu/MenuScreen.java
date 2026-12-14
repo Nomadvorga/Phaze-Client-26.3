@@ -237,8 +237,11 @@ public class MenuScreen extends Screen implements QuickImports {
                     boolean messengerViewOpen = messengerView.isOpen();
                     boolean mouseOverWindow = windowManager.isMouseOverAnyWindow(overlayMouseX, overlayMouseY);
                     boolean editorOpen = waypointEditor.isOpen();
-                    int routedMouseX = mouseOverWindow || editorOpen ? Integer.MIN_VALUE / 4 : overlayMouseX;
-                    int routedMouseY = mouseOverWindow || editorOpen ? Integer.MIN_VALUE / 4 : overlayMouseY;
+                    boolean configModalVisible = configShareModal.shouldRender();
+                    int windowMouseX = configModalVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseX;
+                    int windowMouseY = configModalVisible ? AbstractComponent.INACTIVE_MOUSE : overlayMouseY;
+                    int routedMouseX = mouseOverWindow || editorOpen ? AbstractComponent.INACTIVE_MOUSE : windowMouseX;
+                    int routedMouseY = mouseOverWindow || editorOpen ? AbstractComponent.INACTIVE_MOUSE : windowMouseY;
                     for (AbstractComponent component : components) {
                         if ((moduleDetailOpen || configsViewOpen || cosmeticsViewOpen || messengerViewOpen)
                                 && (component == searchComponent || component == categoryContainerComponent || component == moduleDescriptionComponent)) {
@@ -265,9 +268,9 @@ public class MenuScreen extends Screen implements QuickImports {
                     // Below the window layer: its colour picker opens on top of it.
                     waypointEditor.position(x, y).size(width, height);
                     waypointEditor.globalAlpha = alphaAnimation;
-                    waypointEditor.render(context, mouseOverWindow ? Integer.MIN_VALUE / 4 : overlayMouseX,
-                            mouseOverWindow ? Integer.MIN_VALUE / 4 : overlayMouseY, delta);
-                    windowManager.render(context, overlayMouseX, overlayMouseY, delta);
+                    waypointEditor.render(context, mouseOverWindow ? AbstractComponent.INACTIVE_MOUSE : windowMouseX,
+                            mouseOverWindow ? AbstractComponent.INACTIVE_MOUSE : windowMouseY, delta);
+                    windowManager.render(context, windowMouseX, windowMouseY, delta);
                     // ConfigShare modal renders LAST so it floats above
                     // the windowManager output (window dialogs, etc.) and
                     // its dim layer covers the entire menu canvas. We
@@ -320,8 +323,8 @@ public class MenuScreen extends Screen implements QuickImports {
 
     private boolean isFrameCacheable() {
         if (startupWarmup || menuDragging || !windowManager.getWindows().isEmpty()) return false;
-        // The modals expose only their open flag. Their closing fades last 220 and 200 ms.
-        if (configShareModal.isOpen() || waypointEditor.isOpen()) {
+        if (configShareModal.shouldRender()) return false;
+        if (waypointEditor.isOpen()) {
             modalWasOpen = true;
             return false;
         }
@@ -696,6 +699,13 @@ public class MenuScreen extends Screen implements QuickImports {
         updateOverlayMetrics();
         double overlayMouseX = toMenuCoordinateX(mouseX);
         double overlayMouseY = toMenuCoordinateY(mouseY);
+        if (configShareModal.shouldRender()) {
+            if (configShareModal.isOpen()) {
+                configShareModal.position(x, y).size(width, height);
+                configShareModal.mouseClicked(overlayMouseX, overlayMouseY, button);
+            }
+            return true;
+        }
         boolean insideMenu = MathUtil.isHovered(overlayMouseX, overlayMouseY, x, y, width, height);
         boolean clickInsideWindow = windowManager.isMouseOverAnyWindow(overlayMouseX, overlayMouseY);
 
@@ -719,16 +729,6 @@ public class MenuScreen extends Screen implements QuickImports {
 
         if (shouldStartMenuDrag(overlayMouseX, overlayMouseY, button, insideMenu)) {
             startMenuDrag(mouseX, mouseY);
-            return true;
-        }
-
-        // ConfigShare modal claims input priority while open so clicks
-        // on the dim backdrop can close it and clicks on the modal's
-        // own widgets aren't intercepted by the search bar / category
-        // grid that lives underneath.
-        if (configShareModal.isOpen()) {
-            configShareModal.position(x, y).size(width, height);
-            configShareModal.mouseClicked(overlayMouseX, overlayMouseY, button);
             return true;
         }
 
@@ -810,6 +810,10 @@ public class MenuScreen extends Screen implements QuickImports {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         invalidateFrame();
+        if (configShareModal.shouldRender()) {
+            menuDragging = false;
+            return true;
+        }
         double mouseX = event.x();
         double mouseY = event.y();
         int button = KeyCodes.fromMouseButton(event.button());
@@ -850,6 +854,7 @@ public class MenuScreen extends Screen implements QuickImports {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
         invalidateFrame();
+        if (configShareModal.shouldRender()) return true;
         double mouseX = event.x();
         double mouseY = event.y();
         int button = KeyCodes.fromMouseButton(event.button());
@@ -912,6 +917,7 @@ public class MenuScreen extends Screen implements QuickImports {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         invalidateFrame();
+        if (configShareModal.shouldRender()) return true;
         updateOverlayMetrics();
         double overlayMouseX = toMenuCoordinateX(mouseX);
         double overlayMouseY = toMenuCoordinateY(mouseY);
@@ -969,10 +975,11 @@ public class MenuScreen extends Screen implements QuickImports {
         int modifiers = KeyCodes.fromModifiers(event.modifiers());
         // Modal owns key input while open so Esc closes it and the
         // text field gets every keystroke before menu hotkeys.
-        if (waypointEditor.isOpen() && waypointEditor.keyPressed(keyCode, scanCode, modifiers)) {
+        if (configShareModal.shouldRender()) {
+            if (configShareModal.isOpen()) configShareModal.keyPressed(keyCode, scanCode, modifiers);
             return true;
         }
-        if (configShareModal.isOpen() && configShareModal.keyPressed(keyCode, scanCode, modifiers)) {
+        if (waypointEditor.isOpen() && waypointEditor.keyPressed(keyCode, scanCode, modifiers)) {
             return true;
         }
         if (messengerView.isOpen() && messengerView.keyPressed(keyCode, scanCode, modifiers)) {
@@ -1022,6 +1029,7 @@ public class MenuScreen extends Screen implements QuickImports {
     @Override
     public boolean keyReleased(KeyEvent event) {
         invalidateFrame();
+        if (configShareModal.shouldRender()) return true;
         int keyCode = KeyCodes.fromScancode(event.key());
         int scanCode = event.key();
         int modifiers = KeyCodes.fromModifiers(event.modifiers());
@@ -1050,10 +1058,11 @@ public class MenuScreen extends Screen implements QuickImports {
     }
 
     private boolean charTyped(char chr, int modifiers) {
-        if (waypointEditor.isOpen() && waypointEditor.charTyped(chr, modifiers)) {
+        if (configShareModal.shouldRender()) {
+            if (configShareModal.isOpen()) configShareModal.charTyped(chr, modifiers);
             return true;
         }
-        if (configShareModal.isOpen() && configShareModal.charTyped(chr, modifiers)) {
+        if (waypointEditor.isOpen() && waypointEditor.charTyped(chr, modifiers)) {
             return true;
         }
         if (messengerView.isOpen() && messengerView.charTyped(chr, modifiers)) {

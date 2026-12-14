@@ -43,6 +43,7 @@ public final class WailaHud extends RectHudModule {
 
     private WailaHud() {
         super("waila_hud", "Waila", 22.0f, 544.0f, 1.0f);
+        settings().remove(showBrackets);
         infoItems.setFullWidth(true);
         // {@code showBrackets} is already wired into the Main section by
         // {@code RectHudModule}'s constructor (right after Background).
