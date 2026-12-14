@@ -32,7 +32,7 @@ public class ClientPlayerEntityMixin {
 
     @Inject(method = "respawn", at = @At("HEAD"))
     private void onRequestRespawn(CallbackInfo ci) {
-        ComboCounterHud.getInstance().onWorldJoin();
+        ComboCounterHud.getInstance().resetCombo();
     }
 
     @Inject(method = "tick", at = @At("HEAD"))

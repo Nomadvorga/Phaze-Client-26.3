@@ -11,6 +11,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
 import vorga.phazeclient.implement.cosmetics.CosmeticsPreviewPicture;
+import vorga.phazeclient.implement.features.modules.hud.ComboCounterHud;
 import vorga.phazeclient.implement.hud.PaperDollPicture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
@@ -77,6 +78,8 @@ public class ClientMain implements ClientModInitializer {
     }
 
     private void onClientTick(Minecraft client) {
+        // Keep expiring the HUD state while disconnected, even when no HUD is drawn.
+        ComboCounterHud.getInstance().expireIfIdle();
 
         while (OPEN_MENU_KEY.consumeClick()) {
             if (client.gui.screen() instanceof MenuScreen) {

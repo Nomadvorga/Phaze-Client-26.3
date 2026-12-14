@@ -120,6 +120,7 @@ public final class PortParityClientTest implements FabricClientGameTest {
         });
         if (Boolean.getBoolean("phaze.probeSettings")) return;
         context.getInput().resizeWindow(1920, 1080);
+        long comboStart = 0;
         try (var world = context.worldBuilder().adjustSettings(w -> {
             w.setName("Phaze parity");
             w.setSeed("849325");
@@ -129,6 +130,17 @@ public final class PortParityClientTest implements FabricClientGameTest {
             world.getConnection().waitForChunksRender();
             if (System.getProperty("phaze.probeHooks") != null) {
                 HookParity.run(context);
+                if ("vanilla".equals(System.getProperty("phaze.probeHooks"))) {
+                    comboStart = context.computeOnClient(c -> {
+                        var hud = vorga.phazeclient.implement.features.modules.hud.ComboCounterHud.getInstance();
+                        var target = new net.minecraft.world.entity.decoration.ArmorStand(c.level, 0, 0, 0);
+                        target.setId(Integer.MAX_VALUE);
+                        hud.resetCombo();
+                        for (int i = 0; i < 4; i++) hud.onAttack(target);
+                        if (hud.getCombo() != 4) throw new AssertionError("Expected four hits before disconnect");
+                        return System.nanoTime();
+                    });
+                }
                 return;
             }
             context.runOnClient(c -> c.options.renderDistance().set(8));
@@ -160,6 +172,17 @@ public final class PortParityClientTest implements FabricClientGameTest {
                 }
                 c.gui.setScreen(null);
             });
+        } finally {
+            if (comboStart != 0) {
+                long start = comboStart;
+                context.waitFor(c -> c.level == null && System.nanoTime() - start >= 5_100_000_000L);
+                context.runOnClient(c -> {
+                    var hud = vorga.phazeclient.implement.features.modules.hud.ComboCounterHud.getInstance();
+                    if (hud.getCombo() != 0 || !"No Combo".equals(hud.getComboText()))
+                        throw new AssertionError("Combo survived five seconds outside the world");
+                    System.out.println("Combo timeout after disconnect passed");
+                });
+            }
         }
     }
 
