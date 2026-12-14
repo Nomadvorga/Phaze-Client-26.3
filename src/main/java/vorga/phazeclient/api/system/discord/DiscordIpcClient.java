@@ -127,6 +127,10 @@ final class DiscordIpcClient implements AutoCloseable {
 
     boolean isConnected() { return connected; }
 
+    static final class ActivityRejected extends IOException {
+        ActivityRejected(String message) { super(message); }
+    }
+
     void setActivity(DiscordRichPresence presence) throws IOException {
         synchronized (ioLock) {
             Transport current = pipe;
@@ -144,6 +148,10 @@ final class DiscordIpcClient implements AutoCloseable {
                 write(current, FRAME, command.toString().getBytes(StandardCharsets.UTF_8));
                 await(current, nonce);
                 if (pipe != current || !connected) throw new IOException("Discord IPC command timed out");
+            } catch (ActivityRejected rejected) {
+                // A valid command response leaves the pipe usable for the next edit.
+                if (presence == null) disconnect(current);
+                throw rejected;
             } catch (IOException | RuntimeException error) {
                 disconnect(current);
                 if (error instanceof IOException io) throw io;
@@ -171,7 +179,7 @@ final class DiscordIpcClient implements AutoCloseable {
                 if ("READY".equals(string(root, "evt"))) return root;
             } else if (nonce.equals(string(root, "nonce"))) {
                 if ("ERROR".equalsIgnoreCase(string(root, "evt"))) {
-                    throw new IOException("Discord rejected SET_ACTIVITY: " + root.get("data"));
+                    throw new ActivityRejected("Discord rejected SET_ACTIVITY: " + root.get("data"));
                 }
                 return root;
             }

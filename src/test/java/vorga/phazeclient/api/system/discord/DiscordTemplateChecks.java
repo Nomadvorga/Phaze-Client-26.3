@@ -30,7 +30,41 @@ public final class DiscordTemplateChecks {
         immediateClearAndReconnect();
         publishKeepAlive();
         tabCompletion();
+        privacyCompletion();
+        singleplayerPing();
         System.out.println("Discord template checks passed: " + checks);
+    }
+
+    private static void singleplayerPing() {
+        var context = new DiscordPresenceRenderer.Context(Mode.SINGLEPLAYER, Map.of("ping", "0", "biome", "plains"));
+        var ping = new DiscordPresenceRenderer.Templates("", "", "{ping}", "{ping} ms", "", "");
+        var lines = DiscordPresenceRenderer.render(ping, context, PUBLIC);
+        equal(lines.details(), "0 ms", "standalone local ping meets Discord's minimum length");
+        equal(lines.state(), "0 ms", "explicit units are not repeated");
+        var biome = new DiscordPresenceRenderer.Templates("", "", "{biome}", "x", "", "");
+        lines = DiscordPresenceRenderer.render(biome, context, PUBLIC);
+        equal(lines.details(), "plains", "subsequent biome update");
+        equal(lines.state(), "", "one-character edit omitted without hiding details");
+    }
+
+    private static void privacyCompletion() {
+        for (int bits = 0; bits < 8; bits++) {
+            var privacy = new DiscordPresenceRenderer.Privacy((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0);
+            var tokens = privacy.availableTokens();
+            for (String token : DiscordPresenceRenderer.TOKENS) {
+                boolean expected = switch (token) {
+                    case "{server}", "{server_name}" -> privacy.showServerName();
+                    case "{world_name}" -> privacy.showWorldName();
+                    case "{x}", "{y}", "{z}" -> privacy.showCoordinates();
+                    default -> true;
+                };
+                check(tokens.contains(token) == expected, "privacy " + bits + " completion " + token);
+            }
+        }
+        var cycle = new BraceCompletion();
+        var first = cycle.complete("{}", 1, false, OPTED_IN.availableTokens(), 96);
+        var next = cycle.complete(first.text(), first.cursor(), true, PRIVATE.availableTokens(), 96);
+        check(next != null && !next.text().equals("{z}"), "Shift+Tab drops cached private matches");
     }
 
     private static void knownTokens() {
