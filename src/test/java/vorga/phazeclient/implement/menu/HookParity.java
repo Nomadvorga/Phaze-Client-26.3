@@ -3,6 +3,10 @@ package vorga.phazeclient.implement.menu;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
+import vorga.phazeclient.implement.features.modules.other.BetterF3;
+import vorga.phazeclient.implement.features.modules.other.BetterF3Renderer;
 import vorga.phazeclient.api.system.logging.FullLog;
 import vorga.phazeclient.api.system.logging.FullLogRuntime;
 import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
@@ -57,6 +61,35 @@ public final class HookParity {
             aspect.factor.setValue(factor);
             aspect.usePreset.setValue(preset);
             aspect.setStateSilent(enabled);
+        }
+    }
+
+    private static void checkBetterF3(net.minecraft.client.Minecraft mc) {
+        var module = BetterF3.getInstance();
+        var entries = mc.debugEntries;
+        var fps = entries.getStatus(DebugScreenEntries.FPS);
+        boolean visible = entries.isOverlayVisible(), enabled = module.isState();
+        try {
+            var field = BetterF3Renderer.class.getDeclaredField("fpsHistory");
+            field.setAccessible(true);
+            var samples = (List<?>) field.get(null);
+            module.setStateSilent(true);
+            entries.setStatus(DebugScreenEntries.FPS, DebugScreenEntryStatus.ALWAYS_ON);
+            entries.setOverlayVisible(false);
+            for (boolean open : new boolean[]{false, true, false}) {
+                if (entries.isOverlayVisible() != open) entries.toggleDebugOverlay();
+                samples.clear();
+                mc.renderFrame(true);
+                if (samples.size() != (open ? 1 : 0))
+                    throw new AssertionError("Better F3 samples=" + samples.size() + " overlay=" + open);
+            }
+            System.out.println("Better F3 closed/open/closed with pinned FPS passed");
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        } finally {
+            entries.setStatus(DebugScreenEntries.FPS, fps);
+            entries.setOverlayVisible(visible);
+            module.setStateSilent(enabled);
         }
     }
 
@@ -255,6 +288,7 @@ public final class HookParity {
                 checkWeather(mc);
                 checkSprint(mc);
                 checkShiftTap(mc);
+                checkBetterF3(mc);
                 checkFastExp(mc);
                 checkFreeLook(mc);
                 checkAspect(mc);

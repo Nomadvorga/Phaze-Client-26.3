@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -45,7 +46,8 @@ public abstract class DebugHudMixin {
     private void phaze$debugText(GuiGraphicsExtractor context, List<String> lines, boolean alignLeft, int scaledScreenWidth,
                                  Operation<Void> original) {
         BetterF3 module = BetterF3.getInstance();
-        if (module != null && module.isEnabled()) {
+        // Pinned vanilla entries also call extractLines while F3 is closed.
+        if (module != null && module.isEnabled() && Minecraft.getInstance().debugEntries.isOverlayVisible()) {
             if (alignLeft) BetterF3Renderer.render(PhazeGraphics.of(context));
             return;
         }
