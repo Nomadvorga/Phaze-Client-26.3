@@ -176,7 +176,8 @@ public abstract class HandledScreenMixin {
     // HealingHelper / ItemHighlighter / MaceIndicator: trailing 36 fills
     // ---------------------------------------------------------------
 
-    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    // Recipe-book screens call extractContents directly. At RETURN the slot translation is popped.
+    @Inject(method = "extractContents", at = @At("RETURN"), require = 1)
     private void phaze$drawUtilityHighlights(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         HealingHelper healing = HealingHelper.getInstance();
         ItemHighlighter highlighter = ItemHighlighter.getInstance();
