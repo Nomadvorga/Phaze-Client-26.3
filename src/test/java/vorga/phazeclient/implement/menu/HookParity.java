@@ -60,6 +60,40 @@ public final class HookParity {
         }
     }
 
+    private static void checkShiftTap(net.minecraft.client.Minecraft mc) {
+        var module = vorga.phazeclient.implement.features.modules.other.ShiftTap.getInstance();
+        var input = new net.minecraft.client.player.KeyboardInput(mc.options);
+        var target = new net.minecraft.world.entity.decoration.ArmorStand(mc.level, 0, 0, 0);
+        target.setId(Integer.MAX_VALUE);
+        var key = mc.options.keyShift;
+        boolean enabled = module.isState(), held = key.isDown();
+        var duration = module.sneakDuration.getValue();
+        try {
+            module.setStateSilent(true);
+            key.setDown(false);
+            for (int ms : new int[]{10, 50, 200}) {
+                module.sneakDuration.setValue(ms);
+                mc.gameMode.attack(mc.player, target);
+                for (int tick = 0; tick < 5; tick++) {
+                    input.tick();
+                    if (input.keyPresses.shift() != (tick * 50 < ms) || key.isDown())
+                        throw new AssertionError("Shift Tap duration=" + ms + " tick=" + tick);
+                }
+            }
+            key.setDown(true);
+            mc.gameMode.attack(mc.player, target);
+            module.deactivate();
+            input.tick();
+            if (!input.keyPresses.shift() || !key.isDown()) throw new AssertionError("Manual Shift lost");
+            System.out.println("Shift Tap entity attack and manual Shift passed");
+        } finally {
+            module.deactivate();
+            module.setStateSilent(enabled);
+            module.sneakDuration.setValue(duration);
+            key.setDown(held);
+        }
+    }
+
     private static void checkSprint(net.minecraft.client.Minecraft mc) {
         var module = vorga.phazeclient.implement.features.modules.other.AutoSprint.getInstance();
         var input = new net.minecraft.client.player.KeyboardInput(mc.options);
@@ -220,6 +254,7 @@ public final class HookParity {
                 vorga.phazeclient.implement.features.modules.other.MentionHighlightChecks.run(mc);
                 checkWeather(mc);
                 checkSprint(mc);
+                checkShiftTap(mc);
                 checkFastExp(mc);
                 checkFreeLook(mc);
                 checkAspect(mc);

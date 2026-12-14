@@ -14,7 +14,6 @@ import vorga.phazeclient.implement.features.modules.hud.ComboCounterHud;
 import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
 import vorga.phazeclient.implement.features.modules.other.FreeLook;
 import vorga.phazeclient.implement.features.modules.other.MouseClicker;
-import vorga.phazeclient.implement.features.modules.other.ShiftTap;
 import vorga.phazeclient.implement.features.modules.other.TotemTracker;
 
 @Mixin(LocalPlayer.class)
@@ -40,7 +39,6 @@ public class ClientPlayerEntityMixin {
     private void onTick(CallbackInfo ci) {
         phaze$detectHostChange();
         phaze$enforceServerLocks();
-        ShiftTap.getInstance().onTick();
         FreeLook.getInstance().tick();
         ColorCorrection.getInstance().tick();
         MouseClicker.getInstance().onTick();
