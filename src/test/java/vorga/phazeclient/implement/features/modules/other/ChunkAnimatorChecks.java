@@ -15,6 +15,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.base.util.animation.Interpolation;
 import vorga.phazeclient.base.util.animation.Interpolations;
+import vorga.phazeclient.base.util.shader.SodiumChunkAnimShaderPatcher;
 
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -36,6 +37,7 @@ public final class ChunkAnimatorChecks {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         integrationContract();
+        sodiumExtraFogCompatibility();
         Harness harness = new Harness();
         timing(harness);
         directions(harness);
@@ -45,6 +47,31 @@ public final class ChunkAnimatorChecks {
         sodiumPayload(harness);
         disabledAndNonSpatial(harness);
         System.out.println("Chunk animation checks passed: " + checks);
+    }
+
+    private static void sodiumExtraFogCompatibility() {
+        String fog = """
+                layout(location = 4) %1$s float v_PlanarDistance;
+                layout(location = 5) %1$s vec2 v_SodiumExtraCylindricalDistance;
+                """;
+        String vertex = fog.formatted("out") + """
+                #include <sodium:globals.glsl>
+                uniform isamplerBuffer u_SectionTimeInfo;
+                uniform uint u_RegionID;
+                void main() { _vert_init(); }
+                """;
+        String fragment = fog.formatted("in") + """
+                uniform sampler2D u_BlockTex;
+                vec4 calculateFinalColor(vec4 color) { return color; }
+                void main() { fragColor = calculateFinalColor(color); }
+                """;
+        SodiumChunkAnimShaderPatcher.inspect(vertex, fragment);
+        String output = SodiumChunkAnimShaderPatcher.patchVertex(vertex);
+        String input = SodiumChunkAnimShaderPatcher.patchFragment(fragment);
+        var fade = java.util.regex.Pattern.compile("layout\\(location = (\\d+)\\) out float v_PhazeChunkAnimFade;").matcher(output);
+        check(fade.find(), "World Animator must remain active with Sodium Extra fog");
+        check(Integer.parseInt(fade.group(1)) > 5, "Locations 0 through 5 belong to Sodium and Sodium Extra");
+        check(input.contains(fade.group().replace(" out ", " in ")), "Fade location must match across stages");
     }
 
     private static void integrationContract() throws Exception {

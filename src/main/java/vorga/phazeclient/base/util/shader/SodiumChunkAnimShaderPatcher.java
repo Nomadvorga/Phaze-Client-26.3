@@ -22,7 +22,8 @@ public final class SodiumChunkAnimShaderPatcher {
     private static final String FRAGMENT_INPUT_ANCHOR = "uniform sampler2D u_BlockTex;";
     private static final String OUTPUT_ANCHOR = "fragColor = calculateFinalColor(color);";
 
-    private static final String VARYING = "layout(location = 4) %s float v_PhazeChunkAnimFade;";
+    // Sodium Extra 0.9.x reserves terrain varyings 4 and 5 for planar and cylindrical fog distances.
+    private static final String VARYING = "layout(location = 6) %s float v_PhazeChunkAnimFade;";
 
     private static final String VERTEX_DECLARATIONS = """
 
