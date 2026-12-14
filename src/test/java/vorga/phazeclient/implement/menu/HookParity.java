@@ -124,6 +124,40 @@ public final class HookParity {
         }
     }
 
+    private static void checkFreeLook(net.minecraft.client.Minecraft mc) {
+        var look = vorga.phazeclient.implement.features.modules.other.FreeLook.getInstance();
+        var original = mc.options.getCameraType();
+        boolean enabled = look.isState(), hold = look.hold.isValue();
+        int key = look.keybind.getKey();
+        try {
+            look.setStateSilent(true);
+            look.keybind.setKey(InputConstants.KEY_F4);
+            for (var perspective : net.minecraft.client.CameraType.values()) {
+                mc.options.setCameraType(perspective);
+                look.hold.setValue(false);
+                look.onBindStateChanged(InputConstants.KEY_F4, 1);
+                look.onBindStateChanged(InputConstants.KEY_F4, 0);
+                if (!look.isActive()) throw new AssertionError("Free Look toggle did not latch");
+                look.onMouseLook(100, 50);
+                look.hold.setValue(true);
+                if (look.isActive() || mc.options.getCameraType() != perspective || look.onMouseLook(1, 1))
+                    throw new AssertionError("Free Look stuck after enabling Hold from " + perspective);
+                look.onBindStateChanged(InputConstants.KEY_F4, 1);
+                if (!look.isActive()) throw new AssertionError("Hold press ignored");
+                look.onBindStateChanged(InputConstants.KEY_F4, 0);
+                if (look.isActive() || mc.options.getCameraType() != perspective)
+                    throw new AssertionError("Hold release failed from " + perspective);
+            }
+            System.out.println("Free Look toggle to Hold passed for all perspectives");
+        } finally {
+            look.deactivate();
+            look.keybind.setKey(key);
+            look.hold.setValue(hold);
+            look.setStateSilent(enabled);
+            mc.options.setCameraType(original);
+        }
+    }
+
     private static void checkFastExp(net.minecraft.client.Minecraft mc) {
         var module = vorga.phazeclient.implement.features.modules.other.FastExp.getInstance();
         var main = net.minecraft.world.InteractionHand.MAIN_HAND;
@@ -186,6 +220,7 @@ public final class HookParity {
                 checkWeather(mc);
                 checkSprint(mc);
                 checkFastExp(mc);
+                checkFreeLook(mc);
                 checkAspect(mc);
             }
             vorga.phazeclient.test.CameraWorldFogClientTest.run(mc);

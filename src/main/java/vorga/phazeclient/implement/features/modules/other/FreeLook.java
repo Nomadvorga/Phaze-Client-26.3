@@ -32,6 +32,10 @@ public final class FreeLook extends Module {
         
         keybind.setFullWidth(true);
         hold.setFullWidth(true);
+        hold.onChange(enabled -> {
+            // Toggle mode may have already consumed the key release.
+            if (enabled && active) deactivate();
+        });
         setup(generalSection, keybind, hold);
     }
 
