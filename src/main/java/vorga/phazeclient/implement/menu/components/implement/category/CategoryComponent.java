@@ -135,6 +135,10 @@ public class CategoryComponent extends AbstractComponent {
         Matrix4f positionMatrix = context.pose().last().pose();
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
         scissorManager.push(positionMatrix, gridX, gridY, gridWidth, gridHeight);
+        // Scissoring hides the part of a scrolled card behind the tabs, but doesn't clip input.
+        boolean overGrid = MathUtil.isHovered(mouseX, mouseY, gridX, gridY, gridWidth, gridHeight);
+        int cardMouseX = overGrid ? mouseX : INACTIVE_MOUSE;
+        int cardMouseY = overGrid ? mouseY : INACTIVE_MOUSE;
 
         // Working copy of the cached column totals; the render loop
         // decrements per-column as it walks cards from the bottom of each
@@ -160,7 +164,7 @@ public class CategoryComponent extends AbstractComponent {
             boolean offscreen = cardBottom < gridY || cardTop > gridBottom;
             if (!offscreen || menuScreen.isStartupWarmup()) {
                 component.globalAlpha = globalAlpha;
-                component.render(context, mouseX, mouseY, delta);
+                component.render(context, cardMouseX, cardMouseY, delta);
             }
             offsets[column] -= componentHeight;
         }
@@ -215,13 +219,17 @@ public class CategoryComponent extends AbstractComponent {
 
     @Override
     public boolean isHover(double mouseX, double mouseY) {
-        // Removed redundant forEach(isHover) call whose result was discarded.
+        if (super.isHover(mouseX, mouseY)) return true;
+        MenuScreen menu = MenuScreen.INSTANCE;
+        if (!shouldRenderContentForCurrentCategory(menu.getCategory()) || !MathUtil.isHovered(mouseX, mouseY,
+                menu.x + SIDEBAR_WIDTH + MenuLayout.CONTENT_INSET, menu.y + GRID_TOP,
+                menu.width - SIDEBAR_WIDTH - MenuLayout.CONTENT_INSET * 2, menu.height - GRID_TOP - GRID_BOTTOM_PADDING)) return false;
         for (ModuleComponent moduleComponent : visibleComponents) {
             if (moduleComponent.isHover(mouseX, mouseY)) {
                 return true;
             }
         }
-        return super.isHover(mouseX, mouseY);
+        return false;
     }
 
     @Override
