@@ -23,9 +23,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -243,10 +245,13 @@ public abstract class HandledScreenMixin {
 
     @Unique
     private boolean phaze$isMainPlayerSlot(Slot slot, Inventory playerInventory) {
-        return slot != null
-                && slot.container == playerInventory
-                && slot.getContainerSlot() >= 0
-                && slot.getContainerSlot() < 36;
+        if (slot == null || slot.container != playerInventory) return false;
+        int index = slot.getContainerSlot();
+        // Only the creative inventory tab wraps slots with their InventoryMenu indices.
+        if ((Object) this instanceof CreativeModeInventoryScreen creative && creative.isInventoryOpen()) {
+            return index >= InventoryMenu.INV_SLOT_START && index < InventoryMenu.USE_ROW_SLOT_END;
+        }
+        return index >= 0 && index < 36;
     }
 
     @Unique
