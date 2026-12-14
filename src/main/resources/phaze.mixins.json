@@ -72,7 +72,6 @@
     "CameraMixin",
     "LevelExtractorAspectMixin",
     "DebugHudMixin",
-    "PlayerInventoryPotionMixin",
     "ChatHudAccessor",
     "ClientAvatarStateAccessor",
     "HandledScreenMixin",

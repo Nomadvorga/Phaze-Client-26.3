@@ -68,10 +68,6 @@ public final class RemoteRulesService {
     private static final Set<String> OFFLINE_FALLBACK_HIDDEN_MODULES = Set.of(
             "auc_helper",
             "auto_respawn",
-            "auto_eat",
-            "autonear",
-            "autopotion",
-            "autoreissue",
             "autoswap",
             "binds",
             "elytrautility",

@@ -261,8 +261,6 @@ public final class HealingHelper extends Module {
     /**
      * True for any potion (regular, splash, or lingering) whose
      * {@link PotionContents} carries an Instant Health effect.
-     * Mirrors the existing {@code AutoPotion#hasMatchingPotionContents}
-     * pattern so the registry-entry comparison matches across versions.
      */
     private static boolean isHealingPotion(ItemStack stack) {
         if (!stack.is(Items.POTION) && !stack.is(Items.SPLASH_POTION) && !stack.is(Items.LINGERING_POTION)) {

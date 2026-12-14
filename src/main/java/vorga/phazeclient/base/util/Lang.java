@@ -1219,7 +1219,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Aspect Ratio", "Соотношение сторон");
         SETTING_TRANSLATIONS.put("Audio", "Звук");
         SETTING_TRANSLATIONS.put("Auto", "Авто");
-        SETTING_TRANSLATIONS.put("Auto Eat", "Авто-еда");
         SETTING_TRANSLATIONS.put("Auto Respawn", "Авто-возрождение");
         SETTING_TRANSLATIONS.put("Auto Sprint", "Авто-спринт");
         SETTING_TRANSLATIONS.put("Auto Swap", "Авто-смена");
@@ -1227,12 +1226,7 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Auto Walk", "Авто-ходьба");
         SETTING_TRANSLATIONS.put("Auto-Detect Source", "Авто-определение источника");
         SETTING_TRANSLATIONS.put("Auto-translate incoming chat messages and post the translation as a new row below the original", "Авто-перевод входящих сообщений: перевод появляется отдельной строкой под оригиналом");
-        SETTING_TRANSLATIONS.put("Automatically drinks potions when effects expire", "Автоматически пьёт зелья при истечении эффектов");
-        SETTING_TRANSLATIONS.put("Automatically eats food (or runs /feed) when hunger drops below the threshold", "Автоматически ест еду (или /feed) при падении голода ниже порога");
-        SETTING_TRANSLATIONS.put("Automatically executes /near max command", "Автоматически выполняет команду /near max");
-        SETTING_TRANSLATIONS.put("Automatically reissues your auction items on FunTime", "Автоматически перевыставляет ваши лоты на FunTime");
         SETTING_TRANSLATIONS.put("Basic", "Основные");
-        SETTING_TRANSLATIONS.put("Delay before the first /ah click and between reissue cycles in seconds", "Задержка до первого клика в /ah и между циклами перевыставления в секундах");
         SETTING_TRANSLATIONS.put("Automatically respawns and optionally runs a command after death", "Автовозрождение и опциональная команда после смерти");
         SETTING_TRANSLATIONS.put("Automatically sprints while holding forward", "Автоматический спринт при движении вперёд");
         SETTING_TRANSLATIONS.put("Automatically taps shift for short duration", "Автоматически нажимает Shift на короткое время");
@@ -1480,7 +1474,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("HP Prefix", "Префикс HP");
         SETTING_TRANSLATIONS.put("HUD Length", "Длина HUD");
         SETTING_TRANSLATIONS.put("Hunger", "Голод");
-        SETTING_TRANSLATIONS.put("Hunger Threshold", "Порог голода");
         SETTING_TRANSLATIONS.put("Impact Marker", "Маркер попадания");
         SETTING_TRANSLATIONS.put("Cloud", "облако");
         SETTING_TRANSLATIONS.put("Imported from cloud", "Импортировано из облака");
@@ -2118,7 +2111,6 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Twilight", "Сумерки");
         SETTING_TRANSLATIONS.put("Underline", "Подчёркивание");
         SETTING_TRANSLATIONS.put("Upon Impact", "При ударе");
-        SETTING_TRANSLATIONS.put("Use /feed Command", "Использовать /feed");
         SETTING_TRANSLATIONS.put("Use Held Item", "Использовать предмет в руке");
         SETTING_TRANSLATIONS.put("Use Preset", "Использовать пресет");
         SETTING_TRANSLATIONS.put("Vanilla", "Ванилла");
@@ -2398,7 +2390,6 @@ public final class Lang {
                         + ". Запасное значение: {ping|--}. Название мира и координаты требуют включения опций в разделе «Приватность».");
 
         SETTING_TRANSLATIONS.put("Auto Sprint", "Авто-спринт");
-        SETTING_TRANSLATIONS.put("Auto Eat", "Авто-еда");
         SETTING_TRANSLATIONS.put("Auto Respawn", "Авто-возрождение");
         SETTING_TRANSLATIONS.put("Auto Swap", "Авто-смена");
         SETTING_TRANSLATIONS.put("Better F3", "Улучшенный F3");

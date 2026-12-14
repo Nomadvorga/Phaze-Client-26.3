@@ -8,7 +8,6 @@ import vorga.phazeclient.api.system.logging.FullLogRuntime;
 import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
 import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
 import vorga.phazeclient.implement.features.modules.other.AspectRatio;
-import vorga.phazeclient.implement.features.modules.other.AutoEat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -125,35 +124,6 @@ public final class HookParity {
         }
     }
 
-    private static void checkAutoEat(net.minecraft.client.Minecraft mc) {
-        var inventory = mc.player.getInventory();
-        var autoEat = AutoEat.getInstance();
-        int slot = inventory.getSelectedSlot();
-        ItemStack[] saved = new ItemStack[36];
-        for (int i = 0; i < saved.length; i++) saved[i] = inventory.getItem(i);
-        try {
-            for (int i = 0; i < saved.length; i++) inventory.setItem(i, ItemStack.EMPTY);
-            inventory.setItem(slot, new ItemStack(Items.STONE));
-            inventory.setItem(35, new ItemStack(Items.APPLE));
-            var start = AutoEat.class.getDeclaredMethod("startEating", net.minecraft.client.Minecraft.class, int.class);
-            start.setAccessible(true);
-            try {
-                start.invoke(autoEat, mc, 10);
-                if (inventory.getItem(slot).getItem() != Items.APPLE || inventory.getItem(35).getItem() != Items.STONE)
-                    throw new AssertionError("AutoEat failed to take food from slot 35");
-            } finally {
-                autoEat.deactivate();
-            }
-            if (inventory.getItem(slot).getItem() != Items.STONE || inventory.getItem(35).getItem() != Items.APPLE)
-                throw new AssertionError("AutoEat failed to restore slot 35");
-            System.out.println("AutoEat slot 35 swap and restore passed");
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        } finally {
-            for (int i = 0; i < saved.length; i++) inventory.setItem(i, saved[i]);
-        }
-    }
-
     static void run(ClientGameTestContext context) {
         String profile = System.getProperty("phaze.probeHooks");
         var loader = FabricLoader.getInstance();
@@ -164,7 +134,6 @@ public final class HookParity {
             if (profile.equals("vanilla")) {
                 checkWeather(mc);
                 checkSprint(mc);
-                checkAutoEat(mc);
                 checkAspect(mc);
             }
             vorga.phazeclient.test.CameraWorldFogClientTest.run(mc);

@@ -11,12 +11,9 @@ import vorga.phazeclient.base.util.RemoteRulesService;
 import vorga.phazeclient.base.util.ServerUtil;
 import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.features.modules.hud.ComboCounterHud;
-import vorga.phazeclient.implement.features.modules.other.AutoNear;
-import vorga.phazeclient.implement.features.modules.other.AutoReissue;
 import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
 import vorga.phazeclient.implement.features.modules.other.FreeLook;
 import vorga.phazeclient.implement.features.modules.other.MouseClicker;
-import vorga.phazeclient.implement.features.modules.other.PotionAuto;
 import vorga.phazeclient.implement.features.modules.other.ShiftTap;
 import vorga.phazeclient.implement.features.modules.other.TotemTracker;
 
@@ -44,10 +41,7 @@ public class ClientPlayerEntityMixin {
         phaze$detectHostChange();
         phaze$enforceServerLocks();
         ShiftTap.getInstance().onTick();
-        AutoNear.getInstance().tick();
-        PotionAuto.getInstance().tick();
         FreeLook.getInstance().tick();
-        AutoReissue.getInstance().tick();
         ColorCorrection.getInstance().tick();
         MouseClicker.getInstance().onTick();
         // Totem Tracker prunes stale per-player counters once per

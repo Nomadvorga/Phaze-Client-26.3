@@ -56,7 +56,7 @@ public final class ItemScroller extends Module {
      * state row, ignores toggle clicks, and the per-tick enforcer in
      * {@link vorga.phazeclient.mixins.ClientPlayerEntityMixin} flips
      * any active toggle off the next tick - matching exactly how
-     * AutoSwap / AutoPotion / ShiftTap / MouseClicker / ElytraUtility
+     * AutoSwap / ShiftTap / MouseClicker / ElytraUtility
      * are gated on their own server lists.
      */
     @Override

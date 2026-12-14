@@ -21,7 +21,7 @@ public final class MenuLocalizationChecks {
             Settings settings = Settings.getInstance();
             for (String locale : new String[]{Lang.EN, Lang.RU}) {
                 Lang.setActive(locale);
-                for (String title : new String[]{"Pack Organizer", "Low HP Warning", "Auto Eat", "Custom Glint", "3D Skins", "Kill Sounds", "Settings"}) {
+                for (String title : new String[]{"Pack Organizer", "Low HP Warning", "Custom Glint", "3D Skins", "Kill Sounds", "Settings"}) {
                     Module module = new Module("test_module", title, ModuleCategory.OTHER);
                     check(module.getLocalizedName().equals(title), "module title stays English: " + title);
                     check(module.getVisibleName().equals(title), "canonical title unchanged");
