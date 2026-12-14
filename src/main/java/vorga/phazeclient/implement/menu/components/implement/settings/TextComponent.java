@@ -73,7 +73,7 @@ public class TextComponent extends AbstractSettingComponent {
         float textOffset = animatedTextOffset(isModified);
 
         PoseStack matrix = context.pose();
-        FontRenderer font = GuiFonts.getSize(12);
+        var font = GuiFonts.getSize(12);
 
         height = ROW_HEIGHT;
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
@@ -137,9 +137,7 @@ public class TextComponent extends AbstractSettingComponent {
             int start = Math.max(0, Math.min(getStartOfSelection(), text.length()));
             int end = Math.max(0, Math.min(getEndOfSelection(), text.length()));
             if (start < end) {
-                float selectionXStart = rectX + 3 - xOffset + font.getStringWidth(text.substring(0, start));
-                float selectionXEnd = rectX + 3 - xOffset + font.getStringWidth(text.substring(0, end));
-                float selectionWidth = selectionXEnd - selectionXStart;
+                var selection = MenuStyle.selection(font.msdfFont(), font.msdfSize(), text, start, end);
 
                 // Center the highlight on the rect itself; using
                 // the baseline-shifted {@code cursorTop} pinned the
@@ -147,7 +145,7 @@ public class TextComponent extends AbstractSettingComponent {
                 // the rect's line box.
                 float selSelH = Math.max(8.0F, cursorHeight + 2.0F);
                 float selSelY = rectY + (rectHeight - selSelH) * 0.5F;
-                rectangle.render(ShapeProperties.create(matrix, selectionXStart, selSelY, selectionWidth, selSelH)
+                rectangle.render(ShapeProperties.create(matrix, rectX + 3 - xOffset + selection.x(), selSelY, selection.width(), selSelH)
                         .color(MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, currentAlpha))
                         .build());
             }
@@ -433,6 +431,7 @@ public class TextComponent extends AbstractSettingComponent {
 
     
     private void updateXOffset(FontRenderer font, int cursorPosition) {
+        xOffset = Math.min(xOffset, Math.max(0, font.getStringWidth(text) - (rectWidth - 7)));
         float cursorX = font.getStringWidth(text.substring(0, cursorPosition));
         if (cursorX < xOffset) {
             xOffset = cursorX;
