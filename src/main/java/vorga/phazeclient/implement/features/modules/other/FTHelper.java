@@ -173,33 +173,33 @@ public final class FTHelper extends Module {
     public final TextSetting trapkaName = new TextSetting(
             "Trapka Name",
             "Substring to match in the held item's display name to identify a трапка"
-    ).setText("трапка").setMax(48)
+    ).setText("Трапка").setMax(48)
             .visible(() -> trapkaEnabled.isValue());
     public final TextSetting drakonTrapkaName = new TextSetting(
             "Dragon Trap Name",
             "Substring to match for the драконья трапка variant"
-    ).setText("драконья трапка").setMax(48)
+    ).setText("Драконья трапка").setMax(48)
             .visible(() -> trapkaEnabled.isValue() && drakonTrapkaEnabled.isValue());
     public final TextSetting dezorientationName = new TextSetting(
             "Disorientation Name",
             "Substring to match for дезориентация"
-    ).setText("дезориентация").setMax(48);
+    ).setText("Дезориентация").setMax(48);
     public final TextSetting yavnayaPylName = new TextSetting(
             "Revealing Dust Name",
             "Substring to match for явная пыль"
-    ).setText("явная пыль").setMax(48);
+    ).setText("Явная пыль").setMax(48);
     public final TextSetting ognennyiSmerchName = new TextSetting(
             "Fire Vortex Name",
             "Substring to match for огненный смерч"
-    ).setText("огненный смерч").setMax(48);
+    ).setText("Огненный смерч").setMax(48);
     public final TextSetting plastName = new TextSetting(
             "Plate Name",
             "Substring to match for пласт"
-    ).setText("пласт").setMax(48);
+    ).setText("Пласт").setMax(48);
     public final TextSetting bozhestvennayaAuraName = new TextSetting(
             "Divine Aura Name",
             "Substring to match for божья аура"
-    ).setText("божья аура").setMax(48);
+    ).setText("Божья аура").setMax(48);
     public final TextSetting snezhokZamorozkaName = new TextSetting(
             "Freeze Snowball Name",
             "Substring to match for снежок заморозка (used both for in-flight tracking and held-hand prediction)"

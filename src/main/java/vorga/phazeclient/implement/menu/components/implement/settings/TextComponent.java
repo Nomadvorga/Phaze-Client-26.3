@@ -112,14 +112,10 @@ public class TextComponent extends AbstractSettingComponent {
             selectionEnd = cursorPosition;
         }
 
-        boolean previewName = setting.isNameOverride() && !typing;
-        if (previewName) xOffset = 0;
+        if (setting.isNameOverride() && !typing) xOffset = 0;
         else updateXOffset(font, cursorPosition);
 
         String displayText = text.isEmpty() ? (setting.getText() == null ? "" : setting.getText()) : text;
-        if (previewName && !displayText.isEmpty()) {
-            displayText = Character.toUpperCase(displayText.charAt(0)) + displayText.substring(1);
-        }
         float inputTextY = centeredTextY(font, displayText.isEmpty() ? "I" : displayText, rectY, rectHeight);
         float cursorTop = inputTextY - 2.5F;
         float cursorHeight = Math.max(7.0F, renderedTextHeight(font, "I"));
