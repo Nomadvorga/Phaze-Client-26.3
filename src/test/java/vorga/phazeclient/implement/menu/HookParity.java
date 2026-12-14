@@ -124,6 +124,57 @@ public final class HookParity {
         }
     }
 
+    private static void checkFastExp(net.minecraft.client.Minecraft mc) {
+        var module = vorga.phazeclient.implement.features.modules.other.FastExp.getInstance();
+        var main = net.minecraft.world.InteractionHand.MAIN_HAND;
+        var off = net.minecraft.world.InteractionHand.OFF_HAND;
+        var previousMain = mc.player.getItemInHand(main);
+        var previousOff = mc.player.getItemInHand(off);
+        var hit = mc.hitResult;
+        boolean enabled = module.isState(), held = mc.options.keyUse.isDown();
+        float delay = module.delay.getValue();
+        try {
+            var cooldown = net.minecraft.client.Minecraft.class.getDeclaredField("rightClickDelay");
+            var handle = net.minecraft.client.Minecraft.class.getDeclaredMethod("handleKeybinds");
+            cooldown.setAccessible(true);
+            handle.setAccessible(true);
+            int saved = cooldown.getInt(mc);
+            try {
+                mc.hitResult = net.minecraft.world.phys.BlockHitResult.miss(mc.player.position(),
+                        net.minecraft.core.Direction.UP, mc.player.blockPosition());
+                mc.options.keyUse.setDown(true);
+                for (int ms : new int[]{50, 60, 100, 150, 200, 0, -1}) {
+                    module.setStateSilent(ms != 0);
+                    module.delay.setValue(Math.max(50, ms));
+                    mc.player.setItemInHand(main, ms == -1 ? new ItemStack(Items.SNOWBALL)
+                            : ms == 100 ? ItemStack.EMPTY : new ItemStack(Items.EXPERIENCE_BOTTLE));
+                    mc.player.setItemInHand(off, ms == 100 || ms == -1 ? new ItemStack(Items.EXPERIENCE_BOTTLE) : ItemStack.EMPTY);
+                    int interval = switch (ms) { case 50 -> 1; case 60, 100 -> 2; case 150 -> 3; default -> 4; };
+                    cooldown.setInt(mc, 0);
+                    // Replay vanilla's tick decrement and actual held-use handler without waiting on a clock.
+                    for (int tick = 0; tick < 12; tick++) {
+                        cooldown.setInt(mc, Math.max(0, cooldown.getInt(mc) - 1));
+                        handle.invoke(mc);
+                        if (cooldown.getInt(mc) != interval - tick % interval)
+                            throw new AssertionError("FastExp ms=" + ms + " tick=" + tick + " cooldown=" + cooldown.getInt(mc));
+                    }
+                }
+                System.out.println("FastExp held use passed: 7 cases x 12 simulated input ticks");
+            } finally {
+                cooldown.setInt(mc, saved);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        } finally {
+            mc.options.keyUse.setDown(held);
+            mc.hitResult = hit;
+            mc.player.setItemInHand(main, previousMain);
+            mc.player.setItemInHand(off, previousOff);
+            module.delay.setValue(delay);
+            module.setStateSilent(enabled);
+        }
+    }
+
     static void run(ClientGameTestContext context) {
         String profile = System.getProperty("phaze.probeHooks");
         var loader = FabricLoader.getInstance();
@@ -134,6 +185,7 @@ public final class HookParity {
             if (profile.equals("vanilla")) {
                 checkWeather(mc);
                 checkSprint(mc);
+                checkFastExp(mc);
                 checkAspect(mc);
             }
             vorga.phazeclient.test.CameraWorldFogClientTest.run(mc);

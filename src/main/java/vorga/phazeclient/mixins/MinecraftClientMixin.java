@@ -5,7 +5,13 @@
  */
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.Items;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -152,14 +158,20 @@ public abstract class MinecraftClientMixin {
     }
 
     // ---------------------------------------------------------------
-    // FastExp: zero out the item-use cooldown each input tick
+    // FastExp: let vanilla count down from the successful throw, even on uneven frames.
     // ---------------------------------------------------------------
 
-    @Inject(method = "handleKeybinds", at = @At("HEAD"))
-    private void phaze$bypassExperienceBottleCooldown(CallbackInfo ci) {
-        if (FastExp.shouldFastThrow()) {
-            this.rightClickDelay = 0;
+    @WrapOperation(method = "startUseItem", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;useItem(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
+    private InteractionResult phaze$experienceBottleCooldown(MultiPlayerGameMode gameMode, Player player,
+            InteractionHand hand, Operation<InteractionResult> original) {
+        // The last bottle may disappear from this hand during useItem.
+        boolean bottle = player.getItemInHand(hand).is(Items.EXPERIENCE_BOTTLE);
+        InteractionResult result = original.call(gameMode, player, hand);
+        if (bottle && result instanceof InteractionResult.Success && FastExp.getInstance().isEnabled()) {
+            rightClickDelay = Math.min(rightClickDelay, FastExp.getInstance().cooldownTicks());
         }
+        return result;
     }
 
     // ---------------------------------------------------------------
