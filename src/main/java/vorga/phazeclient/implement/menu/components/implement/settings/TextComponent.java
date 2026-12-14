@@ -57,7 +57,7 @@ public class TextComponent extends AbstractSettingComponent {
         // the most recently clicked input is always the one whose
         // myActivationId == ACTIVE_TEXT_COMPONENT_ID.
         if (typing && !isTyping()) clearFocus();
-        if (!typing && !setting.getTabCompletions().isEmpty()) {
+        if (!typing && (setting.isNameOverride() || !setting.getTabCompletions().isEmpty())) {
             String stored = setting.getText() == null ? "" : setting.getText();
             if (!stored.equals(text)) {
                 text = stored;
@@ -80,9 +80,9 @@ public class TextComponent extends AbstractSettingComponent {
 
         renderSettingCard(context, typing ? 1.0f : 0.0f, hoverProgress);
 
-        this.rectX = x + width - 61.5F;
+        this.rectWidth = setting.isNameOverride() ? Math.clamp(width * 0.35F, 53F, 108F) : 53F;
+        this.rectX = x + width - rectWidth - 8.5F;
         this.rectY = y + height / 2 - 6.0F;
-        this.rectWidth = 53.0F;
         this.rectHeight = 12.0F;
 
         rectangle.render(ShapeProperties.create(matrix, rectX, rectY, rectWidth, rectHeight)
@@ -112,9 +112,14 @@ public class TextComponent extends AbstractSettingComponent {
             selectionEnd = cursorPosition;
         }
 
-        updateXOffset(font, cursorPosition);
+        boolean previewName = setting.isNameOverride() && !typing;
+        if (previewName) xOffset = 0;
+        else updateXOffset(font, cursorPosition);
 
         String displayText = text.isEmpty() ? (setting.getText() == null ? "" : setting.getText()) : text;
+        if (previewName && !displayText.isEmpty()) {
+            displayText = Character.toUpperCase(displayText.charAt(0)) + displayText.substring(1);
+        }
         float inputTextY = centeredTextY(font, displayText.isEmpty() ? "I" : displayText, rectY, rectHeight);
         float cursorTop = inputTextY - 2.5F;
         float cursorHeight = Math.max(7.0F, renderedTextHeight(font, "I"));
@@ -151,13 +156,8 @@ public class TextComponent extends AbstractSettingComponent {
             }
         }
 
-        font.drawString(context.pose(), text, rectX + 3 - xOffset, inputTextY,
+        font.drawString(context.pose(), typing ? text : displayText, rectX + 3 - xOffset, inputTextY,
                 MenuStyle.withAlpha(typing ? MenuStyle.TEXT_PRIMARY : MenuStyle.TEXT_MUTED, currentAlpha));
-
-        if (!typing && text.isEmpty()) {
-            text = setting.getText() == null ? "" : setting.getText();
-            font.drawString(context.pose(), text, rectX + 3, inputTextY, mutedText());
-        }
 
         long currentTime = System.currentTimeMillis();
         boolean focused = typing && (currentTime % 1000 < 500);

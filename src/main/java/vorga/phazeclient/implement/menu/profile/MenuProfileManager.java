@@ -488,7 +488,7 @@ public final class MenuProfileManager implements QuickImports {
             case TextSetting textSetting -> {
                 String value = element.getAsString();
                 value = value.replace("%%", " ").replace("++", "/");
-                textSetting.setText(value);
+                textSetting.setSerializedText(value);
             }
             case BindSetting bindSetting -> bindSetting.setKey(element.getAsInt());
             case ColorSetting colorSetting -> colorSetting.setColor(element.getAsInt());

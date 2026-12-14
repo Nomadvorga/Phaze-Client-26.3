@@ -299,7 +299,7 @@ public final class FTHelperRenderer {
 
     /**
      * Per-frame snowball-tracker pass. Walks the FT helper's tracked
-     * "снежок заморозки" list and paints a flat ring under each
+     * "снежок заморозка" list and paints a flat ring under each
      * live snowball. The tracking lives in {@link FTHelper} now -
      * the standalone SnowballTracker module was retired so the
      * single FT helper exposes both detection and rendering for

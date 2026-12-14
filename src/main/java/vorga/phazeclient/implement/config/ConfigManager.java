@@ -1448,7 +1448,7 @@ public final class ConfigManager {
                 if (value != null) {
                     value = value.replace("%%", " ").replace("++", "/");
                 }
-                textSetting.setText(value);
+                textSetting.setSerializedText(value);
             }
             case BindSetting bindSetting -> bindSetting.setKey(element.getAsInt());
             case ColorSetting colorSetting -> colorSetting.setColor(element.getAsInt());

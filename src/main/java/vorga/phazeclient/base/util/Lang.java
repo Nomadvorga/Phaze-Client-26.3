@@ -1988,7 +1988,7 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Smooth Speed", "Скорость сглаживания");
         SETTING_TRANSLATIONS.put("Smoothness", "Плавность");
         SETTING_TRANSLATIONS.put("Sneak Duration", "Длительность сжатия Shift");
-        SETTING_TRANSLATIONS.put("Snezhok Zamorozka Name", "Имя «Снежок заморозки»");
+        SETTING_TRANSLATIONS.put("Snezhok Zamorozka Name", "Имя «Снежок заморозка»");
         SETTING_TRANSLATIONS.put("Snow Density", "Плотность снега");
         SETTING_TRANSLATIONS.put("Snowball Tracker", "Отслеживание снежков");
         SETTING_TRANSLATIONS.put("Solid", "Сплошной");
@@ -2176,8 +2176,8 @@ public final class Lang {
         SETTING_TRANSLATIONS.put("Experience Bottle", "Бутылка опыта");
         SETTING_TRANSLATIONS.put("Fire Vortex", "Огненный смерч");
         SETTING_TRANSLATIONS.put("Fire Vortex Name", "Имя «Огненный смерч»");
-        SETTING_TRANSLATIONS.put("Freeze Snowball", "Снежок заморозки");
-        SETTING_TRANSLATIONS.put("Freeze Snowball Name", "Имя «Снежок заморозки»");
+        SETTING_TRANSLATIONS.put("Freeze Snowball", "Снежок заморозка");
+        SETTING_TRANSLATIONS.put("Freeze Snowball Name", "Имя «Снежок заморозка»");
         SETTING_TRANSLATIONS.put("Fog Mix", "Смешивание с туманом");
         SETTING_TRANSLATIONS.put("Golden Apple", "Золотое яблоко");
         SETTING_TRANSLATIONS.put("Enchanted Golden Apple", "Зачарованное золотое яблоко");

@@ -202,8 +202,8 @@ public final class FTHelper extends Module {
     ).setText("божья аура").setMax(48);
     public final TextSetting snezhokZamorozkaName = new TextSetting(
             "Freeze Snowball Name",
-            "Substring to match for снежок заморозки (used both for in-flight tracking and held-hand prediction)"
-    ).setText("снежок заморозки").setMax(48);
+            "Substring to match for снежок заморозка (used both for in-flight tracking and held-hand prediction)"
+    ).setText("Снежок заморозка").setLegacyDefault("снежок заморозки").setMax(48);
 
     @FunctionalInterface
     public interface BooleanLike {
@@ -220,14 +220,14 @@ public final class FTHelper extends Module {
         circleColorPreset.setFullWidth(true);
         boxUseThemeColor.setFullWidth(true);
         boxColorPreset.setFullWidth(true);
-        trapkaName.setFullWidth(true);
-        drakonTrapkaName.setFullWidth(true);
-        dezorientationName.setFullWidth(true);
-        yavnayaPylName.setFullWidth(true);
-        ognennyiSmerchName.setFullWidth(true);
-        plastName.setFullWidth(true);
-        bozhestvennayaAuraName.setFullWidth(true);
-        snezhokZamorozkaName.setFullWidth(true);
+        trapkaName.setNameOverride(true).setFullWidth(true);
+        drakonTrapkaName.setNameOverride(true).setFullWidth(true);
+        dezorientationName.setNameOverride(true).setFullWidth(true);
+        yavnayaPylName.setNameOverride(true).setFullWidth(true);
+        ognennyiSmerchName.setNameOverride(true).setFullWidth(true);
+        plastName.setNameOverride(true).setFullWidth(true);
+        bozhestvennayaAuraName.setNameOverride(true).setFullWidth(true);
+        snezhokZamorozkaName.setNameOverride(true).setFullWidth(true);
         setup(
                 abilitiesSection,
                 enabledAbilities,
@@ -421,7 +421,7 @@ public final class FTHelper extends Module {
     // ---- Snowball tracking (formerly SnowballTracker module) -----------
     // The snowball-tracker functionality used to live in a separate
     // module; the user merged it into FT helper since this module
-    // already exposes the toggle for "снежок заморозки" and the two
+    // already exposes the toggle for "снежок заморозка" and the two
     // were always used together. The state and tick lifecycle are
     // ported verbatim from SnowballTracker - render side reads
     // {@link #getTrackedSnowballs()} once per frame.

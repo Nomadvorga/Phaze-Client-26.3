@@ -59,10 +59,10 @@ public final class HolyWorldHelper extends Module {
         fillOpacity.setFullWidth(true);
         boxUseThemeColor.setFullWidth(true);
         boxColorPreset.setFullWidth(true);
-        trapName.setFullWidth(true);
-        jakesLampName.setFullWidth(true);
-        stunName.setFullWidth(true);
-        explosiveTrapName.setFullWidth(true);
+        trapName.setNameOverride(true).setFullWidth(true);
+        jakesLampName.setNameOverride(true).setFullWidth(true);
+        stunName.setNameOverride(true).setFullWidth(true);
+        explosiveTrapName.setNameOverride(true).setFullWidth(true);
         setup(abilitiesSection, enabledAbilities, visualSection, fillOpacity,
                 boxColorSection, boxUseThemeColor, boxColorPreset, nameSection,
                 trapName, jakesLampName, stunName, explosiveTrapName);
