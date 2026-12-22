@@ -1,7 +1,6 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// std140 without padding holes: PhazeQuad.submit passes these floats in this order.
 layout(std140) uniform PhazeParams {
     vec4 color1;
     vec4 color2;

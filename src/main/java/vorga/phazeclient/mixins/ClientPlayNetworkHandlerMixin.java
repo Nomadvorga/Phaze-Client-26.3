@@ -31,28 +31,15 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
 
-/**
- * Consolidated mixin for {@link ClientPacketListener}, merging the
- * previous seven sibling mixins (ChunkAnimatorReset, AntiCaps, TotemTracker,
- * SnowballTracker, ProjectileTrail, MentionSelfSkip, ItemPickup). Each
- * original injector is preserved with a unique {@code phaze$} method name.
- * Shadow fields and unique state are merged at the top of the class.
- */
 @Mixin(ClientPacketListener.class)
 public abstract class ClientPlayNetworkHandlerMixin {
 
-    // ---------------------------------------------------------------
-    // Shared shadow / unique state
-    // ---------------------------------------------------------------
 
     @Shadow private ClientLevel level;
 
     @Unique private static final long PHAZE_DUP_WINDOW_MS = 2000L;
     @Unique private final Int2LongOpenHashMap phaze$recentEntityIds = new Int2LongOpenHashMap();
 
-    // ---------------------------------------------------------------
-    // ChunkAnimatorReset
-    // ---------------------------------------------------------------
 
     @Inject(method = "handleLogin", at = @At("HEAD"))
     private void phaze$chunkAnimatorOnGameJoin(ClientboundLoginPacket packet, CallbackInfo ci) {
@@ -64,9 +51,6 @@ public abstract class ClientPlayNetworkHandlerMixin {
         ChunkAnimator.getInstance().resetTracker();
     }
 
-    // ---------------------------------------------------------------
-    // AntiCaps (outgoing chat)
-    // ---------------------------------------------------------------
 
     @ModifyVariable(
             method = "sendChat(Ljava/lang/String;)V",
@@ -82,9 +66,6 @@ public abstract class ClientPlayNetworkHandlerMixin {
         return helper.maybeAntiCaps(content);
     }
 
-    // ---------------------------------------------------------------
-    // MentionSelfSkip (arm latch on outgoing)
-    // ---------------------------------------------------------------
 
     @Inject(
             method = "sendChat(Ljava/lang/String;)V",
@@ -103,9 +84,6 @@ public abstract class ClientPlayNetworkHandlerMixin {
         MentionHighlight.getInstance().markOutgoing();
     }
 
-    // ---------------------------------------------------------------
-    // TotemTracker
-    // ---------------------------------------------------------------
 
     @Inject(method = "handleEntityEvent", at = @At("HEAD"))
     private void phaze$captureTotemPop(ClientboundEntityEventPacket packet, CallbackInfo ci) {
@@ -120,8 +98,6 @@ public abstract class ClientPlayNetworkHandlerMixin {
         if (mc == null) {
             return;
         }
-        // Filter to the client thread to avoid the double-fire that
-        // NetworkThreadUtils.forceMainThread induces at HEAD.
         if (!mc.isSameThread()) {
             return;
         }
@@ -135,9 +111,6 @@ public abstract class ClientPlayNetworkHandlerMixin {
         }
     }
 
-    // ---------------------------------------------------------------
-    // SnowballTracker / ProjectileTrail (share onEntitySpawn TAIL)
-    // ---------------------------------------------------------------
 
     @Inject(method = "handleAddEntity", at = @At("TAIL"))
     private void phaze$captureSnowballSpawn(ClientboundAddEntityPacket packet, CallbackInfo ci) {
@@ -171,9 +144,6 @@ public abstract class ClientPlayNetworkHandlerMixin {
         }
     }
 
-    // ---------------------------------------------------------------
-    // ItemPickupLogger
-    // ---------------------------------------------------------------
 
     @Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
     private void phaze$logPickup(ClientboundTakeItemEntityPacket packet, CallbackInfo ci) {

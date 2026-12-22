@@ -14,9 +14,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Item-name translation without changing Minecraft's global Language. */
 final class ItemNameLocalization {
-    // Minecraft's translatable Component grammar: %s, %1$s and %%.
     private static final Pattern ARG_FORMAT = Pattern.compile("%(?:(\\d+)\\$)?([A-Za-z%]|$)");
     private static volatile LocaleCache english;
     private static volatile LocaleCache russian;
@@ -27,13 +25,8 @@ final class ItemNameLocalization {
     static Component getName(ItemStack stack, boolean useRussian) {
         if (stack == null) return Component.empty();
 
-        // The wrapper supplies rarity color and vanilla custom-name italics;
-        // explicit styles on the original name keep precedence over both.
         Component name = stack.getStyledHoverName();
         if (stack.getCustomName() != null || stack.hasNonDefault(DataComponents.ITEM_NAME)) {
-            // Never resolve or flatten a server/anvil name, even when its
-            // content is translatable rather than literal. getCustomName()
-            // also covers the title of a written book.
             return name;
         }
 
@@ -50,9 +43,6 @@ final class ItemNameLocalization {
         synchronized (ItemNameLocalization.class) {
             cached = useRussian ? russian : english;
             if (cached == null || !cached.matches(resources, generation)) {
-                // Read the launcher's installed game assets and active resource
-                // packs, using Minecraft's own fallback, pack priority and
-                // translation migration rules. No copied assets or downloads.
                 ClientLanguage storage = ClientLanguage.loadFrom(resources,
                         useRussian ? List.of("en_us", "ru_ru") : List.of("en_us"), false);
                 cached = new LocaleCache(resources, generation, storage);
@@ -69,8 +59,6 @@ final class ItemNameLocalization {
                 && translations.has(content.getKey())) {
             result = expand(content, translations);
         } else {
-            // Literal and non-translatable content keep their native semantics.
-            // Unknown mod keys keep Minecraft's own fallback as well.
             result = source.plainCopy();
         }
         result.setStyle(source.getStyle());
@@ -111,8 +99,6 @@ final class ItemNameLocalization {
             appendLiteral(result, template.substring(end));
             return result;
         } catch (IllegalArgumentException ignored) {
-            // Match vanilla's behavior for malformed resource-pack formats:
-            // render the whole template literally instead of failing a toast.
             return Component.literal(template);
         }
     }
@@ -122,13 +108,6 @@ final class ItemNameLocalization {
         result.append(part);
     }
 
-    /**
-     * LanguageManager installs a fresh Language on every successful resource
-     * reload, including reloads that keep Minecraft's selected locale. Its
-     * identity therefore invalidates both lazy locale caches after F3+T,
-     * pack changes and language changes without a late-registered listener.
-     * An early call cannot pin startup resources after the first reload.
-     */
     private record LocaleCache(ResourceManager resources, Language generation, ClientLanguage translations) {
         private boolean matches(ResourceManager resources, Language generation) {
             return this.resources == resources && this.generation == generation;

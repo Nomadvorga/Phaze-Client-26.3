@@ -59,12 +59,10 @@ public final class MenuUiSettings {
         return customMainMenuEnabled;
     }
 
-    /** Bootstrap-safe state: reading this never initializes the Settings module. */
     public static boolean isCustomLoadingScreenEnabled() {
         return customLoadingScreenEnabled;
     }
 
-    /** Mirrors the persisted module setting into bootstrap-safe state. */
     public static void syncCustomLoadingScreenEnabled(boolean enabled) {
         customLoadingScreenEnabled = enabled;
     }
@@ -129,8 +127,6 @@ public final class MenuUiSettings {
 
     private static float quantizeGuiScale(float value) {
         float clamped = clamp(value, MIN_GUI_SCALE, MAX_GUI_SCALE);
-        // Work in tenths as an integer so every advertised value exists,
-        // especially 1.1, without float drift skipping to 1.2.
         return Math.round(clamped * 10.0F) / 10.0F;
     }
 

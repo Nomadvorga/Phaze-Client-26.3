@@ -8,19 +8,6 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionController;
 import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
 
-/**
- * Tints the sky-dome by changing the colour {@code SkyRenderer.renderSkyDisc}
- * writes into the draw's transform block, the last place the dome colour
- * passes through.
- *
- * <p>The sister mixin on the sky colour attribute already tints the value
- * upstream, but other mods can return from that path early; this hook
- * controls the dome colour regardless of what happened before it.
- *
- * <p>Priority 1500 places this above BadOpt (1200) and the sister
- * sky-color mixin (1300) so any future mixin-stack reordering still
- * leaves us as the last writer of the dome RGB.
- */
 @Mixin(value = SkyRenderer.class, priority = 1500)
 public abstract class WorldRendererSkyDomeTintMixin {
 

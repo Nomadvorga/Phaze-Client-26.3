@@ -9,7 +9,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Pure, single-pass formatting shared by the live presence and its settings preview. */
 public final class DiscordPresenceRenderer {
     public static final List<String> TOKENS = List.of(
             "{activity}", "{biome}", "{client_version}", "{dimension}", "{fps}",
@@ -23,7 +22,6 @@ public final class DiscordPresenceRenderer {
 
     public enum Mode { MENU, SINGLEPLAYER, MULTIPLAYER }
 
-    /** Values are copied, so an already-published snapshot cannot change during rendering. */
     public record Context(Mode mode, Map<String, String> values) {
         public Context {
             mode = mode == null ? Mode.MENU : mode;
@@ -66,7 +64,6 @@ public final class DiscordPresenceRenderer {
         return new Lines(activityLine(details, context, privacy), activityLine(state, context, privacy));
     }
 
-    // Discord rejects the entire activity if either supplied field is shorter than two characters.
     private static String activityLine(String template, Context context, Privacy privacy) {
         String text = render(template, context, privacy);
         if (text.isEmpty()) return "";
@@ -74,7 +71,6 @@ public final class DiscordPresenceRenderer {
         return text.codePointCount(0, text.length()) < 2 ? "" : text;
     }
 
-    /** Unknown tokens remain literal; fallback and substituted values are never parsed again. */
     public static String render(String template, Context context, Privacy privacy) {
         if (template == null || template.isEmpty()) return "";
         Matcher matcher = TOKEN.matcher(template);
@@ -112,7 +108,6 @@ public final class DiscordPresenceRenderer {
         return context.values().getOrDefault(token, "");
     }
 
-    /** Elapsed connection/session time, deliberately independent of the operating system locale. */
     public static String formatDuration(long seconds) {
         seconds = Math.max(0, seconds);
         return seconds < 3600
@@ -120,7 +115,6 @@ public final class DiscordPresenceRenderer {
                 : String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
     }
 
-    /** Worker-owned timing policy; the caller supplies monotonic time and the latest snapshot. */
     static final class PublishPolicy {
         private static final long MIN_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(5);
         private static final long KEEP_ALIVE_NANOS = TimeUnit.SECONDS.toNanos(60);
@@ -130,16 +124,13 @@ public final class DiscordPresenceRenderer {
         private long lastPublishNanos;
         private long lastNonEmptyPublishNanos;
 
-        /** -1 skips a duplicate, 0 publishes now, a positive result schedules a fresh snapshot. */
         long delayNanos(String payload, long nowNanos) {
             if (hasPublished && Objects.equals(lastPayload, payload)
                     && nowNanos - lastPublishNanos < KEEP_ALIVE_NANOS) return -1;
-            // Null is a clear operation, which must always bypass the nonempty publish limit.
             if (payload == null || !hasNonEmptyPublish) return 0;
             return Math.max(0, MIN_INTERVAL_NANOS - (nowNanos - lastNonEmptyPublishNanos));
         }
 
-        /** Call only after IPC has successfully acknowledged the activity. */
         void published(String payload, long nowNanos) {
             hasPublished = true;
             lastPayload = payload;

@@ -18,7 +18,6 @@ import vorga.phazeclient.implement.hud.PaperDollRenderer;
 import java.util.Arrays;
 import java.util.Locale;
 
-/** Screenshots of the doll in a few poses, state-restore checks and its frame cost. */
 public final class PaperDollClientTest implements FabricClientGameTest {
     private static final int ROUNDS = 10;
     private static final int FRAMES = 60;
@@ -40,6 +39,9 @@ public final class PaperDollClientTest implements FabricClientGameTest {
             creator.setDifficulty(Difficulty.PEACEFUL);
         }).create();
         PaperDoll doll = PaperDoll.getInstance();
+        var cosmetics = vorga.phazeclient.implement.cosmetics.CosmeticsState.getInstance();
+        String hat = cosmetics.getSelectedHat();
+        boolean worn = cosmetics.isHatEquipped();
         try {
             world.getConnection().waitForChunksRender();
             world.getServer().runOnServer(server -> {
@@ -50,6 +52,10 @@ public final class PaperDollClientTest implements FabricClientGameTest {
             context.waitFor(client -> client.player != null
                     && client.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE));
             context.runOnClient(client -> {
+                cosmetics.refreshCatalog();
+                cosmetics.setSelectedHat("wrapped_gift_box_hat");
+                cosmetics.setEquipped("wrapped_gift_box_hat", true);
+                check(cosmetics.isHatEquipped(), "PaperDoll cosmetic fixture");
                 doll.setStateSilent(true);
                 doll.setHudScale(1.5F);
                 doll.setHudX(0);
@@ -117,6 +123,9 @@ public final class PaperDollClientTest implements FabricClientGameTest {
             }
         } finally {
             context.runOnClient(client -> {
+                cosmetics.setEquipped("wrapped_gift_box_hat", false);
+                cosmetics.setSelectedHat(hat);
+                if (worn) cosmetics.setEquipped(hat, true);
                 doll.setStateSilent(false);
                 client.gui.setScreen(null);
             });

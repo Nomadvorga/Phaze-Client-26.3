@@ -1,7 +1,6 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// std140 without padding holes: the motion blur passes these values in this order.
 layout(std140) uniform PhazeParams {
     mat4 mvInverse;
     mat4 projInverse;
@@ -18,7 +17,6 @@ layout(std140) uniform PhazeParams {
     int blurAlgorithm;
 };
 
-// Sampler0: the frame. Sampler1: its depth, which is reversed (1 at the camera, 0 far away).
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
 
@@ -55,9 +53,6 @@ float noise(vec2 pos) {
 void main() {
     float depth = texture(Sampler1, texCoord).r;
     
-    // Исключаем руки из размытия
-    // Руки рендерятся с depth близким к 0 (очень близко к камере)
-    // Используем настраиваемый порог для точной настройки
     if (depth > 1.0 - handDepthThreshold) {
         fragColor = texture(Sampler0, texCoord);
         return;
@@ -68,14 +63,6 @@ void main() {
 
     vec2 totalOffset = BlendFactor * velocity;
 
-    // Ранний выход при пренебрежимо малом смещении.
-    //
-    // Выборки распределены по отрезку длиной totalOffset вокруг texCoord.
-    // Если весь этот отрезок короче четверти пикселя, все выборки попадают
-    // в один и тот же тексель, и цикл просто пересчитывает исходный пиксель:
-    // sqrt(sum(c*c) / N) == c. Порог намеренно консервативный - разница
-    // заведомо ниже кванта 1/255, поэтому качество не страдает, а
-    // неподвижная камера перестаёт стоить целого прохода с выборками.
     vec2 spanPixels = totalOffset * view_res;
     if (dot(spanPixels, spanPixels) < 0.0625) {
         fragColor = vec4(texture(Sampler0, texCoord).rgb, 1.0);

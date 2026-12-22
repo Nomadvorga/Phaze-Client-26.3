@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.RandomAccess;
 
-/** Immutable texel geometry. Rendering never reconstructs the diagnostic quad objects. */
 public final class ThreeDSkinsMesh extends AbstractList<ThreeDSkinsVoxelizer.VoxelQuad> implements RandomAccess {
     private static final float[][] NORMALS = {
             {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}
@@ -23,7 +22,6 @@ public final class ThreeDSkinsMesh extends AbstractList<ThreeDSkinsVoxelizer.Vox
     private final float[] textureCoordinates;
     private final byte[] directions;
     private final int normalModes;
-    // Even a fully transparent layer retains six UV shell planes.
     private final boolean hasPixels;
     private static final ThreadLocal<ArrayDeque<Scratch>> SCRATCH = ThreadLocal.withInitial(ArrayDeque::new);
 
@@ -87,7 +85,6 @@ public final class ThreeDSkinsMesh extends AbstractList<ThreeDSkinsVoxelizer.Vox
 
     int packedBytes() { return (positions.length + textureCoordinates.length + indices.length) * Integer.BYTES + directions.length; }
 
-    /** A read-only compatibility/debug view; the hot path uses the primitive arrays directly. */
     @Override public ThreeDSkinsVoxelizer.VoxelQuad get(int index) {
         java.util.Objects.checkIndex(index, size());
         var result = new ThreeDSkinsVoxelizer.VoxelVertex[4];
@@ -102,12 +99,6 @@ public final class ThreeDSkinsMesh extends AbstractList<ThreeDSkinsVoxelizer.Vox
 
     boolean rawNormal(int quad) { return directions[quad] >= 6; }
 
-    /**
-     * Same JOML position and vanilla normal operations as VertexConsumer's matrix overloads.
-     * Each distinct point is transformed once. UVs, order, normals and the complete
-     * native vertex stream stay unchanged. Scratch is leased for this synchronous
-     * replay only, so nested consumers cannot corrupt an outer render's points.
-     */
     public void render(PoseStack.Pose entry, VertexConsumer consumer, int light, int overlay, int color) {
         if (indices.length == 0) return;
         ArrayDeque<Scratch> pool = SCRATCH.get();

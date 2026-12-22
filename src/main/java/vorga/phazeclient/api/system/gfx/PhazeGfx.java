@@ -19,10 +19,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
 
-/**
- * Entry point of the mod's draws. A draw is a {@link PhazeCommand}: it runs at once when nothing
- * is recording, and is appended to the open recording otherwise, to be replayed in order later.
- */
 public final class PhazeGfx {
     private static @Nullable List<PhazeCommand> recording;
     private static @Nullable GpuTexture whiteTexture;
@@ -35,7 +31,6 @@ public final class PhazeGfx {
     }
 
     public static void submit(PhazeCommand command) {
-        // Whatever the GUI batch still holds was submitted first, so it has to be drawn first.
         if (GuiBatch.hasPending() && !BatchedRectangle.isFlushing()) BatchedRectangle.flush();
         if (command instanceof PhazeDraw draw) command = PhazeClippedDraw.of(draw);
         List<PhazeCommand> list = recording;
@@ -46,7 +41,6 @@ public final class PhazeGfx {
         }
     }
 
-    /** Executes the commands in order on {@code target}; consecutive {@link PhazeDraw}s share one render pass. */
     public static void run(List<? extends PhazeCommand> commands, PhazeTarget target) {
         List<PhazeCommand> previous = record(null);
         try {
@@ -77,17 +71,12 @@ public final class PhazeGfx {
         }
     }
 
-    /** Binds the target's {@code Projection} and {@code DynamicTransforms}; a draw that replaced them calls this when it is done. */
     public static void bindTarget(RenderPass pass, PhazeTarget target) {
         RenderSystem.bindDefaultUniforms(pass);
         if (target.projection() != null) pass.setUniform("Projection", target.projection());
         pass.setUniform("DynamicTransforms", target.dynamicTransforms());
     }
 
-    /**
-     * The mod's global color multiplier, the role {@code RenderSystem.setShaderColor} had. Mod draws
-     * read it when they are submitted.
-     */
     public static void setShaderColor(float red, float green, float blue, float alpha) {
         shaderColor[0] = red;
         shaderColor[1] = green;
@@ -99,20 +88,18 @@ public final class PhazeGfx {
         return shaderColor;
     }
 
-    /** Start of a frame: per-frame buffers restart, so commands of the previous frame must not run any more. */
     public static void beginFrame() {
         PhazeUniforms.endFrame();
+        vorga.phazeclient.implement.cosmetics.CosmeticsGpuRenderer.endFrame();
         for (int i = 0, size = retired.size(); i < size; i++) retired.get(i).run();
         retired.clear();
         PhazeMeshData.beginFrame();
     }
 
-    /** Runs {@code release} at the next frame start, after the commands that may still use the resource. */
     public static void retire(Runnable release) {
         retired.add(release);
     }
 
-    /** Routes later submissions into {@code list} (null: run them at once) and returns the previous recording. */
     public static @Nullable List<PhazeCommand> record(@Nullable List<PhazeCommand> list) {
         List<PhazeCommand> previous = recording;
         recording = list;
@@ -127,14 +114,12 @@ public final class PhazeGfx {
         return recording != null;
     }
 
-    /** The main render target with the model-view matrix current in {@code RenderSystem}. */
     public static PhazeTarget mainTarget() {
         RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         return new PhazeTarget(main.getColorTextureView(), main.getDepthTextureView(),
                 RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy()), null);
     }
 
-    /** Opaque white 1x1 texture for sampler slots a draw does not use. Call with no render pass open. */
     public static GpuTextureView whiteTexture() {
         GpuTextureView view = whiteView;
         if (view == null) {
@@ -152,7 +137,6 @@ public final class PhazeGfx {
         return view;
     }
 
-    /** Releases everything the mod's drawing engine holds on the GPU, including what was waiting for the next frame. */
     public static void close() {
         for (int i = 0, size = retired.size(); i < size; i++) retired.get(i).run();
         retired.clear();

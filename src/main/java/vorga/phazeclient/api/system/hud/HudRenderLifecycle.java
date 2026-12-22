@@ -6,13 +6,11 @@ import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import vorga.phazeclient.api.system.shape.implement.Blur;
 
-/** Unified reload/shutdown hook; call on the render thread before the GL context is destroyed. */
 public final class HudRenderLifecycle {
     private HudRenderLifecycle() {}
 
     public static void cleanup() {
         RenderSystem.assertOnRenderThread();
-        // Abort before snapshotting, so no deleted capture target is restored by the lifecycle boundary.
         HudBuffer.abortAllCaptures();
         BatchedRectangle.cleanup();
         try (Render2DState state = Render2DState.capture()) {

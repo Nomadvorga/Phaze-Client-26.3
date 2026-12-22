@@ -1,10 +1,3 @@
-/*
- * Adapted from screencopy by ImUrX (https://github.com/ImUrX/screencopy).
- *
- * Copyright (c) 2021 ImUrX contributors
- * Licensed under the MIT License - see THIRD_PARTY_LICENSES.md
- * at the project root for the full notice.
- */
 package vorga.phazeclient.mixins;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,23 +12,6 @@ import java.util.function.Consumer;
 import net.minecraft.client.Screenshot;
 import net.minecraft.network.chat.Component;
 
-/**
- * Screencopy path inside {@link
- * vorga.phazeclient.implement.features.modules.other.ChatHelper}.
- * Hooks the callback vanilla runs once the framebuffer has been read
- * back - that's the earliest spot where we have a fully populated
- * {@link NativeImage} but the disk write hasn't happened yet, so we
- * can mirror the bitmap onto the system clipboard while leaving the
- * vanilla disk save intact.
- *
- * <p>The mixin is purely a forwarder: it checks
- * {@link ChatHelper#shouldCopyScreenshot()} and delegates the actual
- * clipboard work to the module - so module-level disable, profile
- * reload, and config save all "just work" without the mixin needing
- * to know any of that. Disk save is never cancelled; we always let
- * vanilla finish writing the {@code .png} so the user keeps a local
- * copy alongside the clipboard push.
- */
 @Mixin(Screenshot.class)
 public abstract class ScreenshotRecorderScreencopyMixin {
 

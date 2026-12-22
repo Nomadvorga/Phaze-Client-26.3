@@ -3,12 +3,6 @@ package vorga.phazeclient.base.util.shader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Adds the World Animator to Sodium's terrain shader: the vertex stage reads one float per section from
- * {@code u_PhazeChunkAnim} (see {@code SodiumSectionAnimBuffer}) and slides or scales the section; the
- * fragment stage blends a fading section towards the fog colour. Mode and direction come from
- * {@code PhazeChunkAnim} in the mod's {@code Globals} block.
- */
 public final class SodiumChunkAnimShaderPatcher {
     private static final Logger LOGGER = LoggerFactory.getLogger(SodiumChunkAnimShaderPatcher.class);
     public static final String VERTEX_FILE = "shaders/" + WorldColorChunkShaderPatcher.SODIUM_TERRAIN_SHADER + ".vsh";
@@ -22,7 +16,6 @@ public final class SodiumChunkAnimShaderPatcher {
     private static final String FRAGMENT_INPUT_ANCHOR = "uniform sampler2D u_BlockTex;";
     private static final String OUTPUT_ANCHOR = "fragColor = calculateFinalColor(color);";
 
-    // Sodium Extra 0.9.x reserves terrain varyings 4 and 5 for planar and cylindrical fog distances.
     private static final String VARYING = "layout(location = 6) %s float v_PhazeChunkAnimFade;";
 
     private static final String VERTEX_DECLARATIONS = """
@@ -72,10 +65,6 @@ public final class SodiumChunkAnimShaderPatcher {
         return WorldColorChunkShaderPatcher.SODIUM_NAMESPACE.equals(namespace) && VERTEX_FILE.equals(path);
     }
 
-    /**
-     * Called with both sources before either is patched. The fragment stage reads a varying only the patched
-     * vertex stage writes, so the two are patched together or not at all.
-     */
     public static void inspect(String vertex, String fragment) {
         boolean present = vertex != null && fragment != null;
         enabled = present
@@ -101,7 +90,6 @@ public final class SodiumChunkAnimShaderPatcher {
                 .replace(VERTEX_INIT_ANCHOR, VERTEX_INIT_ANCHOR + VERTEX_BODY);
     }
 
-    /** Run before the world colour patch, so the fade is applied to the tinted colour. */
     public static String patchFragment(String source) {
         if (!enabled || source == null) {
             return source;

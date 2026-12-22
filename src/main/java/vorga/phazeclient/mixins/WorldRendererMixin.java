@@ -38,22 +38,6 @@ import vorga.phazeclient.implement.hud.NametagWorldRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 
-/**
- * Consolidated mixin for {@link LevelRenderer}, merging:
- * <ul>
- *   <li>HitRange (self-circle after the entities are submitted) -
- *       ported from <a href="https://github.com/uku3lig/hitrange">uku's
- *       hitrange</a> mod (MIT)</li>
- *   <li>Nametag backdrops: frame setup, world capture and the late draw</li>
- *   <li>BlockOverlay (outline tint + filled face draw)</li>
- * </ul>
- * The frame's matrices for the world overlays and MotionBlur are taken in
- * {@link GameRendererMixin}, the weather toggle is {@link WeatherEffectRendererMixin}.
- * The Sodium-incompatible {@code WorldRendererChunkAnimatorMixin} stays
- * in its own file because PhazeMixinPlugin gates it on the absence of
- * Sodium; merging it here would either disable Phaze's other features
- * under Sodium or fail to apply at all.
- */
 @Mixin(LevelRenderer.class)
 public abstract class WorldRendererMixin {
     @WrapMethod(method = "submitEntities(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V", require = 1)
@@ -75,9 +59,6 @@ public abstract class WorldRendererMixin {
                     + "Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/rendertype/RenderType;"
                     + "Lnet/minecraft/client/renderer/state/level/BlockOutlineRenderState;IFZ)V";
 
-    // ---------------------------------------------------------------
-    // HitRange (self-circle) — ported from uku's hitrange mod (MIT).
-    // ---------------------------------------------------------------
 
     @Inject(method = "submitEntities", at = @At("HEAD"))
     private void phaze$prepareNametagBlurFrame(
@@ -144,9 +125,6 @@ public abstract class WorldRendererMixin {
         }
     }
 
-    // ---------------------------------------------------------------
-    // BlockOverlay: outline tint + filled face draw
-    // ---------------------------------------------------------------
 
     @ModifyArg(method = "submitBlockOutline",
             at = @At(value = "INVOKE", target = PHAZE_SUBMIT_HIT_OUTLINE),
@@ -159,7 +137,6 @@ public abstract class WorldRendererMixin {
         return module.outlineColor.getColor();
     }
 
-    /** With BlockOverlay on, the outline joins the late world overlays as one pixel wide lines. */
     @WrapOperation(method = "submitBlockOutline", at = @At(value = "INVOKE", target = PHAZE_SUBMIT_HIT_OUTLINE), require = 1)
     private void phaze$bufferBlockOutline(LevelRenderer renderer, PoseStack matrices, SubmitNodeCollector collector,
                                          RenderType renderType, BlockOutlineRenderState state, int color, float width,
@@ -207,10 +184,6 @@ public abstract class WorldRendererMixin {
         float fillAlphaScale = ((fillColor >>> 24) & 0xFF) / 255.0F;
         int opaqueRgb = 0xFF000000 | (fillColor & 0x00FFFFFF);
 
-        // Match Predictions: subtract the camera while still in double
-        // precision, then emit small camera-relative float vertices.
-        // Casting absolute world coordinates first breaks the fill far
-        // from spawn.
         shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) ->
                 Render3DUtil.vertexBoxFill(matrices,
                         WorldOverlayRenderer.quads(true),

@@ -16,7 +16,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Real shader pixels, no surrogate shader math. Main suite owns entrypoint registration. */
 public final class RoundedOutlineClientTest implements FabricClientGameTest {
     private static final int SIZE = 64;
     private static final int STEP = 88;
@@ -37,7 +36,6 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
                         verifyTile(pixels, row, column);
                     }
                 }
-                // Both paths must agree despite the eager shader's RGB-only dithering.
                 for (int column = 0; column < FILLS.length; column++) {
                     for (int y = 0; y < SIZE; y++) {
                         for (int x = 0; x < SIZE; x++) {
@@ -84,8 +82,6 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
             int channelShift = column == 3 ? 0 : 16;
             int straightEdge = pixels.getPixel(left + SIZE / 2, top);
             int roundedCorner = pixels.getPixel(left + 5, top + 5);
-            // At a half-pixel edge the 1.2px stroke covers smoothstep(0,1,.7)-.5 = .284.
-            // With AA alpha 170, that rounds to 24 for grey and 48 for blue.
             int expected = Math.round(channel(OUTLINES[column], channelShift) * (170f / 255f) * .284f);
             check(Math.abs(channel(straightEdge, channelShift) - expected) <= 2,
                     "sub-2px outline remains visible at the clipped viewport edge");
@@ -122,7 +118,6 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
             context.pose().pushPose();
             try {
                 PhazeGfx.setShaderColor(1, 1, 1, 1);
-                // Exact framebuffer pixels independent of Minecraft GUI scale.
                 float inverseScale = (float) (1.0 / minecraft.getWindow().getGuiScale());
                 context.pose().scale(inverseScale, inverseScale, 1);
                 renderRow(context, 0);
@@ -142,9 +137,6 @@ public final class RoundedOutlineClientTest implements FabricClientGameTest {
         private void renderRow(PhazeGraphics context, int row) {
             ScissorManager scissor = new ScissorManager();
             for (int column = 0; column < FILLS.length; column++) {
-                // Half-pixel placement plus a matching clip exercises the
-                // config-sidebar failure: the old inward-rounded scissor
-                // removed this first covered edge pixel at fractional GUI coordinates.
                 float x = 20.25F + column * STEP;
                 float y = 21.5F + row * STEP;
                 scissor.push(context.pose().last().pose(), x, y, SIZE, SIZE);

@@ -29,9 +29,7 @@ public class Image implements Shape, QuickImports {
     public void render(ShapeProperties shape) {
         PoseStack matrix = shape.getMatrix();
 
-        // Parsing validates every path character; menus re-render the same few textures each frame.
         Identifier textureId = IDENTIFIERS.computeIfAbsent(texture, Identifier::parse);
-        // Filtering is defined by the image's .mcmeta at load time, through the texture's sampler.
 
         float width = shape.getWidth();
         float x = shape.getX() + width;

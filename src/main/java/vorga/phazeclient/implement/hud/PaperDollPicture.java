@@ -14,14 +14,6 @@ import org.joml.Matrix3x2fc;
 import org.joml.Quaternionfc;
 import org.jspecify.annotations.Nullable;
 
-/**
- * The paper doll as a GUI picture: several entities in one scene, each at its offset from the subject's feet.
- *
- * @param offsets x, y, z per entity, in blocks
- * @param feetX   the feet from the picture's horizontal centre, in blocks
- * @param feetY   the feet from the picture's bottom edge, in blocks
- * @param scale   GUI pixels per block
- */
 public record PaperDollPicture(
         EntityRenderState[] entities,
         double[] offsets,

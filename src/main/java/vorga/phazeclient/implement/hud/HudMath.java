@@ -6,7 +6,6 @@ import static vorga.phazeclient.implement.hud.HudTextDraw.*;
 
 import net.minecraft.util.Mth;
 
-/** Pure geometry and easing helpers for HUD layout and animation. */
 final class HudMath {
     private HudMath() {}
 

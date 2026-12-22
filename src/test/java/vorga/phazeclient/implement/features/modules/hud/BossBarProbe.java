@@ -10,7 +10,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
 
-/** Test-mod observations and deliberately failing foreign hooks. Never shipped in the client jar. */
 public final class BossBarProbe {
     public static final Identifier FOREIGN_TEXTURE = Identifier.withDefaultNamespace("hud/hotbar");
     public static boolean recording, timing;

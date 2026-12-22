@@ -8,7 +8,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import org.lwjgl.system.MemoryUtil;
 
-/** GPU pixel reference for cropped, fractional, premultiplied editor-cache composition. */
 public final class HudCachedReplayClientTest implements FabricClientGameTest {
     private static int checks;
 

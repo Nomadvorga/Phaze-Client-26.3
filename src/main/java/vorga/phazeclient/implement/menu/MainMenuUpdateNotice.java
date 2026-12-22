@@ -1,6 +1,7 @@
 package vorga.phazeclient.implement.menu;
 
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.api.system.cursor.CursorManager;
 import net.minecraft.resources.Identifier;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -15,7 +16,6 @@ import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.update.UpdateCandidate;
 import vorga.phazeclient.implement.update.UpdateService;
 
-/** The main-menu update dialog, shared with the 1.21.11 client. */
 final class MainMenuUpdateNotice {
     private static final Identifier CHECK_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/check.png");
     private static final Identifier DOWNLOAD_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/arrow_download.png");
@@ -160,12 +160,15 @@ final class MainMenuUpdateNotice {
 
     private void updateHover(float mouseX, float mouseY, boolean moving, float smoothing) {
         boolean hovered = !moving && layout.control(0).contains(mouseX, mouseY);
+        if (hovered) CursorManager.requestHand();
         hoverAnimation.setDirection(hovered || focused == 0 ? Direction.FORWARDS : Direction.BACKWARDS);
         for (int i = 0; i < actionHoverAnimations.length; i++) {
             boolean actionHovered = !moving && layout.control(i + 1).contains(mouseX, mouseY);
+            if (actionHovered) CursorManager.requestHand();
             actionHoverAnimations[i].setDirection(actionHovered || focused == i + 1 ? Direction.FORWARDS : Direction.BACKWARDS);
         }
         boolean closeHovered = !moving && layout.control(3).contains(mouseX, mouseY);
+        if (closeHovered) CursorManager.requestHand();
         closeHoverAnimation.setDirection(closeHovered || focused == 3 ? Direction.FORWARDS : Direction.BACKWARDS);
         if (smoothing <= 0.0F) hoverAnimation.setDirectionAndFinish(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
     }

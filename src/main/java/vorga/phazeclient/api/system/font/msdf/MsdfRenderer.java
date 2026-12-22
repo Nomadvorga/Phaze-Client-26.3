@@ -34,7 +34,6 @@ public final class MsdfRenderer {
         render(font, text, size, color, matrix, x, y, z, thickness, smoothness, 0, 0, 0, 0, 0);
     }
 
-    /** One glyph submission with a continuous per-fragment fade, not repeated scissor bands. */
     public static void renderTextFaded(MsdfFont font, String text, float size, int color, Matrix4f matrix,
                                        float x, float y, float z, float left, float right,
                                        float fadeWidth, float leftStrength, float rightStrength) {
@@ -46,7 +45,6 @@ public final class MsdfRenderer {
         return lastFailure != null;
     }
 
-    /** Last diagnostic, retained until resource reload so failures are not silently permanent. */
     public static Throwable getLastFailure() {
         return lastFailure;
     }
@@ -72,7 +70,6 @@ public final class MsdfRenderer {
         if (text == null || text.isEmpty() || (color >>> 24) == 0 || !Float.isFinite(size) || size <= 0) return;
         RenderSystem.assertOnRenderThread();
         if (isUsingFallback() || font == null || !GuiBatch.isAvailable()) {
-            // The fallback is a vanilla text element, so what the batch holds has to land below it.
             BatchedRectangle.flushIfBatching();
             fallback(font, text, size, thickness, color, matrix, x, y, z);
             return;
@@ -84,13 +81,10 @@ public final class MsdfRenderer {
             return;
         }
 
-        // Text must paint over all previously submitted rectangles.
         BatchedRectangle.flushIfBatching();
         GuiDrawStats.msdfDraws++;
 
         try {
-            // Outside a scope the string is a batch of its own: the batch's MSDF branch is the
-            // text shader with its per-draw uniforms carried per glyph.
             defer(font, text, size, color, matrix, x, y, z, thickness, smoothness,
                     left, right, fadeWidth, leftStrength, rightStrength);
             BatchedRectangle.flush();
@@ -100,7 +94,6 @@ public final class MsdfRenderer {
         }
     }
 
-    /** Appends the string to the shared GUI batch. */
     private static void defer(MsdfFont font, String text, float size, int color, Matrix4f matrix,
                               float x, float y, float z, float thickness, float smoothness,
                               float left, float right, float fadeWidth, float leftStrength, float rightStrength) {
@@ -112,17 +105,14 @@ public final class MsdfRenderer {
         try {
             font.applyGlyphs(matrix, run, text, size, spacing, 0.0F, penX, baseline, z, color);
         } catch (RuntimeException | Error failure) {
-            // A partially written quad would corrupt every later quad of this batch.
             BatchedRectangle.discardPending();
             throw failure;
         }
     }
 
-    /** Sized vanilla text in the string's place. It is a GUI element, so it exists only while the GUI is extracted. */
     private static void fallback(MsdfFont font, String text, float size, float thickness, int color,
                                  Matrix4f matrix, float x, float y, float z) {
         Font textRenderer = MC.font;
-        // Vanilla draws alpha below 4 as opaque.
         if (textRenderer == null || (color >>> 24) < 4 || !PhazeGui.isExtracting()) return;
         float scaleY = MsdfTextMetrics.fallbackScaleY(size, textRenderer.lineHeight);
         float targetWidth = font == null ? 0 : font.getRenderedWidth(text, size, thickness);

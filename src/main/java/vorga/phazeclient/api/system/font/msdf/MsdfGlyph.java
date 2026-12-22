@@ -47,12 +47,10 @@ public final class MsdfGlyph {
         this.topPosition = source.topPosition + raise;
     }
 
-    /** The same glyph drawn {@code raise} em higher, for characters an atlas lacks. */
     MsdfGlyph raised(float raise) {
         return new MsdfGlyph(this, raise);
     }
 
-    /** Appends the glyph quad to a batch run and returns the advance; glyphs without ink (spaces) emit nothing. */
     float emit(Matrix4f matrix, GuiBatch.Run run, float size, float x, float y, float z, int color) {
         if (this.width > 0.0F && this.height > 0.0F) {
             run.quad(matrix, x, y - this.topPosition * size, this.width * size, this.height * size, z,
@@ -65,7 +63,6 @@ public final class MsdfGlyph {
         return this.advance * size;
     }
 
-    /** Width of the drawn quad in em, including the atlas distance-field padding on both sides. */
     float getPlaneWidth() {
         return this.width;
     }

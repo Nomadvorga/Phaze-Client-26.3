@@ -60,7 +60,6 @@ public final class TimeChanger extends Module {
     @Override
     public void activate() {
         cooldownTicks = 0;
-        // In singleplayer, save original time and disable daylight cycle to freeze time
         Minecraft client = Minecraft.getInstance();
         if (client.getSingleplayerServer() != null && client.level != null) {
             ServerLevel world = client.getSingleplayerServer().getLevel(client.level.dimension());
@@ -74,8 +73,7 @@ public final class TimeChanger extends Module {
 
     @Override
     public void deactivate() {
-        cooldownTicks = 5; // Cooldown to let server time sync
-        // In singleplayer, restore original time and daylight cycle to unfreeze time
+        cooldownTicks = 5;
         Minecraft client = Minecraft.getInstance();
         if (client.getSingleplayerServer() != null && client.level != null) {
             ServerLevel world = client.getSingleplayerServer().getLevel(client.level.dimension());

@@ -79,7 +79,6 @@ public abstract class PackScreenMixin extends Screen {
         PackPreviewRenderer.clear(this.minecraft);
     }
 
-    /** The screen's own search field with the module's matching, which also ignores legacy formatting codes. */
     @Inject(method = "filterEntries", at = @At("HEAD"), cancellable = true)
     private void phaze$filterPacks(String value, Stream<PackSelectionModel.Entry> oldEntries, TransferableSelectionList listToUpdate,
                                    PackSelectionModel.EntryBase transferredEntry, CallbackInfo ci) {
@@ -94,7 +93,6 @@ public abstract class PackScreenMixin extends Screen {
     @Inject(method = "populateLists", at = @At("TAIL"))
     private void phaze$keepDoneButtonUsable(CallbackInfo ci) {
         if (this.phaze$isPackSearchEnabled() && this.search != null && !this.search.getValue().isBlank()) {
-            // An empty search result does not mean that no resource packs are enabled.
             this.doneButton.active = this.model.getSelected().findAny().isPresent();
         }
     }

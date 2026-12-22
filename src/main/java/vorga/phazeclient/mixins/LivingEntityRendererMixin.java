@@ -1,8 +1,3 @@
-/*
- * Includes ported logic from the "hitrange" mod by uku3lig (uku),
- * https://github.com/uku3lig/hitrange, MIT License. See per-method
- * comments below for attribution.
- */
 package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -36,17 +31,6 @@ import vorga.phazeclient.implement.hitcolor.OverlayReloadListener;
 import vorga.phazeclient.implement.hitrange.HitRangeCircleRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 
-/**
- * Consolidated mixin for {@link LivingEntityRenderer}, merging:
- * <ul>
- *   <li>HitColor overlay-renderer hook (existing class generics
- *       preserved).</li>
- *   <li>NametagHud self-label visibility override.</li>
- *   <li>HitRange per-player circle (ported from
- *       <a href="https://github.com/uku3lig/hitrange">uku's hitrange</a>,
- *       MIT). See per-method comment.</li>
- * </ul>
- */
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingEntityRendererMixin<
         T extends LivingEntity,
@@ -64,10 +48,6 @@ public abstract class LivingEntityRendererMixin<
     @Shadow
     protected abstract float getWhiteOverlayProgress(S state);
 
-    // ---------------------------------------------------------------
-    // HitColor: capture the overlay int into FeatureRenderer instances
-    // that implement OverlayRendered.
-    // ---------------------------------------------------------------
 
     @Inject(method = SUBMIT, at = @At("HEAD"))
     private void phaze$clearArmorOverlay(S state, PoseStack matrices, SubmitNodeCollector collector, CameraRenderState camera,
@@ -104,10 +84,6 @@ public abstract class LivingEntityRendererMixin<
         original.call(featureRenderer, matrices, collector, light, entityRenderState, limbAngle, limbDistance);
     }
 
-    // ---------------------------------------------------------------
-    // NametagHud: force own-nametag visibility under HUD-hidden /
-    // perspective constraints.
-    // ---------------------------------------------------------------
 
     @Inject(
             method = "shouldShowName(Lnet/minecraft/world/entity/LivingEntity;D)Z",
@@ -143,9 +119,6 @@ public abstract class LivingEntityRendererMixin<
         cir.setReturnValue(true);
     }
 
-    // ---------------------------------------------------------------
-    // HitRange (per-player circle) — ported from uku's hitrange (MIT).
-    // ---------------------------------------------------------------
 
     @Inject(
             method = SUBMIT,
@@ -172,9 +145,6 @@ public abstract class LivingEntityRendererMixin<
             return;
         }
 
-        // Local player goes through WorldRendererMixin's submitEntities
-        // TAIL path which knows the camera-relative offset; skip here
-        // so Show Self doesn't draw two stacked rings.
         if (player.getId() == playerState.id) {
             return;
         }
@@ -199,11 +169,6 @@ public abstract class LivingEntityRendererMixin<
         HitRangeCircleRenderer.drawCircle(matrices, playerState, (float) renderer.getRenderOffset(state).y);
     }
 
-    /**
-     * Render inside vanilla's live entity matrix, immediately before it is
-     * popped. This inherits body yaw, swimming/elytra/death transforms and is
-     * independent from the third-person camera rotation.
-     */
     @Inject(
             method = SUBMIT,
             at = @At(
@@ -220,9 +185,6 @@ public abstract class LivingEntityRendererMixin<
             CallbackInfo ci
     ) {
         if (state instanceof AvatarRenderState playerState) {
-            // ModelPart.rotate applies the exact live torso pivot/pitch used by
-            // vanilla. In particular, sneaking moves and bends the attachment
-            // point as one unit, so cosmetics cannot separate from the back.
             if (this.model instanceof PlayerModel playerModel) {
                 PoseStack.Pose stableLightingEntry = matrices.last();
                 matrices.pushPose();

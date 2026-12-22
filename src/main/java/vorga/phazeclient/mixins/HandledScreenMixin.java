@@ -32,24 +32,9 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 
-/**
- * Consolidated mixin for {@link AbstractContainerScreen}, merging the previous
- * sibling mixins (ItemScroller, ShulkerPreview, MaceIndicator,
- * ItemHighlighter, HealingHelper).
- * Each original injector is preserved with a unique {@code phaze$}
- * method name; shadow fields and unique state are merged at the top.
- *
- * <p>The trailing-36-slots iteration is shared between three modules
- * (HealingHelper, ItemHighlighter, MaceIndicator) so we extract a
- * helper {@link #phaze$paintInventoryFills} that all three call into
- * with their own per-stack colour function.
- */
 @Mixin(AbstractContainerScreen.class)
 public abstract class HandledScreenMixin {
 
-    // ---------------------------------------------------------------
-    // Shared shadows
-    // ---------------------------------------------------------------
 
     @Shadow protected int leftPos;
     @Shadow protected int topPos;
@@ -60,16 +45,10 @@ public abstract class HandledScreenMixin {
 
     @Shadow protected abstract void slotClicked(@Nullable Slot slot, int slotId, int button, ContainerInput actionType);
 
-    // ---------------------------------------------------------------
-    // ItemScroller unique state
-    // ---------------------------------------------------------------
 
     @Unique private final Set<Integer> phaze$transferredSlots = new HashSet<>();
     @Unique private boolean phaze$shiftDragActive = false;
     @Unique private long phaze$lastTransferAt = 0L;
-    // ---------------------------------------------------------------
-    // ItemScroller: shift-drag through inventory slots
-    // ---------------------------------------------------------------
 
     @Inject(method = "mouseClicked", at = @At("HEAD"))
     private void phaze$onMouseClickedHead(MouseButtonEvent event, boolean doubleClick,
@@ -91,9 +70,6 @@ public abstract class HandledScreenMixin {
 
         phaze$shiftDragActive = true;
         phaze$transferredSlots.clear();
-        // Let the very first drag frame transfer the slot under the
-        // cursor immediately. Pre-marking it here makes short drags in
-        // creative inventory miss every slot before the debounce elapses.
         phaze$lastTransferAt = 0L;
     }
 
@@ -136,9 +112,6 @@ public abstract class HandledScreenMixin {
         phaze$tryShiftDragTransfer(mouseX, mouseY);
     }
 
-    // ---------------------------------------------------------------
-    // ShulkerPreview: replace vanilla tooltip with a 9x3 grid
-    // ---------------------------------------------------------------
 
     @Inject(method = "extractTooltip", at = @At("HEAD"), cancellable = true)
     private void phaze$suppressShulkerVanillaTooltip(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
@@ -174,11 +147,7 @@ public abstract class HandledScreenMixin {
         module.renderPreview(PhazeGraphics.of(context), mouseX, mouseY, container, stack);
     }
 
-    // ---------------------------------------------------------------
-    // HealingHelper / ItemHighlighter / MaceIndicator: trailing 36 fills
-    // ---------------------------------------------------------------
 
-    // Recipe-book screens call extractContents directly. At RETURN the slot translation is popped.
     @Inject(method = "extractContents", at = @At("RETURN"), require = 1)
     private void phaze$drawUtilityHighlights(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         HealingHelper healing = HealingHelper.getInstance();
@@ -200,12 +169,6 @@ public abstract class HandledScreenMixin {
         );
     }
 
-    /**
-     * Walks the local player's storage + hotbar slots and fills every
-     * slot whose colour function returns a non-zero alpha. Falls back
-     * to the legacy trailing-36 heuristic on handlers that don't
-     * expose the expected player inventory wiring.
-     */
     @Unique
     private void phaze$paintInventoryUtilityFills(
             GuiGraphicsExtractor context,
@@ -247,7 +210,6 @@ public abstract class HandledScreenMixin {
     private boolean phaze$isMainPlayerSlot(Slot slot, Inventory playerInventory) {
         if (slot == null || slot.container != playerInventory) return false;
         int index = slot.getContainerSlot();
-        // Only the creative inventory tab wraps slots with their InventoryMenu indices.
         if ((Object) this instanceof CreativeModeInventoryScreen creative && creative.isInventoryOpen()) {
             return index >= InventoryMenu.INV_SLOT_START && index < InventoryMenu.USE_ROW_SLOT_END;
         }

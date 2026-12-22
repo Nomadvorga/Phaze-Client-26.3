@@ -21,7 +21,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemCooldowns;
 import net.minecraft.world.item.ItemStack;
 
-/** Hotbar additions: cooldown numbers, the sliding selector and per-slot utility highlights. */
 public final class HotbarTweaks {
     private static final int SLOT_PX = 20;
     private static final int BG_W = 182;
@@ -30,7 +29,6 @@ public final class HotbarTweaks {
     private static final DoubleUnaryOperator SMOOTHNESS =
             speed -> Animations.getInstance().smoothnessForSpeed((float) speed);
 
-    /** Draws the vanilla selector sprite at the given x; supplied by the caller's original draw call. */
     @FunctionalInterface
     public interface SelectionDraw {
         void drawAt(int x);
@@ -61,7 +59,6 @@ public final class HotbarTweaks {
         int textWidth = mc.font.width(text);
         int drawX = x + 8 - textWidth / 2;
         int drawY = y + 1;
-        // +200 Z keeps the digits above the 3D item glyph, the same trick vanilla uses for stack counts.
         PoseStack matrices = context.pose();
         matrices.pushPose();
         matrices.translate(0.0F, 0.0F, 200.0F);
@@ -107,9 +104,6 @@ public final class HotbarTweaks {
 
         if (ExordiumAnimationBridge.isCapturingHotbar()) {
             ExordiumAnimationBridge.recordHotbarSelection(layerFactory, texture, x, y, width, height);
-            // The cached layer deliberately contains the expensive hotbar
-            // background/items but not the selection frame. The frame is one
-            // cheap live sprite, so it can move at display FPS over the cache.
             return;
         }
 

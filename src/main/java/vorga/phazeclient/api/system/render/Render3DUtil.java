@@ -19,23 +19,10 @@ import vorga.phazeclient.api.system.gfx.PhazeMeshData;
 import vorga.phazeclient.api.system.gfx.PhazePipelines;
 import vorga.phazeclient.mixins.GameRendererAccessor;
 
-/**
- * World-space helper geometry: boxes, flat rings and discs, polylines. Coordinates are relative to the
- * matrix on top of the given stack; callers translate by the camera position first.
- *
- * <p>Everything is translucent, never culled and never writes depth. Each call is one draw of its own with
- * vanilla's plain color or line shader, submitted through the mod's draw commands, so it is only valid
- * where those are replayed: inside {@link WorldOverlayRenderer#draw}.</p>
- *
- * <p>Adapted from {@code winvi.moscow.soupbetter.util.Render3DUtil} (FunTime client). Phaze drops the
- * upstream's Theme-coupled colour accessors in favour of explicit ARGB ints so each module can drive its
- * own palette.</p>
- */
 public final class Render3DUtil {
     private static final int MAX_CACHED_CIRCLE_SEGMENTS = 256;
     private static final CircleLut[] CIRCLE_LUT_CACHE = new CircleLut[MAX_CACHED_CIRCLE_SEGMENTS + 1];
     private static final Vector3f LINE_TANGENT = new Vector3f();
-    /** Owned allocator: one mesh is built and submitted at a time, and a failed one never poisons a shared buffer. */
     private static final ByteBufferBuilder ALLOCATOR = new ByteBufferBuilder(4096);
 
     private Render3DUtil() {
@@ -48,16 +35,11 @@ public final class Render3DUtil {
     private static void draw(BufferBuilder buffer, RenderPipeline pipeline, boolean lines) {
         MeshData mesh = buffer.build();
         if (mesh == null) return;
-        // Helper lines are not fogged, whatever the level's fog is.
         PhazeMeshData.submit(mesh, pipeline, lines
                 ? ((GameRendererAccessor) Minecraft.getInstance().gameRenderer).phaze$fogRenderer().getBuffer(FogRenderer.FogMode.NONE)
                 : null);
     }
 
-    /**
-     * Draw an axis-aligned box: six filled faces at {@code fillAlphaScale} times the color's alpha, and its
-     * twelve edges at full alpha, {@code lineWidth} pixels wide. Depth tested.
-     */
     public static void drawBox(PoseStack matrices,
                                float x1, float y1, float z1,
                                float x2, float y2, float z2,
@@ -94,11 +76,6 @@ public final class Render3DUtil {
         draw(buffer, PhazePipelines.WORLD_LINES, true);
     }
 
-    /**
-     * Write the six filled faces of an axis-aligned box into {@code consumer}, without any outline geometry,
-     * for a caller that draws the edges through another pass. {@code fillAlphaScale} multiplies the supplied
-     * color's alpha, as in {@link #drawBox}.
-     */
     public static void vertexBoxFill(PoseStack matrices,
                                      VertexConsumer consumer,
                                      AABB box,
@@ -148,10 +125,6 @@ public final class Render3DUtil {
         consumer.addVertex(matrix, x2, y1, z2).setColor(r, g, b, a);
     }
 
-    /**
-     * Write the twelve edges of an axis-aligned box into {@code buffer}, which has vanilla's line format,
-     * {@code lineWidth} pixels wide.
-     */
     public static void vertexBoxLines(PoseStack matrices, BufferBuilder buffer, AABB box, int color, float lineWidth) {
         Matrix4f matrix = matrices.last().pose();
         float a = ((color >>> 24) & 0xFF) / 255.0F;
@@ -176,7 +149,6 @@ public final class Render3DUtil {
         line(matrix, buffer, x1, y1, z2, x1, y2, z2, r, g, b, a, lineWidth);
     }
 
-    /** Write one line segment into {@code buffer}, which has vanilla's line format. */
     public static void vertexLine(PoseStack matrices, BufferBuilder buffer, Vec3 from, Vec3 to, int color, float lineWidth) {
         line(matrices.last().pose(), buffer, (float) from.x, (float) from.y, (float) from.z, (float) to.x, (float) to.y, (float) to.z,
                 ((color >>> 16) & 0xFF) / 255.0F, ((color >>> 8) & 0xFF) / 255.0F, (color & 0xFF) / 255.0F,
@@ -195,16 +167,6 @@ public final class Render3DUtil {
                 .setNormal(LINE_TANGENT.x, LINE_TANGENT.y, LINE_TANGENT.z).setLineWidth(width);
     }
 
-    /**
-     * Draw a thick flat ring (annulus) lying horizontally on the XZ plane at {@code centerY}. Built as a
-     * quad strip between an inner and outer radius so the visible thickness is a true world-space
-     * measurement rather than a line width in pixels.
-     *
-     * <p>Used by the FT helper for the feet circles (CIRCLE_10, BOZHESTVENNAYA_AURA).
-     *
-     * <p>{@code thickness} is in blocks - typical values are 0.10..0.40. {@code segments} controls
-     * smoothness; 64-96 is plenty for radii under 15 blocks.
-     */
     public static void drawThickFlatRing(PoseStack matrices,
                                          float centerX, float centerY, float centerZ,
                                          float radius, float thickness,
@@ -237,10 +199,6 @@ public final class Render3DUtil {
         draw(buffer, depthTest ? PhazePipelines.WORLD_QUADS : PhazePipelines.WORLD_QUADS_XRAY, false);
     }
 
-    /**
-     * Draw a flat disc on the XZ plane at {@code centerY} that fades from {@code centerColor} in the middle
-     * to {@code rimColor} at {@code radius}, blended additively so it reads as a glow on the ground.
-     */
     public static void drawFlatGlowDisc(PoseStack matrices,
                                         float centerX, float centerY, float centerZ,
                                         float radius,
@@ -272,11 +230,6 @@ public final class Render3DUtil {
         draw(buffer, depthTest ? PhazePipelines.WORLD_GLOW : PhazePipelines.WORLD_GLOW_XRAY, false);
     }
 
-    /**
-     * Draw the polyline through {@code points}, moved by the offset, {@code lineWidth} pixels wide. Vertices
-     * are written relative to the first point, which keeps them small enough for float precision far from
-     * the world origin.
-     */
     public static void drawPolylineOffset(PoseStack matrices,
                                           java.util.List<Vec3> points,
                                           double offsetX, double offsetY, double offsetZ,

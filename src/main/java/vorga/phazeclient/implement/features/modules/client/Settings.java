@@ -1,18 +1,23 @@
 package vorga.phazeclient.implement.features.modules.client;
 
+import com.google.gson.JsonObject;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.color.ColorPalette;
 import vorga.phazeclient.base.util.color.ThemeColorPalette;
+import vorga.phazeclient.implement.cosmetics.CosmeticsState.CosmeticType;
 import vorga.phazeclient.implement.menu.MenuPalette;
 import vorga.phazeclient.implement.menu.MenuPalettes;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.MenuUiSettings;
+
+import java.util.EnumMap;
 
 public final class Settings extends Module {
     private static final Settings INSTANCE = new Settings();
@@ -71,23 +76,56 @@ public final class Settings extends Module {
             .noAlpha()
             .popupRow();
 
-    /**
-     * UI language for the menu's user-facing strings (modals, kebab
-     * popups, etc). English is the default; selecting Russian flips
-     * {@link Lang} to its RU table as soon as the selection changes.
-     * Module / category names are NOT translated - the user
-     * explicitly asked for those to stay in their canonical English
-     * form regardless of locale.
-     */
     public final SelectSetting language = new SelectSetting("Language", "UI language for menu strings")
             .value(Lang.EN, Lang.RU)
             .selected(Lang.EN)
             .onChange(Lang::setActive);
 
-    public final BooleanSetting renderOtherPlayerCosmetics = new BooleanSetting(
-            "Render Other Player Cosmetics",
-            "Render Phaze cosmetics equipped by other players"
-    ).setValue(true);
+    public final BooleanSetting hideMyPets = new BooleanSetting(
+            "Hide My Pets in First Person", "Hide your pets in first-person view").setValue(false);
+    public final BooleanSetting hideAllOtherCosmetics = new BooleanSetting(
+            "Hide All Other Cosmetics", "Hide cosmetics worn by other players").setValue(false);
+    private final EnumMap<CosmeticType, BooleanSetting> hiddenCosmetics = new EnumMap<>(CosmeticType.class);
+
+    public boolean hidesOtherCosmetic(CosmeticType type) {
+        return hideAllOtherCosmetics.isValue() || hiddenCosmetics.get(type).isValue();
+    }
+
+    public void migrateCosmeticVisibility(JsonObject values) {
+        String key = hideAllOtherCosmetics.getRawName();
+        var legacy = values.get("Render Other Player Cosmetics");
+        if (!values.has(key) && legacy != null && legacy.isJsonPrimitive()) {
+            values.addProperty(key, !legacy.getAsBoolean());
+        }
+    }
+
+    private void setupCosmetics() {
+        hideAllOtherCosmetics.setFullWidth(true);
+        hideMyPets.setFullWidth(true);
+        setup(new SectionSetting("Cosmetics"), hideAllOtherCosmetics, hideMyPets);
+        for (CosmeticType type : CosmeticType.values()) {
+            String label = switch (type) {
+                case WING -> "Hide Wings";
+                case HAT -> "Hide Hats";
+                case GLOVES -> "Hide Gloves";
+                case HAND_EFFECT -> "Hide Hand Effects";
+                case BOOTS -> "Hide Boots";
+                case HALO -> "Hide Halos";
+                case BACK -> "Hide Back Pieces";
+                case PET -> "Hide Pets";
+                case TAIL -> "Hide Tails";
+                case TRAIL -> "Hide Trails";
+                case NECK -> "Hide Accessories";
+                case AURA -> "Hide Auras";
+                case JACKET -> "Hide Jackets";
+            };
+            BooleanSetting toggle = new BooleanSetting(label, "Only affects other players")
+                    .setValue(false).visible(() -> !hideAllOtherCosmetics.isValue());
+            toggle.setFullWidth(true);
+            hiddenCosmetics.put(type, toggle);
+            setup(toggle);
+        }
+    }
 
     public final BooleanSetting customLoadingScreen = new BooleanSetting(
             "Custom Loading Screen",
@@ -104,25 +142,17 @@ public final class Settings extends Module {
         hudTextColor.setFullWidth(true);
         language.setFullWidth(true);
         guiScale.setFullWidth(true);
-        renderOtherPlayerCosmetics.setFullWidth(true);
         customLoadingScreen.setFullWidth(true);
         fullLogs.setFullWidth(true);
-        setup(menuTheme, blurRadius, language, hudTextColor, guiScale, renderOtherPlayerCosmetics,
-                customLoadingScreen, fullLogs);
+        setup(menuTheme, blurRadius, language, hudTextColor, guiScale, customLoadingScreen, fullLogs);
+        setupCosmetics();
 
-        // The fluent selected(...) initializer does not fire onChange,
-        // so synchronize its initial value explicitly. Config restores
-        // and later setSelected(...) calls use the callback above.
         Lang.setActive(language.getSelected());
 
         applyTheme();
         applyMenuTheme();
     }
 
-    /**
-     * Keeps existing menu render callers synchronized. Actual setting
-     * changes already update Lang through the language callback.
-     */
     public void syncLanguage() {
         Lang.setActive(language.getSelected());
     }
@@ -147,22 +177,14 @@ public final class Settings extends Module {
 
     public float getMenuBlurRadius() {
         float value = blurRadius.getValue();
-        // Softer logarithmic scaling - the slider's upper half has
-        // strong diminishing returns so raw value 32 tops out around
-        // ~5.3 effective radius (previously ~8.75) instead of turning
-        // the backdrop into a mushy wash. Low values feel roughly the
-        // same because log1p stays near-linear there.
-        // value 0-32 -> effective blur 0-5.3 (non-linear)
         return (float) (Math.log1p(value) * 1.5);
     }
 
     public float getHudBlurQualityMultiplier() {
-        // Fixed quality = 70.0
         return 0.03f + (0.70f * 0.70f * 0.97f);
     }
 
     public int getHudBlurMode() {
-        // Fixed blur type = Kawase
         return 2;
     }
 
@@ -174,7 +196,6 @@ public final class Settings extends Module {
         return 0xFF000000 | (hudTextColor.getColor() & 0x00FFFFFF);
     }
 
-    /** Mirrors a scale set outside this setting (main menu slider, config load) without re-applying it. */
     public void syncGuiScale(float value) {
         syncingGuiScale = true;
         try {
@@ -189,9 +210,6 @@ public final class Settings extends Module {
         if (syncingGuiScale) return;
         float clamped = Math.max(0.90F, Math.min(MenuUiSettings.MAX_GUI_SCALE, value));
         if (Float.compare(value, clamped) != 0) {
-            // Old configs may still contain the former 0.50 minimum.
-            // Keep the setting itself in sync with the effective menu value,
-            // otherwise its thumb/value can jump back to the stale number.
             guiScale.setValue(clamped);
             return;
         }
@@ -202,11 +220,6 @@ public final class Settings extends Module {
         MenuUiSettings.getInstance().setGuiScale(clamped);
     }
 
-    /**
-     * Keeps the menu transform stable while its own scale slider is held.
-     * Applying the transform under the cursor feeds the newly-scaled mouse
-     * coordinate back into the slider and causes flicker/value oscillation.
-     */
     public void beginGuiScaleAdjustment() {
         guiScaleAdjustmentActive = true;
         pendingGuiScale = guiScale.getValue();
@@ -225,7 +238,7 @@ public final class Settings extends Module {
 
     @Override
     public boolean isVisible() {
-        return false; // Hidden from module list, but accessible via search
+        return false;
     }
 
     @Override
@@ -238,10 +251,6 @@ public final class Settings extends Module {
     }
 
     public void applyTheme() {
-        // HUD palette is derived directly from the selected menu
-        // palette via ThemeColorPalette, so picking e.g. "Snow" in the
-        // dropdown automatically lightens HUD surfaces too. Previously
-        // the HUD was locked to DarkPalette regardless of selection.
         currentPalette = new ThemeColorPalette(getCurrentMenuPalette());
     }
 }

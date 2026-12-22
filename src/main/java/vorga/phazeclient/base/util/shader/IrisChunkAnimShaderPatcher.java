@@ -3,12 +3,6 @@ package vorga.phazeclient.base.util.shader;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Adds the World Animator to the terrain vertex shaders Iris builds for a shader pack. They keep Sodium's
- * {@code _vert_init()}, so the section is moved right after its index is known, before the pack's own code
- * reads the position. Values come from the same buffer as without a pack; Iris programs are plain GL
- * programs, so mode and direction are an ordinary uniform (see {@code IrisSectionAnimBinding}).
- */
 public final class IrisChunkAnimShaderPatcher {
     public static final String BUFFER_UNIFORM = "u_PhazeChunkAnim";
     public static final String PARAMS_UNIFORM = "u_PhazeChunkAnimParams";
@@ -47,7 +41,6 @@ public final class IrisChunkAnimShaderPatcher {
                 || !source.contains("iris_RegionID")) {
             return source;
         }
-        // Iris assigns mc_chunkFade inside _vert_init. Apply our progress after the whole initializer.
         Matcher init = VERT_INIT.matcher(source);
         int declarationsAt = endOfLeadingDirectives(source);
         if (!init.find() || declarationsAt < 0 || declarationsAt > init.start() || !source.contains("_draw_id")) {
@@ -68,7 +61,6 @@ public final class IrisChunkAnimShaderPatcher {
                 + source.substring(init.end());
     }
 
-    /** End of the last {@code #} line before the first declaration; {@code #extension} has to stay in front. */
     private static int endOfLeadingDirectives(String source) {
         int position = 0;
         int lastDirectiveEnd = -1;

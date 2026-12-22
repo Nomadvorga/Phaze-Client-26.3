@@ -7,11 +7,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import vorga.phazeclient.base.util.shader.IrisWorldColorShaderPatcher;
 
-/**
- * Iris compiles a shader pack's world programs, Sodium terrain included, here and no longer through
- * {@code GlShader}. Fluid quads carry a marker in their vertex alpha, which the patched terrain vertex
- * shader takes out again.
- */
 @Mixin(targets = "net.irisshaders.iris.pipeline.programs.ShaderCreator", remap = false)
 public abstract class IrisShaderCreatorWorldColorMixin {
     @ModifyVariable(

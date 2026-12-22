@@ -4,7 +4,6 @@ import java.awt.Font;
 import vorga.phazeclient.api.system.font.glyph.FontGlyphMetrics;
 import vorga.phazeclient.api.system.font.glyph.GlyphMap;
 
-/** CPU-only checks. No client or texture manager is needed for measurement. */
 public final class FontRendererChecks {
     public static void main(String[] args) {
         FontRenderer renderer = new FontRenderer(new Font(Font.DIALOG, Font.PLAIN, 12), 9);

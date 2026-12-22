@@ -11,7 +11,6 @@
 #endif
 #include <phaze:world_color.glsl>
 
-// Vanilla's terrain shader plus the world colour correction: the translucent layers take the fluid target.
 #ifdef ALPHA_CUTOUT
 const bool phazeFluidLayer = ALPHA_CUTOUT < 0.3;
 #else

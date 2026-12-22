@@ -16,7 +16,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.other.OldAnimations;
 
-/** Third-person sword blocking of {@link OldAnimations}: turns the item in the blocking arm. */
 @Mixin(ItemInHandLayer.class)
 public abstract class HeldItemFeatureRendererMixin {
     @Inject(
@@ -44,7 +43,6 @@ public abstract class HeldItemFeatureRendererMixin {
                         || playerState.leftArmPose == HumanoidModel.ArmPose.BLOCK);
                 if (isBlockingArm) {
                     float sign = (arm == HumanoidArm.LEFT) ? -1.0F : 1.0F;
-                    // Chosen optimal F5 sword blocking angles: X=5, Y=30, Z=25
                     matrices.rotate(Axis.XP.rotationDegrees(sign * 5.0F));
                     matrices.rotate(Axis.YP.rotationDegrees(sign * 30.0F));
                     matrices.rotate(Axis.ZP.rotationDegrees(sign * 25.0F));

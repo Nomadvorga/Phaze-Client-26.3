@@ -19,15 +19,7 @@ import vorga.phazeclient.api.system.shape.implement.Blur;
 import vorga.phazeclient.implement.features.modules.hud.NametagHud;
 import vorga.phazeclient.mixins.PreparedFrameAccessor;
 
-/**
- * The {@link NametagHud} backdrop of nametags in the world.
- *
- * <p>A blurred backdrop samples the finished world, so it cannot be drawn among the level's features. It is
- * queued while the label is submitted and drawn after the level's passes, depth tested; the label's depth tested
- * text goes to {@link #LATE_TEXTS} and is drawn over it. The see-through copy of the label stays with vanilla.
- */
 public final class NametagWorldRenderer {
-    /** Texts drawn after their backdrops. Vanilla prepares them with the level's other features. */
     public static final SimpleFeatureRenderPhase LATE_TEXTS = new SimpleFeatureRenderPhase();
 
     private static final List<Backdrop> BACKDROPS = new ArrayList<>();
@@ -39,7 +31,6 @@ public final class NametagWorldRenderer {
     private static int lastBackgroundInputColor = Integer.MIN_VALUE;
     private static int lastBackgroundResolvedColor;
 
-    /** @param blurOpacity zero for a plain tint */
     private record Backdrop(Matrix4f pose, float x, float y, float width, float height, float quality, int color,
                             boolean tint, float blurOpacity) {
     }
@@ -54,7 +45,6 @@ public final class NametagWorldRenderer {
         nextTextIsLate = false;
     }
 
-    /** The labels submitted until {@link #endEntity} belong to an entity this far from the camera. */
     public static void beginEntity(float distance) {
         labelDistance = distance;
     }
@@ -63,13 +53,6 @@ public final class NametagWorldRenderer {
         labelDistance = Float.NaN;
     }
 
-    /**
-     * The background color of one part of a label, for an enabled module. A backdrop the text cannot carry itself
-     * is queued here; the part then has no background and {@link #takeLateText} tells that it is drawn late.
-     *
-     * @param x         the text's left edge; the text is centered on the pose's origin
-     * @param twoPart   the label also has a see-through copy
-     */
     public static int background(Matrix4f pose, float x, float y, Font.DisplayMode mode, boolean twoPart, int vanillaBackground) {
         NametagHud module = NametagHud.getInstance();
         int background = resolvedBackgroundColor(module, vanillaBackground);
@@ -78,14 +61,12 @@ public final class NametagWorldRenderer {
         }
         float blurRadius = module.backgroundBlurRadius.getValue();
         if (mode != Font.DisplayMode.NORMAL) {
-            // With a blur, the see-through copy carries the tint that shows where the blur is hidden.
             return blurRadius > 0.0F ? background : 0;
         }
         if (blurRadius <= 0.0F) {
             return background;
         }
 
-        // Half-pixel steps keep the sub-pixel drift of the label's interpolation out of the blur.
         float left = snapHalfPixel(x - 1.0F);
         float top = snapHalfPixel(y - 1.0F);
         float width = snapHalfPixel(Math.max(0.0F, -2.0F * x + 1.0F));
@@ -113,7 +94,6 @@ public final class NametagWorldRenderer {
         return 0;
     }
 
-    /** Whether the text part whose background was just resolved is drawn late; asked once per part. */
     public static boolean takeLateText() {
         boolean late = nextTextIsLate;
         nextTextIsLate = false;
@@ -121,20 +101,17 @@ public final class NametagWorldRenderer {
         return late;
     }
 
-    /** Takes the world image the backdrops blur: call when the level is drawn but its see-through labels are not. */
     public static void capture() {
         if (blurQueued) {
             Blur.INSTANCE.prepareWorldRectInput();
         }
     }
 
-    /** Draws the queued backdrops and late texts; the level's model-view and projection must still be current. */
     public static void draw(FeatureRenderDispatcher.PreparedFrame frame) {
         if (!BACKDROPS.isEmpty()) {
             if (PhazeGfx.isRecording()) {
                 submitBackdrops();
             } else {
-                // Drawn at once, each backdrop would be a render pass of its own.
                 List<PhazeCommand> commands = new ArrayList<>(BACKDROPS.size() * 2);
                 PhazeGfx.record(commands);
                 try {

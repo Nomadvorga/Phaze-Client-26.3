@@ -18,23 +18,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Compiles pipelines from the shader files bundled on the class path instead of the loaded resource
- * packs. The loading screen draws before the first resource load has finished, when the game can only
- * compile its own GUI shaders, and must not change with a resource reload.
- */
 final class PhazeBootstrapShaders implements ShaderSource {
     private static final Logger LOGGER = LoggerFactory.getLogger("PhazeBootstrapShaders");
     private static final Set<RenderPipeline> FAILED = ConcurrentHashMap.newKeySet();
     private static PipelineCache cache;
 
-    /** Compilation runs on a worker thread. */
     private final Map<Identifier, CachedIncludeSource> includes = new ConcurrentHashMap<>();
 
     private PhazeBootstrapShaders() {
     }
 
-    /** The compiled pipeline, or null when its bundled shaders do not compile; that is reported once. */
     static @Nullable CompiledRenderPipeline compile(RenderPipeline pipeline) {
         if (FAILED.contains(pipeline)) return null;
         if (cache == null) cache = new PipelineCache(RenderSystem.getDevice(), new PhazeBootstrapShaders());

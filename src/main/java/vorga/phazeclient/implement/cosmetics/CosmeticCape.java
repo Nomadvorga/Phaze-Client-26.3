@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-/** Decoded frames belong to the worker until upload transfers them to the texture manager. */
 final class CosmeticCape implements AutoCloseable {
     private static long textureSequence;
     final Path file;
@@ -81,7 +80,6 @@ final class CosmeticCape implements AutoCloseable {
                     image.close();
                     throw error;
                 }
-                // The texture owns its NativeImage from this point, including failure cleanup.
                 try {
                     client.getTextureManager().register(id, texture);
                 } catch (Throwable error) {

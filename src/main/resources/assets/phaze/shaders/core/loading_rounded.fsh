@@ -1,8 +1,6 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// A rounded box with an optional border, for the loading screen. Lengths are framebuffer pixels.
-// std140 without padding holes: PhazeQuad passes these floats in this order.
 layout(std140) uniform PhazeParams {
     vec4 Color;
     vec4 BorderColor;
@@ -28,7 +26,6 @@ void main() {
     float inner = clamp(0.5 - (distance + BorderWidth) / aa, 0.0, 1.0);
     float border = BorderWidth > 0.0 ? outer - inner : 0.0;
     float body = BorderWidth > 0.0 ? inner : outer;
-    // Combine the track and its border before straight-alpha compositing.
     float alpha = Color.a * body + BorderColor.a * border;
     vec3 rgb = (Color.rgb * Color.a * body + BorderColor.rgb * BorderColor.a * border)
                / max(alpha, 0.000001);

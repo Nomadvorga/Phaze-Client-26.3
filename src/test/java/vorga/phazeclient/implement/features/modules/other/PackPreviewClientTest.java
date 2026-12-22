@@ -25,7 +25,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-/** Explicit opt-in test mod; never included in the distributable JAR. */
 public final class PackPreviewClientTest implements FabricClientGameTest {
     private CompletableFuture<Void> reload;
     private CompletableFuture<PackPreviewAssets.Prepared> decoding;
@@ -54,7 +53,7 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
             Files.writeString(inspected.resolve("assets/minecraft/textures/item/golden_apple.png.mcmeta"), "{\"animation\":{}}");
             Path sound = inspected.resolve("assets/minecraft/sounds/item/totem/use.ogg");
             Files.createDirectories(sound.getParent());
-            Files.write(sound, new byte[]{'O', 'g', 'g', 'S', 0}); // Detection fixture, not played.
+            Files.write(sound, new byte[]{'O', 'g', 'g', 'S', 0});
             try (var archive = new ZipOutputStream(Files.newOutputStream(packs.resolve("zip-fixture.zip")));
                  var files = Files.walk(inspected)) {
                 for (Path file : files.filter(Files::isRegularFile).toList()) {
@@ -178,7 +177,6 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
                 prepared.takeData();
                 throw new AssertionError("An incomplete preview became visible");
             } catch (IllegalStateException expected) {
-                // Text must stay vanilla until all preview textures exist.
             }
         });
         context.waitFor(client -> uploadBatch(prepared, PackPreviewCache.TEXTURES_PER_FRAME));
@@ -210,7 +208,6 @@ public final class PackPreviewClientTest implements FabricClientGameTest {
                     image.getPixel(0, 0);
                     throw new AssertionError("Abandoned preview retained an allocated image");
                 } catch (IllegalStateException expected) {
-                    // Both the texture-owned image and pending CPU images were released.
                 }
             }
         });

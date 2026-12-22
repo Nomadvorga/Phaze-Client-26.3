@@ -6,7 +6,6 @@ import vorga.phazeclient.implement.features.modules.other.NoRender;
 
 import java.util.List;
 
-/** Standalone checks for legacy profile values and precipitation settings. */
 public final class LegacyRenderSettingsChecks {
     public static void main(String[] args) {
         AspectRatio aspect = AspectRatio.getInstance();

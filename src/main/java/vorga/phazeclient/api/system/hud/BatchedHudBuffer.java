@@ -7,11 +7,6 @@ import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 
-/**
- * Single global texture that captures all of our 2D HUD rendering and is drawn back onto the main
- * target. Modeled after Exordium's BufferedComponent: one capture per refresh interval, the cached
- * texture on skipped frames.
- */
 public final class BatchedHudBuffer {
     public static final BatchedHudBuffer INSTANCE = new BatchedHudBuffer();
 
@@ -55,10 +50,6 @@ public final class BatchedHudBuffer {
         return refreshClock.due(System.nanoTime());
     }
 
-    /**
-     * Allocates / resizes the texture if the window size changed. Returns {@code true} if it is
-     * ready to use, {@code false} on invalid window state.
-     */
     public boolean ensureFramebuffer() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
@@ -83,7 +74,6 @@ public final class BatchedHudBuffer {
         openCapture();
     }
 
-    /** Null on an invalid/minimized window. The scope restores state even if allocation/clear fails. */
     public HudCapture openCapture() {
         if (capture != null) throw new IllegalStateException("HUD capture already open");
         BatchedRectangle.flushIfBatching();
@@ -104,8 +94,6 @@ public final class BatchedHudBuffer {
                 next.close();
                 return null;
             }
-            // The capture starts unclipped: a clip left open by the caller must not cut the cached HUD.
-            // The texture itself is cleared when the committed capture is replayed.
             GuiClipState.onDisable();
             fbo.beginCapture();
             BatchedRectangle.setRenderTargetFbHeight(fbo.height());
@@ -127,11 +115,6 @@ public final class BatchedHudBuffer {
         if (capture != null) capture.abort();
     }
 
-    /**
-     * Draws the cached HUD texture onto the current target using premultiplied alpha. Safe to call
-     * every frame. Nearest filtering: this is a full-resolution HUD cache, not a blur surface, and
-     * text and 1px HUD strokes have to stay crisp.
-     */
     public void blit() {
         if (hasContent) HudBlit.draw(fbo, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
     }

@@ -18,7 +18,6 @@ public class Arc implements Shape, QuickImports {
 
     @Override
     public void render(ShapeProperties shape) {
-        // The arc is its own draw, so what the batch holds has to land below it.
         BatchedRectangle.flushIfBatching();
 
         if (window() == null) return;

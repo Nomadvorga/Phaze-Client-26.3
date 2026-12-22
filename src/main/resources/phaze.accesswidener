@@ -1,8 +1,6 @@
 accessWidener v2 official
 
-# Essential rendering access for GUI and custom rendering
 
-# Player movement and entity access
 accessible field net/minecraft/world/entity/Entity deltaMovement Lnet/minecraft/world/phys/Vec3;
 accessible field net/minecraft/network/protocol/game/ServerboundMovePlayerPacket onGround Z
 mutable field net/minecraft/network/protocol/game/ServerboundMovePlayerPacket onGround Z
@@ -11,67 +9,38 @@ mutable field net/minecraft/world/phys/Vec3 y D
 mutable field net/minecraft/world/phys/Vec3 z D
 accessible method net/minecraft/world/entity/Entity getInputVector (Lnet/minecraft/world/phys/Vec3;FF)Lnet/minecraft/world/phys/Vec3;
 
-# Input handling for key bindings
 accessible field com/mojang/blaze3d/platform/InputConstants$Type map Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;
 accessible field net/minecraft/client/KeyMapping clickCount I
 
-# Mouse input for camera/look control
 accessible field net/minecraft/client/MouseHandler accumulatedDX D
 accessible field net/minecraft/client/MouseHandler accumulatedDY D
 
-# Camera control
 accessible method net/minecraft/client/Camera setRotation (FF)V
 accessible method net/minecraft/client/Camera setPosition (Lnet/minecraft/world/phys/Vec3;)V
 
-# Client interaction methods
 accessible method net/minecraft/client/Minecraft startAttack ()Z
 accessible method net/minecraft/client/Minecraft startUseItem ()V
 
-# NativeImage access for font rendering
 accessible field com/mojang/blaze3d/platform/NativeImage pixels J
 
-# ItemCooldownManager for cooldown functionality
 accessible field net/minecraft/world/item/ItemCooldowns tickCount I
 accessible field net/minecraft/world/item/ItemCooldowns cooldowns Ljava/util/Map;
 accessible class net/minecraft/world/item/ItemCooldowns$CooldownInstance
 accessible field net/minecraft/world/item/ItemCooldowns$CooldownInstance endTime I
 
-# WorldRenderer frustum for projection
 
-# ItemRenderState for item rendering
 accessible field net/minecraft/client/renderer/item/ItemStackRenderState layers [Lnet/minecraft/client/renderer/item/ItemStackRenderState$LayerRenderState;
 accessible field net/minecraft/client/renderer/item/ItemStackRenderState activeLayerCount I
 accessible field net/minecraft/client/renderer/item/ItemStackRenderState$LayerRenderState itemTransform Lnet/minecraft/client/resources/model/cuboid/ItemTransform;
 
-# Framebuffer depth attachment for stencil
 
-# BossBarHud access
 accessible field net/minecraft/client/gui/components/BossHealthOverlay events Ljava/util/Map;
 accessible field net/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack stack Ljava/util/Deque;
 accessible class net/minecraft/client/gui/render/GuiRenderer$Draw
 accessible class net/minecraft/client/renderer/state/gui/GuiRenderState$Node
 
-# InGameHud private fields for HUD elements
 
-# PlayerEntity inventory access
 accessible field net/minecraft/world/entity/player/Player inventory Lnet/minecraft/world/entity/player/Inventory;
 
-# ModelPart rendering for custom crystal rendering
 accessible method net/minecraft/client/model/geom/ModelPart compile (Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V
 accessible field net/minecraft/client/model/geom/ModelPart y F
-
-# Motion Blur shader access
-
-# HitRange custom RenderLayer construction (port of uku3lig/hitrange).
-# RenderLayer.of(...) is package-private in vanilla and the MultiPhase /
-# MultiPhaseParameters inner classes are non-public; the upstream mod
-# uses the same widener entries to bake its translucent line / quad /
-# triangle-fan layers for the hit-range circle.
-
-# Batched rectangle renderer needs raw write access to BufferBuilder's
-# per-element memory pointer for our custom GENERIC vertex attributes
-# (RectBase, RectSize, Radius, Params, OutlineColor). Vanilla's helper
-# methods cover only POSITION/COLOR/UV/NORMAL, so for our SDF data we
-# bypass them by calling beginElement(VertexFormatElement) and writing
-# the floats directly via MemoryUtil at the returned pointer - same
-# pattern vanilla uses internally for its own vertex(...) overloads.

@@ -11,9 +11,7 @@ public final class PhazeSounds {
     public static final SoundEvent KILL_HIT = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("phaze", "kill_hit"));
     public static final SoundEvent KILL_CRUNCH = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("phaze", "kill_crunch"));
     public static final SoundEvent KILL_POP = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("phaze", "kill_pop"));
-    /** Someone wrote @nick in a chat. */
     public static final SoundEvent PING = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("phaze", "ping"));
-    /** Someone shared a point in a chat. */
     public static final SoundEvent WAYPOINT = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("phaze", "waypoint"));
 
     private PhazeSounds() {}

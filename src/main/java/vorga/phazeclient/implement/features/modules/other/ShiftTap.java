@@ -11,7 +11,6 @@ public final class ShiftTap extends Module {
     private static final int MIN_DURATION = 10;
     private static final int MAX_DURATION = 200;
 
-    // Settings
     public final SectionSetting generalSection = new SectionSetting("General");
     public final ValueSetting sneakDuration = new ValueSetting("Sneak Duration", "Duration of sneak in milliseconds")
             .range(MIN_DURATION, MAX_DURATION)
@@ -54,7 +53,6 @@ public final class ShiftTap extends Module {
     public void triggerShiftTap() {
         var player = Minecraft.getInstance().player;
         if (!isEnabled() || player == null || player.isSpectator() || !isServerAllowed()) return;
-        // Movement is sampled every 50 ms. Even a 10 ms tap must reach one sample.
         remainingSamples = Math.ceilDiv(sneakDuration.getInt(), 50);
         playerId = player.getId();
     }

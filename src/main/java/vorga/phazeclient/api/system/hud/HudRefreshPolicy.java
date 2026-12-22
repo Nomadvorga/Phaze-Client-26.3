@@ -1,6 +1,5 @@
 package vorga.phazeclient.api.system.hud;
 
-/** Screen/mouse state is deliberately absent: editor input must not override either refresh clock. */
 public final class HudRefreshPolicy {
     private HudRefreshPolicy() {}
 

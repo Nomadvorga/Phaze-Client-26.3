@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 
 
-/** Exercises the real mixin with an incomplete reload, not a completed preview screen. */
 public final class LoadingOverlayClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
@@ -53,8 +52,6 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
         AtomicInteger callbacks = new AtomicInteger();
         LoadingOverlay overlay = context.computeOnClient(client -> {
             verifyRenderState();
-            // Reinitialize programs and atlases with progress ZERO and a reload
-            // that cannot complete. No font/shader readiness threshold can pass.
             BootstrapLoadingRenderer.close();
             LoadingOverlay result = new LoadingOverlay(client, reload, failure -> {
                 check(failure.isEmpty(), "successful reload callback");
@@ -112,7 +109,6 @@ public final class LoadingOverlayClientTest implements FabricClientGameTest {
     }
 
     private static void screenshot(ClientGameTestContext context, String name, float progress, boolean startup) {
-        // setOverlay/progress changes run between frames; don't inspect the previous menu frame.
         context.waitTicks(2);
         Path screenshot = context.takeScreenshot(name);
         try (var input = Files.newInputStream(screenshot); NativeImage pixels = NativeImage.read(input)) {

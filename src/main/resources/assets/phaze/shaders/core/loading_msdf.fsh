@@ -1,8 +1,6 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// One white MSDF glyph for the loading screen.
-// std140 without padding holes: PhazeQuad passes these floats in this order.
 layout(std140) uniform PhazeParams {
     vec2 AtlasSize;
     float DistanceRange;
@@ -20,7 +18,6 @@ float median(vec3 value) {
 }
 
 void main() {
-    // The RGB median, not the MTSDF alpha channel, reconstructs sharp MSDF corners.
     float distance = median(texture(Sampler0, texCoord).rgb) - 0.5;
     vec2 unitRange = vec2(DistanceRange) / AtlasSize;
     vec2 screenTexSize = 1.0 / max(fwidth(texCoord), vec2(0.000001));

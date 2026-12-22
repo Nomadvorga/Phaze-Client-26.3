@@ -10,16 +10,9 @@ import vorga.phazeclient.base.util.render.ScissorManager;
 import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.menu.font.MsdfGuiFontRenderer;
 
-/**
- * A single-line label, never an ellipsis or a background-coloured mask.
- * One MSDF draw for either fitting or overflowing text. The fragment shader fades
- * both edges continuously; one parent-intersected scissor clips the viewport.
- * No repeated text draws, per-label texture or offscreen framebuffer is needed.
- */
 public final class SettingLabel {
     private static final float LEFT_CLIP_BLEED = 2.0F;
 
-    /** Screens that clip outside {@link ScissorManager} must intersect with their own active clip. */
     public interface Clip {
         void push(Matrix4f matrix, float x, float y, float width, float height);
 
@@ -67,7 +60,6 @@ public final class SettingLabel {
     public void renderMsdf(PoseStack matrices, String text, float size, float textX, float textY,
                            float right, float top, float height, int color) {
         text = singleLine(text);
-        // applyGlyphs adds thickness * .5 * size to each advance; getWidth omits it.
         render(matrices, MsdfFonts.bold(), text, size, renderedWidth(text, size), textX, textY, right, top, height, color);
     }
 
@@ -79,7 +71,6 @@ public final class SettingLabel {
                         float textX, float textY, float right, float top, float height, int color) {
         long now = System.nanoTime();
         state.layout(text, textWidth, right - textX, height, now, animatedTextInset);
-        // The clip, shader fade and marquee share the same animated viewport.
         float width = state.getWidth();
         if (width <= 0.0F || height <= 0.0F) return;
         if (!state.isOverflowing()) {
@@ -92,11 +83,7 @@ public final class SettingLabel {
         float rightStrength = state.edgeStrength(state.getOverflow() - offset);
         Clip activeClip = clip;
         ScissorManager scissor = activeClip == null ? Main.getInstance().getScissorManager() : null;
-        // MsdfRenderer's emergency vanilla fallback queues entity vertices.
-        // Drain any earlier fallback while the parent clip is still active.
         Matrix4f matrix = matrices.last().pose();
-        // First-glyph ink sits slightly left of textX and the scissor rounds to whole pixels.
-        // The shader's left fade still hides scrolled text past textX.
         float clipX = textX - LEFT_CLIP_BLEED;
         float clipWidth = width + LEFT_CLIP_BLEED;
         if (activeClip != null) activeClip.push(matrix, clipX, top, clipWidth, height);

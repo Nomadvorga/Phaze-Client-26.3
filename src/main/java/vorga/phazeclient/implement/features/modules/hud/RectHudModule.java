@@ -33,7 +33,6 @@ public abstract class RectHudModule extends Module {
         return new SelectSetting("Background Preset", "Choose preset background style") {
             @Override
             public void setSelected(String value) {
-                // Profiles may refer to a retired background preset.
                 super.setSelected(getList().contains(value) ? value : getDefaultSelected());
             }
         }
@@ -84,11 +83,6 @@ public abstract class RectHudModule extends Module {
             .step(0.25f)
             .setValue(0)
             .visible(() -> background.isValue());
-    // The Color Settings divider is meaningful only when at least one
-    // of its children is visible, and every child is gated by
-    // {@code background.isValue()}. So when Background is off the whole
-    // section collapses, otherwise we'd render an empty header floating
-    // above nothing.
     public final SectionSetting colorSection = new SectionSetting("Color Settings")
             .visible(() -> background.isValue());
     public final SectionSetting otherSection = new SectionSetting("Other");
@@ -103,12 +97,6 @@ public abstract class RectHudModule extends Module {
     private float hudX = DEFAULT_HUD_X;
     private float hudY = DEFAULT_HUD_Y;
     private float hudScale = DEFAULT_HUD_SCALE;
-    /**
-     * Screen the absolute coordinates above were measured on. The
-     * coordinates are the single source of truth; this only says what
-     * they are relative to, so they can be rescaled when the window
-     * changes size.
-     */
     private int hudRefWidth = -1;
     private int hudRefHeight = -1;
     private float hudLayoutWidth;
@@ -140,16 +128,6 @@ public abstract class RectHudModule extends Module {
         this(name, visibleName, ModuleCategory.HUD, defaultHudX, defaultHudY, defaultHudScale);
     }
 
-    /**
-     * Category-customisable variant of the standard {@code RectHudModule}
-     * constructor. Modules that want to inherit the full drag / resize /
-     * background / blur pipeline but show up in a non-HUD tab of the
-     * client menu (e.g. {@code OTHER}) should call this overload and pass
-     * the desired {@link ModuleCategory}. All other behaviour matches the
-     * 5-arg constructor exactly - the shared body is delegated, so any
-     * future change to the inherited setting wiring only needs to be
-     * applied here.
-     */
     protected RectHudModule(String name, String visibleName, ModuleCategory category, float defaultHudX, float defaultHudY, float defaultHudScale) {
         super(name, visibleName, category, true, false);
         this.defaultHudX = defaultHudX;
@@ -200,11 +178,6 @@ public abstract class RectHudModule extends Module {
         return hudScale;
     }
 
-    /**
-     * Runtime scale used by the renderer. HUD scale 1.0 is the new visual
-     * baseline and intentionally matches the old 2.0 size, while configs
-     * and the editor continue to store and display the intuitive 1.0 value.
-     */
     public float getRenderHudScale() {
         return hudScale * 2.0F;
     }
@@ -225,20 +198,7 @@ public abstract class RectHudModule extends Module {
         return hudBuffer;
     }
 
-    /**
-     * Whether this HUD currently renders a live blur backdrop. Used by the
-     * HUD batching to force unlimited refresh, since a throttled blur would
-     * freeze the world behind it between refreshes.
-     */
     public boolean hasActiveBackgroundBlur() {
-        // Float comparison instead of getInt(): the renderRectHud blur
-        // gate uses backgroundBlurRadius.getValue() > 0.0f, and the two
-        // paths MUST agree on whether a HUD is blur-active. A truncated
-        // getInt() would round 0 < r < 1 down to 0 and falsely report
-        // "no blur" here while the renderer still spawns the blur pass
-        // - which would then land the HUD in BOTH the cached FBO (Pass 1
-        // thinks no blur) AND the live blur pass (Pass 2 still draws),
-        // producing the imprinted-HUD ghost.
         return background.isValue() && backgroundBlurRadius.getValue() > 0.0f;
     }
 
@@ -288,7 +248,6 @@ public abstract class RectHudModule extends Module {
         markResolvedForCurrentScreen();
     }
 
-    /** Restores a position expressed as a fraction of the current GUI size. */
     public void setHudPositionRatio(float xRatio, float yRatio) {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
@@ -335,17 +294,6 @@ public abstract class RectHudModule extends Module {
     }
 
 
-    /**
-     * Re-scales the position when the window has changed size since
-     * these coordinates were set.
-     *
-     * <p>Single source of truth on purpose. An earlier version kept a
-     * stored ratio field alongside the absolute coordinates; the two
-     * could drift, and a stale ratio silently overwrote a correct
-     * position. Here the absolute values are the truth and
-     * {@code hudRefWidth/Height} only records which screen they were
-     * measured on, so there is nothing to fall out of sync with.
-     */
     private void resolveForCurrentScreen() {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
@@ -357,8 +305,6 @@ public abstract class RectHudModule extends Module {
             return;
         }
         if (hudRefWidth <= 0 || hudRefHeight <= 0) {
-            // No reference yet - treat the current coordinates as
-            // belonging to this screen.
             hudRefWidth = screenWidth;
             hudRefHeight = screenHeight;
             return;
@@ -373,16 +319,6 @@ public abstract class RectHudModule extends Module {
     }
 
 
-    /**
-     * Restores a saved position together with the screen it was
-     * measured on, in one step.
-     *
-     * <p>Setting x and y separately does not work: each setter first
-     * rescales the current coordinates to the live screen, so the
-     * second call would rescale the value the first one just wrote.
-     * Applying both plus the reference atomically avoids that, and the
-     * next read rescales once, correctly.
-     */
     public void setHudPosition(float x, float y, int refWidth, int refHeight) {
         this.hudX = x;
         this.hudY = y;
@@ -394,7 +330,6 @@ public abstract class RectHudModule extends Module {
         }
     }
 
-    /** Marks the current coordinates as belonging to the current screen. */
     private void markResolvedForCurrentScreen() {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
@@ -404,7 +339,6 @@ public abstract class RectHudModule extends Module {
         this.hudRefHeight = screenHeight(client);
     }
 
-    /** Screen size these coordinates were measured on; -1 = unknown. */
     public int getHudRefWidth() {
         return hudRefWidth;
     }

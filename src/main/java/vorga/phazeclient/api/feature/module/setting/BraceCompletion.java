@@ -3,7 +3,6 @@ package vorga.phazeclient.api.feature.module.setting;
 import java.util.List;
 import java.util.Locale;
 
-/** Stateful Tab cycling within one brace-delimited variable, independent of the GUI. */
 public final class BraceCompletion {
     public record Result(String text, int cursor) { }
 
@@ -22,7 +21,6 @@ public final class BraceCompletion {
         matches = List.of();
     }
 
-    /** Null means ordinary Tab handling should continue. The caret may also follow a closing brace. */
     public Result complete(String text, int cursor, boolean backwards, List<String> tokens, int maximumLength) {
         if (text == null || cursor < 0 || cursor > text.length() || tokens.isEmpty()) {
             reset();

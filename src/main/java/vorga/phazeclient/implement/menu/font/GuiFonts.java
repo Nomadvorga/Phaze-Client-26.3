@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/** Menu-only font cache. Gameplay HUD callers continue to use Fonts unchanged. */
 public final class GuiFonts {
     private static final int CACHE_LIMIT = 128;
     private static final Map<Key, MsdfGuiFontRenderer> CACHE = new LinkedHashMap<>(16, 0.75F, true) {
@@ -23,13 +22,11 @@ public final class GuiFonts {
         return getSize(size, Type.INTER_BOLD);
     }
 
-    /** Retains Fonts' doubled-size convention and maps UI weights to the bundled Cyrillic atlases. */
     public static MsdfGuiFontRenderer getSize(int size, Type type) {
         if (size <= 0) throw new IllegalArgumentException("GUI font size must be positive");
         return renderer(size / 2.0F, type);
     }
 
-    /** Explicit API for new menu code: a 7-unit font is requested as 7, not legacy size 14. */
     public static GuiTextRenderer atSize(float size, Type type) {
         return renderer(size, type);
     }

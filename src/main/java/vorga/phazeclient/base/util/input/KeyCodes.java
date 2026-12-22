@@ -7,13 +7,6 @@ import org.lwjgl.sdl.SDLMouse;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
 
-/**
- * The client's own key ids: keyboard keys from 32 up, mouse buttons 0..7 and -1 for none.
- *
- * <p>These are the values configs have always stored, so saved binds stay valid. Minecraft's own
- * input uses SDL scancodes, 1-based mouse buttons and different modifier and action values; every
- * value crossing between the two goes through the conversions below.</p>
- */
 public final class KeyCodes {
     public static final int KEY_UNKNOWN = -1;
 
@@ -110,7 +103,6 @@ public final class KeyCodes {
     public static final int KEY_F22 = 311;
     public static final int KEY_F23 = 312;
     public static final int KEY_F24 = 313;
-    /** No scancode exists for it, so it can be stored but never fires. */
     public static final int KEY_F25 = 314;
     public static final int KEY_KP_0 = 320;
     public static final int KEY_KP_1 = 321;
@@ -233,17 +225,14 @@ public final class KeyCodes {
         KEY_TO_SCANCODE[key] = scancode;
     }
 
-    /** Key id for the scancode Minecraft reports ({@code KeyEvent.key()}), or {@link #KEY_UNKNOWN}. */
     public static int fromScancode(int scancode) {
         return scancode >= 0 && scancode < SCANCODE_COUNT ? SCANCODE_TO_KEY[scancode] : KEY_UNKNOWN;
     }
 
-    /** Scancode for a key id, or 0 (Minecraft's unknown key) when there is none. */
     public static int toScancode(int key) {
         return key >= 0 && key <= KEY_LAST ? KEY_TO_SCANCODE[key] : 0;
     }
 
-    /** Mouse button id for the 1-based button Minecraft reports (left, middle, right, extras). */
     public static int fromMouseButton(int button) {
         return switch (button) {
             case InputConstants.MOUSE_BUTTON_LEFT -> MOUSE_BUTTON_LEFT;
@@ -281,7 +270,6 @@ public final class KeyCodes {
         return isKeyDown(KEY_LEFT_SHIFT) || isKeyDown(KEY_RIGHT_SHIFT);
     }
 
-    /** The editing shortcut modifier: Command on macOS, Control elsewhere. */
     public static boolean hasControlDown() {
         return InputQuirks.REPLACE_CTRL_KEY_WITH_CMD_KEY
                 ? isKeyDown(KEY_LEFT_SUPER) || isKeyDown(KEY_RIGHT_SUPER)

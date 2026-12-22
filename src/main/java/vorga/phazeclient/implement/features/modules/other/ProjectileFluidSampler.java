@@ -7,7 +7,6 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Samples water and lava in one traversal, preserving vanilla's separate depth and push order. */
 final class ProjectileFluidSampler {
     private final BlockGetter world;
     private final PredictionBlockAccess blocks;
@@ -51,7 +50,6 @@ final class ProjectileFluidSampler {
                             waterSamples++;
                         }
                     }
-                    // Do not use else-if: modded fluids may belong to BOTH tags.
                     if (lava) {
                         lavaDepth = Math.max(lavaDepth, surface - minY);
                         if (pushed) {
@@ -72,7 +70,6 @@ final class ProjectileFluidSampler {
 
     private static Vec3 push(Vec3 motion, double x, double y, double z, int samples, double speed) {
         if (x * x + y * y + z * z <= 0) return motion;
-        // Keep the original multiply -> normalize -> multiply sequence (including its tiny-flow cutoff).
         Vec3 push = new Vec3(x, y, z).scale(1.0 / samples).normalize().scale(speed);
         if (Math.abs(motion.x) < 0.003 && Math.abs(motion.z) < 0.003 && push.length() < 0.0045) {
             push = push.normalize().scale(0.0045000000000000005);

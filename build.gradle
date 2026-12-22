@@ -1,4 +1,3 @@
-
 plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'maven-publish'
@@ -14,10 +13,6 @@ base {
 repositories {
     mavenCentral()
     maven { url 'https://jitpack.io' }
-    // Modrinth Maven - hosts Sodium jars for compile-time references.
-    // We only need Sodium's public renderer classes at compile time
-    // (DefaultChunkRenderer, RenderRegion, ChunkShaderInterface) for
-    // the optional Sodium-compat mixin; no Sodium code is bundled.
     maven {
         url 'https://api.modrinth.com/maven'
         content {
@@ -40,9 +35,6 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-    // Sodium and Iris are compile-only: the optional compat mixins need their
-    // classes to compile, nothing is bundled. At runtime those mixins load only
-    // when FabricLoader reports the mod as present (see PhazeMixinPlugin).
     compileOnly "maven.modrinth:sodium:${project.sodium_version}"
     compileOnly "maven.modrinth:iris:${project.iris_version}"
     compileOnly fileTree(dir: 'libs-compileonly', include: ['*.jar'])
@@ -63,11 +55,14 @@ dependencies {
     }
 }
 
-// One deterministic stamp, generated only when sources/resources actually change.
+def cosmeticImports = ['*.zip', 'Hat Kid Collection.bbmodel', 'Maple Witch Hat.bbmodel',
+                       'Violet Witch Hat.bbmodel', 'Wimgs.bbmodel'].collect { "assets/phaze/cosmetics/models/$it".toString() }
+
 def startupFingerprintDir = layout.buildDirectory.dir('generated/startup-resources')
 tasks.register('generateStartupFingerprint') {
     def sources = files(fileTree('src/main/java'), fileTree('src/main/resources') {
         exclude 'assets/phazeclient/shaders/core/post/post.rar'
+        exclude cosmeticImports
     }, 'build.gradle', 'gradle.properties')
     inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file(startupFingerprintDir.map { it.file('phaze/startup-fingerprint.txt') })
@@ -93,6 +88,7 @@ sourceSets.main.resources.srcDir(tasks.named('generateStartupFingerprint').map {
 
 processResources {
     exclude 'assets/phazeclient/shaders/core/post/post.rar'
+    exclude cosmeticImports
     dependsOn tasks.named('generateStartupFingerprint')
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version
@@ -123,14 +119,23 @@ tasks.named('processResources') {
 
 sourceSets.test.java.srcDir('scripts')
 
-// Checks run as JavaExec tasks or Fabric GameTests. There are no JUnit classes.
 tasks.named('test') {
     failOnNoDiscoveredTests = false
     dependsOn tasks.withType(JavaExec).matching { it.name.startsWith('verify') }
 }
 
-// Dedicated GL runs select their fixtures without changing the normal client suite.
 tasks.named('processTestResources') {
+    inputs.property 'cosmeticsOnly', project.hasProperty('cosmeticsOnly')
+    if (project.hasProperty('cosmeticsOnly')) {
+        filesMatching('fabric.mod.json') {
+            filter { String line ->
+                if (line.contains('"mixins"')) return '  "mixins": []'
+                if (line.contains('"vorga.')) return line.contains('GuiWorldBenchmarkClientTest') ? '      "vorga.phazeclient.implement.cosmetics.CosmeticsCrowdClientTest"' : null
+                return line
+            }
+        }
+        return
+    }
     inputs.property 'notificationLocalizationOnly', project.hasProperty('notificationLocalizationOnly')
     if (project.hasProperty('notificationLocalizationOnly')) {
         filesMatching('fabric.mod.json') {
@@ -155,12 +160,16 @@ tasks.named('processTestResources') {
         }
         return
     }
+    def updateOnly = project.hasProperty('updateOnly')
+    inputs.property 'updateOnly', updateOnly
+    def cursorOnly = project.hasProperty('cursorOnly')
+    inputs.property 'cursorOnly', cursorOnly
     def blurOnly = project.hasProperty('hudBlurOnly')
     def textureFilterOnly = project.hasProperty('textureFilterOnly')
     def hudEditorOnly = project.hasProperty('hudEditorOnly')
     def bossBarOnly = project.hasProperty('bossBarOnly')
-    def guiBenchOnly = project.hasProperty('guiBenchOnly')
-    def guiBenchWorld = project.hasProperty('guiBenchWorld')
+    def guiBenchOnly = project.hasProperty('guiBenchOnly') || project.hasProperty('idleCardsOnly')
+    def guiBenchWorld = project.hasProperty('guiBenchWorld') || project.hasProperty('idleCardsOnly')
     def paperDollOnly = project.hasProperty('paperDollOnly')
     inputs.property 'guiBenchWorld', guiBenchWorld
     inputs.property 'paperDollOnly', paperDollOnly
@@ -169,8 +178,8 @@ tasks.named('processTestResources') {
     inputs.property 'hudEditorOnly', hudEditorOnly
     inputs.property 'bossBarOnly', bossBarOnly
     inputs.property 'guiBenchOnly', guiBenchOnly
-    if (blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly) {
-        def selected = guiBenchOnly ? [guiBenchWorld ? 'GuiWorldBenchmarkClientTest' : 'GuiRenderBenchmarkClientTest']
+    if (updateOnly || cursorOnly || blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly) {
+        def selected = updateOnly ? ['MainMenuUpdateNoticeClientTest'] : cursorOnly ? ['CursorClientTest'] : guiBenchOnly ? [guiBenchWorld ? 'GuiWorldBenchmarkClientTest' : 'GuiRenderBenchmarkClientTest']
                 : paperDollOnly ? ['PaperDollClientTest']
                 : hudEditorOnly
                 ? ['HudEditorClientTest', 'HudCachedReplayClientTest', 'RenderSafetyClientTest']
@@ -187,7 +196,6 @@ tasks.named('processTestResources') {
             }
         }
     } else {
-        // Benchmarks only run through -PguiBenchOnly; they are listed before the last entry.
         filesMatching('fabric.mod.json') {
             filter { String line -> line.contains('BenchmarkClientTest') ? null : line }
         }
@@ -216,7 +224,6 @@ tasks.register('verifyMessenger', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'vorga.phazeclient.implement.menu.components.implement.other.MessengerChecks'
-    // The device key and client id are written here, never into the player's real files.
     def sandbox = layout.buildDirectory.dir('messenger-check').get().asFile
     workingDir = sandbox
     environment 'APPDATA', sandbox.absolutePath
@@ -236,7 +243,6 @@ tasks.register('verifyWaypoints', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'vorga.phazeclient.implement.waypoints.WaypointChecks'
-    // The store writes Phaze/files/waypoints.json relative to the working directory here.
     def sandbox = layout.buildDirectory.dir('waypoint-check').get().asFile
     workingDir = sandbox
     doFirst { sandbox.mkdirs() }
@@ -247,6 +253,7 @@ tasks.named('check') { dependsOn 'verifyWaypoints' }
     verifyMenuFrameCache: 'vorga.phazeclient.implement.menu.MenuFrameCacheChecks',
     verifyRulesTransport: 'vorga.phazeclient.base.util.RemoteRulesTransportChecks',
     verifyCosmeticsPrewarm: 'vorga.phazeclient.implement.cosmetics.CosmeticsPrewarmChecks',
+    verifySkinGeometry: 'vorga.phazeclient.implement.features.modules.other.ThreeDSkinsGeometryChecks',
     verifyCosmeticsSync: 'vorga.phazeclient.implement.cosmetics.CosmeticsSyncChecks',
     verifyStartupCache: 'vorga.phazeclient.api.system.cache.StartupCacheChecks',
     verifyUpdates: 'vorga.phazeclient.implement.update.UpdateServiceChecks',
@@ -298,13 +305,11 @@ tasks.named('check') { dependsOn 'verifyWaypoints' }
 }
 
 tasks.named('verifyProjectileQueries', JavaExec) {
-    // Vanilla registries need the same package-access repair Fabric performs after Yarn remapping.
     mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
     args 'vorga.phazeclient.implement.features.modules.other.ProjectileQueryChecks'
 }
 
 tasks.named('verifyChunkAnimation', JavaExec) {
-    // ChunkPos initializes vanilla chunk-generation registries; use Fabric's package-access repair.
     mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
     args 'vorga.phazeclient.implement.features.modules.other.ChunkAnimatorChecks'
 }
@@ -339,7 +344,6 @@ tasks.named('check') {
     dependsOn tasks.named('verifyMenuLocalization')
 }
 
-// Optional graphical smoke run. Its packs, options and configs stay under build/.
 loom {
     mods {
         phazePreviewTests {
@@ -350,7 +354,7 @@ loom {
         packPreviewSmoke {
             client()
             source sourceSets.test
-            runDir 'build/pack-preview-client-test'
+            runDir project.hasProperty('cosmeticsOnly') ? 'build/cosmetics-client-test' : 'build/pack-preview-client-test'
             vmArg '-Dfabric.client.gametest'
         }
         hudBlurSmoke {
@@ -409,6 +413,7 @@ loom {
             }
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            if (project.hasProperty('idleCardsOnly')) vmArg '-Dphaze.guiBench.idleCards=true'
             if (project.hasProperty('guiBenchProfile')) {
                 vmArg '-Dphaze.guiBench.profile=true'
                 if (project.hasProperty('guiBenchCosmetics')) vmArg '-Dphaze.guiBench.cosmetics=true'
@@ -418,7 +423,6 @@ loom {
     }
 }
 
-// Provide six local faces even in a fresh test directory. Reuse the same ZIP on warm runs.
 def startupPanorama = tasks.register('startupPanorama', Zip) {
     destinationDirectory = layout.buildDirectory.dir('startup-cache-client-test/Phaze/Panoramas')
     archiveFileName = 'startup-check.zip'
@@ -448,6 +452,13 @@ java {
 
 
 jar {
+    from('THIRD_PARTY_LICENSES.md')
+    filesMatching('META-INF/maven/**/pom.properties') {
+        filter { String line -> line.stripLeading().startsWith('#') ? null : line }
+    }
+    filesMatching('META-INF/maven/**/pom.xml') {
+        filter { String line -> line.replaceAll(/<!--.*?-->/, '') }
+    }
     from("LICENSE") {
         rename { "${it}_${base.archivesName.get()}"}
     }
@@ -460,7 +471,6 @@ jar {
     duplicatesStrategy(DuplicatesStrategy.EXCLUDE)
 }
 
-// configure the maven publication
 publishing {
     publications {
         mavenJava(MavenPublication) {
@@ -468,6 +478,5 @@ publishing {
         }
     }
 
-    // See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
     repositories {}
 }

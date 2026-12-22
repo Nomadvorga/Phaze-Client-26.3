@@ -8,13 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 
-/**
- * Uniform blocks for the mod's draws. A block is a run of floats laid out as the shader's
- * std140 block; every mod block is declared without padding holes so the floats map one to one.
- * Slices stay valid until {@link #endFrame}.
- */
 public final class PhazeUniforms {
-    /** Size of one block; the largest block a mod shader declares has to fit. */
     public static final int BLOCK_BYTES = 256;
     public static final int LARGE_BLOCK_BYTES = 512;
 
@@ -32,14 +26,12 @@ public final class PhazeUniforms {
         return storage().writeData(ONE)[0];
     }
 
-    /** Two blocks with one buffer mapping. */
     public static GpuBufferSlice[] write(float[] first, float[] second) {
         TWO[0].set(first);
         TWO[1].set(second);
         return storage().writeData(TWO);
     }
 
-    /** A block of up to {@link #LARGE_BLOCK_BYTES}, for the few shaders whose parameters hold several matrices. */
     public static GpuBufferSlice writeLarge(float[] data) {
         if (data.length * Float.BYTES > LARGE_BLOCK_BYTES) {
             throw new IllegalArgumentException("Uniform block of " + data.length + " floats exceeds " + LARGE_BLOCK_BYTES + " bytes");
@@ -91,7 +83,6 @@ public final class PhazeUniforms {
             for (float value : data) buffer.putFloat(value);
         }
 
-        // The storage hands out the previous slice again for equal data; these objects are reused with new content.
         @Override
         public boolean equals(Object other) {
             return false;

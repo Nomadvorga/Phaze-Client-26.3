@@ -26,8 +26,6 @@ layout(location = 5) in vec2 texCoord0;
 #ifdef GLINT
 layout(location = 6) in vec2 texCoordGlint;
 #endif
-// Vanilla's shader plus the world colour correction. The overlay texture's rows repeat, so the row a vertex
-// picks also says whose correction applies: one row up is a player, two rows up any other entity.
 layout(location = 7) flat in int phazeWorldColorTarget;
 
 #ifndef OIT_ALPHA_ONLY
@@ -46,8 +44,7 @@ vec4 calculateFinalColor(vec4 color) {
     }
 
     #ifdef GLINT
-    vec4 glintColor = GlintAlpha * texture(GlintSampler, texCoordGlint);// Glint color modulator?
-    // Matches BlendFuntion.GLINT
+    vec4 glintColor = GlintAlpha * texture(GlintSampler, texCoordGlint);
     color.rgb += glintColor.rgb * glintColor.rgb;
     #endif
 

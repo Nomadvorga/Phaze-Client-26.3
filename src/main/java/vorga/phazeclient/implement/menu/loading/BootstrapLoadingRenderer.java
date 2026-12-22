@@ -8,24 +8,15 @@ import vorga.phazeclient.api.system.gfx.PhazeQuad;
 import java.io.IOException;
 import java.io.InputStream;
 
-/**
- * Resource-reload-independent loading artwork, including the very first loading frame.
- * Call on the render thread while the GUI is being extracted; the quads join the frame's GUI at
- * that point. Dimensions are real framebuffer pixels, not scaled GUI units. The shaders and font
- * atlases are bundled files, not loaded resources, so they survive resource reloads; call
- * {@link #close()} before the device is destroyed. A later render after close loads them again.
- */
 public final class BootstrapLoadingRenderer {
     private static BootstrapLoadingRenderer instance;
 
-    /** Framebuffer pixels to GUI units. */
     private final Matrix4f pixels = new Matrix4f();
     private LoadingFont bold;
     private LoadingFont medium;
 
     private BootstrapLoadingRenderer() { }
 
-    /** Progress and alpha are clamped to [0, 1]; minimized (zero-sized) targets are skipped. */
     public static void render(int framebufferWidth, int framebufferHeight, float progress, float alpha) {
         render(framebufferWidth, framebufferHeight, progress, alpha, "Starting Phaze Client");
     }
@@ -59,7 +50,6 @@ public final class BootstrapLoadingRenderer {
         instance.draw(framebufferWidth, framebufferHeight, clamp(progress, 0, 1), alpha, status, startup);
     }
 
-    /** Idempotent. Must run on the render thread, outside a render call. */
     public static void close() {
         if (instance == null) return;
         instance.release();
@@ -84,7 +74,6 @@ public final class BootstrapLoadingRenderer {
         pixels.scaling(1.0F / guiScale, 1.0F / guiScale, 1.0F);
         rectangle(0, 0, width, height, 0, 79 / 255.0F, 157 / 255.0F, 118 / 255.0F, alpha, 0, 0);
 
-        // Same responsive proportions/limits as SplashOverlayMixin, in framebuffer coordinates.
         float titleSize = Math.min(clamp(height * 0.16F, 32, 180), width * 0.7F / bold.width);
         float subtitleSize = titleSize * 0.36F;
         float gap = Math.max(2, titleSize * 0.035F);

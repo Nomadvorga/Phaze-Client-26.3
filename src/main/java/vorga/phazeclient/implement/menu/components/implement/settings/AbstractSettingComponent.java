@@ -49,10 +49,6 @@ public abstract class AbstractSettingComponent extends AbstractComponent {
     }
 
     public double getVisibilityProgress() {
-        // Use the primitive-double accessor so we don't allocate a
-        // Double wrapper just to immediately unbox it on assignment.
-        // This getter is read every frame by every visible setting
-        // component during {@code MenuScreen.render}.
         return visibilityAnimation.getOutputDouble();
     }
 
@@ -103,7 +99,6 @@ public abstract class AbstractSettingComponent extends AbstractComponent {
         return MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, currentAlpha);
     }
 
-    /** Full card bounds, including controls; independent of overridden focus/click hit tests. */
     protected void updateLabelHover(int mouseX, int mouseY) {
         label.updateHover(setting.isVisible() && mouseX >= x && mouseX < x + width
                 && mouseY >= y && mouseY < y + height);

@@ -1,7 +1,6 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// Paired with quad_tex.vsh. CornerRadius is measured in normalized UV units.
 layout(std140) uniform PhazeParams {
     vec4 vertexColor;
     float Saturation;
@@ -15,7 +14,6 @@ layout(location = 0) out vec4 fragColor;
 void main() {
     vec4 pixel = texture(Sampler0, texCoord);
     float luminance = dot(pixel.rgb, vec3(0.2126, 0.7152, 0.0722));
-    // Muted silver preserves detail and avoids crushing the icon into black.
     vec3 silver = vec3(luminance * 0.65 + 0.16);
     fragColor = vec4(mix(silver, pixel.rgb, Saturation), pixel.a) * vertexColor;
     if (CornerRadius > 0.0) {

@@ -13,37 +13,15 @@ import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 
-/**
- * Old Animations module (1.7 / 1.8 combat animations).
- *
- * <p>Restores classic Minecraft 1.7.10 / 1.8.9 first-person visual mechanics:
- * <ul>
- *   <li><b>1.7 Sword Blocking & Block-Hit:</b> Classic sword block pose and
- *       the iconic block-hit animation with multiple selectable styles (1.7 Classic,
- *       Push, Slide, Lunar).</li>
- *   <li><b>1.7 / 1.8 Item Swing:</b> Restores the classic swing curve,
- *       adapted to modern first-person item model transforms.</li>
- *   <li><b>No Re-Equip:</b> Stops items from dropping down when taking durability damage
- *       (attacking, mining) or during attack cooldown.</li>
- *   <li><b>1.7 Eating / Drinking:</b> Classic vertical rhythmic bobbing animation.</li>
- *   <li><b>1.7 Bow & Fishing Rod:</b> Classic bow draw angle and rod holding pose.</li>
- *   <li><b>1.7 Sneak:</b> Instant camera eye-height transition when crouching.</li>
- * </ul>
- *
- * <p><b>Zero overhead:</b> When disabled or when transforms are default, zero extra
- * calculations are performed. Matrix operations use primitive allocations and fast MathHelper calls.
- */
 public final class OldAnimations extends Module {
     private static final OldAnimations INSTANCE = new OldAnimations();
 
-    // --- Sword Blocking -------------------------------------------
     public final SectionSetting swordBlockSection = new SectionSetting("Sword Blocking");
     public final BooleanSetting swordBlocking = new BooleanSetting(
             "Sword Blocking",
             "Render sword in the classic 1.7 blocking pose when right-clicking or using a shield"
     ).setValue(true);
 
-    // --- Swing & Equip ---------------------------------------------
     public final SectionSetting swingSection = new SectionSetting("Swing & Equip");
     public final BooleanSetting oldSwing = new BooleanSetting(
             "1.7 Swing",
@@ -58,7 +36,6 @@ public final class OldAnimations extends Module {
             "Animation speed multiplier for hand swinging"
     ).range(0.5f, 2.0f).step(0.05f).setValue(1.0f).snapTo(1.0f, 0.05f);
 
-    // --- Actions (Bow, Rod) ----------------------------------------
     public final SectionSetting actionsSection = new SectionSetting("Actions");
     public final BooleanSetting oldBow = new BooleanSetting(
             "1.7 Bow",
@@ -69,7 +46,6 @@ public final class OldAnimations extends Module {
             "Classic fishing rod held angle and position"
     ).setValue(false);
 
-    // --- Sneak -----------------------------------------------------
     public final SectionSetting sneakSection = new SectionSetting("Sneak");
     public final BooleanSetting oldSneak = new BooleanSetting(
             "1.7 Sneak",
@@ -122,20 +98,12 @@ public final class OldAnimations extends Module {
         return false;
     }
 
-    // =========================================================================
-    // Static Rendering Helpers (Zero Garbage Collection Allocation)
-    // =========================================================================
 
-    /**
-     * Determines whether the given player is currently blocking with a sword.
-     * Works for both the local client player and remote players in multiplayer.
-     */
     public static boolean isPlayerSwordBlocking(Player player) {
         if (player == null) return false;
         ItemStack main = player.getMainHandItem();
         if (!main.is(net.minecraft.tags.ItemTags.SWORDS)) return false;
 
-        // If player is actively using item (e.g. blocking with shield or 1.8 sword blocking item use)
         if (player.isUsingItem()) {
             ItemStack active = player.getUseItem();
             if (active.getItem() instanceof net.minecraft.world.item.ShieldItem || active.is(net.minecraft.tags.ItemTags.SWORDS)) {
@@ -158,9 +126,6 @@ public final class OldAnimations extends Module {
         return false;
     }
 
-    /**
-     * Checks if sword blocking is enabled and currently active for the player.
-     */
     public static boolean isSwordBlockingActive(Player player) {
         OldAnimations mod = getInstance();
         if (mod == null || !mod.isEnabled() || !mod.swordBlocking.isValue()) {
@@ -169,24 +134,17 @@ public final class OldAnimations extends Module {
         return isPlayerSwordBlocking(player);
     }
 
-    /**
-     * Applies the static 1.7/1.8 sword blocking pose on top of the base first-person item position.
-     * Angle and tilt 1:1 match vanilla 1.8.9 ItemRenderer.
-     */
     public static void renderSwordBlock(PoseStack matrices, int armSign, float swingProgress) {
-        // 1.7 / 1.8 Block-Hit swing translation and rotation
         if (swingProgress > 0.0F) {
             float g = Mth.sin(Mth.sqrt(swingProgress) * (float) Math.PI);
             matrices.translate(armSign * -g * 0.2F, Mth.sin(Mth.sqrt(swingProgress) * (float) (Math.PI * 2)) * 0.1F, -g * 0.1F);
         }
 
-        // 1.7 sword block translation and rotation
         matrices.translate(armSign * -0.14142136F, 0.08F, 0.14142136F);
         matrices.rotate(Axis.XP.rotationDegrees(-102.25F));
         matrices.rotate(Axis.YP.rotationDegrees(armSign * 13.365F));
         matrices.rotate(Axis.ZP.rotationDegrees(armSign * 78.05F));
 
-        // Additional block-hit recoil rotation if swinging while blocking
         if (swingProgress > 0.0F) {
             float g = Mth.sin(Mth.sqrt(swingProgress) * (float) Math.PI);
             matrices.rotate(Axis.XP.rotationDegrees(g * -25.0F));
@@ -194,25 +152,18 @@ public final class OldAnimations extends Module {
         }
     }
 
-    /**
-     * Applies the classic 1.7 / 1.8 swing, in the modern first-person model basis, on top of the base
-     * first-person item position.
-     */
     public static void renderOldSwing(PoseStack matrices, int armSign, float swingProgress) {
         float f = -0.4F * Mth.sin(Mth.sqrt(swingProgress) * (float) Math.PI);
         float g = 0.2F * Mth.sin(Mth.sqrt(swingProgress) * (float) (Math.PI * 2));
         float h = -0.2F * Mth.sin(swingProgress * (float) Math.PI);
         matrices.translate(armSign * f, g, h);
 
-        // Vanilla 1.8 swing angles; do not add an extra edge-on turn during the strike.
         float sin1 = Mth.sin(swingProgress * swingProgress * (float) Math.PI);
         float sinSqrt = Mth.sin(Mth.sqrt(swingProgress) * (float) Math.PI);
         matrices.rotate(Axis.YP.rotationDegrees(armSign * (45.0F + sin1 * -20.0F)));
         matrices.rotate(Axis.ZP.rotationDegrees(armSign * sinSqrt * -20.0F));
         matrices.rotate(Axis.XP.rotationDegrees(sinSqrt * -80.0F));
 
-        // Modern handheld models use -90° Y instead of 1.8's -135°.
-        // Compensate for that model basis and keep the swing continuous with the idle pose.
         matrices.rotate(Axis.YP.rotationDegrees(armSign * -45.0F));
     }
 }

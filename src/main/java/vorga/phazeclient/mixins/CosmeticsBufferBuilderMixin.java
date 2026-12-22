@@ -16,13 +16,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.nio.ByteOrder;
 
-/** Reserve all four vertices per baked quad in one operation on vanilla entity buffers. */
 @Mixin(targets = "vorga.phazeclient.implement.cosmetics.BlockbenchWingModel", remap = false)
 public abstract class CosmeticsBufferBuilderMixin {
-    @Inject(method = "emitBatch([FLcom/mojang/blaze3d/vertex/VertexConsumer;Lcom/mojang/blaze3d/vertex/PoseStack$Pose;II)V",
+    @Inject(method = "emitBatch([FLcom/mojang/blaze3d/vertex/VertexConsumer;Lcom/mojang/blaze3d/vertex/PoseStack$Pose;IIZ)V",
             at = @At("HEAD"), cancellable = true, require = 1)
     private static void phaze$writeCosmetics(float[] data, VertexConsumer out, PoseStack.Pose pose,
-                                             int light, int color, CallbackInfo ci) {
+                                             int light, int color, boolean reflected, CallbackInfo ci) {
         if (out.getClass() != BufferBuilder.class || ByteOrder.nativeOrder() != ByteOrder.LITTLE_ENDIAN
                 || data.length == 0 || data.length % 23 != 0) return;
         var builder = (CosmeticsBufferBuilderAccessor) out;
@@ -40,7 +39,8 @@ public abstract class CosmeticsBufferBuilderMixin {
             float lengthSq = vector.lengthSquared();
             if (lengthSq > 1.0E-10F && Math.abs(lengthSq - 1) > 1.0E-3F) vector.normalize();
             int normal = phaze$pack(vector.x) | phaze$pack(vector.y) << 8 | phaze$pack(vector.z) << 16;
-            for (int j = i; j < i + 20; j += 5) {
+            for (int v = 0; v < 20; v += 5) {
+                int j = i + (reflected ? 15 - v : v);
                 pose.pose().transformPosition(data[j], data[j + 1], data[j + 2], vector);
                 MemoryUtil.memPutFloat(ptr, vector.x);
                 MemoryUtil.memPutFloat(ptr + 4, vector.y);

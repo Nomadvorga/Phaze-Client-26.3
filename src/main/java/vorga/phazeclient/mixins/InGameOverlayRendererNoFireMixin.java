@@ -10,15 +10,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.other.NoRender;
 
-/**
- * Cancels the burning-fire overlay quad drawn over the player's view
- * while {@link net.minecraft.world.entity.Entity#isOnFire()} is true.
- *
- * <p>The mob's fire feature on third-person entity models is
- * intentionally NOT touched: the user wants the screen overlay
- * gone (which obscures their view), not the cosmetic fire on
- * burning entities (which is information they want to see).
- */
 @Mixin(ScreenEffectRenderer.class)
 public abstract class InGameOverlayRendererNoFireMixin {
 

@@ -13,35 +13,6 @@ import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 
-/**
- * Warns the player when their currently held pickaxe drops below a
- * configurable durability threshold. Only chat and sound are produced;
- * mining, item use and the selected slot are never changed.
- *
- * <h3>How it triggers</h3>
- * On every {@code attackBlock} (forwarded from
- * {@link vorga.phazeclient.mixins.ClientPlayerInteractionManagerMixin})
- * we inspect the held stack:
- * <ol>
- *   <li>Stack must be a {@link PickaxeItem} (any tier - wooden up
- *       to netherite). Non-pickaxes silently reset the warning
- *       cooldown so the next pickaxe pickup gets a fresh warning.</li>
- *   <li>Remaining durability ({@code maxDamage - damage}) must be
- *       below the user's threshold.</li>
- * </ol>
- * When both pass we fire one chat warning per "stack identity" so
- * the user isn't spammed every left-click; the
- * {@link #warnedSignature} latch keys off both the selected slot
- * and the stack's identity hash so swapping back and forth correctly
- * re-warns when the stack actually changes.
- *
- * <h3>Logic credits</h3>
- * Adapted from
- * {@code winvi.moscow.soupbetter.modules.PickaxeNotificationsModule};
- * the Phaze port replaces the upstream config plumbing with module
- * settings and routes the chat output through the local chat hud
- * instead of the upstream's {@code QuickLogger}.
- */
 public final class PickaxeNotifier extends Module {
     private static final PickaxeNotifier INSTANCE = new PickaxeNotifier();
 
@@ -85,11 +56,6 @@ public final class PickaxeNotifier extends Module {
         return 21.0F;
     }
 
-    /**
-     * Hook from {@code ClientPlayerInteractionManagerMixin}'s
-     * attack-block path. Decides whether to warn and emits
-     * the chat line at most once per matching pickaxe stack.
-     */
     public void onAttackBlock() {
         if (!isEnabled()) {
             return;

@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
-/** CPU-only atlas metrics, loaded once; measuring a label never creates a GL texture/glyph map. */
 final class GuiFontAtlas {
     private final Map<Integer, Float> advances = new HashMap<>();
     private final Map<Long, Float> kernings = new HashMap<>();

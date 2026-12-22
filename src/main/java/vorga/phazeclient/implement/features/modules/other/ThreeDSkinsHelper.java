@@ -16,12 +16,10 @@ import net.minecraft.world.entity.player.PlayerModelType;
 
 import java.util.WeakHashMap;
 
-/** Capture layer choices during submission. Deferred geometry only reads immutable mesh data. */
 public final class ThreeDSkinsHelper {
     private record Layers(ThreeDSkinsMesh hat, ThreeDSkinsMesh jacket, ThreeDSkinsMesh leftArm,
                           ThreeDSkinsMesh rightArm, ThreeDSkinsMesh leftLeg, ThreeDSkinsMesh rightLeg) {}
 
-    // Vanilla replays setupAnim with this same state later, so show flags must stay suppressed.
     private static final WeakHashMap<AvatarRenderState, Layers> PENDING = new WeakHashMap<>();
 
     private ThreeDSkinsHelper() {}
@@ -73,7 +71,6 @@ public final class ThreeDSkinsHelper {
         RenderType type = ghost ? RenderTypes.entityTranslucentCull(skin)
                 : state.isInvisible ? RenderTypes.outline(skin) : RenderTypes.entityTranslucent(skin);
         int color = ghost ? 0x26FFFFFF : state.isInvisible ? state.outlineColor : -1;
-        // Spectators skip vanilla's layer setup, and the queued model has not been drawn yet.
         model.setupAnim(state);
         submit(matrices, collector, type, model.head, layers.hat, SkinLayerPose.HEAD, slim, false, light, overlay, color);
         submit(matrices, collector, type, model.body, layers.jacket, SkinLayerPose.BODY, slim, false, light, overlay, color);
@@ -99,7 +96,6 @@ public final class ThreeDSkinsHelper {
                 slim, true, light, OverlayTexture.NO_OVERLAY, -1);
     }
 
-    // A dedicated base keeps the shared vanilla skull's hat intact for later deferred draws.
     private static final class HeadBase {
         static final SkullModel MODEL = new SkullModel(SkullModel.createHumanoidHeadLayer().bakeRoot());
         static final ModelPart HEAD = MODEL.root().getChild("head");

@@ -17,7 +17,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 
-/** Test-mod-only observers. No cancellation, redirects, or replacement rendering. */
 public final class LowHealthOverlayTestMixins {
     private LowHealthOverlayTestMixins() {}
 
@@ -50,7 +49,6 @@ public final class LowHealthOverlayTestMixins {
 
     @Mixin(value = LowHealthWarning.class, remap = false)
     public abstract static class Warning {
-        // The mask is queued directly into the GUI state. Observe its actual submission.
         @org.spongepowered.asm.mixin.Unique private static boolean phazeTest$submitted;
 
         @Inject(method = "drawVignette", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
@@ -75,7 +73,6 @@ public final class LowHealthOverlayTestMixins {
         @Inject(method = "extractRenderState", at = @At("TAIL"))
         private void hud(CallbackInfo ci) { LowHealthOverlayProbe.hud(); }
 
-        // Observe the populated-objective overload, not the empty sidebar dispatcher.
         @Inject(method = "displayScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/world/scores/Objective;)V", at = @At("TAIL"))
         private void scoreboard(CallbackInfo ci) { LowHealthOverlayProbe.scoreboard(); }
     }

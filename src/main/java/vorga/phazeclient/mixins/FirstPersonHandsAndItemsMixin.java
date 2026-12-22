@@ -10,9 +10,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.OldAnimations;
 
-/**
- * Old Animations: No Re-Equip.
- */
 @Mixin(FirstPersonHandsAndItems.class)
 public abstract class FirstPersonHandsAndItemsMixin {
 

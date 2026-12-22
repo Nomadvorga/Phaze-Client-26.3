@@ -12,7 +12,6 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Offline checks; requires only Gson and JOML, no Minecraft bootstrap, natives or GL. */
 public final class BlockbenchAnimationChecks {
     private static final Path MODELS = Path.of("src/main/resources/assets/phaze/cosmetics/models");
     private static int assertions;
@@ -53,7 +52,6 @@ public final class BlockbenchAnimationChecks {
                             keyframes++;
                             JsonObject key = rawKey.getAsJsonObject();
                             double time = key.get("time").getAsDouble();
-                            // Check authored endpoints directly against JSON, without reconstructing interpolation.
                             clip.sample(entry.getKey(), time, value);
                             JsonObject point = key.getAsJsonArray("data_points").get(0).getAsJsonObject();
                             int offset = switch (key.get("channel").getAsString()) {
@@ -103,8 +101,6 @@ public final class BlockbenchAnimationChecks {
         float[] value = new float[9];
         BlockbenchAnimation.Clip angel = load("angel.bbmodel").select("idle");
         String halo = "63135ecd-3504-429a-a202-baba4c8753df";
-        // Reference points from Blockbench/THREE.SplineCurve's four-point uniform cubic.
-        // The first interval uses the penultimate loop key as its incoming tangent.
         angel.sample(halo, 0.125, value);
         near(0.151875F, value[1], "halo first interval with wrapped tangent");
         angel.sample(halo, 0.375, value);

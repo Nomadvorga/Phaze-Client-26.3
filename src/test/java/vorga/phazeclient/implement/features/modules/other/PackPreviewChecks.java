@@ -16,7 +16,6 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.metadata.MetadataSectionType;
 import net.minecraft.server.packs.resources.IoSupplier;
 
-/** Exercises the production scanner with an isolated ResourcePack; no game window/network required. */
 public final class PackPreviewChecks {
     private static int checks;
 
@@ -87,7 +86,6 @@ public final class PackPreviewChecks {
     }
 
     private static byte[] png(int width, int height) {
-        // Feature detection checks PNG header/geometry, not decoding/rendering.
         return ByteBuffer.allocate(24).put(new byte[]{(byte) 137, 'P', 'N', 'G', 13, 10, 26, 10})
                 .putInt(13).put(new byte[]{'I', 'H', 'D', 'R'}).putInt(width).putInt(height).array();
     }

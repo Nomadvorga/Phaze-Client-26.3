@@ -35,7 +35,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Client geometry is buffered separately, then drawn after the world's framebuffer passes. */
 public final class WorldOverlayRenderer {
     private static final Map<Key, Batch> BATCHES = new LinkedHashMap<>();
     private static final Key[] KEYS = keys();
@@ -49,10 +48,6 @@ public final class WorldOverlayRenderer {
 
     private WorldOverlayRenderer() {}
 
-    /**
-     * Starts the frame's recording, when the level is extracted: debug geometry is emitted then, entity and
-     * block geometry while the level is drawn. Everything recorded is camera relative.
-     */
     public static void beginRecording() {
         for (var iterator = BATCHES.entrySet().iterator(); iterator.hasNext();) {
             var entry = iterator.next();
@@ -68,7 +63,6 @@ public final class WorldOverlayRenderer {
         recording = true;
     }
 
-    /** The matrices the frame's level is drawn with, and its camera; set before the level is drawn. */
     public static void setFrame(Matrix4f view, Matrix4f projection, Camera worldCamera, DeltaTracker counter) {
         VIEW.set(view);
         PROJECTION.set(projection);
@@ -76,15 +70,12 @@ public final class WorldOverlayRenderer {
         tickCounter = counter;
     }
 
-    /** The level's view matrix of this frame; read only. */
     public static Matrix4f view() { return VIEW; }
 
-    /** The level's projection matrix of this frame; read only. */
     public static Matrix4f projection() { return PROJECTION; }
 
     public static boolean isRecording() { return recording && !IrisCompat.isShadowPass(); }
 
-    /** Render-thread lifecycle boundary: release native buffers, not just their contents. */
     public static void clear() {
         recording = false;
         camera = null;
@@ -111,25 +102,18 @@ public final class WorldOverlayRenderer {
         if (failure instanceof Error error) throw error;
     }
 
-    /**
-     * Translucent {@code POSITION_COLOR} quads with camera-relative vertices. With {@code depth} they are hidden
-     * behind nearer geometry; without it they show through everything.
-     */
     public static BufferBuilder quads(boolean depth) {
         return buffer(Kind.QUADS, depth);
     }
 
-    /** {@link #quads} as independent triangles, drawn in submission order. */
     public static BufferBuilder triangles(boolean depth) {
         return buffer(Kind.TRIANGLES, depth);
     }
 
-    /** Lines in vanilla's line format: every vertex carries its color, normal and line width. */
     public static BufferBuilder lines(boolean depth) {
         return buffer(Kind.LINES, depth);
     }
 
-    /** One pixel wide {@code POSITION_COLOR} line segments, two vertices each. */
     public static BufferBuilder thinLines(boolean depth) {
         return buffer(Kind.THIN_LINES, depth);
     }
@@ -161,7 +145,6 @@ public final class WorldOverlayRenderer {
         return keys;
     }
 
-    /** Same position as soup-visuals: after the level renderer returns, before the hand pass. No render pass is open there. */
     public static void draw() {
         if (!recording) return;
         Minecraft client = Minecraft.getInstance();
@@ -183,10 +166,6 @@ public final class WorldOverlayRenderer {
             PhazeGfx.record(outer);
             PhazeGfx.setShaderColor(color[0], color[1], color[2], color[3]);
         }
-        // The level and any shader pack have finished compositing into the main target. Vanilla entity and
-        // debug matrices hold local transforms only, the camera rotation lives in the model-view matrix:
-        // queued hitboxes and ranges and the late helper geometry keep that contract, with the level's
-        // view and projection.
         if (commands.isEmpty()) return;
         RenderTarget main = client.gameRenderer.mainRenderTarget();
         PhazeGfx.run(commands, new PhazeTarget(main.getColorTextureView(), main.getDepthTextureView(),
@@ -194,8 +173,6 @@ public final class WorldOverlayRenderer {
     }
 
     public static void flush() {
-        // Cached insertion order changes when Fill is enabled after the outline.
-        // Always draw translucent surfaces first so they cannot wash out the edges.
         flush(false);
         flush(true);
     }
@@ -239,7 +216,6 @@ public final class WorldOverlayRenderer {
             return WorldOverlayRenderer.slot(kind, depth);
         }
 
-        /** Fills that are depth tested are biased toward the camera: ground-aligned fills must not z-fight with terrain. */
         private RenderPipeline pipeline() {
             return switch (kind) {
                 case QUADS -> depth ? PhazePipelines.WORLD_QUADS_BIASED : PhazePipelines.WORLD_QUADS_XRAY;
@@ -260,8 +236,6 @@ public final class WorldOverlayRenderer {
             builder = null;
             try {
                 if (built != null && key.kind == Kind.QUADS) {
-                    // Vertices are camera-relative: sort translucent box faces back
-                    // to front, including boxes belonging to different entities.
                     built.sortQuads(allocator, VertexSorting.DISTANCE_TO_ORIGIN);
                 }
                 return built;

@@ -1,6 +1,8 @@
 package vorga.phazeclient.mixins;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.MouseButtonEvent;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -12,33 +14,25 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import vorga.phazeclient.api.system.cursor.HudCursorRelay;
 import vorga.phazeclient.implement.features.modules.other.Animations;
 import vorga.phazeclient.implement.features.modules.other.StreamerMode;
 
-/**
- * Slides the chat-screen input field (the box at the bottom of the screen
- * when the player presses T / / ) up from {@code FADE_OFFSET} pixels below
- * its rest position whenever the chat is opened. Uses the same back-out
- * cubic curve as the ChatAnimation reference mod (c1=1.70158), giving a
- * subtle spring overshoot near the end. Speed is intentionally not exposed
- * to the user - this is a pure feel-good polish animation, fixed at
- * {@code FADE_TIME=170} ms regardless of the {@code Chat Scroll Speed}
- * slider.
- *
- * <p>The translate is applied around vanilla's input-box background {@code fill}
- * and around the screen's widget extraction, which draws the input field, so it
- * covers exactly the input field + its background, without touching the chat
- * history extracted between the two or the command suggestions drawn after.
- */
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenInputFieldMixin {
     @Shadow protected EditBox input;
 
-    /** Fade duration, ms. Hardcoded per ChatAnimation reference. */
+    @Inject(method = "mouseClicked", at = @At("RETURN"))
+    private void phaze$armChatDrag(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
+        if (vorga.phazeclient.base.util.input.KeyCodes.fromMouseButton(event.button()) != 0 || !Animations.getInstance().isComfortableTextSelectionEnabled()
+                || input == null || !input.isMouseOver(event.x(), event.y())) return;
+        ChatScreen screen = (ChatScreen) (Object) this;
+        screen.setFocused(input);
+        screen.setDragging(true);
+    }
+
     @Unique private static final float FADE_TIME = 170.0F;
-    /** Vertical travel at scale 1080p, in GUI px. */
     @Unique private static final float FADE_OFFSET = 8.0F;
-    /** Back-out cubic coefficient (the standard easing magic number). */
     @Unique private static final float C1 = 1.70158F;
     @Unique private static final float C3 = C1 + 1.0F;
 
@@ -56,8 +50,6 @@ public abstract class ChatScreenInputFieldMixin {
         if (client == null) {
             return 0.0F;
         }
-        // Stamp the open time on the first render frame after the screen
-        // becomes active (or after the last close, see phaze$onRemoved).
         if (!phaze$wasOpenedLastFrame
                 && client.player != null
                 && !client.player.isSleeping()) {
@@ -70,16 +62,10 @@ public abstract class ChatScreenInputFieldMixin {
         if (elapsedMs > FADE_TIME) elapsedMs = FADE_TIME;
         float alpha = 1.0F - (elapsedMs / FADE_TIME);
 
-        // Reverse-form back-out cubic: at alpha=1 (t=0) we sit at +1 of
-        // FADE_OFFSET; at alpha=0 (t=FADE_TIME) we sit at 0; with a brief
-        // negative (overshoot) excursion near the end thanks to the
-        // (C3*a^3 - C1*a^2) shape.
         float modifiedAlpha = C3 * alpha * alpha * alpha - C1 * alpha * alpha;
         return modifiedAlpha * FADE_OFFSET * screenFactor;
     }
 
-    // The input bar and the input field slide together. The chat history is extracted between them
-    // and stays where it is, so the pose is moved around each of the two separately.
     @WrapOperation(
             method = "extractRenderState",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V")
@@ -102,30 +88,19 @@ public abstract class ChatScreenInputFieldMixin {
 
     @Inject(method = "removed", at = @At("HEAD"))
     private void phaze$onRemoved(CallbackInfo ci) {
-        // Reset so the next open re-triggers the slide.
         phaze$wasOpenedLastFrame = false;
     }
 
-    /**
-     * Stash for the original text between the StreamerMode HEAD swap
-     * and TAIL restore on the chat-input render call. {@code null}
-     * when no swap happened on the current frame.
-     */
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void phaze$applyHudEditorCursor(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if (Animations.getInstance().isDynamicCursorEnabled()) {
+            HudCursorRelay.apply();
+        }
+    }
+
     @Unique
     private String phaze$savedChatText = null;
 
-    /**
-     * The input field is drawn with the screen's widgets. Around that call the field slides with the
-     * input bar, and its text is swapped for one frame so the StreamerMode password mask actually
-     * shows on screen. The swap bypasses {@code setValue} (which would notify the responder and
-     * trigger a Brigadier re-parse on the masked text) by writing directly to the field's text; the
-     * original text is restored right after the call so the suggestor parse sees the user's actual
-     * input.
-     *
-     * <p>Only the chat-input goes through this mixin because that is the only {@code EditBox} where
-     * a slash-command can carry a password. Other text fields (server names, book editor, etc.) are
-     * untouched.
-     */
     @WrapOperation(
             method = "extractRenderState",
             at = @At(
@@ -169,16 +144,12 @@ public abstract class ChatScreenInputFieldMixin {
                 try {
                     textField.set(chatField, original);
                 } catch (Throwable ignored) {
-                    // Last-ditch: setValue restores even if we can't
-                    // touch the field directly, at the cost of one
-                    // spurious responder callback.
                     chatField.setValue(original);
                 }
             }
         }
     }
 
-    /** The field holding an {@code EditBox}'s text, resolved on the first masked frame. */
     @Unique
     private static java.lang.reflect.Field phaze$cachedTextField = null;
 

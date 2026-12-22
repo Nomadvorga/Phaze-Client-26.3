@@ -7,7 +7,6 @@ import java.util.concurrent.TimeUnit;
 
 import static vorga.phazeclient.api.system.discord.DiscordPresenceRenderer.Mode;
 
-/** Pure offline checks: only javac/java are required, with no Minecraft, IPC, Gson or display. */
 public final class DiscordTemplateChecks {
     private static final DiscordPresenceRenderer.Privacy PUBLIC =
             new DiscordPresenceRenderer.Privacy(true, false, false);
@@ -183,7 +182,7 @@ public final class DiscordTemplateChecks {
 
     private static void publishRateAndLatestText() {
         var policy = new DiscordPresenceRenderer.PublishPolicy();
-        long start = -TimeUnit.SECONDS.toNanos(100); // nanoTime has an arbitrary, possibly negative origin.
+        long start = -TimeUnit.SECONDS.toNanos(100);
         check(policy.delayNanos("initial", start) == 0, "first activity publishes immediately");
         policy.published("initial", start);
         check(policy.delayNanos("initial", start + 1) == -1, "identical activity is deduplicated");

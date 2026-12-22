@@ -32,7 +32,6 @@ import net.minecraft.world.phys.HitResult;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
-/** Game-state strings shown by HUD widgets. Version-sensitive Minecraft lookups (biomes, effects, ping, block info) live here. */
 final class HudInfoText {
     private HudInfoText() {}
 
@@ -45,9 +44,6 @@ final class HudInfoText {
     }
 
     static String getSprintHudText(Minecraft client) {
-        // Sprint HUD now displays state without surrounding [] - the
-        // qualifier sources (Key Held / AutoSprint / Vanilla) live in
-        // round parens so the line reads naturally as one phrase.
         if (client.player == null || client.options == null) {
             return "Not Sprinting";
         }
@@ -60,13 +56,6 @@ final class HudInfoText {
         if (client.options.keyShift.isDown() || client.player.isShiftKeyDown()) {
             return "Sneaking (Key Held)";
         }
-        // AutoSprint label override: when the module is on AND its
-        // {@code showInSprintHud} toggle is true, the label flips
-        // from "Key Held" / "Vanilla" to "AutoSprint" so the user
-        // can see the module is the source. We override the label
-        // in any sprint-context (ground, in-air, falling) but never
-        // when the player isn't sprinting at all - "Not Sprinting
-        // (AutoSprint)" would be a lie.
         AutoSprint autoSprint = AutoSprint.getInstance();
         boolean autoSprintActive = autoSprint.isEnabled() && autoSprint.showInSprintHud.isValue();
         if (client.options.keySprint.isDown()) {
@@ -81,17 +70,10 @@ final class HudInfoText {
     static String getDayCounterText(Minecraft client) {
         DayCounterHud module = DayCounterHud.getInstance();
         if (client.level == null) {
-            // Idle / pre-world state: keep the legacy "0 Days" text in
-            // the default order, but still respect the user's
-            // {@code reverseOrder} preference so the HUD doesn't flip
-            // formats the moment the world finishes loading.
             return module.reverseOrder.isValue() ? "Day: 0" : "0 Days";
         }
         long days = Math.max(0L, client.level.getGameTime() / 24000L) + 1;
         if (module.reverseOrder.isValue()) {
-            // Label-prefixed, plain-number form. We deliberately drop
-            // the singular/plural distinction here because "Day: 1"
-            // already reads naturally regardless of the count.
             return "Day: " + days;
         }
         return days + (days == 1L ? " Day" : " Days");
@@ -316,8 +298,6 @@ final class HudInfoText {
 
     static String formatEffectDuration(MobEffectInstance effect) {
         if (effect.isInfiniteDuration()) {
-            // Infinity glyph (U+221E) - reads instantly as "permanent"
-            // and lines up nicely under the effect name.
             return "\u221E";
         }
         int totalSeconds = Math.max(0, effect.getDuration() / 20);
@@ -345,18 +325,9 @@ final class HudInfoText {
             BlockState state = client.level.getBlockState(pos);
             Block block = state.getBlock();
 
-            // Block name (uses Minecraft language)
             String blockName = block.getName().getString();
             sb.append(blockName);
 
-            // Coordinates formatted as "(x, y, z)" with parentheses and
-            // signed integers to match the screenshot the user shared
-            // (e.g. "(-101, 71, -298)"). Single line, no axis labels -
-            // the parens make the role unambiguous at a glance.
-            // Streamer Mode veto: the Hide Coordinates toggle suppresses
-            // this line even when WAILA's own Show Coordinates setting
-            // is on, so the privacy feature wins over the per-HUD
-            // preference the user last chose for normal play.
             if (waila.showCoordinates.isValue()
                     && !StreamerMode.getInstance().isHideCoordinatesEnabled()) {
                 sb.append("\n(").append(pos.getX())
@@ -365,21 +336,10 @@ final class HudInfoText {
                   .append(')');
             }
 
-            // Optimal-tool hint. Walks the vanilla mineable BlockTags
-            // (each block carries at most one of pickaxe/axe/shovel/hoe;
-            // sword is the special-case for cobweb / leaves). The tier
-            // prefix comes from the needs_X_tool tags so a wood pick
-            // on diamond ore correctly shows "Diamond Pickaxe" instead
-            // of the bare "Pickaxe" - users expect to see why their
-            // current tool fails to harvest, not just the family.
             if (waila.showCorrectTool.isValue()) {
                 sb.append("\nCorrect Tool: ").append(resolveCorrectTool(state));
             }
 
-            // Break time on separate line. Label changed from "Break:"
-            // to "Break Time:" per user request - keeps parity with
-            // "Correct Tool:" wording above and is less ambiguous than
-            // a bare "Break:" which reads like a verb.
             if (waila.showBreakTime.isValue()) {
                 if (client.player.isCreative()) {
                     sb.append("\nBreak Time: Instant");
@@ -410,7 +370,6 @@ final class HudInfoText {
             String entityName = entity.getName().getString();
             sb.append(entityName);
             
-            // Add entity type info
             EntityType<?> entityType = entity.getType();
             sb.append("\nType: ").append(entityType.getDescription().getString());
         }
@@ -418,29 +377,6 @@ final class HudInfoText {
         return sb.toString();
     }
 
-    /**
-     * Resolves the best-fit tool family for {@code state} by consulting
-     * the vanilla {@link BlockTags} the block has been registered under.
-     *
-     * <p>Vanilla's data-driven mining system uses one of four mutually-
-     * exclusive {@code *_MINEABLE} tags per block plus an orthogonal
-     * tier tag ({@code NEEDS_DIAMOND_TOOL} / {@code NEEDS_IRON_TOOL} /
-     * {@code NEEDS_STONE_TOOL}). We walk these in priority order:
-     * <ol>
-     *   <li>If a tier tag matches, prefix it ({@code "Diamond "}, etc.).
-     *       Wooden / golden / netherite blocks have no needs-tag because
-     *       wood is the implicit floor and netherite never requires a
-     *       higher-than-diamond tier, so an unmarked block falls through
-     *       to the bare family name.</li>
-     *   <li>Pickaxe / axe / shovel / hoe in tag-registered order.
-     *       Sword fires last because {@code SWORD_EFFICIENT} is a
-     *       cosmetic speed-up (cobweb, leaves) rather than a true
-     *       requirement; if a block were somehow in both pickaxe and
-     *       sword tags, the pickaxe win is the user-expected answer.</li>
-     *   <li>Default "Hand" - dirt, sand, gravel, plants, etc. don't
-     *       benefit from any tool above bare-fists in vanilla.</li>
-     * </ol>
-     */
     static String resolveCorrectTool(BlockState state) {
         String tier = "";
         if (state.is(BlockTags.NEEDS_DIAMOND_TOOL)) {
@@ -471,7 +407,6 @@ final class HudInfoText {
         HitResult hit = client.player.pick(4.5, 0.0f, false);
         
         if (hit.getType() == HitResult.Type.MISS) {
-            // Return barrier block icon for "No target"
             return new ItemStack(Items.BARRIER);
         }
 
@@ -480,7 +415,6 @@ final class HudInfoText {
             BlockState state = client.level.getBlockState(pos);
             Block block = state.getBlock();
             
-            // Get block as item stack for icon
             Item item = block.asItem();
             if (item != Items.AIR) {
                 return new ItemStack(item);
@@ -488,7 +422,6 @@ final class HudInfoText {
         } else if (hit.getType() == HitResult.Type.ENTITY && waila.showEntities.isValue()) {
             Entity entity = ((EntityHitResult)hit).getEntity();
             
-            // For item frames, show the held item
             if (entity.getType() == EntityTypes.ITEM_FRAME || entity.getType() == EntityTypes.GLOW_ITEM_FRAME) {
                 net.minecraft.world.entity.decoration.ItemFrame itemFrame = (net.minecraft.world.entity.decoration.ItemFrame)entity;
                 ItemStack heldItem = itemFrame.getItem();
@@ -497,7 +430,6 @@ final class HudInfoText {
                 }
             }
             
-            // Try to get spawn egg for entity type
             try {
                 String entityName = entity.getType().getDescription().getString().toLowerCase().replace(" ", "_");
                 Identifier spawnEggId = Identifier.fromNamespaceAndPath("minecraft", entityName + "_spawn_egg");
@@ -506,10 +438,8 @@ final class HudInfoText {
                     return new ItemStack(spawnEgg);
                 }
             } catch (Exception e) {
-                // Fall through to default
             }
             
-            // Default to barrier icon for entities
             return new ItemStack(Items.BARRIER);
         }
 

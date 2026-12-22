@@ -21,7 +21,6 @@ public class HudBuffer {
 
     public HudBuffer() { this(FilterMode.NEAREST); }
 
-    /** Only the isolated editor texture uses linear filtering for fractional translation/resize. */
     public HudBuffer(FilterMode textureFilter) {
         this.textureFilter = textureFilter;
         BUFFERS.add(this);
@@ -114,13 +113,11 @@ public class HudBuffer {
             refreshClock.captured(refreshStarted);
         }, () -> { capture = null; hasContent = false; });
         try {
-            // Native-resolution HUD caches must not soften text during composition: see sampler().
             if (framebuffer.resize(width, height) || lastScreenWidth != width || lastScreenHeight != height) {
                 lastScreenWidth = width;
                 lastScreenHeight = height;
                 hasContent = false;
             }
-            // The capture starts unclipped; the caller's clip comes back when the capture closes.
             GuiClipState.onDisable();
             framebuffer.beginCapture();
             BatchedRectangle.setRenderTargetFbHeight(height);

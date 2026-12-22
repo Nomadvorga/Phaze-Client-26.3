@@ -5,7 +5,6 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.GpuFence;
 import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
 
-/** Synchronous RGBA8 readback for pixel assertions on the render thread. */
 public final class HudPixels {
     private HudPixels() {}
 

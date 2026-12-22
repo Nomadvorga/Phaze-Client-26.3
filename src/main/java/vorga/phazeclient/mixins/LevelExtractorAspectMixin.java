@@ -11,8 +11,6 @@ import vorga.phazeclient.implement.features.modules.other.AspectRatio;
 public abstract class LevelExtractorAspectMixin {
     @Unique private float phaze$lastAspectOverride;
 
-    // Vanilla reuses visible sections at fixed yaw/pitch. Reapply the current
-    // frustum once on a projection change, preserving the graph and meshes.
     @ModifyExpressionValue(method = "extract", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/SectionOcclusionGraph;consumeFrustumUpdate()Z"))
     private boolean phaze$refreshVisibleSections(boolean dirty) {

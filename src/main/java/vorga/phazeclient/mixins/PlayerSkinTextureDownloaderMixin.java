@@ -19,8 +19,6 @@ public abstract class PlayerSkinTextureDownloaderMixin {
     )
     private void phaze$onRegisterSkinTexture(ClientAsset.Texture texture, NativeImage image,
                                              CallbackInfoReturnable<CompletableFuture<ClientAsset.Texture>> cir) {
-        // registerTexture transfers ownership to the texture upload path. Snapshot only
-        // alpha here, while the image is live; geometry is built lazily on the client.
         ThreeDSkinsVoxelizer.capture(texture.texturePath(), image);
     }
 }

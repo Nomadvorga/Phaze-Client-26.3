@@ -8,10 +8,6 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
-/**
- * One quad drawn by {@code phaze:core/quad} and a fragment shader that reads its parameters from the
- * {@code PhazeParams} block. The corners are transformed on the CPU, as the vertex buffer path did.
- */
 public final class PhazeQuad implements PhazeDraw {
     private final PhazePipelines.Pair pipelines;
     private final float[] corners;
@@ -33,11 +29,6 @@ public final class PhazeQuad implements PhazeDraw {
         this.sampler = sampler;
     }
 
-    /**
-     * Submits the local box {@code (x, y, width, height)} under {@code matrix}.
-     *
-     * @param params the {@code PhazeParams} block of the pipeline's fragment shader, in declaration order
-     */
     public static void submit(PhazePipelines.Pair pipelines, Matrix4f matrix, float x, float y, float width, float height,
                               float[] params) {
         float[] corners = new float[16];
@@ -45,7 +36,6 @@ public final class PhazeQuad implements PhazeDraw {
         PhazeGfx.submit(new PhazeQuad(pipelines, corners, params, null, null));
     }
 
-    /** {@link #submit} for a pipeline whose fragment shader also samples {@code Sampler0} and {@code Sampler1}. */
     public static void submit(PhazePipelines.Pair pipelines, Matrix4f matrix, float x, float y, float width, float height,
                               float[] params, GpuTextureView texture0, GpuSampler sampler0,
                               GpuTextureView texture1, GpuSampler sampler1) {
@@ -57,10 +47,6 @@ public final class PhazeQuad implements PhazeDraw {
         PhazeGfx.submit(quad);
     }
 
-    /**
-     * Submits a box for a {@code phaze:core/quad_tex} pipeline: u runs {@code u0..u1} along x, v {@code v0..v1}
-     * along y, and {@code texture} is bound as {@code Sampler0}.
-     */
     public static void submitTextured(PhazePipelines.Pair pipelines, Matrix4f matrix, float x, float y, float width, float height,
                                       float u0, float v0, float u1, float v1, GpuTextureView texture, GpuSampler sampler,
                                       float[] params) {
@@ -77,10 +63,6 @@ public final class PhazeQuad implements PhazeDraw {
         PhazeGfx.submit(new PhazeQuad(pipelines, corners, params, texture, sampler));
     }
 
-    /**
-     * {@link #submitTextured} with a texture coordinate per corner: {@code cornerUv} holds u, v for the top left,
-     * bottom left, bottom right and top right corner of the local box, which allows rotated and mirrored textures.
-     */
     public static void submitTextured(PhazePipelines.Pair pipelines, Matrix4f matrix, float x, float y, float width, float height,
                                       float[] cornerUv, GpuTextureView texture, GpuSampler sampler, float[] params) {
         float[] corners = new float[32];
@@ -92,7 +74,6 @@ public final class PhazeQuad implements PhazeDraw {
         PhazeGfx.submit(new PhazeQuad(pipelines, corners, params, texture, sampler));
     }
 
-    /** Corners in the order of the old quads: top left, bottom left, bottom right, top right of the local box. */
     private static void corners(float[] corners, Matrix4f matrix, float x, float y, float width, float height) {
         corner(corners, 0, matrix, x, y);
         corner(corners, 4, matrix, x, y + height);

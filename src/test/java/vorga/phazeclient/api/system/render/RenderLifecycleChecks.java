@@ -8,7 +8,6 @@ import org.objectweb.asm.tree.MethodNode;
 
 import java.io.InputStream;
 
-/** Headless bytecode contract checks; these do not execute OpenGL or measure FPS. */
 public final class RenderLifecycleChecks {
     private static final String ROOT = "vorga/phazeclient/";
     private static int checks;
@@ -18,7 +17,8 @@ public final class RenderLifecycleChecks {
         MethodNode begin = method(snapshots, "beginCapture", "(Lvorga/phazeclient/api/system/snapshot/CardSnapshotCache$Snapshot;FF)V");
         check(calls(begin, "endCapture", "(Z)V"), "begin failure rolls capture back");
         check(begin.tryCatchBlocks.stream().anyMatch(t -> "java/lang/Error".equals(t.type)), "begin rolls back Errors as well as exceptions");
-        MethodNode end = method(snapshots, "endCapture", "(Z)V");
+        check(calls(method(snapshots, "endCapture", "(Z)V"), "endCapture", "(ZZ)V"), "default capture delegates to visibility-aware cleanup");
+        MethodNode end = method(snapshots, "endCapture", "(ZZ)V");
         check(end.tryCatchBlocks.stream().anyMatch(t -> t.type == null), "end capture has unconditional finally restoration");
         check(calls(end, "restoreCaptureState", null), "end restores the caller state");
         MethodNode restore = method(snapshots, "restoreCaptureState", "(Lvorga/phazeclient/api/system/snapshot/CardSnapshotCache$CaptureState;)V");

@@ -94,8 +94,6 @@ public final class CameraWorldFogClientTest {
         boolean enabled = fog.state, sky = fog.isAffectSky(), previous = CustomFog.isSkyFogActive();
         float distance = fog.getDistance(), density = fog.getDensity();
         int view = mc.options.getEffectiveRenderDistance();
-        // Iris retains the last fog buffer for the next shadow and horizon passes.
-        // Use the live renderer so those passes never receive a closed test buffer.
         try {
             var field = mc.gameRenderer.getClass().getDeclaredField("fogRenderer");
             field.setAccessible(true);

@@ -42,14 +42,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/**
- * Runtime registry for built-in + user-supplied panorama zip packs.
- *
- * <p>User panoramas live in {@code <gameDir>/Phaze/Panoramas}
- * and follow the same simple archive shape as panorama mods:
- * {@code panorama_0.png .. panorama_5.png} plus optional
- * {@code icon.png} for the preview card.</p>
- */
 public final class MenuPanoramaRegistry {
     private static final String ROOT_DIR = "Phaze";
     private static final String PANORAMAS_DIR = "Panoramas";
@@ -57,7 +49,6 @@ public final class MenuPanoramaRegistry {
 
     private static final Map<String, CustomPanoramaDescriptor> CUSTOM_PANORAMAS = new LinkedHashMap<>();
     private static final Map<String, RemotePanoramaDescriptor> REMOTE_PANORAMAS = new LinkedHashMap<>();
-    // Blocking TLS sockets avoid the JDK async SSL reader spinning on stalled responses.
     private static final ExecutorService PREVIEWS = Executors.newFixedThreadPool(2,
             Thread.ofPlatform().daemon().name("Phaze Panorama Preview ", 1).factory());
     private static final ExecutorService ARCHIVES = Executors.newSingleThreadExecutor(
@@ -119,10 +110,6 @@ public final class MenuPanoramaRegistry {
                 "https://github.com/Nomadvorga/phaze-client/releases/download/panorama-assets-v1/post-soviet-night-preview.png"
         ));
 
-        // --- Minecraft version panoramas ---------------------------
-        // Mirrored from Modrinth under their original licenses; see
-        // THIRD_PARTY_LICENSES.md for authors and terms. Ordered
-        // oldest-first so the picker reads as a timeline.
         registerRemote(new RemotePanoramaDescriptor(
                 "remote:legacy",
                 "Legacy",
@@ -286,8 +273,6 @@ public final class MenuPanoramaRegistry {
         CustomPanoramaDescriptor descriptor = findByCubeMapBase(cubeMapBase);
         if (descriptor == null || stopped) return false;
         descriptor.ensureFaceTexturesLoaded(client);
-        // These ZIP textures are not ReloadableTexture instances. TextureManager keeps
-        // them through resource-pack reloads; only a changed/removed archive disposes them.
         return descriptor.facesLoaded && descriptor.cubeMapTexture != null
                 && !descriptor.cubeMapTexture.getTexture().isClosed();
     }
@@ -433,7 +418,6 @@ public final class MenuPanoramaRegistry {
     }
 
     public static synchronized void onResourcesReloaded() {
-        // ZIP textures survive pack reloads. Only replace archives that actually changed.
         if (loaded && !stopped) reload();
     }
 
@@ -451,7 +435,6 @@ public final class MenuPanoramaRegistry {
         for (RemotePanoramaDescriptor remote : REMOTE_PANORAMAS.values()) remote.close(client);
     }
 
-    /** Local assets only: startup never waits for a panorama download or a network preview. */
     public static synchronized List<Runnable> startupTextureTasks() {
         if (stopped) return List.of();
         maybeRefresh();
@@ -462,7 +445,6 @@ public final class MenuPanoramaRegistry {
         }
         for (CustomPanoramaDescriptor panorama : CUSTOM_PANORAMAS.values()) {
             tasks.add(() -> {
-                // Registry discovery can run before TextureManager exists during bootstrap.
                 if (panorama.closed || stopped) return;
                 if (panorama.previewTexture == null) panorama.loadPreviewTexture(client);
                 panorama.getRenderer().prepareTextures(client);
@@ -701,7 +683,6 @@ public final class MenuPanoramaRegistry {
         }
     }
 
-    /** GPU-only preview or cubemap. No pixels retained across resource reloads. */
     static final class PanoramaTexture extends AbstractTexture {
         private static final int[] LAYER_FACES = {1, 3, 5, 4, 0, 2};
 
@@ -958,7 +939,6 @@ public final class MenuPanoramaRegistry {
                 } catch (Throwable failure) {
                     decodeFailure = failure;
                 }
-                // Join every submitted worker even on submission/decode failure.
                 for (int index = 0; index < decoded.size(); index++) {
                     try {
                         images[index] = decoded.get(index).join();
@@ -967,9 +947,6 @@ public final class MenuPanoramaRegistry {
                     }
                 }
                 if (decodeFailure != null) throw new CompletionException(decodeFailure);
-                // Upload directly into the native cubemap, avoiding six unused 2D GPU
-                // textures and their retained NativeImages. The finally block releases
-                // original pixels only after all six synchronous layer uploads finish.
                 cubeMapTexture = new PanoramaTexture(cubeMapBase, images);
                 client.getTextureManager().register(cubeMapBase, cubeMapTexture);
                 facesLoaded = true;
@@ -1014,7 +991,6 @@ public final class MenuPanoramaRegistry {
         private volatile long totalBytes = -1L;
         private volatile PanoramaTexture previewTexture;
         private NativeImage pendingPreview;
-        /** The archive's presence on disk as of {@link #downloadedCheckedMs}: the theme list asks every frame. */
         private boolean downloaded;
         private long downloadedCheckedMs;
         private int downloadedEpoch = -1;
@@ -1073,7 +1049,6 @@ public final class MenuPanoramaRegistry {
                     }
                     installPreview(client, image);
                 } catch (IOException | RuntimeException error) {
-                    // The grid requests missing textures every frame, including while offline.
                     retryPreviewAtMs = System.currentTimeMillis() + 60_000L;
                     previewLoading.set(false);
                     if (!stopped) System.err.println("[Phaze] preview " + id + " failed: " + error);
@@ -1095,8 +1070,6 @@ public final class MenuPanoramaRegistry {
             }
             pendingPreview = image;
             try {
-                // The queued action captures the descriptor, not the NativeImage. Shutdown
-                // can close and clear pending pixels even if Minecraft never runs this task.
                 client.execute(() -> uploadPendingPreview(client));
             } catch (Throwable error) {
                 if (pendingPreview != null) pendingPreview.close();
@@ -1171,7 +1144,6 @@ public final class MenuPanoramaRegistry {
                         }
                     }
                     try (ZipFile ignored = new ZipFile(temporary.toFile())) {
-                        // Validate the central directory before publishing the archive.
                     }
                     Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
                     selectDownloaded();

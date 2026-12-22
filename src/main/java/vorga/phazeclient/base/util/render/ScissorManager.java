@@ -19,8 +19,6 @@ public class ScissorManager implements QuickImports {
     Vector3f scratchSize = new Vector3f();
 
     public void push(Matrix4f matrix4f, float x, float y, float width, float height) {
-        // No batch flush: batched GUI vertices record the scissor active at
-        // submission (GuiClipState) and clip themselves in the shader.
         Vector3f pos = matrix4f.transformPosition(x, y, 0, scratchPosition);
         Vector3f size = matrix4f.getScale(scratchSize).mul(width, height, 0);
 
@@ -59,10 +57,6 @@ public class ScissorManager implements QuickImports {
 
     private void setScissor(Scissor scissor) {
         double scaleFactor = window().getGuiScale();
-        // Round the transformed endpoints outward in framebuffer pixels.
-        // Rounding GUI-space origin and size separately before multiplying
-        // can move a half-pixel viewport inward (the config sidebar starts
-        // at y + 42.5), cutting the first row and other rounded edges.
         int left = (int) Math.floor(scissor.x * scaleFactor);
         int right = (int) Math.ceil((scissor.x + scissor.width) * scaleFactor);
         int top = (int) Math.floor(scissor.y * scaleFactor);
@@ -72,8 +66,6 @@ public class ScissorManager implements QuickImports {
         int width = Math.max(0, right - left);
         int height = Math.max(0, bottom - top);
 
-        // There is no global scissor any more: batched primitives copy this box when they are
-        // submitted and clip themselves in the shader; every other mod draw is scissored to it.
         GuiDrawStats.scissorChanges++;
         GuiClipState.onBox(x, y, width, height);
         GuiClipState.onEnable();

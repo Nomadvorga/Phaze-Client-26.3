@@ -20,19 +20,9 @@ public class OverlayTextureMixin implements OverlayReloadListener {
     @Final
     private DynamicTexture texture;
 
-    /** Vanilla hurt overlay color, as written by the OverlayTexture ctor. */
     @Unique
     private static final int phaze$VANILLA_HURT_ARGB = -1291911168;
 
-    /**
-     * ARGB currently written into the texture, or {@link Integer#MIN_VALUE}
-     * when nothing has been written yet.
-     *
-     * <p>The overlay only ever holds one flat color, so a repeated
-     * {@code setColor()} with an unchanged color is pure waste. Caching it
-     * turns the redundant calls into a single int compare instead of a
-     * full 16x16 texture upload.
-     */
     @Unique
     private int phaze$appliedArgb = Integer.MIN_VALUE;
 
@@ -70,13 +60,10 @@ public class OverlayTextureMixin implements OverlayReloadListener {
             argb = phaze$VANILLA_HURT_ARGB;
         }
 
-        // Nothing changed since the last upload - skip the whole rebuild.
-        // This is what makes the call from the entity render path cheap.
         if (argb == this.phaze$appliedArgb) {
             return;
         }
 
-        // Rows 0..7 are the "hurt" half of the overlay; rows 8..15 stay untouched.
         for (int i = 0; i < 8; ++i) {
             for (int j = 0; j < 16; ++j) {
                 nativeImage.setPixel(j, i, argb);

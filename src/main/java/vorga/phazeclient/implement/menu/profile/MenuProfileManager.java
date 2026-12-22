@@ -200,12 +200,10 @@ public final class MenuProfileManager implements QuickImports {
             return false;
         }
 
-        // Prevent deletion of DEFAULT profile
         if (existing.equalsIgnoreCase(DEFAULT_PROFILE_NAME)) {
             return false;
         }
 
-        // Prevent deletion of active profile
         if (activeProfile != null && activeProfile.equalsIgnoreCase(existing)) {
             return false;
         }
@@ -296,6 +294,9 @@ public final class MenuProfileManager implements QuickImports {
                 continue;
             }
 
+            if (module instanceof vorga.phazeclient.implement.features.modules.client.Settings settings) {
+                settings.migrateCosmeticVisibility(moduleData);
+            }
             if (moduleData.has("bind")) {
                 module.setKey(moduleData.get("bind").getAsInt());
             }
@@ -308,10 +309,6 @@ public final class MenuProfileManager implements QuickImports {
             }
 
             if (module instanceof RectHudModule rectHudModule) {
-                // Both axes and the reference screen in one call: the
-                // single-axis setters each rescale to the live screen
-                // first, so calling them in turn would rescale the value
-                // the previous call just wrote.
                 if (moduleData.has("hud_x_ratio") && moduleData.has("hud_y_ratio")) {
                     rectHudModule.setHudPositionRatio(moduleData.get("hud_x_ratio").getAsFloat(), moduleData.get("hud_y_ratio").getAsFloat());
                 } else if (moduleData.has("hud_x") && moduleData.has("hud_y")) {
@@ -336,10 +333,6 @@ public final class MenuProfileManager implements QuickImports {
                     bossBar.resetAutomaticPosition();
                 }
             } else if (module instanceof ArmorHud armorHud) {
-                // Both axes and the reference screen in one call: the
-                // single-axis setters each rescale to the live screen
-                // first, so calling them in turn would rescale the value
-                // the previous call just wrote.
                 if (moduleData.has("hud_x_ratio") && moduleData.has("hud_y_ratio")) {
                     armorHud.setHudPositionRatio(moduleData.get("hud_x_ratio").getAsFloat(), moduleData.get("hud_y_ratio").getAsFloat());
                 } else if (moduleData.has("hud_x") && moduleData.has("hud_y")) {
@@ -381,9 +374,6 @@ public final class MenuProfileManager implements QuickImports {
                 moduleData.addProperty("hud_y_ratio", rectHudModule.getHudYRatio());
                 moduleData.addProperty("hud_x", rectHudModule.getHudX());
                 moduleData.addProperty("hud_y", rectHudModule.getHudY());
-                // Screen these pixels were measured on - without it a
-                // profile saved in a small window restores into the
-                // wrong part of a larger one.
                 moduleData.addProperty("hud_ref_w", rectHudModule.getHudRefWidth());
                 moduleData.addProperty("hud_ref_h", rectHudModule.getHudRefHeight());
                 moduleData.addProperty("hud_scale", rectHudModule.getHudScale());
@@ -398,9 +388,6 @@ public final class MenuProfileManager implements QuickImports {
                 moduleData.addProperty("hud_y_ratio", armorHud.getHudYRatio());
                 moduleData.addProperty("hud_x", armorHud.getHudX());
                 moduleData.addProperty("hud_y", armorHud.getHudY());
-                // Screen these pixels were measured on - without it a
-                // profile saved in a small window restores into the
-                // wrong part of a larger one.
                 moduleData.addProperty("hud_ref_w", armorHud.getHudRefWidth());
                 moduleData.addProperty("hud_ref_h", armorHud.getHudRefHeight());
                 moduleData.addProperty("hud_scale", armorHud.getHudScale());

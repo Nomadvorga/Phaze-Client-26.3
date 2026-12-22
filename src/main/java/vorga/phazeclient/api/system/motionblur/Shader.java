@@ -11,41 +11,16 @@ public class Shader {
     private final MotionBlur config;
     private final PostEffectShader motionBlurShader;
 
-    /**
-     * Smoothing factor for the frame-rate estimate.
-     *
-     * <p>{@code currentFPS} used to be the reciprocal of a single frame's
-     * delta, which is extremely noisy - one hitched frame was enough to move
-     * it across a sample-count threshold. Since the sample count drives the
-     * shader's loop length, that showed up as the blur visibly changing
-     * quality from frame to frame. An exponential moving average over
-     * roughly ten frames removes the jitter without adding perceptible lag.
-     */
     private static final float FPS_SMOOTHING = 0.1f;
-    /** Fractional dead-band around each sample tier boundary. */
     private static final float TIER_GUARD = 0.06f;
 
     private long lastNano = System.nanoTime();
     private float currentBlur = 0.0f;
     private float currentFPS = 0.0f;
     private int sampleTier = -1;
-    /**
-     * Consecutive frames whose camera matrices matched the previous frame's.
-     *
-     * <p>A single-frame test is not usable here: at high frame rates the
-     * render loop outruns the mouse polling rate, so while the player is
-     * actively turning there are still plenty of individual frames with an
-     * unchanged camera. Gating the pass on that made it run every other
-     * frame, and since the pass rebinds the framebuffer and normalises depth
-     * / blend state right before the hand is drawn, the hand visibly blinked.
-     * The pass is only dropped after the camera has genuinely been at rest
-     * for {@link #STATIC_FRAMES_TO_SKIP} frames, and resumes on the first
-     * frame that moves.
-     */
     private int staticFrames = 0;
     private static final int STATIC_FRAMES_TO_SKIP = 8;
 
-    /** The shader's parameter block, in the order motion_blur.fsh declares it; rewritten every frame it runs. */
     private final float[] params = new float[78];
 
     private final Matrix4f tempPrevModelView = new Matrix4f();
@@ -77,7 +52,6 @@ public class Shader {
         }
 
         if (staticFrames >= STATIC_FRAMES_TO_SKIP) {
-            // Camera at rest: the pass would write back exactly what it read.
             return;
         }
         applyMotionBlur();
@@ -99,7 +73,6 @@ public class Shader {
         int sampleAmount = getSampleAmountForFPS(currentFPS);
         RenderTarget main = client.gameRenderer.mainRenderTarget();
 
-        // 0..63 hold the four matrices and 64..66 / 68..70 the camera positions, set in setFrameMotionBlur.
         params[67] = scaledStrength;
         params[71] = 1.0f / sampleAmount;
         params[72] = main.width;
@@ -133,17 +106,6 @@ public class Shader {
         };
     }
 
-    /**
-     * Picks the quality tier for the current frame rate, with a dead-band
-     * around each boundary.
-     *
-     * <p>The tier used to be recomputed from scratch with hard comparisons,
-     * so a frame rate sitting on 60 or 144 flipped it constantly and the
-     * blur's sample count - and therefore its look - oscillated. The tier now
-     * only moves once the smoothed frame rate has cleared the boundary by
-     * {@link #TIER_GUARD}, and only one step at a time, which the smoothing
-     * makes sufficient.
-     */
     private int resolveSampleTier(float fps) {
         if (sampleTier < 0) {
             return fps < 30.0f ? 0 : fps < 60.0f ? 1 : fps > 144.0f ? 3 : 2;
@@ -178,12 +140,6 @@ public class Shader {
     public void setFrameMotionBlur(Matrix4f modelView, Matrix4f prevModelView,
                                    Matrix4f projection, Matrix4f prevProjection,
                                    Vector3f cameraPos, Vector3f prevCameraPos) {
-        // With both matrices and the camera position unchanged, reproject()
-        // maps every pixel back onto itself, so the velocity is exactly zero
-        // across the frame and the pass would write back what it read. The
-        // shader has a per-pixel guard for this too, but detecting it here
-        // skips the framebuffer bind, the blit and the fragment work
-        // altogether.
         boolean unchanged = modelView.equals(prevModelView)
                 && projection.equals(prevProjection)
                 && cameraPos.equals(prevCameraPos);

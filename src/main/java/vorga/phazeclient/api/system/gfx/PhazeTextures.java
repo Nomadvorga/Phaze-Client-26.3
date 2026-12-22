@@ -11,20 +11,14 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 
-/** Textures the mod builds from images at run time. */
 public final class PhazeTextures {
     private PhazeTextures() {
     }
 
-    /** A texture owning {@code image}, sampled without smoothing and repeating at its edges. */
     public static DynamicTexture dynamic(String label, NativeImage image) {
         return dynamic(label, image, false, false);
     }
 
-    /**
-     * A texture owning {@code image}. A registered texture is sampled the way it asks to be, so smoothing and
-     * edge clamping are properties of the texture itself.
-     */
     public static DynamicTexture dynamic(String label, NativeImage image, boolean linear, boolean clamp) {
         FilterMode filter = linear ? FilterMode.LINEAR : FilterMode.NEAREST;
         return new DynamicTexture(() -> label, image) {
@@ -35,16 +29,11 @@ public final class PhazeTextures {
         };
     }
 
-    /**
-     * A cube map built from six {@code faces} in the order of vanilla's {@code panorama_0..5} files. The images
-     * are copied, the caller keeps and closes them. Faces that differ in size are scaled to the first one.
-     */
     public static AbstractTexture cubeMap(String label, NativeImage[] faces) {
         return new CubeFaces(label, faces);
     }
 
     private static final class CubeFaces extends AbstractTexture {
-        /** The file index stored in each cube layer, as {@code CubeMapTexture} lays them out. */
         private static final int[] LAYER_FACES = {1, 3, 5, 4, 0, 2};
 
         private CubeFaces(String label, NativeImage[] faces) {

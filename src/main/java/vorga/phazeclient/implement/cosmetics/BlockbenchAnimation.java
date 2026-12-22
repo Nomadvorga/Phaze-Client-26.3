@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** CPU-only, immutable animation data. JSON is consumed once, never during rendering. */
 final class BlockbenchAnimation {
     private static final float PIXEL = 1.0F / 16.0F;
     private final Map<String, Clip> clips;
@@ -38,7 +37,6 @@ final class BlockbenchAnimation {
                     Clip clip = Clip.read(source, name);
                     if (!clip.bones.isEmpty()) clips.put(name, clip);
                 } catch (RuntimeException unsupported) {
-                    // Preserve the model and other usable clips, but never silently flatten a bad curve.
                     warnings.add(name + ": " + unsupported.getMessage());
                 }
             }
@@ -55,7 +53,6 @@ final class BlockbenchAnimation {
         return false;
     }
 
-    /** Upper bound across every clip, including Catmull-Rom overshoot, for geometry LOD. */
     float maximumScale(String uuid) {
         float maximum = 1.0F;
         for (Clip clip : clips.values()) {
@@ -74,7 +71,6 @@ final class BlockbenchAnimation {
         return maximum;
     }
 
-    /** Same local transform as Blockbench's free model: additive Euler ZYX, then pivot scale. */
     static void apply(Matrix4f matrix, float ox, float oy, float oz,
                       float rx, float ry, float rz, float[] value) {
         apply(matrix, ox, oy, oz, rx, ry, rz, value, 0, 0);
@@ -83,7 +79,6 @@ final class BlockbenchAnimation {
     static void apply(Matrix4f matrix, float ox, float oy, float oz,
                       float rx, float ry, float rz, float[] value, float yaw, float pitch) {
         matrix.translate((ox + value[0]) * PIXEL, (oy + value[1]) * PIXEL, (oz + value[2]) * PIXEL);
-        // Most bones animate only one axis. Keep the original composition order.
         rz += value[5];
         ry += value[4];
         rx += value[3];
@@ -95,7 +90,6 @@ final class BlockbenchAnimation {
         if (value[6] != 1 || value[7] != 1 || value[8] != 1) {
             matrix.scale(nonzero(value[6]), nonzero(value[7]), nonzero(value[8]));
         }
-        // The caller translates back from the pivot after applying this local transform.
     }
 
     private static float nonzero(float value) { return value == 0.0F ? 0.00001F : value; }
@@ -255,7 +249,6 @@ final class BlockbenchAnimation {
             for (int axis = 0; axis < 3; axis++) {
                 float start = before.post[axis], end = after.pre[axis];
                 if (catmullrom) {
-                    // THREE.SplineCurve uses a uniform cubic (not a time-weighted Hermite spline).
                     float p0 = before.pre == before.post ? previous.post[axis] : start;
                     float p3 = after.pre == after.post ? next.pre[axis] : end;
                     float tangent0 = (end - p0) * 0.5F;

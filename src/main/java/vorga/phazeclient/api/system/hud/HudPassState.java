@@ -1,6 +1,5 @@
 package vorga.phazeclient.api.system.hud;
 
-/** Explicit, nestable HUD modes. Frame clocks remain owned by the HUD's first render call. */
 public final class HudPassState {
     public enum Mode { DIRECT, CAPTURE, LOGIC }
     private Mode mode = Mode.DIRECT;

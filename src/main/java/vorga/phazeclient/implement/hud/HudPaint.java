@@ -7,7 +7,6 @@ import static vorga.phazeclient.implement.hud.HudTextDraw.*;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.util.Mth;
 
-/** Colour math plus background and outline drawing shared by HUD widgets. */
 final class HudPaint {
     private HudPaint() {}
 
@@ -54,7 +53,6 @@ final class HudPaint {
         if (thickness <= 0) {
             return;
         }
-        // Snap both edges to the nearest pixel, including at fractional HUD scales.
         int innerLeft = Math.round(x);
         int innerTop = Math.round(y);
         int innerRight = Math.round(x + width);

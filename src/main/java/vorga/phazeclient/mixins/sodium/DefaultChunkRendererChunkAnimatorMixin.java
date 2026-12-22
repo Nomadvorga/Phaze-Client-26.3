@@ -16,11 +16,6 @@ import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
 
 import java.util.Iterator;
 
-/**
- * Sodium terrain path of the {@link ChunkAnimator}. Once per frame, before any terrain pass, the animation
- * value of every section in the render lists goes into {@link SodiumSectionAnimBuffer}; the patched terrain
- * shader does the rest. {@code prepare} runs outside a render pass, which the buffer upload needs.
- */
 @Mixin(value = DefaultChunkRenderer.class, remap = false)
 public abstract class DefaultChunkRendererChunkAnimatorMixin {
     @Unique

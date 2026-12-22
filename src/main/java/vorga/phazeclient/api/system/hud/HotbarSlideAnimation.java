@@ -1,6 +1,5 @@
 package vorga.phazeclient.api.system.hud;
 
-/** Display-frame clock shared by direct and cached hotbars; no work on settled positions. */
 public final class HotbarSlideAnimation {
     private float currentX;
     private int lastSelected = -1;

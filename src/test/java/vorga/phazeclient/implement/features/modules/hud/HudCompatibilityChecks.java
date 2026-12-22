@@ -26,7 +26,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 
-/** Offline checks for vanilla debug charts, pack icons/text, HUD scale and background opacity. */
 public final class HudCompatibilityChecks {
     private static int checks;
 
@@ -258,8 +257,6 @@ public final class HudCompatibilityChecks {
                         type.getSimpleName() + ": shared limit with an explicit native baseline for Boss Bar");
             }
             hudCount++;
-            // Item-based HUD singletons need Minecraft registries. Their shared
-            // final limit is checked above; all instances are exercised in the client test.
             if (!samples.contains(type)) continue;
             Object hud = type.getMethod("getInstance").invoke(null);
             Method getScale = type.getMethod("getHudScale");

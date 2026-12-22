@@ -12,14 +12,8 @@ import net.minecraft.resources.Identifier;
 import vorga.phazeclient.implement.features.modules.other.GlintColorizer;
 import org.lwjgl.system.MemoryUtil;
 
-/**
- * Colours the enchantment glint by multiplying the pixels of the two vanilla glint textures. Entity and item
- * shaders sample the glint themselves and there is no global shader colour, so the texture is the one place
- * every glint pass reads. Render thread only, and never while a render pass is open.
- */
 public final class GlintTextureTint {
     private static final int WHITE = 0xFFFFFFFF;
-    /** The glint shader used to drop fragments whose tinted alpha fell below 0.1. */
     private static final int DISCARD_ALPHA = 26;
     private static final int[] CHANNEL_A = new int[256], CHANNEL_R = new int[256],
             CHANNEL_G = new int[256], CHANNEL_B = new int[256];
@@ -32,7 +26,6 @@ public final class GlintTextureTint {
     private GlintTextureTint() {
     }
 
-    /** Once per frame, before anything is drawn. */
     public static void update() {
         GlintColorizer module = GlintColorizer.getInstance();
         int tint = module != null && module.isEnabled() ? module.getActiveGlintColor() : WHITE;
@@ -43,7 +36,6 @@ public final class GlintTextureTint {
 
     private static final class Slot {
         private final Identifier id;
-        /** The texture {@link #original} was read for; a resource reload replaces it. */
         private GpuTexture gpu;
         private boolean loaded;
         private int[] original;
@@ -79,7 +71,6 @@ public final class GlintTextureTint {
                 return;
             }
 
-            // Per channel, every source value has one result for this tint.
             int[] alpha = CHANNEL_A, red = CHANNEL_R, green = CHANNEL_G, blue = CHANNEL_B;
             int tintA = tint >>> 24;
             int tintR = (tint >> 16) & 0xFF;

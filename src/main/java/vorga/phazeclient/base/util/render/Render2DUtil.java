@@ -45,13 +45,11 @@ public class Render2DUtil implements QuickImports {
         rectangle.render(ShapeProperties.create(matrix, x, y, size, size).round(round).color(backgroundColor).build());
 
         if (id != null) {
-            // The rectangle has to be in the target before the texture is blended against it.
             BatchedRectangle.flushIfBatching();
             matrix.pushPose();
             matrix.translate(x, y, 0);
             matrix.scale(size, size, 1);
 
-            // The rectangle above left its coverage in the target's alpha; blending by it clips the texture to that shape.
             drawTexturedQuad(PhazePipelines.TEXTURED_MASKED, matrix, id, 0, 1, 0, 1,
                     (float) uvSize / textureSize, (float) (uvSize + regionSize) / textureSize,
                     (float) uvSize / textureSize, (float) (uvSize + regionSize) / textureSize, color);
@@ -101,15 +99,10 @@ public class Render2DUtil implements QuickImports {
         drawTexturedQuad(matrix, texture, x1, x2, y1, y2, (u + 0.0F) / (float) textureWidth, (u + (float) regionWidth) / (float) textureWidth, (v + 0.0F) / (float) textureHeight, (v + (float) regionHeight) / (float) textureHeight, color);
     }
 
-    /** One textured quad drawn without blending, the state the mod's rectangle and batch draws left behind for it. */
     public void drawTexturedQuad(@NonNull PoseStack matrix, @NonNull Identifier texture, float x1, float x2, float y1, float y2, float u1, float u2, float v1, float v2, int color) {
         drawTexturedQuad(PhazePipelines.TEXTURED_OPAQUE, matrix, texture, x1, x2, y1, y2, u1, u2, v1, v2, color);
     }
 
-    /**
-     * One alpha-blended textured quad with a texture coordinate per corner: {@code cornerUv} holds u, v for the
-     * top left, bottom left, bottom right and top right corner. The color is multiplied by the mod's shader color.
-     */
     public void drawBlendedQuad(@NonNull PoseStack matrix, @NonNull Identifier textureId, float x, float y, float width, float height, float[] cornerUv, int color) {
         BatchedRectangle.flushIfBatching();
         AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
@@ -117,13 +110,11 @@ public class Render2DUtil implements QuickImports {
                 texture.getTextureView(), texture.getSampler(), textureParams(color));
     }
 
-    /** {@link #drawBlendedQuad} for a texture that is not registered, or that needs its own sampler. */
     public void drawBlendedQuad(@NonNull Matrix4f matrix, @NonNull GpuTextureView texture, @NonNull GpuSampler sampler, float x, float y, float width, float height, float u0, float v0, float u1, float v1, int color) {
         BatchedRectangle.flushIfBatching();
         PhazeQuad.submitTextured(PhazePipelines.TEXTURED, matrix, x, y, width, height, u0, v0, u1, v1, texture, sampler, textureParams(color));
     }
 
-    /** The {@code PhazeParams} block of {@code phaze:core/textured}: the quad color and the mod's shader color. */
     private float[] textureParams(int color) {
         float[] modulator = PhazeGfx.getShaderColor();
         return new float[]{

@@ -15,7 +15,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import vorga.phazeclient.implement.features.modules.hud.NametagHud;
 import vorga.phazeclient.implement.hud.NametagWorldRenderer;
 
-/** How {@link NametagHud} draws a world nametag: text shadow, background colour and the blurred backdrop. */
 @Mixin(SubmitNodeCollection.class)
 public abstract class SubmitNodeCollectionNametagMixin {
     @WrapOperation(

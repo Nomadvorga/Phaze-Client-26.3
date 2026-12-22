@@ -7,7 +7,6 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
 
-/** Localized message bodies; PhazeAnnouncements retains sole ownership of the branded prefix. */
 public final class RuntimeMessages {
     private RuntimeMessages() { }
 

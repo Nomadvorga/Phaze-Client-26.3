@@ -23,10 +23,6 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsState;
 import vorga.phazeclient.implement.features.modules.other.WaveCapes;
 import vorga.phazeclient.implement.features.modules.other.WavyCapeRenderer;
 
-/**
- * Renders Phaze capes and handles WaveCapes 16-segment cloth physics for
- * both custom Phaze capes and vanilla player capes.
- */
 @Mixin(CapeLayer.class)
 public abstract class CapeFeatureRendererMixin
         extends RenderLayer<AvatarRenderState, PlayerModel> {
@@ -55,7 +51,6 @@ public abstract class CapeFeatureRendererMixin
         WaveCapes waveCapes = WaveCapes.getInstance();
         boolean wavy = waveCapes != null && waveCapes.isEnabled();
 
-        // 1. Phaze Custom Cape check
         String selection = CosmeticsRenderer.capeSelectionFor(state);
         if (CosmeticsState.isCape(selection)) {
             ci.cancel();
@@ -76,7 +71,6 @@ public abstract class CapeFeatureRendererMixin
             return;
         }
 
-        // 2. Vanilla / Official Cape with WavyCapes enabled
         if (wavy) {
             PlayerSkin skinTextures = state.skin;
             if (skinTextures != null && skinTextures.cape() != null) {

@@ -17,7 +17,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Offline cursor-state and GUI-versus-chat readout regression checks; no window or user config required. */
 public final class GuiInteractionChecks {
     private static final String SETTINGS = "vorga/phazeclient/implement/menu/components/implement/settings/";
     private static final String OVERLAY = SETTINGS + "ScaleSnapOverlay";
@@ -52,10 +51,13 @@ public final class GuiInteractionChecks {
             check(calls(handler).stream().anyMatch(call -> call.name.equals(adjustment)),
                     event + " manages the GUI scale adjustment lifetime");
         }
-        // The 26.3 menu delegates cursor selection to Minecraft, including drag and scroll.
+        check(calls(method(slider, "mouseClicked")).stream().anyMatch(call -> call.name.equals("beginDrag")),
+                "slider press pins the dynamic cursor");
+        check(calls(method(slider, "mouseReleased")).stream().anyMatch(call -> call.name.equals("endDrag")),
+                "slider release clears the pin");
         for (ClassNode node : List.of(slider, readClass("vorga/phazeclient/implement/menu/MenuScreen"))) {
             for (MethodNode method : node.methods) {
-                check(calls(method).stream().noneMatch(call -> call.owner.endsWith("/CursorManager")
+                check(calls(method).stream().noneMatch(call -> call.name.equals("SDL_SetCursor")
                                 || call.name.equals("glfwSetCursor") || call.name.equals("glfwCreateStandardCursor")),
                         node.name + "." + method.name + " leaves native cursor ownership to Minecraft");
             }
@@ -266,7 +268,6 @@ public final class GuiInteractionChecks {
                 {constant(messenger, "REQUEST_CARD_HEIGHT"), constant(messenger, "REQUEST_ROW_STEP")}
         };
         float headerInset = constant(messenger, "HEADER_TEXT_INSET");
-        // Isolate only the actual pure layout methods: no Minecraft window, avatar service or user configuration.
         messenger.superName = "java/lang/Object";
         messenger.fields.clear();
         messenger.methods.removeIf(method -> !List.of("inside", "cardIndex", "listBottom", "headerRightTextX").contains(method.name));

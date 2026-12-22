@@ -13,13 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.base.util.PhazeBadgeUtil;
 
-/** Draws the Phaze badge into its slot at the start of a chat line, under the line's text. */
 @Mixin(targets = {
         "net.minecraft.client.gui.components.ChatComponent$DrawingBackgroundGraphicsAccess",
         "net.minecraft.client.gui.components.ChatComponent$DrawingFocusedGraphicsAccess"
 })
 public abstract class ChatLineBadgeMixin {
-    // remap = false: Mixin rejects a remappable shadow field on a mixin with several targets.
     @Shadow(remap = false) @Final private GuiGraphicsExtractor graphics;
 
     @Inject(method = "handleMessage", at = @At("HEAD"))

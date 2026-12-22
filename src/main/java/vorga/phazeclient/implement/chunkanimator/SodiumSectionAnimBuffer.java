@@ -11,11 +11,6 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.BitSet;
 
-/**
- * Per-section World Animator values for Sodium's terrain shader: one float per section, indexed like Sodium's
- * own section time buffer ({@code regionId * 256 + sectionIndex}). 0 means "at rest"; otherwise the slide
- * distance in blocks, or {@code 1 - progress} for Fade and Scale. Render thread only.
- */
 public final class SodiumSectionAnimBuffer {
     public static final String UNIFORM = "u_PhazeChunkAnim";
     public static final BindGroupLayout LAYOUT = BindGroupLayout.builder()
@@ -40,7 +35,6 @@ public final class SodiumSectionAnimBuffer {
     private SodiumSectionAnimBuffer() {
     }
 
-    /** The buffer every pass binds; safe to call inside a pass. */
     public static GpuBuffer buffer() {
         if (buffer == null) {
             buffer = RenderSystem.getDevice().createBuffer(() -> "Phaze section animation", USAGE, mirror.slice(0, mirror.capacity()));
@@ -49,7 +43,6 @@ public final class SodiumSectionAnimBuffer {
         return buffer;
     }
 
-    /** Sets one region's 256 values, or puts the region back at rest when {@code values} is null. */
     public static void setRow(int regionId, float[] values) {
         if (regionId < 0) {
             return;
@@ -69,7 +62,6 @@ public final class SodiumSectionAnimBuffer {
         dirtyMax = Math.max(dirtyMax, regionId);
     }
 
-    /** Puts every region back at rest. */
     public static void clear() {
         for (int id = animating.nextSetBit(0); id >= 0; id = animating.nextSetBit(id + 1)) {
             floats.put(id * SECTIONS_PER_REGION, ZERO_ROW, 0, SECTIONS_PER_REGION);
@@ -79,7 +71,6 @@ public final class SodiumSectionAnimBuffer {
         animating.clear();
     }
 
-    /** Uploads what changed. Must run outside a render pass. */
     public static void flush() {
         if (dirtyMax < 0) {
             return;

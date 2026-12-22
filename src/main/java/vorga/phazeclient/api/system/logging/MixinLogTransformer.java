@@ -20,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** Adds stack-neutral probes only to methods actually merged by our mixin. */
 public final class MixinLogTransformer {
     private static final String LOG = "vorga/phazeclient/api/system/logging/FullLog";
     private static final String MODULES = "vorga/phazeclient/implement/features/modules/";
@@ -29,7 +28,6 @@ public final class MixinLogTransformer {
     private MixinLogTransformer() {}
 
     public static int instrument(ClassNode target, String mixinClassName) {
-        // Diagnostic probes must never trace themselves (or a logger's error path).
         if (mixinClassName.contains(".FullLogging")) return 0;
         Set<String> mixinOwners = new LinkedHashSet<>();
         for (MethodNode method : target.methods) {
@@ -44,8 +42,6 @@ public final class MixinLogTransformer {
 
             Set<String> owners = new LinkedHashSet<>();
             collectOwners(method, owners);
-            // Helpers such as OverlayTexture's reflection resolver belong to the same
-            // feature even when they do not perform a singleton lookup themselves.
             if (owners.isEmpty()) owners.addAll(mixinOwners);
             String features = String.join(";", owners);
             String name = method.name + method.desc;
@@ -68,8 +64,6 @@ public final class MixinLogTransformer {
                     method.instructions.insertBefore(instruction, errorProbe(id));
                 }
             }
-            // Existing handlers already have a Throwable on the stack and valid frames.
-            // Record exceptions even when the original code silently catches them.
             Set<LabelNode> handlers = new HashSet<>();
             if (method.tryCatchBlocks != null) {
                 for (TryCatchBlockNode block : method.tryCatchBlocks) {
@@ -79,7 +73,6 @@ public final class MixinLogTransformer {
                     if (first != null) method.instructions.insertBefore(first, errorProbe(id));
                 }
             }
-            // No new locals, branches, or exception handlers: existing frames stay valid.
             method.maxStack += 4;
             count++;
         }

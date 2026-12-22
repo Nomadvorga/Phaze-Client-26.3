@@ -11,7 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.other.NoRender;
 import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 
-/** Suppress rain and snow columns for NoRender Particles, Rain or WeatherChanger Clear. */
 @Mixin(WeatherEffectRenderer.class)
 public abstract class WeatherEffectRendererMixin {
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)

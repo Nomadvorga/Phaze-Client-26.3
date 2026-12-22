@@ -19,10 +19,6 @@ public final class CpsHud extends RectHudModule {
         reverseText.setFullWidth(true);
         showCpsText.setFullWidth(true);
         rightClickCps.setFullWidth(true);
-        // Reverse Order is grouped under the Other section, while
-        // Show CPS Text and Right Click CPS stay in the Main column
-        // because they're CPS-specific config rather than generic
-        // text-layout knobs.
         setup(showCpsText, rightClickCps, reverseText);
     }
 

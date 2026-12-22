@@ -20,12 +20,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class TextComponent extends AbstractSettingComponent {
-    /** Globally-incrementing activation counter. Each click on a
-     *  TextComponent bumps {@link #ACTIVE_TEXT_COMPONENT_ID} and
-     *  records the new value into {@link #myActivationId}. The
-     *  render path then drops focus when our id no longer matches
-     *  the latest, which gives the "only one input typing at a time"
-     *  contract without an explicit sibling list. */
     static int ACTIVE_TEXT_COMPONENT_ID = 0;
     int myActivationId = -1;
 
@@ -52,10 +46,6 @@ public class TextComponent extends AbstractSettingComponent {
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         updateVisibilityAnimation();
 
-        // Drop focus if a different TextComponent has been clicked
-        // since we last claimed focus. Single global counter, so
-        // the most recently clicked input is always the one whose
-        // myActivationId == ACTIVE_TEXT_COMPONENT_ID.
         if (typing && !isTyping()) clearFocus();
         if (!typing && (setting.isNameOverride() || !setting.getTabCompletions().isEmpty())) {
             String stored = setting.getText() == null ? "" : setting.getText();
@@ -78,6 +68,12 @@ public class TextComponent extends AbstractSettingComponent {
         height = ROW_HEIGHT;
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
 
+        boolean overInputRect = MathUtil.isHovered(mouseX, mouseY,
+                x + width - 61.5F, y + height / 2.0F - 6.0F, 53.0F, 12.0F);
+        if (overInputRect || typing) {
+            vorga.phazeclient.api.system.cursor.CursorManager.requestBeam();
+        }
+
         renderSettingCard(context, typing ? 1.0f : 0.0f, hoverProgress);
 
         this.rectWidth = setting.isNameOverride() ? Math.clamp(width * 0.35F, 53F, 108F) : 53F;
@@ -99,13 +95,6 @@ public class TextComponent extends AbstractSettingComponent {
                 rectX - 8.0F, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
 
-        // Drag-to-move-cursor: ONLY the component that was clicked
-        // first holds the {@link #dragging} flag (set inside
-        // mouseClicked + mouseDragged). Other components reset their
-        // own flag to false in mouseDragged when they didn't
-        // actually receive the press, so a single drag gesture only
-        // ever updates one input's cursor. Mouse-released clears
-        // the flag.
         if (dragging && mouseX != INACTIVE_MOUSE) {
             cursorPosition = getCursorIndexAt(mouseX);
             if (selectionStart == -1) selectionStart = cursorPosition;
@@ -120,16 +109,6 @@ public class TextComponent extends AbstractSettingComponent {
         float cursorTop = inputTextY - 2.5F;
         float cursorHeight = Math.max(7.0F, renderedTextHeight(font, "I"));
 
-        // Scissor-clip everything we draw inside the input box so
-        // text + cursor + selection never bleed outside the rect
-        // when the cursor walks past the right edge. Use the
-        // stack-based {@link ScissorManager} (push/pop) instead of
-        // {@code DrawContext.enableScissor} - the DrawContext API
-        // calls {@code RenderSystem.disableScissor()} on disable
-        // which would clobber the parent panel's clip and let
-        // sibling rows render past the panel boundary. Stack
-        // intersection guarantees the input box never escapes the
-        // already-clipped panel band.
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
         scissorManager.push(matrix.last().pose(),
                 rectX + 1, rectY + 1, rectWidth - 2, rectHeight - 2);
@@ -140,10 +119,6 @@ public class TextComponent extends AbstractSettingComponent {
             if (start < end) {
                 var selection = MenuStyle.selection(font.msdfFont(), font.msdfSize(), text, start, end);
 
-                // Center the highlight on the rect itself; using
-                // the baseline-shifted {@code cursorTop} pinned the
-                // band low because baselines aren't symmetric in
-                // the rect's line box.
                 float selSelH = Math.max(8.0F, cursorHeight + 2.0F);
                 float selSelY = rectY + (rectHeight - selSelH) * 0.5F;
                 rectangle.render(ShapeProperties.create(matrix, rectX + 3 - xOffset + selection.x(), selSelY, selection.width(), selSelH)
@@ -171,12 +146,6 @@ public class TextComponent extends AbstractSettingComponent {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        // Only continue drag if THIS component is the one whose
-        // input rect originally received the mousedown. Without
-        // this every visible TextComponent would treat every
-        // dragged mouse motion as an in-progress text selection,
-        // so dragging text in one input would also slide cursor
-        // in every other input on the same module.
         if (!dragging) {
             return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
         }
@@ -200,13 +169,6 @@ public class TextComponent extends AbstractSettingComponent {
         boolean insideRect = MathUtil.isHovered(mouseX, mouseY, rectX, rectY, rectWidth, rectHeight);
         if (insideRect && button == 0) {
             playButtonClickSound();
-            // Tell every OTHER text component to drop focus before
-            // we claim it. Otherwise a fresh click on input B while
-            // input A is still {@code typing} leaves both flagged
-            // typing=true and char input goes into both at once.
-            // Implemented as a static notification because
-            // AbstractSettingComponent doesn't expose a sibling-
-            // iteration API.
             ACTIVE_TEXT_COMPONENT_ID++;
             myActivationId = ACTIVE_TEXT_COMPONENT_ID;
             typing = true;
@@ -223,9 +185,6 @@ public class TextComponent extends AbstractSettingComponent {
             }
             return true;
         } else {
-            // Click landed outside our input rect. Drop focus AND
-            // any selection so the next char-typed event doesn't
-            // hit a stale typing=true.
             clearFocus();
         }
         return super.mouseClicked(mouseX, mouseY, button);

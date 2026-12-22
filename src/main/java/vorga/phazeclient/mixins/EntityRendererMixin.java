@@ -26,11 +26,6 @@ import vorga.phazeclient.implement.features.modules.other.TotemTracker;
 import vorga.phazeclient.implement.hud.NametagWorldRenderer;
 import vorga.phazeclient.implement.messenger.ChatWorld;
 
-/**
- * What an entity's labels say and whether they are shown: the {@link NametagHud} visibility and own-name
- * colour, the teammate colour, the {@link TotemTracker} loss suffix and the Phaze badge. How a label is drawn
- * (shadow, background, backdrop) is {@link SubmitNodeCollectionNametagMixin}.
- */
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererMixin {
     private static final String SUBMIT_NAME_DISPLAY =
@@ -54,11 +49,6 @@ public abstract class EntityRendererMixin {
         boolean isSelf = entity == client.getCameraEntity() || entity == client.player;
         if (!isSelf) return;
 
-        // Never render the camera entity's label in first person. Its
-        // billboard sits on the near plane, so even a tiny 10px backdrop is
-        // projected into a giant rounded-looking shape over most of the
-        // screen. The option controls the useful case only: the local label
-        // while the player model is visible in third person.
         boolean firstPerson = client.options.getCameraType().isFirstPerson();
         cir.setReturnValue(!firstPerson && module.thirdPersonNametag.isValue());
     }
@@ -92,8 +82,6 @@ public abstract class EntityRendererMixin {
     )
     private void phaze$faceNametagToPreviewCamera(EntityRenderState state, PoseStack matrices, SubmitNodeCollector collector,
                                                   CameraRenderState camera, int offset, CallbackInfo ci) {
-        // The cosmetics preview applies its yaw to everything the entity renderer submits, including the labels.
-        // Undoing it here keeps them facing the GUI camera when the player is viewed from behind.
         Float previewBodyYaw = CosmeticsRenderer.previewBodyYaw();
         if (previewBodyYaw != null) {
             matrices.rotate(Axis.YP.rotationDegrees(-previewBodyYaw));
@@ -133,7 +121,6 @@ public abstract class EntityRendererMixin {
         return styled;
     }
 
-    /** Group mates on this server get the teammate colour; ranks and suffixes with their own colour keep it. */
     private Component phaze$withTeammateColor(Component original) {
         if (!((Object) this instanceof AvatarRenderer)) return original;
         if (MessengerService.getInstance().getTeammates().isEmpty()) return original;
@@ -160,9 +147,6 @@ public abstract class EntityRendererMixin {
     }
 
     private Component phaze$withBadge(Component original) {
-        // Server holograms and armor-stand labels often contain a player's
-        // name, but they are not that player's nametag. Badge only the label
-        // emitted by the real player renderer.
         if (!((Object) this instanceof AvatarRenderer)) {
             return original;
         }

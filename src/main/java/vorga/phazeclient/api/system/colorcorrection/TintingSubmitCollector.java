@@ -26,7 +26,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Quaternionf;
 import org.jspecify.annotations.Nullable;
 
-/** Passes submits on with the world colour correction of one target; lives for a single frame. */
 public final class TintingSubmitCollector implements SubmitNodeCollector {
     private final SubmitNodeCollector root;
     private final OrderedSubmitNodeCollector delegate;
@@ -41,7 +40,6 @@ public final class TintingSubmitCollector implements SubmitNodeCollector {
         this.geometryConsumer = new TintingVertexConsumer(tint);
     }
 
-    /** Returns {@code original} itself when the target has no colour correction. */
     public static SubmitNodeCollector wrap(SubmitNodeCollector original, WorldColorCorrectionController.Target target) {
         if (original == null
                 || original instanceof TintingSubmitCollector

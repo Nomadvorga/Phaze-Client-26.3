@@ -52,7 +52,6 @@ public class SearchComponent extends AbstractComponent {
     private static final Identifier SEARCH_ICON = Identifier.withDefaultNamespace("textures/search_lunar.png");
     private static final float ICON_PADDING = 4.0F;
     private static final float INPUT_TEXT_X_OFFSET = ICON_SIZE + 2 * ICON_PADDING;
-    // Leave room for the MSDF pen overhang and the highlight before the first glyph.
     private static final float INPUT_SCISSOR_X_OFFSET = INPUT_TEXT_X_OFFSET
             - MsdfTextMetrics.PEN_OFFSET_X - MenuStyle.SELECTION_PADDING;
     private static final float INPUT_SCISSOR_RIGHT_INSET = 2.0F;
@@ -104,10 +103,6 @@ public class SearchComponent extends AbstractComponent {
         PoseStack matrix = context.pose();
         MsdfFont font = MsdfFonts.bold();
 
-        // Drag-to-extend: while a press is held inside the search box
-        // the cursor follows the mouse and the selection grows from
-        // the original press position. The flag is cleared in
-        // {@link #mouseReleased}.
         if (dragging && typing) {
             cursorPosition = getCursorIndexAt(mouseX);
             if (selectionStart == -1) selectionStart = cursorPosition;
@@ -125,6 +120,10 @@ public class SearchComponent extends AbstractComponent {
 
         boolean isHovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
         hoverAnimation.setDirection(isHovered ? Direction.FORWARDS : Direction.BACKWARDS);
+
+        if (isHovered || typing) {
+            vorga.phazeclient.api.system.cursor.CursorManager.requestBeam();
+        }
 
         selectAnimation.setDirection(isSearchSelected ? Direction.FORWARDS : Direction.BACKWARDS);
 
@@ -161,16 +160,6 @@ public class SearchComponent extends AbstractComponent {
                     int e = Math.max(0, Math.min(selEnd(), text.length()));
                     if (s < e) {
                         var selection = MenuStyle.selection(font, SEARCH_TEXT_SIZE, text, s, e);
-                        // Center the selection band on the input rect
-                        // itself rather than on the baseline-shifted
-                        // text position. Using the rect centre keeps
-                        // the highlight visually balanced above and
-                        // below the glyphs even though the font's
-                        // baseline isn't symmetric inside the line
-                        // box - the previous {@code inputTextY - 2.5}
-                        // pinned the highlight too low because the
-                        // baseline sits in the lower half of the
-                        // rendered glyph height.
                         float selH = 8.0F;
                         float selY = y + (height - selH) * 0.5F;
                         rectangle.render(ShapeProperties.create(matrix, textX + selection.x(), selY, selection.width(), selH)
@@ -226,10 +215,6 @@ public class SearchComponent extends AbstractComponent {
     }
 
     private static float getRenderedTextWidth(MsdfFont font, String value) {
-        // MsdfRenderer adds the configured half-thickness to the pen after
-        // every glyph. getWidth() intentionally reports only glyph advances,
-        // so using it for the split autocomplete text placed the hint a few
-        // pixels to the left of the already rendered input.
         return font.getRenderedWidth(value, SEARCH_TEXT_SIZE) + MSDF_GLYPH_TRACKING;
     }
 
@@ -240,7 +225,6 @@ public class SearchComponent extends AbstractComponent {
         if (hovered && button == 0) {
             long currentTime = System.currentTimeMillis();
             if (currentTime - lastClickTime < 250 && typing) {
-                // Double-click selects all text in the search box.
                 selectionStart = 0;
                 selectionEnd = text.length();
                 cursorPosition = text.length();
@@ -257,10 +241,6 @@ public class SearchComponent extends AbstractComponent {
                     cursorPosition = 0;
                     xOffset = 0;
                 }
-                // Begin a fresh drag-selection from the click point.
-                // Even if the click was a single tap, this lets the
-                // user immediately drag to extend without releasing
-                // and re-pressing.
                 dragging = true;
                 selectionStart = cursorPosition;
                 selectionEnd = cursorPosition;
@@ -325,9 +305,6 @@ public class SearchComponent extends AbstractComponent {
                 }
             }
 
-            // Replace the selected range with the typed character so
-            // typing over a highlight overwrites it - matches the
-            // standard text-editor contract.
             deleteSelectedText();
             text = text.substring(0, cursorPosition) + chr + text.substring(cursorPosition);
             cursorPosition++;

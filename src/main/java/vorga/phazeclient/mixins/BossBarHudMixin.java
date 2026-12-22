@@ -86,10 +86,6 @@ public abstract class BossBarHudMixin implements BossBarHudAccess {
         return module.renderText.isValue() ? module.getNameWidth(renderer, text) : 0;
     }
 
-    /**
-     * The progress pass is drawn in the module's fill color: the bar itself from the white sprite, so the color
-     * is not multiplied by a vanilla one, and the notches on top of it tinted as they are.
-     */
     @WrapOperation(method = "extractBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIII)V"), require = 2)
     private void phaze$tintProgress(GuiGraphicsExtractor context, RenderPipeline pipeline, Identifier texture,

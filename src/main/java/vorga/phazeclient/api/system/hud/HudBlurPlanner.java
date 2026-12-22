@@ -3,7 +3,6 @@ package vorga.phazeclient.api.system.hud;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Previous layout is only a preparation hint; live draws still validate radius, region and revision. */
 public final class HudBlurPlanner {
     public static final int MAX_REQUESTS = 128;
     private List<Request> previous = new ArrayList<>(MAX_REQUESTS);
@@ -30,7 +29,6 @@ public final class HudBlurPlanner {
     }
 
     public void endFrame() {
-        // Frames that only blit the HUD cache must not erase the last rendered layout.
         if (!rendered) return;
         rendered = false;
         List<Request> old = previous;
@@ -46,7 +44,6 @@ public final class HudBlurPlanner {
         for (Request request : previous) {
             Group group = null;
             for (Group candidate : groups) {
-                // Do not quantize the slider or reuse a neighbouring radius.
                 if (Float.floatToIntBits(candidate.radius) == Float.floatToIntBits(request.radius)) {
                     group = candidate;
                     break;
@@ -66,12 +63,10 @@ public final class HudBlurPlanner {
         return groups;
     }
 
-    /** Integer pixel coverage, including the bilinear guard, without stretching a cropped blit. */
     public static Rect scale(Rect rect, int sourceWidth, int sourceHeight, int targetWidth, int targetHeight) {
         return map(rect, sourceWidth, sourceHeight, targetWidth, targetHeight, 2);
     }
 
-    /** Back-propagate a pass's footprint; every tap must read freshly prepared pixels. */
     public static Rect requiredSource(Rect target, int targetWidth, int targetHeight,
                                       int sourceWidth, int sourceHeight, float offset, boolean downsample) {
         int guard = (int) Math.ceil(Math.max(0.0F, offset) * (downsample ? 1.0F : 2.0F)) + 1;

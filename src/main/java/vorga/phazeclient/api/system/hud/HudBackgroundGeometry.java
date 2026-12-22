@@ -1,10 +1,5 @@
 package vorga.phazeclient.api.system.hud;
 
-/**
- * Render-thread-only, bounded geometry cache. Keys retain exact float dimensions,
- * radius, physical-pixel tessellation count and AA width: moving a HUD or advancing
- * its color animation never rebuilds its caps. No scale/radius quantization.
- */
 public final class HudBackgroundGeometry {
     private static final int SETS = 32, WAYS = 4;
     private static final HudBackgroundGeometry[] CACHE = new HudBackgroundGeometry[SETS * WAYS];

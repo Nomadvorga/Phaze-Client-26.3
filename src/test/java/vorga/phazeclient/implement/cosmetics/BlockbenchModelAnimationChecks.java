@@ -17,7 +17,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Exercises the production geometry parser and pose-chain caches without decoding PNGs or using GL. */
 public final class BlockbenchModelAnimationChecks {
     private static final Path MODELS = Path.of("src/main/resources/assets/phaze/cosmetics/models");
     private static final CosmeticsPhysics.Pose NO_PHYSICS = new CosmeticsPhysics.Pose(0, 0);
@@ -197,7 +196,6 @@ public final class BlockbenchModelAnimationChecks {
                                 "nonuniform scale preserves inverse-transpose normals");
                     }
                 }
-                // Individual moving wings must not contaminate a shared static pose.
                 prepare.invoke(model, new CosmeticsPhysics.Pose(3, 4));
                 prepare.invoke(model, NO_PHYSICS);
             }
@@ -517,7 +515,6 @@ public final class BlockbenchModelAnimationChecks {
 
     private static BlockbenchWingModel geometry(JsonObject source, BlockbenchAnimation animations,
                                                 CosmeticsState.CosmeticType type) throws Exception {
-        // Reuse the production parser; only native texture decoding/upload is replaced with metadata.
         Class<?> textureClass = Class.forName(BlockbenchWingModel.class.getName() + "$Texture");
         Constructor<?> textureConstructor = textureClass.getDeclaredConstructors()[0];
         textureConstructor.setAccessible(true);

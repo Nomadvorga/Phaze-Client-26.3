@@ -1,6 +1,7 @@
 package vorga.phazeclient.implement.menu;
 
 import vorga.phazeclient.api.feature.module.setting.implement.ItemPickerSetting;
+import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.FontRenderer;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -162,7 +163,6 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
 
                 if (selectable) {
                     context.renderItem(stack, Math.round(slotX + 1.0F), Math.round(slotY + 1.0F));
-                    // Keep vanilla durability/cooldown geometry; suppress its bitmap count label.
                     context.renderItemDecorations(Minecraft.getInstance().font, stack,
                             Math.round(slotX + 1.0F), Math.round(slotY + 1.0F), "");
                     if (stack.getCount() > 1) {
@@ -176,6 +176,7 @@ public final class ItemPickerScreen extends Screen implements QuickImports {
 
                 if (hovered && selectable) {
                     hoveredSlot = new SlotHit(slotX, slotY, slotIndex, stack);
+                    CursorManager.requestHand();
                 }
             }
         }

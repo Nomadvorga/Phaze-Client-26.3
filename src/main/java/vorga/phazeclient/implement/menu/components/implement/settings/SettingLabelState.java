@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-/** GL-free, per-component label geometry and one-shot marquee. Times are monotonic nanoseconds. */
 public final class SettingLabelState {
     public static final int WIDTH_TRANSITION_MS = 200;
     public static final long WIDTH_TRANSITION_NANOS = WIDTH_TRANSITION_MS * 1_000_000L;
@@ -8,7 +7,6 @@ public final class SettingLabelState {
     public static final long HOLD_NANOS = 650_000_000L;
     public static final long RETURN_NANOS = 900_000_000L;
     public static final float FADE_WIDTH = 10.0F;
-    /** Hidden text that already gives a full-strength edge fade, so a few clipped pixels still read as faded. */
     public static final float FULL_FADE_DISTANCE = 2.0F;
 
     private String text = "";
@@ -31,19 +29,14 @@ public final class SettingLabelState {
     }
 
     void layout(String text, float textWidth, float width, float height, long now, float animatedInset) {
-        // The reset icon already animates the left inset. Smooth only the remaining
-        // geometry so we don't animate that inset twice or lag behind the icon.
         float target = Math.max(0.0F, width + animatedInset);
         if (!widthInitialized) {
-            // A newly opened page starts at its real geometry, without an appear animation.
             widthFrom = widthTarget = target;
             widthStarted = now;
             widthInitialized = true;
         }
         float currentWidth = sampleWidth(now);
         if (Float.compare(target, widthTarget) != 0) {
-            // Retarget from the visible width, even when the user changes direction
-            // during a drag. Repeated frames at the same target never restart it.
             widthFrom = currentWidth;
             widthTarget = target;
             widthStarted = now;
@@ -51,8 +44,6 @@ public final class SettingLabelState {
         if (currentWidth != widthTarget && now - widthStarted < WIDTH_TRANSITION_NANOS) {
             vorga.phazeclient.api.system.animation.FrameRepaint.now();
         }
-        // A new translation returns to idle without fabricating another hover
-        // entry. Width changes preserve the phase, including reset-icon motion.
         if (!this.text.equals(text)) {
             running = false;
             returning = false;
@@ -85,13 +76,6 @@ public final class SettingLabelState {
         return hovered;
     }
 
-    /**
-     * Starts one cycle on a card-entry edge, never on subsequent hovered frames.
-     * Leaving scrolls back to the start from the current position. A fresh entry
-     * during motion starts a new cycle from its current position, so neither
-     * leaving nor re-entry jumps. Fitting/changed labels require a new entry
-     * before they can animate.
-     */
     public void updateHover(boolean hovered, long now) {
         float currentOffset = offset(now);
         boolean entered = hovered && !this.hovered;
@@ -103,7 +87,6 @@ public final class SettingLabelState {
             running = true;
             returning = false;
         } else if (left && running) {
-            // Reuses startFraction as the fraction the return starts from.
             startFraction = currentOffset / overflow;
             started = now;
             returning = true;
@@ -116,7 +99,6 @@ public final class SettingLabelState {
         vorga.phazeclient.api.system.animation.FrameRepaint.now();
         long elapsed = Math.max(0L, now - started);
         if (returning) {
-            // Shorter remaining distance returns proportionally faster.
             long duration = (long) (RETURN_NANOS * startFraction);
             if (elapsed < duration) {
                 return overflow * startFraction * (1.0F - ease((float) elapsed / duration));
@@ -140,12 +122,10 @@ public final class SettingLabelState {
         return Math.min(FADE_WIDTH, width * 0.5F);
     }
 
-    /** Edge fade strength for the amount of text hidden past that edge. */
     public float edgeStrength(float hidden) {
         return clamp(hidden / FULL_FADE_DISTANCE);
     }
 
-    /** Alpha multiplier at a viewport-local x. Only hidden text activates an edge fade. */
     public float alphaAt(float localX, float offset) {
         if (!isOverflowing()) return 1.0F;
         if (localX < 0.0F || localX > width) return 0.0F;

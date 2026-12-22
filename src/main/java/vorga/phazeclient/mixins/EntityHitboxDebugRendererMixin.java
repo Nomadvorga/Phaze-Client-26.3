@@ -17,7 +17,6 @@ import vorga.phazeclient.api.system.render.Render3DUtil;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
 import vorga.phazeclient.implement.features.modules.other.HitboxCustomizer;
 
-/** HitboxCustomizer: replaces the F3+B boxes of an entity with the module's box, drawn with the late world overlays. */
 @Mixin(EntityHitboxDebugRenderer.class)
 public abstract class EntityHitboxDebugRendererMixin {
 
@@ -37,7 +36,6 @@ public abstract class EntityHitboxDebugRendererMixin {
             colorInt = module.reachColor.getColor();
         }
 
-        // Overlay geometry is camera relative; the late pass supplies the view. Keep the box entity-local.
         Vec3 position = entity.getPosition(tickDelta);
         Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position();
         PoseStack matrices = new PoseStack();

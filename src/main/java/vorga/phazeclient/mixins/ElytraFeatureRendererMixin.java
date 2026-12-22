@@ -16,10 +16,6 @@ import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState;
 import vorga.phazeclient.implement.cosmetics.CosmeticsSyncService;
 
-/**
- * Prevents the vanilla elytra mesh from clipping through an equipped
- * client-side back cosmetic. The item and its gameplay remain untouched.
- */
 @Mixin(WingsLayer.class)
 public abstract class ElytraFeatureRendererMixin {
     @Inject(method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/HumanoidRenderState;FF)V", at = @At("HEAD"), cancellable = true, require = 1)
@@ -35,17 +31,16 @@ public abstract class ElytraFeatureRendererMixin {
         CosmeticsState cosmetics = CosmeticsState.getInstance();
         Minecraft client = Minecraft.getInstance();
         if (!(state instanceof AvatarRenderState playerState)
-                || client.player == null || client.level == null
-                || !cosmetics.isHideElytra()) return;
+                || client.player == null || client.level == null) return;
         if (playerState.id == client.player.getId()) {
-            if (cosmetics.isEquipped() || CosmeticsRenderer.isRenderingPreview()) {
+            if (cosmetics.isWingEquipped() || CosmeticsRenderer.isRenderingPreview()) {
                 ci.cancel();
             }
             return;
         }
         Entity entity = client.level.getEntity(playerState.id);
         if (entity instanceof Player player
-                && CosmeticsRenderer.shouldRenderRemoteCosmetics(player)
+                && CosmeticsRenderer.shouldRenderRemoteWings(player)
                 && CosmeticsSyncService.getInstance()
                 .selectionFor(player.getUUID()) != null) {
             ci.cancel();

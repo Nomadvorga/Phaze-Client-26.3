@@ -1,8 +1,6 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// Fragment stage of phaze:core/gui_batched. The rect branch is round.fsh with its per-draw
-// parameters moved into flat vertex attributes; the MSDF branch shades all text and icons.
 
 layout(location = 0) in vec4 vColor;
 layout(location = 1) in vec2 vTexCoord;
@@ -24,7 +22,6 @@ uniform sampler2D Sampler7;
 
 layout(location = 0) out vec4 fragColor;
 
-// GLSL 330 cannot index samplers with a per-primitive value; the slot is constant per quad.
 vec4 sampleSlot(int slot, vec2 uv, vec2 dx, vec2 dy) {
     if (slot == 0) return textureGrad(Sampler0, uv, dx, dy);
     if (slot == 1) return textureGrad(Sampler1, uv, dx, dy);
@@ -72,14 +69,10 @@ vec4 shadeRect() {
         return vec4(vColor.rgb, vColor.a * fillCoverage);
     }
 
-    // Keep in sync with round.fsh: use a direction-independent AA ramp and
-    // one inward SDF stroke band, not the old symmetric abs(distance) band.
     float distanceAA = length(vec2(dFdx(sdf), dFdy(sdf)));
     float aa = max(max(distanceAA, softness), 1.0E-4);
     float halfAa = aa * 0.5;
     float shapeCoverage = 1.0 - smoothstep(-halfAa, halfAa, sdf);
-    // Thickness includes the anti-aliased edge itself, preserving the old
-    // visual width while the SDF keeps that width uniform around corners.
     float strokeWidth = max(thickness - aa, 0.0);
     float fillCoverage = 1.0 - smoothstep(-strokeWidth - halfAa, -strokeWidth + halfAa, sdf);
     float borderCoverage = max(shapeCoverage - fillCoverage, 0.0);
@@ -111,7 +104,6 @@ vec4 shadeMsdf(int slot, vec2 dx, vec2 dy, vec2 texelWidth) {
 }
 
 void main() {
-    // Derivatives first: the clip discard below is not uniform across a pixel quad.
     vec2 dx = dFdx(vTexCoord);
     vec2 dy = dFdy(vTexCoord);
     vec2 texelWidth = fwidth(vTexCoord);

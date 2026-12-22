@@ -20,15 +20,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Draws {@link PaperDoll}: the camera entity (plus whatever it rides) posed
- * from a fixed view. Every field it overrides is put back before returning.
- */
 public final class PaperDollRenderer {
     private static final long AUTO_HIDE_LINGER_MS = 500L;
     private static final float RADIANS = (float) (Math.PI / 180.0);
     private static final int MAX_ENTITIES = 8;
-    /** Blocks of picture kept around the entities' boxes for limbs, wings, held items and the tilt. */
     private static final float PICTURE_MARGIN = 2.0F;
 
     private static final Snapshot[] SNAPSHOTS = new Snapshot[MAX_ENTITIES];
@@ -53,7 +48,6 @@ public final class PaperDollRenderer {
         return camera != null ? camera : client.player;
     }
 
-    /** Visibility rules that only apply outside the HUD editor. */
     public static boolean isHidden(Minecraft client, PaperDoll doll, Entity subject) {
         if (doll.hideDuringF3.isValue() && client.getDebugOverlay().showDebugScreen()) return true;
         if (doll.hideDuringScreens.isValue() && client.gui.screen() != null) return true;
@@ -75,11 +69,6 @@ public final class PaperDollRenderer {
                 || entity.hurtTime > 0 || entity.isOnFire() || entity.isInPowderSnow;
     }
 
-    /**
-     * @param feetX GUI x of the subject's feet
-     * @param feetY GUI y of the subject's feet
-     * @param size  GUI pixels per block
-     */
     public static void draw(PhazeGraphics context, PaperDoll doll, Entity subject,
                             float feetX, float feetY, float size, float tickDelta) {
         float turn = (float) Math.atan(-doll.lookingSides.getValue() / 40.0F);
@@ -89,7 +78,6 @@ public final class PaperDollRenderer {
         float fixedPitch = -tilt * 20.0F;
 
         if (subject instanceof LivingEntity living && (living.isFallFlying() || living.isAutoSpinAttack())) {
-            // A horizontal body pivots around the feet, so lift it back into the panel.
             float ticks = living.getFallFlyingTicks() + tickDelta;
             float progress = Mth.clamp(ticks * ticks / 100.0F, 0.0F, 1.0F);
             feetY -= size * (1.0F + progress / 90.0F) - size * 0.2F;
@@ -173,7 +161,6 @@ public final class PaperDollRenderer {
         }
     }
 
-    /** The vehicle first so riders composite over it, the subject last. */
     private static void collect(Entity subject, Entity root) {
         count = 0;
         if (root != subject) {

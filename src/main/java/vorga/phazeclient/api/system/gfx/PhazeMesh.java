@@ -7,12 +7,7 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import org.joml.Matrix4f;
 import org.lwjgl.system.MemoryUtil;
 
-/**
- * Colored geometry with a color per vertex, drawn like the vanilla GUI's plain quads were:
- * translucent, depth tested. Vertices of one frame share one buffer, like the GUI batch's instances.
- */
 public final class PhazeMesh {
-    /** {@code DefaultVertexFormat.POSITION_COLOR}: three floats and RGBA8. */
     private static final int STRIDE = 16;
 
     private static long data;
@@ -25,14 +20,12 @@ public final class PhazeMesh {
     private PhazeMesh() {
     }
 
-    /** Starts a run of quads. The returned builder is shared: finish it with {@link Quads#submit} before starting another. */
     public static Quads quads() {
         QUADS.first = count;
         QUADS.corner = 0;
         return QUADS;
     }
 
-    /** Restarts the vertex buffer. Draws recorded before this call no longer draw. */
     public static void beginFrame() {
         count = 0;
         frame++;
@@ -60,7 +53,6 @@ public final class PhazeMesh {
         MemoryUtil.memPutFloat(p, x);
         MemoryUtil.memPutFloat(p + 4L, y);
         MemoryUtil.memPutFloat(p + 8L, z);
-        // ARGB to the RGBA byte order of a little-endian int write.
         MemoryUtil.memPutInt(p + 12L, (color & 0xFF00FF00) | ((color >>> 16) & 0xFF) | ((color & 0xFF) << 16));
     }
 
@@ -69,7 +61,6 @@ public final class PhazeMesh {
         return buffer.slice((long) first * STRIDE, (long) vertices * STRIDE);
     }
 
-    /** Quads given corner by corner, split into the two triangles (0, 1, 2) and (2, 3, 0) an indexed quad has. */
     public static final class Quads {
         private int first;
         private int corner;

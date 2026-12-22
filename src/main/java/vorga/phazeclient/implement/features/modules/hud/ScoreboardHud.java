@@ -21,7 +21,6 @@ public final class ScoreboardHud extends RectHudModule {
     public final BooleanSetting showTitle = new BooleanSetting("Show Title", "Show scoreboard title").setValue(true);
 
     private ScoreboardHud() {
-        // Default position: right side, vertically centered
         super("scoreboard_hud", "Scoreboard", 0.0f, 0.0f, 1.0f);
         settings().remove(showBrackets);
         showTitle.setFullWidth(true);
@@ -33,7 +32,6 @@ public final class ScoreboardHud extends RectHudModule {
     }
 
     public void restorePositionMode(Boolean automatic) {
-        // Old profiles saved the unplaced sidebar as (0, 0).
         positionInitialized = automatic == null ? getHudX() != 0 || getHudY() != 0 : !automatic;
     }
 

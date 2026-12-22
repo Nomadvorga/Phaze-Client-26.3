@@ -1,9 +1,6 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// Copies the pixel rectangle Source of Sampler0 onto the pixel rectangle Target of the target,
-// scaling between them: what glBlitFramebuffer did. The sampler decides the filter.
-// std140 without padding holes: PhazePass passes these values in this order.
 layout(std140) uniform PhazeParams {
     vec4 Source;
     vec4 Target;

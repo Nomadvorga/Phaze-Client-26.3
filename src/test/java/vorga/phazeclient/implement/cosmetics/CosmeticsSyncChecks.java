@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Standalone checks without a live game, profile directory or HTTP server. */
 public final class CosmeticsSyncChecks {
     public static void main(String[] args) throws ReflectiveOperationException {
         JsonObject profile = new JsonObject();
@@ -25,7 +24,17 @@ public final class CosmeticsSyncChecks {
         UUID id = UUID.randomUUID();
         JsonObject event = new JsonObject();
         event.addProperty("playerUuid", id.toString());
-        event.addProperty("cosmetic", "none|none|none|glass_snowglobe_pet");
+        var outfit = new java.util.EnumMap<CosmeticsState.CosmeticType, String>(CosmeticsState.CosmeticType.class);
+        for (var item : CosmeticsCatalog.entries()) {
+            outfit.put(item.type(), item.id());
+            String encoded = CosmeticIds.encode(outfit::get);
+            check(CosmeticIds.decode(encoded, true).equals(outfit), "round trip " + item.id());
+        }
+        String full = CosmeticIds.encode(outfit::get);
+        check(full.equals("p211722131340f51560f70f811911a0eb10c11d11"), "server slot ranges changed");
+        check(CosmeticIds.decode("none|none|none|glass_snowglobe_pet", true).isEmpty(), "legacy ID accepted");
+        check(CosmeticIds.decode("p2101102", true).isEmpty(), "duplicate slot accepted");
+        event.addProperty("cosmetic", full);
         event.addProperty("equipped", true);
         event.addProperty("updatedAt", 1L);
         event.addProperty("source", "other");
@@ -36,6 +45,13 @@ public final class CosmeticsSyncChecks {
         event.remove("source");
         sync.acceptEvent(event);
         check(states.containsKey(id) && confirmed.containsKey(id), "legacy event ignored");
+        outfit.forEach((type, name) -> check(name.equals(sync.selectionFor(id, type)), "missing " + type));
+        event.addProperty("source", "phaze");
+        event.addProperty("cosmetic", CosmeticIds.encode(type -> null));
+        event.addProperty("equipped", false);
+        event.addProperty("updatedAt", 2L);
+        sync.acceptEvent(event);
+        outfit.forEach((type, name) -> check(sync.selectionFor(id, type) == null, "not cleared " + type));
 
         int epoch = (int) field(sync, "cacheEpoch");
         sync.requestRefresh();
@@ -43,6 +59,13 @@ public final class CosmeticsSyncChecks {
                 int.class, long.class, List.class, Map.class);
         apply.setAccessible(true);
         UUID extra = UUID.randomUUID();
+        String handle = UUID.randomUUID().toString();
+        var body = CosmeticsSyncService.queryBody(List.of(id), handle, 1, java.util.Set.of(id));
+        check(body.keySet().equals(java.util.Set.of("playerUuids", "sources", "watch"))
+                && body.getAsJsonObject("watch").keySet().equals(java.util.Set.of("id", "sequence")), "unexpected watch metadata");
+        var partial = CosmeticsSyncService.queryBody(List.of(extra), handle, 2, java.util.Set.of(id, extra));
+        check(partial.getAsJsonObject("watch").getAsJsonArray("players").size() == 2, "partial batch dropped live players");
+        check(!CosmeticsSyncService.queryBody(List.of(id), null, 3, java.util.Set.of(id)).has("watch"), "legacy payload changed");
         apply.invoke(sync, epoch, Long.MAX_VALUE, List.of(id, extra), Map.of(extra, states.get(id)));
         check(states.containsKey(id) && !states.containsKey(extra) && confirmed.isEmpty(), "stale roster applied");
         var failed = CosmeticsSyncService.class.getDeclaredMethod("queryFailed", int.class, List.class, int.class);
@@ -51,14 +74,42 @@ public final class CosmeticsSyncChecks {
         check(confirmed.isEmpty(), "stale rejection confirmed a player");
         apply.invoke(sync, epoch + 1, Long.MAX_VALUE, List.of(id), Map.of());
         check(states.isEmpty() && confirmed.containsKey(id), "fresh negative response ignored");
+        long at = (long) confirmed.get(id);
+        check(sync.unconfirmed(List.of(id, extra), at + 1000, true).equals(List.of(extra)), "fresh cache bypassed");
+        check(sync.unconfirmed(List.of(id), at + 6000, false).equals(List.of(id)), "offline recovery stalled");
+        check(sync.unconfirmed(List.of(id), at + 6000, true).isEmpty(), "healthy stream over-polled");
+        check(sync.unconfirmed(List.of(id), at + 30000, true).equals(List.of(id)), "missed equip stays invisible");
+        failed.invoke(sync, epoch + 1, List.of(extra), 403);
+        check(!confirmed.containsKey(extra), "HTTP rejection cached as empty outfit");
+        long backoff = (long) field(sync, "nextQueryAllowedMs");
+        sync.requestRefresh();
+        check((long) field(sync, "nextQueryAllowedMs") == backoff, "hello bypassed backoff");
+        sync.requestRefresh(handle);
+        sync.acceptEvent(event);
+        check(sync.unconfirmed(List.of(id), System.currentTimeMillis(), true).equals(List.of(id)), "new watch skipped initial snapshot");
+        var uncertain = CosmeticsSyncService.class.getDeclaredField("watchUncertain");
+        uncertain.setAccessible(true);
+        uncertain.setBoolean(sync, true);
+        failed.invoke(sync, field(sync, "cacheEpoch"), List.of(), 0);
+        check(sync.needsWatchUpdate(java.util.Set.of()), "timeout suppressed unsubscribe retry");
+        sync.requestRefresh(handle);
+        check(!sync.needsWatchUpdate(java.util.Set.of()), "fresh socket retained previous watch");
 
         var retry = CosmeticsSyncService.class.getDeclaredMethod("retryPublish", int.class);
         retry.setAccessible(true);
-        for (int status : new int[]{429, 503, 0}) {
+        long firstClick = System.currentTimeMillis();
+        sync.publishLocalState();
+        sync.publishLocalState();
+        check(sync.publicationDue(firstClick), "repeated clicks postponed the next tick");
+        long transientDelay = 500;
+        for (int status : new int[]{429, 503, 0, 408, 503, 0, 0}) {
             long before = System.currentTimeMillis();
             retry.invoke(sync, status);
-            long delay = status == 429 ? 65_000L : 5_000L;
+            long delay = status == 429 ? 65_000L : transientDelay;
+            if (status != 429) transientDelay = Math.min(5_000, transientDelay * 2);
             long deadline = (long) field(sync, "nextPublishAllowedMs");
+            sync.publishLocalState();
+            check(!sync.publicationDue(deadline - 1) && sync.publicationDue(deadline), "change skipped retry cooldown");
             check(deadline >= before + delay && deadline <= System.currentTimeMillis() + delay
                     && (long) field(sync, "publishAfterMs") < Long.MAX_VALUE, "incorrect retry for " + status);
         }

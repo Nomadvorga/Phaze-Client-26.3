@@ -10,7 +10,6 @@ import org.lwjgl.sdl.SDLProperties;
 import org.lwjgl.sdl.SDLEvents;
 import vorga.phazeclient.base.util.input.KeyCodes;
 
-/** Fabric's callbacks do not change SDL's native button state; use this window's Win32 queue. */
 final class NativeMouseInput implements AutoCloseable {
     private final WindowsMouse mouse;
     private Pointer targetWindow;
@@ -41,8 +40,6 @@ final class NativeMouseInput implements AutoCloseable {
     }
 
     private void postButton(int action) {
-        // Dispatch through the real SDL Win32 backend, never its private state
-        // or a global desktop click that could reach an installed client.
         int message = action == 1 ? 0x0201 : 0x0202;
         Pointer buttons = action == 1 ? new Pointer(1) : Pointer.NULL;
         if (!mouse.PostMessageW(targetWindow, message, buttons, new Pointer(24 | (24 << 16)))) {

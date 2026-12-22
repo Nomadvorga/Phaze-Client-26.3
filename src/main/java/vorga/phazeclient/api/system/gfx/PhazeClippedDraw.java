@@ -3,10 +3,6 @@ package vorga.phazeclient.api.system.gfx;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 
-/**
- * A draw scissored to the mod's clip box that was active when it was submitted. The box is in
- * framebuffer pixels with y up, the form {@link RenderPass#enableScissor} takes.
- */
 final class PhazeClippedDraw implements PhazeDraw {
     private final PhazeDraw draw;
     private final int x, y, width, height;
@@ -20,7 +16,6 @@ final class PhazeClippedDraw implements PhazeDraw {
         this.height = height;
     }
 
-    /** {@code draw} itself when no clip is active or the draw clips its own primitives. */
     static PhazeDraw of(PhazeDraw draw) {
         if (!GuiClipState.isEnabled() || draw.clipsItself()) return draw;
         return new PhazeClippedDraw(draw, GuiClipState.boxX(), GuiClipState.boxY(),

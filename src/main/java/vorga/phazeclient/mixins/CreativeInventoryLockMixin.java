@@ -13,7 +13,6 @@ import vorga.phazeclient.implement.features.modules.other.LockSlot;
 
 @Mixin(CreativeModeInventoryScreen.class)
 public abstract class CreativeInventoryLockMixin {
-    // Creative removes items locally before sending the drop to the server.
     @Inject(method = "slotClicked", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$protectDrop(Slot slot, int slotId, int button, ContainerInput action, CallbackInfo ci) {
         if (action != ContainerInput.THROW || slot == null) return;

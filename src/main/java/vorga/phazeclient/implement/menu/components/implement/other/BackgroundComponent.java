@@ -11,6 +11,7 @@ import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
+import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -69,15 +70,8 @@ public class BackgroundComponent extends AbstractComponent {
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
-        // Apply the language selection from Theme each frame so a
-        // mid-session locale flip repaints in the new strings without
-        // a restart.
         Theme.getInstance().syncLanguage();
         PoseStack matrix = context.pose();
-        // Sidebar is hidden while the CONFIGS view is active so the
-        // configs list spans the full width of the menu's content
-        // pane. Keep the same border / background panels otherwise so
-        // the menu chrome stays identical with or without the sidebar.
         boolean configsOpen = MenuScreen.INSTANCE.isConfigsViewOpen();
         boolean cosmeticsOpen = MenuScreen.INSTANCE.isCosmeticsViewOpen();
         boolean fullWidthPage = configsOpen || cosmeticsOpen || MenuScreen.INSTANCE.isMessengerViewOpen();
@@ -104,7 +98,6 @@ public class BackgroundComponent extends AbstractComponent {
             rectangle.render(ShapeProperties.create(matrix, x + SIDEBAR_WIDTH, y + HEADER_HEIGHT + 1.0F, 1.0F, height - HEADER_HEIGHT - 2.0F)
                     .color(applyGlobalAlpha(MenuStyle.BORDER)).build());
         } else {
-            // Full-width content pane (no sidebar separator).
             rectangle.render(ShapeProperties.create(matrix, x + 1.0F, y + HEADER_HEIGHT + 1.0F, width - 2.0F, height - HEADER_HEIGHT - 2.0F)
                     .round(0, 7, 0, 7).color(applyGlobalAlpha(MenuStyle.PANEL_CONTENT)).build());
         }
@@ -133,12 +126,6 @@ public class BackgroundComponent extends AbstractComponent {
                 totalTabsWidth += TOP_TAB_GAP;
             }
         }
-        // Reserve space for the import-key "+" button only while
-        // the CONFIGS tab is active. The plus is irrelevant on the
-        // MODS / SETTINGS screens and the user explicitly asked for
-        // it to be hidden there. Skipping the reservation when it's
-        // not shown lets the three-tab strip recentre on the menu's
-        // horizontal centreline.
         if (configsActive) {
             totalTabsWidth += TOP_TAB_GAP + TOP_TAB_HEIGHT;
         }
@@ -147,10 +134,6 @@ public class BackgroundComponent extends AbstractComponent {
         for (int i = 0; i < labels.length; i++) {
             tabsX += drawTopTab(context, mouseX, mouseY, tabsX, labels[i], active[i]) + TOP_TAB_GAP;
         }
-        // "+" - opens the import-from-key modal. Only rendered (and
-        // only clickable) while CONFIGS is the active top-tab so it
-        // doesn't sit there as a dead chip on the MODS / SETTINGS
-        // screens.
         if (configsActive) {
             drawImportPlus(context, mouseX, mouseY, tabsX);
         }
@@ -200,6 +183,9 @@ public class BackgroundComponent extends AbstractComponent {
         float tabWidth = getTopTabWidth(label);
         float tabY = y + (HEADER_HEIGHT - TOP_TAB_HEIGHT) / 2.0F;
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, tabX, tabY, tabWidth, TOP_TAB_HEIGHT);
+        if (hovered) {
+            CursorManager.requestHand();
+        }
         Animation hoverAnimation = topTabHoverAnimations.computeIfAbsent(label, ignored -> new DecelerateAnimation().setMs(180).setValue(1));
         hoverAnimation.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
 
@@ -304,6 +290,7 @@ public class BackgroundComponent extends AbstractComponent {
             }
 
             boolean rowHovered = overList && MathUtil.isHovered(mouseX, mouseY, rowX, rowY, rowWidth, CONFIG_ROW_HEIGHT);
+            if (rowHovered) CursorManager.requestHand();
             boolean deleteHovered = overList && isDeleteHovered(mouseX, mouseY, rowY);
             boolean active = config.equalsIgnoreCase(currentConfig);
             Animation rowHoverAnimation = configHoverAnimation(config);
@@ -339,11 +326,6 @@ public class BackgroundComponent extends AbstractComponent {
                     applyGlobalAlpha(MenuStyle.TEXT_PRIMARY)
             );
 
-            // Always show the delete icon - even on "default" and on
-            // the active config. ConfigManager.deleteConfig handles
-            // both: default is a regular file that can be recreated
-            // by the next save, and deleting the active config
-            // auto-switches to the next available config.
             {
                 float iconSize = CONFIG_DELETE_ICON_SIZE;
                 float deleteX = deleteSectionX(rowX, rowWidth) + (CONFIG_DELETE_WIDTH - iconSize) / 2.0F;
@@ -353,7 +335,6 @@ public class BackgroundComponent extends AbstractComponent {
                 renderConfigCross(matrix, deleteX, iconY, iconSize, applyGlobalAlpha(deleteColor));
             }
 
-            // Render editing field if this config is being edited
             if (editingConfigName != null && editingConfigName.equals(config)) {
                 float textWidth = MsdfFonts.bold().getWidth(editingText + "_", CONFIG_TEXT_SIZE);
                 rectangle.render(ShapeProperties.create(matrix, rowX, rowY, Math.max(rowWidth, textWidth + CONFIG_TEXT_PADDING * 2), CONFIG_ROW_HEIGHT)
@@ -379,9 +360,11 @@ public class BackgroundComponent extends AbstractComponent {
         float footerWidth = SIDEBAR_WIDTH - 8;
         float buttonGap = 4.0F;
         
-        // NEW CONFIG button (top button in footer)
         float newConfigY = footerStartY() - 5.0F - FOOTER_BUTTON_HEIGHT - buttonGap;
         boolean newConfigHovered = MathUtil.isHovered(mouseX, mouseY, footerX, newConfigY, footerWidth, FOOTER_BUTTON_HEIGHT);
+        if (newConfigHovered) {
+            CursorManager.requestHand();
+        }
         saveConfigHoverAnimation.setDirection(newConfigHovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float newConfigHoverProgress = saveConfigHoverAnimation.getOutputFloat();
 
@@ -401,9 +384,11 @@ public class BackgroundComponent extends AbstractComponent {
                 0.0F
         );
         
-        // EDIT HUD LAYOUT button (bottom button in footer)
         float editHudY = footerStartY() - 5.0F;
         boolean editHovered = MathUtil.isHovered(mouseX, mouseY, footerX, editHudY, footerWidth, FOOTER_BUTTON_HEIGHT);
+        if (editHovered) {
+            CursorManager.requestHand();
+        }
         editHudHoverAnimation.setDirection(editHovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float editHoverProgress = editHudHoverAnimation.getOutputFloat();
 
@@ -434,10 +419,6 @@ public class BackgroundComponent extends AbstractComponent {
             return true;
         }
 
-        // Full-width top-level pages do not render the sidebar, so
-        // its click handlers (config rows, NEW CONFIG, EDIT HUD)
-        // would react to clicks in the now full-width content pane
-        // where they have no visible widgets. Skip them entirely.
         if (MenuScreen.INSTANCE.isConfigsViewOpen() || MenuScreen.INSTANCE.isCosmeticsViewOpen()
                 || MenuScreen.INSTANCE.isMessengerViewOpen()) {
             return false;
@@ -447,7 +428,6 @@ public class BackgroundComponent extends AbstractComponent {
         float footerWidth = SIDEBAR_WIDTH - 8.0F;
         float buttonGap = 4.0F;
         
-        // NEW CONFIG button click (top button in footer)
         float newConfigY = footerStartY() - 5.0F - FOOTER_BUTTON_HEIGHT - buttonGap;
         if (MathUtil.isHovered(mouseX, mouseY, footerX, newConfigY, footerWidth, FOOTER_BUTTON_HEIGHT)) {
             playButtonClickSound();
@@ -455,7 +435,6 @@ public class BackgroundComponent extends AbstractComponent {
             return true;
         }
         
-        // EDIT HUD LAYOUT button click (bottom button in footer)
         float editHudY = footerStartY() - 5.0F;
         if (MathUtil.isHovered(mouseX, mouseY, footerX, editHudY, footerWidth, FOOTER_BUTTON_HEIGHT)) {
             playButtonClickSound();
@@ -480,11 +459,6 @@ public class BackgroundComponent extends AbstractComponent {
             }
 
             if (isDeleteHovered(mouseX, mouseY, rowY)) {
-                // Default is now a regular file (no special-cased
-                // redirect), and deleteConfig safely auto-switches to
-                // the next available config when the user nukes the
-                // active one. Both restrictions removed - if the user
-                // wants their config gone, give it to them.
                 playButtonClickSound();
                 configManager.deleteConfig(config);
                 return true;
@@ -493,7 +467,6 @@ public class BackgroundComponent extends AbstractComponent {
             if (MathUtil.isHovered(mouseX, mouseY, rowX, rowY, rowWidth, CONFIG_ROW_HEIGHT)) {
                 long currentTime = System.currentTimeMillis();
                 if (config.equals(lastClickedConfig) && (currentTime - lastClickTime) < 500) {
-                    // Double click - start editing
                     if (!config.equalsIgnoreCase("default")) {
                         editingConfigName = config;
                         editingText = config;
@@ -501,9 +474,7 @@ public class BackgroundComponent extends AbstractComponent {
                         lastClickTime = 0;
                     }
                 } else {
-                    // Single click - load config
                     if (editingConfigName != null) {
-                        // Save the edited config name before switching
                         if (!editingText.isEmpty() && !editingText.equals(editingConfigName)) {
                             configManager.renameConfig(editingConfigName, editingText);
                         }
@@ -519,7 +490,6 @@ public class BackgroundComponent extends AbstractComponent {
             }
         }
 
-        // Click outside - stop editing
         if (editingConfigName != null) {
             editingConfigName = null;
             editingText = "";
@@ -532,7 +502,6 @@ public class BackgroundComponent extends AbstractComponent {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (editingConfigName != null) {
             if (keyCode == KeyCodes.KEY_ENTER) {
-                // Save and finish editing
                 if (!editingText.isEmpty() && !editingText.equals(editingConfigName)) {
                     configManager.renameConfig(editingConfigName, editingText);
                 }
@@ -540,12 +509,10 @@ public class BackgroundComponent extends AbstractComponent {
                 editingText = "";
                 return true;
             } else if (keyCode == KeyCodes.KEY_ESCAPE) {
-                // Cancel editing
                 editingConfigName = null;
                 editingText = "";
                 return true;
             } else if (keyCode == KeyCodes.KEY_BACKSPACE) {
-                // Delete last character
                 if (!editingText.isEmpty()) {
                     editingText = editingText.substring(0, editingText.length() - 1);
                 }
@@ -558,7 +525,6 @@ public class BackgroundComponent extends AbstractComponent {
     @Override
     public boolean charTyped(char chr, int modifiers) {
         if (editingConfigName != null) {
-            // Add character if valid
             if (Character.isLetterOrDigit(chr) || chr == '_' || chr == '-') {
                 editingText += chr;
             }
@@ -615,7 +581,6 @@ public class BackgroundComponent extends AbstractComponent {
     }
 
     private float configRowStartY() {
-        // Shared origin keeps the rows, labels, delete icons and hitboxes aligned.
         return y + HEADER_HEIGHT + 8.5F;
     }
 
@@ -624,9 +589,6 @@ public class BackgroundComponent extends AbstractComponent {
     }
 
     private float configViewportHeight() {
-        // Config rows must never enter the footer. The scroll scissor ends
-        // above the NEW CONFIG button rather than at the sidebar's bottom,
-        // so rows cannot paint underneath either footer action.
         float newConfigY = footerStartY() - 5.0F
                 - FOOTER_BUTTON_HEIGHT - 4.0F;
         return Math.max(0.0F, newConfigY - 4.0F - configViewportY());
@@ -691,10 +653,6 @@ public class BackgroundComponent extends AbstractComponent {
                 totalTabsWidth += TOP_TAB_GAP;
             }
         }
-        // Match the offset reservation in renderHeader: the import
-        // plus only contributes to the strip's width when CONFIGS is
-        // active. Otherwise the hit-test would read tabs at the
-        // wrong x-positions.
         if (configsActive) {
             totalTabsWidth += TOP_TAB_GAP + TOP_TAB_HEIGHT;
         }
@@ -710,7 +668,6 @@ public class BackgroundComponent extends AbstractComponent {
             }
             tabsX += tabWidth + TOP_TAB_GAP;
         }
-        // Plus button - only clickable when CONFIGS is open.
         if (configsActive
                 && MathUtil.isHovered(mouseX, mouseY, tabsX, tabY, TOP_TAB_HEIGHT, TOP_TAB_HEIGHT)) {
             playButtonClickSound();
@@ -750,26 +707,18 @@ public class BackgroundComponent extends AbstractComponent {
         return false;
     }
 
-    /**
-     * Renders the import-from-key "+" button. Square chip the same
-     * height as the top tabs, sitting one TOP_TAB_GAP after the
-     * CONFIGS tab. Hover animates a soft outline glow so the hit
-     * target reads even when there's no label text in the chip.
-     */
     private void drawImportPlus(PhazeGraphics context, int mouseX, int mouseY, float tabX) {
         PoseStack matrix = context.pose();
         float tabY = y + (HEADER_HEIGHT - TOP_TAB_HEIGHT) / 2.0F;
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, tabX, tabY, TOP_TAB_HEIGHT, TOP_TAB_HEIGHT);
+        if (hovered) {
+            CursorManager.requestHand();
+        }
         Animation hoverAnimation = topTabHoverAnimations.computeIfAbsent("__plus__",
                 ignored -> new DecelerateAnimation().setMs(180).setValue(1));
         hoverAnimation.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float hoverProgress = hoverAnimation.getOutputFloat();
 
-        // Match the visual styling of the regular top-tabs so the
-        // plus chip reads as a sibling of MODS / SETTINGS / CONFIGS
-        // rather than a floating outline. Light-tint base fill +
-        // visible border outline + brighter on hover - identical
-        // weight curve to drawTopTab.
         int baseTabColor = MenuStyle.PANEL_CHIP;
         int hoverTabColor = MenuStyle.mix(baseTabColor, 0xFFFFFFFF, 0.08F);
         int tabColor = MenuStyle.mix(baseTabColor, hoverTabColor, hoverProgress);
@@ -782,33 +731,16 @@ public class BackgroundComponent extends AbstractComponent {
         int hoverIconColor = MenuStyle.mix(MenuStyle.TEXT_MUTED, MenuStyle.TEXT_PRIMARY, 0.55F);
         int iconColor = MenuStyle.mix(baseIconColor, hoverIconColor, hoverProgress);
 
-        // Draw the chip outline first - matches drawTopTab styling.
         rectangle.render(ShapeProperties.create(matrix, tabX, tabY, TOP_TAB_HEIGHT, TOP_TAB_HEIGHT)
                 .round(2).thickness(3.0F)
                 .outlineColor(applyGlobalAlpha(borderColor))
                 .color(MenuStyle.withAlpha(tabColor, 0))
                 .build());
 
-        // Cross icon centred on the chip. Image's render path
-        // pivots around (x+width, y) of the supplied rect at a
-        // default 90° rotation, so to land the centre of the icon
-        // on the chip's centre we compensate by translating to the
-        // chip centre, rotating, then translating back. We push
-        // through the matrix stack so the bookkeeping is local to
-        // this draw call.
         float iconSize = TOP_TAB_HEIGHT * 0.50F;
         float chipCx = tabX + TOP_TAB_HEIGHT * 0.5F;
         float chipCy = tabY + TOP_TAB_HEIGHT * 0.5F;
         matrix.pushPose();
-        // Translate-pivot-translate pattern: anchor the rotation at
-        // the chip centre. Image internally rotates +90° around
-        // its rect's (x+width, y) corner; combined with the matrix
-        // rotation here the net effect lands the cross glyph
-        // upright (vertical+horizontal bars) and centred on the
-        // chip. The iconSize square is drawn with its top-left at
-        // (chipCx - iconSize/2, chipCy - iconSize/2) so after the
-        // 90° internal rotation around (x+width, y) it covers the
-        // chip-centred area.
         matrix.translate(chipCx, chipCy, 0.0F);
         matrix.rotate(com.mojang.math.Axis.ZP.rotationDegrees(45.0F));
         matrix.translate(-chipCx, -chipCy, 0.0F);
@@ -822,9 +754,6 @@ public class BackgroundComponent extends AbstractComponent {
     }
 
     private void renderConfigCross(PoseStack matrix, float x, float y, float size, int color) {
-        // Keep the legacy icon quad bounds and tint, but sample the shared
-        // MSDF atlas. In the menu render scope this appends one deferred quad
-        // to the existing batch; there is intentionally no raster fallback.
         UiMsdfIconAtlas.renderIcon(matrix, CONFIG_CROSS_ICON, x, y, size, size, color);
     }
 

@@ -15,11 +15,6 @@ import vorga.phazeclient.api.system.gfx.PhazePipelines.Pair;
 
 import java.nio.ByteBuffer;
 
-/**
- * Draws a mesh built with a vanilla {@code BufferBuilder}: the world overlays, whose vertices vanilla code
- * and the mod's helpers write through {@code VertexConsumer}. Quads and lines use the index pattern vanilla
- * uses for them, or the mesh's own indices when its quads were sorted.
- */
 public final class PhazeMeshData implements PhazeDraw {
     private final @Nullable RenderPipeline definition;
     private final @Nullable Pair pair;
@@ -50,22 +45,15 @@ public final class PhazeMeshData implements PhazeDraw {
         this.sampler = sampler;
     }
 
-    /**
-     * Submits {@code mesh} and closes it. The pipeline's vertex format and topology have to be the mesh's.
-     *
-     * @param fog the {@code Fog} block for pipelines that read it, or null
-     */
     public static void submit(MeshData mesh, RenderPipeline pipeline, @Nullable GpuBufferSlice fog) {
         submit(mesh, pipeline, fog, null, null);
     }
 
-    /** {@link #submit(MeshData, RenderPipeline, GpuBufferSlice)} for a pipeline that samples {@code Sampler0}. */
     public static void submit(MeshData mesh, RenderPipeline pipeline, @Nullable GpuBufferSlice fog,
                               @Nullable GpuTextureView texture, @Nullable GpuSampler sampler) {
         submit(mesh, pipeline, null, fog, texture, sampler);
     }
 
-    /** For a target that may or may not have depth: draws with the variant of {@code pipelines} that fits it. */
     public static void submit(MeshData mesh, Pair pipelines, GpuTextureView texture, GpuSampler sampler) {
         submit(mesh, null, pipelines, null, texture, sampler);
     }
@@ -82,7 +70,6 @@ public final class PhazeMeshData implements PhazeDraw {
         }
     }
 
-    /** Start of a frame: the vertex and index data of the previous one is no longer drawn. */
     static void beginFrame() {
         VERTICES.beginFrame();
         INDICES.beginFrame();

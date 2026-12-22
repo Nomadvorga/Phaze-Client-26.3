@@ -100,20 +100,6 @@ public final class WorldColorCorrectionController {
         );
     }
 
-    /**
-     * Same transform as {@link #applyRgb}, but with the per-target factors
-     * supplied by the caller instead of read from the module.
-     *
-     * <p>This exists because the transform runs per vertex. Resolving the
-     * factors inside it meant five {@code ColorCorrection.getInstance()}
-     * round-trips - each an enum switch plus a settings read, and each
-     * preceded by an {@code isTargetActive} check that itself re-reads all
-     * six sliders for the target. On terrain that is millions of settings
-     * reads per frame to compute a handful of constants that cannot change
-     * mid-pass. Callers on the hot path resolve them once and pass them in.
-     *
-     * <p>The arithmetic is byte-identical to the original.
-     */
     public static int applyRgbWith(
             int red, int green, int blue,
             float redMultiplier, float greenMultiplier, float blueMultiplier,
@@ -142,7 +128,6 @@ public final class WorldColorCorrectionController {
         return (packedRed << 16) | (packedGreen << 8) | packedBlue;
     }
 
-    /** Alpha half of {@link #applyAlphaInt} with the factor pre-resolved. */
     public static int applyAlphaIntWith(int alpha, boolean blend, float alphaMultiplier) {
         if (!blend) {
             return clamp255(alpha);

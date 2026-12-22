@@ -17,36 +17,21 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
 
-/**
- * Consolidated {@link DebugScreenOverlay} mixin: BetterF3 layout replacement,
- * StreamerMode coord masking, FakeFps line rewrite, all applied where the
- * overlay draws its two text columns.
- */
 @Mixin(DebugScreenOverlay.class)
 public abstract class DebugHudMixin {
 
-    /** Coord-line prefixes for StreamerMode mask. F3 is not
-     *  localised so prefix-match against literal English labels is
-     *  stable across language switches. */
     private static final String[] PHAZE_COORD_PREFIXES = {
             "XYZ:",
             "Block:",
             "Chunk:"
     };
 
-    /** Regex for the leading {@code "<n> fps"} prefix that FakeFps
-     *  rewrites. Compiled once at class init. */
     private static final Pattern PHAZE_FPS_PREFIX = Pattern.compile("^\\d+\\s*fps");
 
-    /**
-     * Both text columns pass through here. BetterF3 replaces them, vanilla keeps rendering the F3+1/2/3
-     * charts; otherwise StreamerMode masks the coordinate lines and FakeFps rewrites the fps line.
-     */
     @WrapMethod(method = "extractLines")
     private void phaze$debugText(GuiGraphicsExtractor context, List<String> lines, boolean alignLeft, int scaledScreenWidth,
                                  Operation<Void> original) {
         BetterF3 module = BetterF3.getInstance();
-        // Pinned vanilla entries also call extractLines while F3 is closed.
         if (module != null && module.isEnabled() && Minecraft.getInstance().debugEntries.isOverlayVisible()) {
             if (alignLeft) BetterF3Renderer.render(PhazeGraphics.of(context));
             return;
@@ -71,7 +56,6 @@ public abstract class DebugHudMixin {
         if (module == null || !module.isEnabled() || original == null || original.isEmpty()) {
             return original;
         }
-        // Defensive copy so we never mutate vanilla's list.
         List<String> patched = new ArrayList<>(original);
         for (int i = 0; i < patched.size(); i++) {
             String line = patched.get(i);

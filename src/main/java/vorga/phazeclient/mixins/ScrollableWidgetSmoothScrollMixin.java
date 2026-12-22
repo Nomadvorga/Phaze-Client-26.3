@@ -71,7 +71,6 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
         if (module == null || !module.isEnabled()) return next;
         boolean smooth = module.isListSmoothScrollEnabled();
         if (smooth && !phaze$initialized) phaze$syncScroll(true);
-        // Chain rapid ticks from the pending goal, keeping the displayed position intact.
         double anchor = smooth ? phaze$targetScroll : scrollAmount;
         return anchor + (next - scrollAmount) * module.linesPerScroll();
     }
@@ -92,7 +91,6 @@ public abstract class ScrollableWidgetSmoothScrollMixin {
         double next = phaze$targetScroll + (scrollAmount - phaze$targetScroll) * decay;
         if (Math.abs(next - phaze$targetScroll) < 0.5) next = phaze$targetScroll;
 
-        // In 26.3 AbstractSelectionList.setScrollAmount also repositions the cached rows.
         phaze$applyingFrame = true;
         try {
             setScrollAmount(next);

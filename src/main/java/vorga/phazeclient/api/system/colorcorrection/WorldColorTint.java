@@ -1,11 +1,5 @@
 package vorga.phazeclient.api.system.colorcorrection;
 
-/**
- * One target's correction factors, resolved once per frame. Players and entities are corrected by the
- * overridden entity/item shaders, which recognise them by a shifted overlay row; everything the shader
- * cannot mark (translucent colours, block entities) has its colour corrected here. Item and block model
- * quads carry no colour that could be corrected here, so for those every target shifts the row.
- */
 final class WorldColorTint {
     private static final int OPAQUE_ALPHA = 250;
 
@@ -43,7 +37,6 @@ final class WorldColorTint {
         if (marks(argb)) {
             return argb;
         }
-        // Consecutive vertices and submits mostly repeat one colour.
         if (argb != lastColor) {
             lastColor = argb;
             lastCorrected = correct(argb);

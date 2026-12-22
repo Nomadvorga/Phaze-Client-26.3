@@ -19,11 +19,6 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-/**
- * Whole in-world frames at 1080p: world alone versus world plus the menu, interleaved per round
- * so background load affects every scene alike. CPU is submission time, GPU a GL_TIME_ELAPSED
- * query around the same frame.
- */
 public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
     private static final int ROUNDS = 12;
     private static final int WARMUP_FRAMES = 20;
@@ -68,6 +63,34 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         };
         try {
             world.getConnection().waitForChunksRender();
+            if (Boolean.getBoolean("phaze.guiBench.idleCards")) {
+                context.runOnClient(client -> {
+                    client.player.setPos(0, 240, 0);
+                    client.player.getAbilities().flying = true;
+                    scenes[scenes.length - 1].apply().accept(client);
+                });
+                context.waitTicks(100);
+                for (int round = 0; round < 3; round++) {
+                    context.runOnClient(client -> GuiDrawStats.reset());
+                    long start = System.nanoTime();
+                    context.waitTicks(60);
+                    double seconds = (System.nanoTime() - start) * 1e-9;
+                    context.runOnClient(client -> {
+                        int frames = GuiDrawStats.menuCaptures + GuiDrawStats.menuReplays;
+                        var cards = (java.util.Map<?, ?>) previewField("catalogPreviewCaptureTimes");
+                        double rate = GuiDrawStats.catalogCaptures / seconds / cards.size();
+                        System.out.printf(Locale.ROOT, "IDLE fps=%.1f captures=%d replays=%d cards=%s fallback=%s rate=%.2f%n",
+                                frames / seconds, GuiDrawStats.menuCaptures, GuiDrawStats.menuReplays,
+                                cards, previewField("livePreviewFallback"), rate);
+                        if (cards.isEmpty() || rate < 14 || rate > 16 || GuiDrawStats.menuReplays == 0
+                                || new java.util.HashSet<>(cards.values()).size() != 1) {
+                            throw new AssertionError("Idle thumbnails not updating together at 15 FPS");
+                        }
+                    });
+                }
+                System.out.println(context.takeScreenshot("cards-idle"));
+                return;
+            }
             context.runOnClient(client -> client.options.renderDistance().set(8));
             context.waitTicks(300);
             if (Boolean.getBoolean("phaze.guiBench.profile")) {
@@ -161,7 +184,6 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
                     cpu[s][round] = cpuNanos / (double) FRAMES_PER_ROUND / 1_000_000.0;
                     gpu[s][round] = gpuNanos / (double) FRAMES_PER_ROUND / 1_000_000.0;
                     total[s][round] = totalNanos / (double) FRAMES_PER_ROUND / 1_000_000.0;
-                    // CPU and GPU overlap across frames here, as in the real render loop.
                     GL11C.glFinish();
                     long start = System.nanoTime();
                     for (int i = 0; i < FRAMES_PER_ROUND; i++) client.renderFrame(true);
@@ -185,7 +207,6 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         }
     }
 
-    /** Returns {submission nanos, GPU elapsed nanos, nanos including glFinish}. */
     private static long[] frame(Minecraft client, int query) {
         GL11C.glFinish();
         long start = System.nanoTime();

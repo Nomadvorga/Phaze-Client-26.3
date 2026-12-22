@@ -30,18 +30,7 @@ import org.joml.Matrix3x2f;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 
-/**
- * The GUI drawing context mod code works with: the frame's {@link GuiGraphicsExtractor} plus what the
- * mod's drawing engine needs on top of it.
- *
- * <ul>
- *   <li>{@link #pose()} is a full {@link PoseStack} kept in step with the vanilla 2D pose.</li>
- *   <li>The vanilla draws mod code issues go through here, so they follow the mod's pose and the
- *       mod's clip box, and keep the colour and filtering rules they had.</li>
- * </ul>
- */
 public final class PhazeGraphics {
-    /** How {@link #blit} samples: {@code TEXTURED} always nearest, {@code TEXTURED_OVERLAY} with the texture's own filter. */
     public enum Layer {
         TEXTURED,
         TEXTURED_OVERLAY
@@ -57,7 +46,6 @@ public final class PhazeGraphics {
         this.pose = new PhazePose(vanilla.pose());
     }
 
-    /** The context for {@code extractor}; vanilla creates one extractor per frame, so the last one is kept. */
     public static PhazeGraphics of(GuiGraphicsExtractor extractor) {
         PhazeGraphics graphics = last;
         if (graphics == null || graphics.vanilla != extractor) last = graphics = new PhazeGraphics(extractor);
@@ -81,10 +69,6 @@ public final class PhazeGraphics {
         return vanilla.guiHeight();
     }
 
-    /**
-     * Scissor in GUI units under the current pose. Like the GL scissor it replaces, the box is shared with
-     * {@code ScissorManager}: whoever set it last wins.
-     */
     public void enableScissor(int x0, int y0, int x1, int y1) {
         syncPose();
         vanilla.enableScissor(x0, y0, x1, y1);
@@ -113,7 +97,6 @@ public final class PhazeGraphics {
         GuiClipState.onEnable();
     }
 
-    /** The mod's clip box in GUI units, rounded outward: the form vanilla elements take their scissor in. */
     public static @Nullable ScreenRectangle clipArea() {
         if (!GuiClipState.isEnabled()) return null;
         float scale = Minecraft.getInstance().getWindow().getGuiScale();
@@ -125,7 +108,6 @@ public final class PhazeGraphics {
         return new ScreenRectangle(left, topUnits, Math.max(0, right - left), Math.max(0, bottomUnits - topUnits));
     }
 
-    /** The vanilla scissor boxes taken off the frame's extractor while a capture is open. */
     record SuspendedScissors(Deque<ScreenRectangle> stack, List<ScreenRectangle> boxes) {
     }
 
@@ -150,7 +132,6 @@ public final class PhazeGraphics {
         pose.sync();
     }
 
-    /** Before a vanilla element: the mod's pose and clip box apply to it too. Returns whether {@link #end} has a clip to pop. */
     private boolean begin() {
         syncPose();
         ScreenRectangle clip = clipArea();
@@ -176,7 +157,6 @@ public final class PhazeGraphics {
         return drawString(font, text, x, y, color, true);
     }
 
-    /** Returns the x after the text, as the old {@code drawString} did. */
     public int drawString(Font font, @Nullable String text, int x, int y, int color, boolean shadow) {
         if (text == null) return 0;
         boolean clipped = begin();
@@ -210,7 +190,6 @@ public final class PhazeGraphics {
         return x + font.width(text) + (shadow ? 1 : 0);
     }
 
-    /** Text colors with an alpha below 4 are opaque, the rule {@code Font} applied before 1.21.6. */
     private static int textColor(int color) {
         return (color & 0xFC000000) == 0 ? color | 0xFF000000 : color;
     }
@@ -278,14 +257,12 @@ public final class PhazeGraphics {
         }
     }
 
-    /** Whether the GUI sprite is drawn stretched, rather than tiled or nine-sliced by its resource pack metadata. */
     public static boolean isStretchedSprite(Identifier sprite) {
         TextureAtlasSprite atlasSprite = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.GUI).getSprite(sprite);
         return atlasSprite.contents().getAdditionalMetadata(GuiMetadataSection.TYPE).orElse(GuiMetadataSection.DEFAULT).scaling()
                 instanceof GuiSpriteScaling.Stretch;
     }
 
-    /** Adds a picture-in-picture element, built for the current pose and clip box (null when nothing clips). */
     public void pictureInPicture(BiFunction<Matrix3x2f, ScreenRectangle, PictureInPictureRenderState> picture) {
         boolean clipped = begin();
         try {

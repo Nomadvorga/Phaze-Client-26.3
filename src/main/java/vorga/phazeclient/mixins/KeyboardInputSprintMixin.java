@@ -18,7 +18,6 @@ public abstract class KeyboardInputSprintMixin {
         return ShiftTap.getInstance().sampleSneak() || held;
     }
 
-    // Apply automatic sprint only to the movement sample. The key binding belongs to the player.
     @ModifyExpressionValue(method = "tick", require = 1, allow = 1,
             slice = @Slice(from = @At(value = "FIELD", target = "Lnet/minecraft/client/Options;keySprint:Lnet/minecraft/client/KeyMapping;")),
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/KeyMapping;isDown()Z"))

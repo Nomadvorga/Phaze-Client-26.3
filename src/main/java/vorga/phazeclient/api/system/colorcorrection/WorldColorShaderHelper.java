@@ -25,10 +25,8 @@ public final class WorldColorShaderHelper {
     private WorldColorShaderHelper() {
     }
 
-    /** Size of {@link #putBlock}: a colour and a parameter vec4 for each of blocks, fluids, players, entities. */
     public static final int BLOCK_BYTES = RAW_TARGETS.length * 2 * 16;
 
-    /** Writes the std140 members the mod's {@code minecraft:globals.glsl} appends to vanilla's block. */
     public static void putBlock(ByteBuffer out) {
         for (WorldColorCorrectionController.Target target : RAW_TARGETS) {
             if (WorldColorCorrectionController.isTargetActive(target)) {
@@ -57,7 +55,6 @@ public final class WorldColorShaderHelper {
         }
     }
 
-    /** For a bound program whose id is already known; runs on every bind, so it must not query GL. */
     public static void uploadTerrainUniforms(int program) {
         try {
             if (program <= 0) {
@@ -91,7 +88,6 @@ public final class WorldColorShaderHelper {
         registerProgramInstance(GL20.glGetInteger(GL20.GL_CURRENT_PROGRAM));
     }
 
-    /** A new program object may reuse a deleted program's id; drop that id's cached locations. */
     public static void registerProgramInstance(int program) {
         if (program > 0) {
             PROGRAM_STATES.remove(program);

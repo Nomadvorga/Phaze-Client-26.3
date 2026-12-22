@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.animation.FrameRepaint;
+import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.gfx.PhazeGui;
@@ -20,7 +21,6 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
-/** Window-sized deferred layers around the menu's live picture-in-picture element. */
 public final class MenuFrameCache {
     static final long IDLE_REFRESH_NANOS = 250_000_000L;
     static final long INPUT_SETTLE_NANOS = 150_000_000L;
@@ -31,12 +31,13 @@ public final class MenuFrameCache {
     private final PhazeOffscreen under = new PhazeOffscreen("phaze/menu_frame_under");
     private final PhazeOffscreen over = new PhazeOffscreen("phaze/menu_frame_over");
     private final State state = new State();
+    private int cursorShape = CursorManager.SHAPE_ARROW;
+    private int cursorPriority;
     private long resourceVersion = resources.get();
     private PhazeOffscreen capture;
     private FrameTarget target;
     private Island island;
 
-    /** Pure refresh policy, also exercised without a renderer or GPU. */
     static final class State {
         private long key, version, epoch, repaintAtNanos, liveUntilNanos;
         private boolean valid, settling;
@@ -54,7 +55,7 @@ public final class MenuFrameCache {
 
         void complete(long token, long key, long now, long deadline, long beforeVersion,
                       long afterVersion, boolean successful) {
-            if (token != epoch) return; // A newer extraction or input superseded this command.
+            if (token != epoch) return;
             this.key = key;
             version = beforeVersion;
             repaintAtNanos = deadline == Long.MIN_VALUE ? Long.MIN_VALUE
@@ -146,13 +147,11 @@ public final class MenuFrameCache {
 
     static void setEnabled(boolean value) { enabled = value; }
 
-    /** Safe on a reload thread; each owner releases old targets before its next render. */
     public static void onResourcesReloaded() {
         resources.incrementAndGet();
         FrameRepaint.invalidate();
     }
 
-    /** One live preview at its original place in the draw order; the callback must resolve current data. */
     public static void island(PhazeGraphics context, Consumer<PhazeGraphics> draw) {
         MenuFrameCache cache = capturing;
         if (cache == null || cache.island != null) {
@@ -190,6 +189,7 @@ public final class MenuFrameCache {
         if (state.mayReplay(now, key, version) && target != null && target.matches(context)) {
             try {
                 replay(context);
+                CursorManager.replayRequest(cursorShape, cursorPriority);
                 GuiDrawStats.menuReplays++;
                 return;
             } catch (RuntimeException | Error failure) {
@@ -198,6 +198,7 @@ public final class MenuFrameCache {
             }
         }
 
+        int shapeBefore = CursorManager.requestedShape(), priorityBefore = CursorManager.requestedPriority();
         long token = state.begin();
         island = null;
         FrameTarget frame = FrameTarget.current(context);
@@ -208,14 +209,15 @@ public final class MenuFrameCache {
             openCapture(under);
             capturing = this;
             content.run();
+            boolean changed = CursorManager.requestedShape() != shapeBefore || CursorManager.requestedPriority() != priorityBefore;
+            cursorShape = changed ? CursorManager.requestedShape() : CursorManager.SHAPE_ARROW;
+            cursorPriority = changed ? CursorManager.requestedPriority() : 0;
             closeCapture(true);
             if (target != frame) return;
             drawCached(island == null ? under : over);
             GuiDrawStats.menuCaptures++;
             long deadline = FrameRepaint.deadline();
             boolean complete = frame.matches(context) && under.exists() && (island == null || over.exists());
-            // Discarded extractions never reach this command. Publish after both marker ranges
-            // and the final blit, without retaining the extractor across frames.
             PhazeGfx.submit(output -> state.complete(token, key, now, deadline, version, FrameRepaint.version(),
                     complete && output.color() == frame.color && output.depth() == frame.depth));
         } catch (RuntimeException | Error failure) {
@@ -254,7 +256,6 @@ public final class MenuFrameCache {
     }
 
     private static void drawCached(PhazeOffscreen layer) {
-        // The layer already contains its own clips. The split clip may cover only the preview.
         boolean enabled = GuiClipState.isEnabled();
         GuiClipState.onDisable();
         try {

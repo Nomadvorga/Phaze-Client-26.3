@@ -13,13 +13,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
 
-/**
- * Chests, shulker boxes and barrels are block entities, rendered in a separate
- * pass from their chunk mesh. While World Animator moves/fades/scales a chunk,
- * these containers otherwise remain at their final coordinates. Hide them for
- * the short animation window so they appear together with their terrain.
- * Vanilla and Sodium both extract block entities through this method.
- */
 @Mixin(BlockEntityRenderDispatcher.class)
 public abstract class BlockEntityRenderDispatcherChunkAnimatorMixin {
     @Inject(method = "tryExtractRenderState", at = @At("HEAD"), cancellable = true)

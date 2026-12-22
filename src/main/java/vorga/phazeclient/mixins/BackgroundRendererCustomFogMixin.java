@@ -17,20 +17,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.other.CustomFog;
 
-/**
- * Custom fog colour + distance override. We rebuild the final
- * fog state from Phaze's module settings instead of inheriting any
- * distances, alpha, or enable-state semantics from vanilla. That
- * keeps Custom Fog visually active even when Mojang's fog path is
- * effectively disabled. Submersion fog (water / lava / powder snow)
- * and blindness / darkness status effects are still skipped so
- * gameplay-critical visibility cues are preserved.
- *
- * <p>The custom range goes into the render-distance pair of {@link FogData},
- * the one measured as a cylinder, and the environmental (spherical) pair is
- * switched off. The sky reads the same pair through
- * {@link SkyRendererCustomFogMixin} when the module affects the sky.
- */
 @Mixin(FogRenderer.class)
 public class BackgroundRendererCustomFogMixin {
 
@@ -80,7 +66,6 @@ public class BackgroundRendererCustomFogMixin {
         float density = clamp01(module.getDensity());
 
         FogData fog = cir.getReturnValue();
-        // Resolve after all computeFogColor hooks, including Sky Customizer.
         int rgb = module.getResolvedRgb();
         fog.color.set((rgb >> 16 & 255) / 255F, (rgb >> 8 & 255) / 255F, (rgb & 255) / 255F, 1F);
         fog.environmentalStart = Float.MAX_VALUE;

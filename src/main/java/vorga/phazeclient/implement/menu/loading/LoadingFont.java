@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Reusable text layouts, backed by independently owned, persistently cached atlas pixels. */
 final class LoadingFont {
     record Glyph(float x, float y, float width, float height, float u, float v, float uw, float vh) { }
     record Layout(Glyph[] glyphs, float left, float top, float width, float height) { }
@@ -68,7 +67,6 @@ final class LoadingFont {
             float y = -plane.top();
             float w = plane.right() - plane.left();
             float h = plane.top() - plane.bottom();
-            // NativeImage rows are top-down; JSON atlas coordinates are bottom-up.
             glyphs.add(new Glyph(x, y, w, h, uv.left() / atlasWidth,
                     1.0F - uv.top() / atlasHeight,
                     (uv.right() - uv.left()) / atlasWidth,
@@ -111,7 +109,6 @@ final class LoadingFont {
                 MemoryUtil.memByteBuffer(image.getPointer(), length).get(rgba);
                 cache.write(key, "rgba-v1", rgba);
             }
-            // Linear RGBA8 is essential: sRGB decoding would corrupt the distance field.
             font.texture = PhazeTextures.dynamic("Phaze loading atlas " + name, image, true, true);
             return font;
         } catch (RuntimeException | IOException | Error exception) {

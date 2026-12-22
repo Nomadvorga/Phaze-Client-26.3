@@ -30,7 +30,6 @@ layout(location = 3) out vec2 texCoord0;
 layout(location = 4) out float chunkVisibility;
 
 void main() {
-    // World Animator: the integer part of ChunkVisibility carries the slide (see ChunkAnimator.packVanillaVisibility).
     float phazeSlideSteps = floor(ChunkVisibility * 0.5);
     float phazeVisibility = ChunkVisibility - phazeSlideSteps * 2.0;
     vec3 pos = Position + (ChunkPosition - CameraBlockPos) + CameraOffset + PhazeChunkAnim.xyz * (phazeSlideSteps / 256.0);

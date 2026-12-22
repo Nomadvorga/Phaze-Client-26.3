@@ -19,7 +19,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.Mth;
 
-/** Edits the vanilla boss-bar renderer instead of replacing its draw path. */
 public final class BossBarHud extends RectHudModule {
     private static final BossBarHud INSTANCE = new BossBarHud();
     public static final Component PREVIEW_NAME = Component.literal("Boss Bar");
@@ -61,7 +60,6 @@ public final class BossBarHud extends RectHudModule {
     private long lastCacheNanos;
 
     private BossBarHud() {
-        // Keep the identifier so existing configs and server rules still apply.
         super("bossbar_tweaker", "Boss Bar", 0.0F, 0.0F, 1.0F);
         settings().clear();
         background.setValue(false);
@@ -76,7 +74,6 @@ public final class BossBarHud extends RectHudModule {
     @Override
     public void setState(boolean state) {
         if (state && !isEnabled() && !isServerLocked()) {
-            // Apply before the state-change callback saves the newly enabled module.
             resetAutomaticPosition();
         }
         super.setState(state);
@@ -215,7 +212,6 @@ public final class BossBarHud extends RectHudModule {
         return (float) ((hue + Math.max(0L, elapsedNanos) / (1_000_000_000.0 * rainbowCycleSeconds(speed))) % 1.0);
     }
 
-    /** Only Exordium calls this; unchanged Custom bars keep its normal cache. */
     public boolean shouldRefreshExordium(long nowNanos) {
         Minecraft client = Minecraft.getInstance();
         boolean enabled = isEnabled();
@@ -284,7 +280,6 @@ public final class BossBarHud extends RectHudModule {
         positionInitialized = false;
     }
 
-    /** Both config formats used the same legacy setting keys. New HUD data wins. */
     public static JsonObject migrateLegacyData(JsonObject source) {
         Minecraft client = Minecraft.getInstance();
         int width = client == null || client.getWindow() == null ? 0 : client.getWindow().getScreenWidth();

@@ -1,6 +1,5 @@
 package vorga.phazeclient.api.system.hud;
 
-/** Preserve the fraction of usable screen space, including right/bottom edge placement. */
 public final class HudPositionMath {
     private HudPositionMath() {}
 

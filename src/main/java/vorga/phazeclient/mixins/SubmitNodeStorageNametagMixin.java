@@ -9,7 +9,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.hud.NametagWorldRenderer;
 
-/** Has vanilla prepare the nametag texts that are drawn after their backdrops. */
 @Mixin(SubmitNodeStorage.class)
 public abstract class SubmitNodeStorageNametagMixin {
     @Inject(method = "drainPhases", at = @At("TAIL"))

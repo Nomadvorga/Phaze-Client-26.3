@@ -8,7 +8,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 
-/** Headless checks of where the badge slot lands in chat, nametag and TAB text. */
 public final class BadgeChecks {
     private static int checks;
 

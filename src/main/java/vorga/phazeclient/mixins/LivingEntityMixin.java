@@ -16,7 +16,6 @@ import vorga.phazeclient.implement.features.modules.other.OldAnimations;
 @Mixin(LivingEntity.class)
 public class LivingEntityMixin {
 
-    // onDamaged is called on the client too when the entity is damaged (status packet path).
     @Inject(method = "handleDamageEvent", at = @At("HEAD"))
     private void phaze$onDamaged(DamageSource source, CallbackInfo ci) {
         LivingEntity self = (LivingEntity) (Object) this;

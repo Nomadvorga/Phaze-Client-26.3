@@ -11,11 +11,6 @@ import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/**
- * Appends the world colour correction of the shader-side targets and the World Animator parameters to vanilla's
- * {@code Globals} block, the one block every vanilla draw has bound. The mod's copy of {@code minecraft:globals.glsl} declares the extra
- * members; sliders reach the shaders the next frame without rebuilding anything.
- */
 @Mixin(GlobalSettingsUniform.class)
 public abstract class GlobalSettingsUniformWorldColorMixin {
 
@@ -53,7 +48,6 @@ public abstract class GlobalSettingsUniformWorldColorMixin {
         ByteBuffer out = phaze$extended;
         out.clear();
         out.put(vanilla.duplicate());
-        // The vec4 members that follow start on a 16-byte boundary.
         out.position(GlobalSettingsUniform.UBO_SIZE);
         WorldColorShaderHelper.putBlock(out);
         ChunkAnimator.getInstance().putGlobals(out);

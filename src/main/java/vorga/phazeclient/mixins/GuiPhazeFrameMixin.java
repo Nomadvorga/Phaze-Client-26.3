@@ -15,11 +15,11 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.gfx.PhazeGui;
 import vorga.phazeclient.implement.features.modules.other.LowHealthWarning;
 
-/** Brackets the frame's GUI extraction, during which mod draws are recorded for the GUI pass. */
 @Mixin(Gui.class)
 public abstract class GuiPhazeFrameMixin {
     @Inject(method = "setScreen", at = @At("HEAD"), require = 1)
@@ -34,14 +34,12 @@ public abstract class GuiPhazeFrameMixin {
     @Final
     private GuiRenderState guiRenderState;
 
-    // After vanilla reset the state: reset() itself opens a stratum.
     @Inject(method = "extractRenderState", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/state/gui/GuiRenderState;reset()V", shift = At.Shift.AFTER))
     private void phaze$beginExtract(CallbackInfo ci) {
         PhazeGui.beginExtract(this.guiRenderState);
     }
 
-    /** Above the whole GUI, after F3, scoreboard, screens, toasts and tooltips. */
     @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;applyCursor(Lcom/mojang/blaze3d/platform/Window;)V"), require = 1)
     private void phaze$renderLowHealthAboveGui(GuiGraphicsExtractor graphics, Window window, Operation<Void> original) {
@@ -56,5 +54,6 @@ public abstract class GuiPhazeFrameMixin {
     @Inject(method = "extractRenderState", at = @At("RETURN"))
     private void phaze$endExtract(CallbackInfo ci) {
         PhazeGui.endExtract(this.guiRenderState);
+        CursorManager.reapply();
     }
 }

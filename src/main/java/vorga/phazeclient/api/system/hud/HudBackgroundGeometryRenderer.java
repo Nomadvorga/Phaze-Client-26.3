@@ -5,7 +5,6 @@ import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.gfx.PhazeMesh;
 import org.joml.Matrix4f;
 
-/** Smooth contour geometry as one colored mesh per background. */
 public final class HudBackgroundGeometryRenderer {
     private HudBackgroundGeometryRenderer() {}
 

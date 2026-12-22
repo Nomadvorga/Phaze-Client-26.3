@@ -10,10 +10,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.chunkanimator.SodiumSectionAnimBuffer;
 
-/**
- * Bind alongside Sodium's section times, after the terrain pipeline has been selected. This also covers
- * passes that don't call vanilla's bindDefaultUniforms and leaves unrelated render passes alone.
- */
 @Mixin(value = DefaultChunkRenderer.class, remap = false)
 public abstract class RenderSystemSectionAnimBufferMixin {
     @Inject(method = "render", at = @At(value = "INVOKE", shift = At.Shift.AFTER,

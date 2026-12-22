@@ -22,33 +22,16 @@ import vorga.phazeclient.implement.features.modules.other.FreeLook;
 import vorga.phazeclient.implement.features.modules.other.NoFluid;
 import vorga.phazeclient.implement.features.modules.other.SmoothCamera;
 
-/**
- * Consolidated {@link Camera} mixin merging FreeLook rotation
- * override, Smooth-F5 distance interpolation, and the NoFluid
- * submersion-type rewrite. All three target {@code Camera} so a
- * single file is the natural fit; each feature lives in its own
- * injector with no shared state.
- */
 @Mixin(Camera.class)
 public abstract class CameraMixin {
     @Shadow private float eyeHeight;
     @Shadow private float eyeHeightOld;
 
-    // SmoothCamera state — VISUAL-ONLY low-pass on Camera.setRotation.
-    // Server-bound rotation packets carry the player's real yaw/pitch,
-    // so anti-cheat sees identical input to a player WITHOUT smoothing.
-    // Bans for "Aim assist" / "Aim-K" are therefore impossible on this
-    // path. Trade-off: the rendered camera lags very slightly behind
-    // the actual hit-detection direction, which the half-life cap (see
-    // SmoothCamera) keeps imperceptible at default settings.
     @org.spongepowered.asm.mixin.Unique private static float phaze$smoothCamYaw = Float.NaN;
     @org.spongepowered.asm.mixin.Unique private static float phaze$smoothCamPitch = Float.NaN;
     @org.spongepowered.asm.mixin.Unique private static long phaze$smoothCamLastNanos = 0L;
     @org.spongepowered.asm.mixin.Unique private static net.minecraft.client.CameraType phaze$smoothCamLastPerspective = null;
 
-    /** SmoothCamera: low-pass filter the camera-side rotation only.
-     *  Mouse input (changeLookDirection) is untouched, so the player's
-     *  real yaw/pitch and the packets sent to the server stay raw. */
     @ModifyArgs(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
     private void phaze$smoothCameraRotation(Args args) {
         SmoothCamera module = SmoothCamera.getInstance();
@@ -59,9 +42,6 @@ public abstract class CameraMixin {
             phaze$smoothCamLastPerspective = null;
             return;
         }
-        // FreeLook overrides the same setRotation call below; if FreeLook
-        // is active, let it produce the camera angles and skip our
-        // smoothing.
         FreeLook freeLook = FreeLook.getInstance();
         if (freeLook != null && freeLook.isEnabled() && freeLook.isActive()) {
             return;
@@ -70,8 +50,6 @@ public abstract class CameraMixin {
         float targetYaw = args.<Float>get(0);
         float targetPitch = args.<Float>get(1);
 
-        // FPS-independent decay: factor = 1 - 0.5^(dt/halfLife).
-        // Slider 0..1 -> halfLife 0..0.15s.
         float smoothness = module.getSmoothness();
         if (smoothness < 0.0F) smoothness = 0.0F;
         if (smoothness > 0.99F) smoothness = 0.99F;
@@ -99,7 +77,6 @@ public abstract class CameraMixin {
 
         net.minecraft.client.CameraType currentPerspective = phaze$currentPerspective();
 
-        // First frame: align without smoothing.
         if (Float.isNaN(phaze$smoothCamYaw) || Float.isNaN(phaze$smoothCamPitch)) {
             phaze$smoothCamYaw = targetYaw;
             phaze$smoothCamPitch = targetPitch;
@@ -107,17 +84,6 @@ public abstract class CameraMixin {
             return;
         }
 
-        // Snap on perspective change (F1 / F3 / F5 / F5-front). Mouse
-        // movement, however fast, is always smoothed; only an explicit
-        // perspective swap bypasses the filter so the camera doesn't
-        // chase a 180° flip across half a second of slide.
-        //
-        // FRONT (third-person inverted) view: vanilla pre-flips the
-        // yaw arg to setRotation by 180°. After the snap on the
-        // initial BACK→FRONT swap, our accumulator is at the new
-        // (flipped) base, and subsequent mouse movement lands as a
-        // small delta against THAT base, so the IIR keeps converging
-        // normally - smoothing in FRONT works the same as in BACK.
         if (currentPerspective != phaze$smoothCamLastPerspective) {
             phaze$smoothCamYaw = targetYaw;
             phaze$smoothCamPitch = targetPitch;
@@ -125,24 +91,9 @@ public abstract class CameraMixin {
             return;
         }
 
-        // wrapDegrees: shortest signed yaw delta so 359 -> 1 reads as
-        // +2 instead of -358. Fast mouse flicks are smoothed normally
-        // through this path.
         float deltaYaw = net.minecraft.util.Mth.wrapDegrees(targetYaw - phaze$smoothCamYaw);
         float deltaPitch = targetPitch - phaze$smoothCamPitch;
 
-        // Pass-through guard for FRONT (third-person inverted) view.
-        // Vanilla's Camera.update calls setRotation TWICE in this mode
-        // within the same frame: once with the player's actual yaw,
-        // and again with yaw+180° / -pitch for the inverted-view
-        // camera. Our IIR sees the second call as a giant 180° delta
-        // and partially smooths it, which leaves the args at a near-
-        // BACK angle - the visible bug "FRONT view doesn't work".
-        // Threshold high enough (>170° / >80°) that ordinary fast
-        // mouse flicks stay below it and continue to be smoothed.
-        // For the inverse-pass call we leave args untouched and skip
-        // the accumulator update so the next BACK-pass call still
-        // sees a sensible reference yaw.
         if (Math.abs(deltaYaw) > 170.0F || Math.abs(deltaPitch) > 80.0F) {
             return;
         }
@@ -165,9 +116,6 @@ public abstract class CameraMixin {
     }
 
 
-    /** FreeLook: forces vanilla's {@code setRotation(yaw, pitch)} call
-     *  inside {@code alignWithEntity} to use the FreeLook module's drift values
-     *  instead of the player's actual look angles. */
     @ModifyArgs(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
     private void phaze$freeLookRotation(Args args) {
         FreeLook freeLook = FreeLook.getInstance();
@@ -178,8 +126,6 @@ public abstract class CameraMixin {
         args.set(1, freeLook.getCameraPitch(1.0f));
     }
 
-    /** Smooth-F5 step 1: tick the interpolator at HEAD so subsequent
-     *  hooks read current state. */
     @Inject(method = "alignWithEntity", at = @At("HEAD"))
     private void phaze$tickSmoothF5(float tickDelta, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
@@ -190,10 +136,6 @@ public abstract class CameraMixin {
         animations.tickSmoothF5(mc.options.getCameraType());
     }
 
-    /** Smooth-F5 step 2: keep the camera detached while the
-     *  interpolator is mid-slide so vanilla still goes through the
-     *  third-person camera path even when the perspective field has
-     *  flipped to {@code FIRST_PERSON}. */
     @ModifyExpressionValue(method = "alignWithEntity",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/CameraType;isFirstPerson()Z"))
     private boolean phaze$forceThirdPersonDuringSlide(boolean firstPerson) {
@@ -204,9 +146,6 @@ public abstract class CameraMixin {
         return firstPerson && !animations.isF5AnimationActive();
     }
 
-    /** Smooth-F5 step 3: substitute the live interpolated distance
-     *  for vanilla's fixed {@code BASE_CAMERA_DISTANCE} (4.0F) when
-     *  it calls {@code clipToSpace}. */
     @ModifyArg(method = "alignWithEntity",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float phaze$smoothCameraDistance(float distance) {
@@ -217,7 +156,6 @@ public abstract class CameraMixin {
         return animations.currentF5Distance();
     }
 
-    /** AspectRatio: the world projection is as wide as the chosen ratio instead of the window's. */
     @ModifyArgs(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setupPerspective(FFFFF)V"))
     private void phaze$overrideAspect(Args args) {
         AspectRatio module = AspectRatio.getInstance();
@@ -227,7 +165,6 @@ public abstract class CameraMixin {
         args.set(3, module.getRatio() * (float) args.get(4));
     }
 
-    /** AspectRatio: chunks and entities are culled against the same, possibly wider, view. */
     @ModifyArg(method = "createProjectionMatrixForCulling",
             at = @At(value = "INVOKE", target = "Lorg/joml/Matrix4f;perspective(FFFFZ)Lorg/joml/Matrix4f;"), index = 1)
     private float phaze$overrideCullingAspect(float aspect) {
@@ -235,10 +172,6 @@ public abstract class CameraMixin {
         return module == null || !module.isEnabled() ? aspect : module.getRatio();
     }
 
-    /** NoFluid: rewrite the {@code getSubmersionType} return value
-     *  to {@code NONE} when the camera is in water/lava and the
-     *  module's per-fluid toggle is on. Powder-snow / bubble-column
-     *  are intentionally untouched. */
     @Inject(method = "getFluidInCamera", at = @At("RETURN"), cancellable = true, require = 0)
     private void phaze$rewriteSubmersionType(CallbackInfoReturnable<FogType> cir) {
         NoFluid mod = NoFluid.getInstance();
@@ -253,13 +186,6 @@ public abstract class CameraMixin {
         }
     }
 
-    /**
-     * 1.7 Sneak: redirect standing eye height inside {@code updateEyeHeight()}.
-     * Instead of modern 1.14+ 0.35m deep plunge (1.27F), 1.7/1.8 had a shallow 0.08m
-     * drop (1.54F). Preserves vanilla's 50% per-tick interpolation so the transition
-     * completes in 2-3 ticks with the authentic snappy, slightly twitchy feel
-     * without teleporting instantaneously in 1 frame.
-     */
     @Redirect(
             method = "tick",
             at = @At(

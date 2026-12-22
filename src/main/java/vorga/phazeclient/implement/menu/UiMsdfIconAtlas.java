@@ -24,23 +24,13 @@ import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
-/**
- * Static UI icon MSDF atlas shared by the main menu and in-game GUI.
- *
- * <p>The atlas itself is generated offline by {@code tools/generate_ui_msdf_icons.py}
- * and loaded here as a regular resource texture. That keeps runtime rendering
- * fast and ensures we actually use real RGB MSDF data instead of a single-channel
- * SDF generated on the client.</p>
- */
 public final class UiMsdfIconAtlas {
     private static final Minecraft MC = Minecraft.getInstance();
     private static final Identifier ATLAS_TEXTURE_ID = Identifier.fromNamespaceAndPath("phaze", "msdf/ui_icons.png");
     private static final Identifier ATLAS_DATA_ID = Identifier.fromNamespaceAndPath("phaze", "msdf/ui_icons.json");
     public static final Identifier BACK_ARROW_ICON_ID = Identifier.withDefaultNamespace("textures/back_arrow.png");
-    /** Visible chevron height in back_arrow.svg as a fraction of its 24-unit box, the PNG's size convention. */
     private static final float BACK_ARROW_INK_HEIGHT = 14.7972F / 24.0F;
     private static final float DEFAULT_DISTANCE_RANGE = 12.0F;
-    /** Keep small, thin MSDF icons crisp; callers may request a tighter ramp, never a softer one. */
     private static final float ICON_SMOOTHNESS = 0.30F;
     private static final float THICKNESS = 0.0F;
     private static final float UV_INSET = 1.0F;
@@ -99,7 +89,6 @@ public final class UiMsdfIconAtlas {
         ensureAtlasLoaded();
     }
 
-    /** The back chevron, as large as the old 24px texture at {@code size} and centred on its visible stroke. */
     public static boolean renderBackArrow(PhazeGraphics context, float centerX, float centerY, float size, int color) {
         IconInk ink = ink(BACK_ARROW_ICON_ID);
         float drawSize = size * BACK_ARROW_INK_HEIGHT / Math.max(0.0001F, ink.height());
@@ -108,7 +97,6 @@ public final class UiMsdfIconAtlas {
                 drawSize, drawSize, color, true);
     }
 
-    /** Scales the icon until its visible shape fills {@code maxInkWidth} x {@code maxInkHeight} and centres that shape on the point. */
     public static boolean renderIconInkFitted(PhazeGraphics context, Identifier icon, float centerX, float centerY,
                                               float maxInkWidth, float maxInkHeight, int color) {
         IconInk ink = ink(icon);
@@ -118,7 +106,6 @@ public final class UiMsdfIconAtlas {
         return renderIconInkScaled(context, icon, centerX, centerY, scale, color);
     }
 
-    /** Draws the icon's quad {@code quadHeight} tall with its visible shape, not its padded cell, centred on the point. */
     public static boolean renderIconInkScaled(PhazeGraphics context, Identifier icon, float centerX, float centerY,
                                               float quadHeight, int color) {
         IconInk ink = ink(icon);
@@ -127,16 +114,6 @@ public final class UiMsdfIconAtlas {
                 quadWidth, quadHeight, color, true);
     }
 
-    /**
-     * Matrix-stack ink fit for in-scene components. Fills {@code maxInkWidth} x
-     * {@code maxInkHeight} with the icon's visible shape (atlas cells carry
-     * padding, so fitting the cell makes small glyphs render smaller than the
-     * box the caller asked for) and centres that shape on the point.
-     *
-     * <p>Writes straight into the shared GUI batch, so it costs exactly one
-     * deferred quad like {@link #renderIcon} - no extra draw calls, no runtime
-     * texture work.</p>
-     */
     public static boolean renderIconInkFitted(PoseStack matrix, Identifier icon, float centerX, float centerY,
                                               float maxInkWidth, float maxInkHeight, int color,
                                               float thickness, float smoothness) {
@@ -329,7 +306,6 @@ public final class UiMsdfIconAtlas {
         return atlasIcon;
     }
 
-    /** Visible shape of an icon as fractions of the quad it is drawn into; the full quad when unknown. */
     public static synchronized IconInk ink(Identifier icon) {
         AtlasIcon atlasIcon = ensureIconReady(icon);
         return atlasIcon == null ? IconInk.FULL : atlasIcon.ink;
@@ -339,7 +315,6 @@ public final class UiMsdfIconAtlas {
         if (ink == null) {
             return IconInk.FULL;
         }
-        // The quad samples the cell inset by UV_INSET texels on each side.
         float left = cell.left + UV_INSET;
         float top = cell.top + UV_INSET;
         float width = Math.max(1.0F, cell.right - cell.left - UV_INSET * 2.0F);
@@ -426,10 +401,8 @@ public final class UiMsdfIconAtlas {
     ) {
         float iconSmoothness = Math.min(smoothness, ICON_SMOOTHNESS);
         AbstractTexture texture = atlasTexture != null ? atlasTexture : MC.getTextureManager().getTexture(ATLAS_TEXTURE_ID);
-        // Linear without mipmaps, whatever the atlas's .mcmeta asks for.
         GpuSampler sampler = linearSampler(texture);
 
-        // Outside a batching scope the icon is a batch of its own: the batch's MSDF branch is the icon shader.
         boolean deferred = MsdfBatch.canDefer();
         if (!deferred) {
             BatchedRectangle.flushIfBatching();

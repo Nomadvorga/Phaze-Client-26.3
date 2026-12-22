@@ -10,13 +10,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.gfx.PhazeGui;
 
-/** Mod draws recorded so far are placed below whatever vanilla adds next. */
 @Mixin(GuiRenderState.class)
 public abstract class GuiRenderStatePhazeMixin {
     @Shadow
     private GuiRenderState.Node current;
 
-    /** Root and topmost node of the newest stratum. */
     @Unique
     private GuiRenderState.Node phaze$root;
     @Unique
@@ -39,11 +37,6 @@ public abstract class GuiRenderStatePhazeMixin {
         if (this.current.parent == this.phaze$top) this.phaze$top = this.current;
     }
 
-    /**
-     * Vanilla finds the topmost node by walking up from the stratum's root for every element. Each run of
-     * mod draws adds a layer, so with the mod that walk grows with the number of elements already added;
-     * starting it at the remembered top leaves it nothing to walk.
-     */
     @ModifyExpressionValue(method = "navigateToAboveHighestElementWithIntersectingBounds",
             at = @At(value = "INVOKE", target = "Ljava/util/List;getLast()Ljava/lang/Object;"))
     private Object phaze$startAtTop(Object root) {

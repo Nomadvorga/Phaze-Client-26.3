@@ -17,7 +17,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
-/** One bounded queue and one disk owner per diagnostic session. */
 final class FullLogWriter implements AutoCloseable {
     private static final Pattern MANAGED_NAME = Pattern.compile("full-summary-\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}-\\d{3}-[a-z0-9]+-\\d+\\.log");
     private record Entry(String text, boolean flush) {}
@@ -79,7 +78,6 @@ final class FullLogWriter implements AutoCloseable {
         if (!isHealthy()) return;
         Entry entry = new Entry(text, important);
         if (!queue.offer(entry)) {
-            // Preserve errors in preference to repetitive render/tick traces.
             if (important) {
                 for (Entry queued : queue) {
                     if (!queued.flush() && queue.remove(queued)) {
@@ -151,7 +149,6 @@ final class FullLogWriter implements AutoCloseable {
 
     private void checkpointDictionary() throws IOException {
         updateDictionary();
-        // Preserve ID decoding after a hard process termination, not only a graceful close.
         if (checkpointText != dictionaryText) appendDictionary();
     }
 
@@ -175,8 +172,6 @@ final class FullLogWriter implements AutoCloseable {
         Path path = directory.resolve(sessionName + String.format(java.util.Locale.ROOT, "-%03d.log", part));
         output = new BufferedOutputStream(Files.newOutputStream(path, StandardOpenOption.CREATE_NEW,
                 StandardOpenOption.WRITE), 64 * 1024);
-        // Only this new, explicitly managed format participates in retention.
-        // Existing full-* logs from the verbose logger are never deleted here.
         if (maxParts != Integer.MAX_VALUE) {
             try (var files = Files.list(directory)) {
                 var managed = files.filter(file -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
@@ -214,11 +209,9 @@ final class FullLogWriter implements AutoCloseable {
         }
     }
 
-    /** Stop accepting records and wake an idle writer; disk draining stays on its owner thread. */
     synchronized void requestClose() {
         if (!accepting) return;
         accepting = false;
-        // If the queue is full the worker already has work, so no wakeup is necessary.
         queue.offer(WAKEUP);
     }
 

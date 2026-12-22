@@ -2,7 +2,6 @@ package vorga.phazeclient.base.util.shader;
 
 import java.util.regex.Pattern;
 
-/** Patches the GL terrain programs Iris builds for a shader pack; the parameters are loose uniforms there. */
 public final class IrisWorldColorShaderPatcher {
     private static final String VERTEX_MARKER = "v_PhazeWorldColorFluid";
     private static final String FRAGMENT_MARKER = "phazeApplyWorldColorCorrection";

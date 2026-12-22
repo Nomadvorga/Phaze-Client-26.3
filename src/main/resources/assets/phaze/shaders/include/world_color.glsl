@@ -11,7 +11,6 @@ vec3 phazeBrightness(vec3 value, float brightness) {
     return value;
 }
 
-// tint = rgb multipliers; params = (saturation, brightness, active, unused)
 vec4 phazeApply(vec4 color, vec4 tint, vec4 params) {
     if (params.z < 0.5) {
         return color;
@@ -25,7 +24,6 @@ vec4 phazeApply(vec4 color, vec4 tint, vec4 params) {
     return vec4(max(rgb, vec3(0.0)), color.a);
 }
 
-// The same correction as the CPU applies to a vertex colour, clamps included.
 vec4 phazeApplyVertexColor(vec4 color, vec4 tint, vec4 params) {
     if (params.z < 0.5) {
         return color;

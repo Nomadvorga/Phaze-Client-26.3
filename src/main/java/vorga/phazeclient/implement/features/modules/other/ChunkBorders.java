@@ -21,31 +21,28 @@ import java.util.List;
 public class ChunkBorders extends Module {
     private static final ChunkBorders INSTANCE = new ChunkBorders();
 
-    // 1. Grid Category (matches media_1791988561884_3f54c295.png)
     public final ValueSetting gridSize = new ValueSetting("Grid Size", "Size of grid cells in blocks (1x1 to 5x5)")
             .range(1.0f, 5.0f).step(1.0f).setValue(1.0f);
     public final ValueSetting gridThickness = new ValueSetting("Line Thickness", "Thickness of chunk grid lines")
             .range(1.0f, 5.0f).step(1.0f).setValue(1.0f);
     public final ColorSetting gridColor = new ColorSetting("Grid Color", "Color of the chunk grid lines")
-            .value(0xFFFFFF00); // Vanilla default yellow (#ffffff00)
+            .value(0xFFFFFF00);
 
     public final SectionSetting gridGroup = new SectionSetting("Grid");
     public final BooleanSetting gridEnabled = new BooleanSetting("Grid", "Enable chunk grid lines").setValue(true);
 
-    // 2. Inner Corners Category (matches media_1791988671896_21c52917.png)
     public final ValueSetting innerThickness = new ValueSetting("Line Thickness", "Thickness of inner chunk corner lines")
             .range(1.0f, 5.0f).step(1.0f).setValue(1.0f);
     public final ColorSetting innerColor = new ColorSetting("Inner Chunk Corner Color", "Color of inner chunk corners and sub-chunk frames")
-            .value(0xFF0000FF); // Blue (#ff0000ff)
+            .value(0xFF0000FF);
 
     public final SectionSetting innerCornersGroup = new SectionSetting("Inner Corners");
     public final BooleanSetting innerEnabled = new BooleanSetting("Inner Corners", "Enable inner chunk corners").setValue(true);
 
-    // 3. Outer Corners Category (matches media_1791988743968_84b415d0.png)
     public final ValueSetting outerThickness = new ValueSetting("Line Thickness", "Thickness of outer chunk corner lines")
             .range(1.0f, 5.0f).step(1.0f).setValue(5.0f);
     public final ColorSetting outerColor = new ColorSetting("Outer Chunk Corner Color", "Color of outer neighboring chunk corners")
-            .value(0xFFFF0000); // Red (#ffff0000)
+            .value(0xFFFF0000);
 
     public final SectionSetting outerCornersGroup = new SectionSetting("Outer Corners");
     public final BooleanSetting outerEnabled = new BooleanSetting("Outer Corners", "Enable outer chunk corners").setValue(true);
@@ -97,7 +94,6 @@ public class ChunkBorders extends Module {
             int minBlockX = chunkPos.getMinBlockX();
             int minBlockZ = chunkPos.getMinBlockZ();
 
-            // The lines only change with the chunk or a setting; the gizmos have to be emitted every frame.
             long[] key = keyScratch;
             key[0] = minBlockX;
             key[1] = minBlockZ;
@@ -126,13 +122,11 @@ public class ChunkBorders extends Module {
                 Gizmos.line(lineEnds.get(i * 2), lineEnds.get(i * 2 + 1), lineColors.getInt(i), lineWidths.getFloat(i));
             }
         } catch (Throwable ignored) {
-            // Failsafe: rendering chunk borders must never crash the game client
         }
     }
 
     private void buildLines(int minBlockX, int minBlockZ, int bottomY, int topY) {
 
-        // 1. Outer Corners (red vertical lines at 3x3 chunk boundaries around the player)
         if (outerEnabled.isValue()) {
             float thick = outerThickness.getValue();
             int col = opaque(outerColor.getColor());
@@ -147,51 +141,43 @@ public class ChunkBorders extends Module {
             }
         }
 
-        // 2. Grid (yellow vertical lines along X and Z boundaries + horizontal rings at each block level)
         if (gridEnabled.isValue()) {
             float thick = gridThickness.getValue();
             int col = opaque(gridColor.getColor());
 
             int step = Math.max(1, (int) gridSize.getValue());
 
-            // Vertical lines along X (at Z = 0 and Z = 16)
             for (int x = step; x < 16; x += step) {
                 line(minBlockX + x, bottomY, minBlockZ, minBlockX + x, topY, minBlockZ, col, thick);
                 line(minBlockX + x, bottomY, minBlockZ + 16, minBlockX + x, topY, minBlockZ + 16, col, thick);
             }
 
-            // Vertical lines along Z (at X = 0 and X = 16)
             for (int z = step; z < 16; z += step) {
                 line(minBlockX, bottomY, minBlockZ + z, minBlockX, topY, minBlockZ + z, col, thick);
                 line(minBlockX + 16, bottomY, minBlockZ + z, minBlockX + 16, topY, minBlockZ + z, col, thick);
             }
 
-            // Horizontal perimeter rings
             for (int y = bottomY; y <= topY; y += step) {
                 ring(minBlockX, y, minBlockZ, col, thick);
             }
         }
 
-        // 3. Inner Corners (blue corners of current chunk + 16x16 sub-chunk horizontal frames)
         if (innerEnabled.isValue()) {
             float thick = innerThickness.getValue();
             int col = opaque(innerColor.getColor());
 
-            // 4 corners of current chunk
             for (int x = 0; x <= 16; x += 16) {
                 for (int z = 0; z <= 16; z += 16) {
                     line(minBlockX + x, bottomY, minBlockZ + z, minBlockX + x, topY, minBlockZ + z, col, thick);
                 }
             }
 
-            // 16-block sub-chunk horizontal frames
             for (int y = bottomY; y <= topY; y += 16) {
                 ring(minBlockX, y, minBlockZ, col, thick);
             }
         }
     }
 
-    // Gizmo lines blend when alpha is below 255; the borders have always been drawn opaque.
     private static int opaque(int color) {
         return color | 0xFF000000;
     }

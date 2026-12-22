@@ -20,7 +20,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
-/** Edits the vanilla player list in place: visibility, colours, names and ping. */
 public final class TabEditor extends Module {
     private static final TabEditor INSTANCE = new TabEditor();
     private static final int VANILLA_PANEL_COLOR = 0x80000000;
@@ -28,7 +27,6 @@ public final class TabEditor extends Module {
     private static final int PING_ROW_ALPHA = 0x40;
     private static final int PING_HIDE_ABOVE = 500;
 
-    // Half-width settings pair up left/right in declaration order.
     public final SectionSetting generalSection = new SectionSetting("General");
     public final BooleanSetting toggleTab = new BooleanSetting("Toggle Tab", "Tab opens and closes the list instead of holding it").setValue(false);
     public final BooleanSetting disableHeader = new BooleanSetting("Disable Header", "Hide the server's tab header").setValue(false);
@@ -73,7 +71,6 @@ public final class TabEditor extends Module {
     }
 
     private TabEditor() {
-        // Keep the identifier so existing configs and server rules still apply.
         super("tab_hud", "Tab Editor", ModuleCategory.HUD);
         for (var setting : List.of(headerColor, footerColor, backgroundColor, usePingColorForRow, rowColor,
                 lowPingColor, mediumPingColor, highPingColor, extremePingColor)) {
@@ -106,10 +103,6 @@ public final class TabEditor extends Module {
         return 21.0F;
     }
 
-    /**
-     * Once per frame, before anything asks whether the list is open. Toggle mode counts
-     * key presses rather than sampling the key, so a tap shorter than a frame still counts.
-     */
     public void pollToggle(Minecraft client) {
         if (!isEnabled() || !toggleTab.isValue() || client == null || client.options == null || client.player == null) {
             toggledOpen = false;
@@ -121,7 +114,6 @@ public final class TabEditor extends Module {
         while (key.consumeClick()) {
             presses++;
         }
-        // Presses counted before toggle mode was on are stale: the vanilla list never reads them.
         if (!toggleArmed) {
             toggleArmed = true;
             return;
@@ -131,7 +123,6 @@ public final class TabEditor extends Module {
         }
     }
 
-    /** Whether the player wants the list shown: the held key, or the toggled state. */
     public static boolean isListKeyDown(Minecraft client) {
         TabEditor editor = INSTANCE;
         if (editor.isEnabled() && editor.toggleTab.isValue()) {
@@ -177,7 +168,6 @@ public final class TabEditor extends Module {
         return rowColor.getColor();
     }
 
-    /** Space the vanilla layout reserves for the ping, sized for a three-digit number. */
     public int pingSlotWidth(int vanilla, Font renderer) {
         if (!isEnabled()) {
             return vanilla;
@@ -207,7 +197,6 @@ public final class TabEditor extends Module {
         return !isEnabled() || nameShadow.isValue();
     }
 
-    /** Recolours just the player's own nickname, leaving server prefixes and suffixes as sent. */
     public Component styleOwnName(PlayerInfo entry, Component name) {
         Minecraft client = Minecraft.getInstance();
         if (!isEnabled() || !highlightOwnName.isValue() || name == null || client == null || client.player == null) {
@@ -249,11 +238,6 @@ public final class TabEditor extends Module {
         return out;
     }
 
-    /**
-     * Puts the player's row first. Vanilla keeps only the first 80 sorted rows, so on big
-     * servers the player is often not among them, and layout plugins replace the real
-     * entry with fake ones that only carry the name: both are looked for here.
-     */
     public List<PlayerInfo> moveSelfFirst(List<PlayerInfo> shown, Collection<PlayerInfo> listed) {
         if (!isEnabled() || !moveSelfToTop.isValue() || shown == null) {
             return shown;

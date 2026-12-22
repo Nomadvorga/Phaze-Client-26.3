@@ -59,7 +59,6 @@ public class LowHealthWarning extends Module {
         return INSTANCE;
     }
 
-    /** Upgrade the old opacity slider on config read; never mutate the source config. */
     public static JsonObject migrateLegacySettings(JsonObject settings) {
         if (!settings.has("Intensity")) return settings;
         JsonObject migrated = settings.deepCopy();
@@ -71,7 +70,6 @@ public class LowHealthWarning extends Module {
             int alpha = Math.round((oldColor >>> 24) * Mth.clamp(intensity, 0.0F, 1.0F));
             migrated.addProperty("Color", (alpha << 24) | (oldColor & 0x00FFFFFF));
         } catch (RuntimeException ignored) {
-            // A corrupt legacy value must not discard valid settings in this module.
         }
         return migrated;
     }
@@ -119,7 +117,6 @@ public class LowHealthWarning extends Module {
             return false;
         }
 
-        // Calculate critical factor: closer to 0 HP = faster pulse and deeper red
         float hpRatio = Mth.clamp(hp / threshold.getValue(), 0.0f, 1.0f);
         float speedMultiplier = 1.0f + (1.0f - hpRatio) * 0.8f;
 
@@ -130,15 +127,11 @@ public class LowHealthWarning extends Module {
         int argb = color.getColor();
         drawVignette(context, argb, baseAlpha);
 
-        // Heartbeat sound timing - strictly prevent layering and stop when above threshold
         if (heartbeatSound.isValue()) {
             boolean isPlaying = currentHeartbeatInstance != null && client.getSoundManager().isActive(currentHeartbeatInstance);
             long now = System.currentTimeMillis();
             long intervalMs = (long) (1100 - (1.0f - hpRatio) * 550);
             float requestedVolume = (soundVolume.getValue() / 100.0f) * (0.6f + (1.0f - hpRatio) * 0.4f);
-            // PositionedSoundInstance is immutable. Restart the currently
-            // audible pulse immediately when the slider changes instead of
-            // waiting for the old sound buffer to finish.
             if (currentHeartbeatInstance != null
                     && Math.abs(requestedVolume - activeHeartbeatVolume) > 0.001f) {
                 stopHeartbeat();
@@ -146,8 +139,6 @@ public class LowHealthWarning extends Module {
                 isPlaying = false;
             }
             if (!isPlaying && (now - lastHeartbeatTime >= intervalMs)) {
-                // Explicitly stop a completed instance before replacing it;
-                // this also prevents overlapping sounds on resource reloads.
                 stopHeartbeat();
                 lastHeartbeatTime = now;
                 float vol = requestedVolume;
@@ -162,7 +153,6 @@ public class LowHealthWarning extends Module {
         return (argb >>> 24) > 0;
     }
 
-    /** One complete mask stretched over the viewport, never repeated in screen-sized UVs. */
     static void drawVignette(PhazeGraphics context, int argb, float opacity) {
         int alpha = Math.round(Mth.clamp(opacity, 0.0f, 1.0f) * (argb >>> 24));
         if (alpha == 0) return;

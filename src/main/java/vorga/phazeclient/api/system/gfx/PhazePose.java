@@ -10,17 +10,8 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionfc;
 
-/**
- * The mod's GUI pose: a full {@link PoseStack}, so z and 3D rotations keep working for the mod's
- * own draws, whose 2D part is mirrored into the vanilla GUI pose after every change. Vanilla
- * elements submitted by mod code therefore see the mod's transforms.
- *
- * <p>Only the top of the vanilla stack is written, never pushed, so the mod's nesting depth is not
- * limited by the vanilla stack size.</p>
- */
 final class PhazePose extends PoseStack {
     private final Matrix3x2fStack vanilla;
-    /** What this pose last wrote into {@link #vanilla}; a difference means vanilla code moved it. */
     private final Matrix3x2f synced = new Matrix3x2f();
 
     PhazePose(Matrix3x2fStack vanilla) {
@@ -28,7 +19,6 @@ final class PhazePose extends PoseStack {
         adoptVanilla();
     }
 
-    /** Takes over the vanilla pose if vanilla code changed it since the last sync. */
     void adopt() {
         if (vanilla.m00() != synced.m00() || vanilla.m01() != synced.m01() || vanilla.m10() != synced.m10()
                 || vanilla.m11() != synced.m11() || vanilla.m20() != synced.m20() || vanilla.m21() != synced.m21()) {
@@ -45,7 +35,6 @@ final class PhazePose extends PoseStack {
         synced.set(vanilla);
     }
 
-    /** Writes the 2D part of the current matrix into the vanilla pose. */
     void sync() {
         Matrix4f top = last().pose();
         vanilla.set(top.m00(), top.m01(), top.m10(), top.m11(), top.m30(), top.m31());

@@ -15,8 +15,6 @@ import vorga.phazeclient.implement.features.modules.other.PackPreviewRenderer;
 
 @Mixin(TransferableSelectionList.PackEntry.class)
 public abstract class ResourcePackEntryPreviewMixin {
-    // Vanilla draws the icon and its controls first, then the name/description.
-    // Replace only that final text section, preserving all pack actions.
     @Inject(method = "extractContent", at = @At(value = "FIELD", opcode = Opcodes.GETFIELD, ordinal = 0,
             target = "Lnet/minecraft/client/gui/screens/packs/TransferableSelectionList$PackEntry;nameWidget:Lnet/minecraft/client/gui/components/StringWidget;"),
             cancellable = true, require = 1)

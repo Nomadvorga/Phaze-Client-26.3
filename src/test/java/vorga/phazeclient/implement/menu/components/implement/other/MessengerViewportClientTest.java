@@ -18,9 +18,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 
-/** Pixel regression for the messenger's batched list, using only offline fixtures. */
 public final class MessengerViewportClientTest implements FabricClientGameTest {
-    // Both fractional menu scales map these edges exactly onto GUI coordinates.
     private static final int LEFT = 16, TOP = 32, WIDTH = 144, BOTTOM = 80;
     private static final Method DRAW_TEXT = method("drawText", PhazeGraphics.class, String.class,
             float.class, float.class, float.class, int.class, boolean.class);
@@ -134,7 +132,6 @@ public final class MessengerViewportClientTest implements FabricClientGameTest {
         }
     }
 
-    // A black backing makes the composited RGB channels measure coverage even in opaque screenshots.
     private static boolean visible(int pixel) {
         return (pixel & 255) > 2 || (pixel >> 8 & 255) > 2 || (pixel >> 16 & 255) > 2;
     }
@@ -199,7 +196,6 @@ public final class MessengerViewportClientTest implements FabricClientGameTest {
         },
         AVATAR {
             @Override void draw(MessengerViewComponent view, PhazeGraphics context, float edge) {
-                // Bundled Steve atlas cell: no account lookup or network request.
                 invoke(HEAD, view, context, 0, LEFT + 8.0F, edge - 12.0F, 24.0F);
             }
         },
@@ -214,7 +210,6 @@ public final class MessengerViewportClientTest implements FabricClientGameTest {
         abstract void draw(MessengerViewComponent view, PhazeGraphics context, float edge);
     }
 
-    /** Never start this service: no session, polling, sends or reads of the live singleton's data. */
     private static MessengerService offlineService() {
         try {
             var constructor = MessengerService.class.getDeclaredConstructor();

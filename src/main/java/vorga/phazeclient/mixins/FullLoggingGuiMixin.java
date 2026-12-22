@@ -6,7 +6,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.api.system.logging.FullLogGui;
 
-/** Phaze-owned components only: no Screen/Widget/vanilla button targets. */
 @Mixin(targets = {
         "vorga.phazeclient.implement.menu.components.AbstractComponent",
         "vorga.phazeclient.implement.menu.components.implement.category.CategoryComponent",

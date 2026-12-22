@@ -15,7 +15,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Offline guards against deferred shader selection followed by ambient GL texture mutations. */
 public final class TextureFilteringChecks {
     private static final String MENU = "vorga/phazeclient/implement/menu/";
     private static int checks;
@@ -66,7 +65,6 @@ public final class TextureFilteringChecks {
         configActionButtonsUseIntendedThickness();
         settingCardOutlineUsesSharedThickness();
         roundedOutlineCoverage();
-        // Preserve Image's raster fallback quality even if the MSDF icon atlas is unavailable.
         try (var files = Files.list(Path.of("src/main/resources/assets/phaze/textures/modules"))) {
             for (Path png : files.filter(file -> file.toString().endsWith(".png")).toList()) {
                 linear("assets/phaze/textures/modules/" + png.getFileName());
@@ -77,7 +75,6 @@ public final class TextureFilteringChecks {
         System.out.println("Texture filtering checks passed: " + checks + " (no GL context)");
     }
 
-    /** The icon-only edge ramp must be bounded identically in both draw paths. */
     private static void msdfIconSmoothing() throws Exception {
         String atlas = Files.readString(Path.of("src/main/java/vorga/phazeclient/implement/menu/UiMsdfIconAtlas.java"));
         check(atlas.contains("private static final float ICON_SMOOTHNESS = 0.30F;"),
@@ -90,7 +87,6 @@ public final class TextureFilteringChecks {
                 "immediate icon draws receive the same bounded edge ramp");
     }
 
-    /** Keep the vanilla close/delete cross addressable through the shared MSDF icon atlas. */
     private static void msdfVanillaCross() throws Exception {
         try (InputStream metadata = TextureFilteringChecks.class.getClassLoader()
                 .getResourceAsStream("assets/phaze/msdf/ui_icons.json")) {
@@ -119,7 +115,6 @@ public final class TextureFilteringChecks {
         }
     }
 
-    /** The sidebar delete X must keep its quad/tint but have no raster rendering branch. */
     private static void configCrossUsesMsdf() throws Exception {
         ClassNode background = read(MENU + "components/implement/other/BackgroundComponent");
         MethodNode method = background.methods.stream()
@@ -143,7 +138,6 @@ public final class TextureFilteringChecks {
                 "config delete X preserves its original position, quad size and hover tint");
     }
 
-    /** Both eager fallback and the shared batched shader use the same analytic stroke band. */
     private static void roundedOutlineCoverage() throws Exception {
         String eager = Files.readString(Path.of("src/main/resources/assets/phaze/shaders/core/round.fsh"));
         String batched = Files.readString(Path.of("src/main/resources/assets/phaze/shaders/core/gui_batched.fsh"));
@@ -177,7 +171,6 @@ public final class TextureFilteringChecks {
                 "setting-card renderer passes the shared outline value to the SDF shader");
     }
 
-    /** Config action plates retain their intended outline independently of catalog styling. */
     private static void configActionButtonsUseIntendedThickness() throws Exception {
         String configs = Files.readString(Path.of(
                 "src/main/java/vorga/phazeclient/implement/menu/components/implement/other/ConfigsViewComponent.java"));

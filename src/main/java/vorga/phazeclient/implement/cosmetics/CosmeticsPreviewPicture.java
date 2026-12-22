@@ -26,15 +26,6 @@ import org.joml.Quaternionfc;
 import org.jspecify.annotations.Nullable;
 import vorga.phazeclient.mixins.PictureInPictureRendererAccessor;
 
-/**
- * The player wearing the previewed cosmetic, as a GUI picture. The player's render state is only extracted
- * for the frames that redraw the picture.
- *
- * @param feetX the feet from the picture's horizontal centre, in blocks
- * @param feetY the feet from the picture's bottom edge, in blocks
- * @param scale GUI pixels per block
- * @param alpha fades the finished picture, not the entity
- */
 public record CosmeticsPreviewPicture(
         LocalPlayer player,
         String selection,
@@ -56,8 +47,6 @@ public record CosmeticsPreviewPicture(
 ) implements PictureInPictureRenderState {
 
     public static final class Renderer extends PictureInPictureRenderer<CosmeticsPreviewPicture> {
-        // The player plus an imported cosmetic is the most expensive thing in the menu: an unchanged
-        // picture is redrawn at this rate at most and shown again in between.
         private static final long REFRESH_NS = 1_000_000_000L / 60L;
 
         private final EntityRenderDispatcher dispatcher;
@@ -128,7 +117,6 @@ public record CosmeticsPreviewPicture(
 
         @Override
         protected void blitTexture(CosmeticsPreviewPicture picture, GuiRenderState guiRenderState) {
-            // The picture is premultiplied, so fading it scales all four channels.
             int fade = Mth.clamp(Math.round(picture.alpha() * 255.0F), 0, 255);
             guiRenderState.addBlitToCurrentLayer(new BlitRenderState(
                     RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,

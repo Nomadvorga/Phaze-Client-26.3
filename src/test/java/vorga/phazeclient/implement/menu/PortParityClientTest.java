@@ -14,7 +14,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
-/** Measures presented frames, including GUI extraction and window presentation. */
 public final class PortParityClientTest implements FabricClientGameTest {
     private static void collect(List<String> rows, String parent, List<Setting> settings) {
         int index = 0;

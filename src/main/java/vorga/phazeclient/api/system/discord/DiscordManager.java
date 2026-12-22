@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-/** Rich Presence over Discord's local IPC pipe; no native RPC library. */
 public class DiscordManager {
     private final DiscordDaemonThread discordDaemonThread = new DiscordDaemonThread();
     private final Object refreshLock = new Object();
@@ -25,7 +24,6 @@ public class DiscordManager {
     private volatile long worldJoinTimestamp = startTimestamp;
     private boolean refreshRequested;
     private boolean privacyRefreshRequested;
-    // Accessed only on the client thread; GUI frames must not resample Minecraft state.
     private DiscordPresenceRenderer.Context context;
     private DiscordPresenceRenderer.Privacy contextPrivacy;
     private long contextSampleNanos;
@@ -53,7 +51,6 @@ public class DiscordManager {
         discordDaemonThread.start();
     }
 
-    /** Does not wait for a blocked pipe or disk operation on the client thread. */
     public void stopRPC() {
         running = false;
         discordDaemonThread.interrupt();
@@ -68,7 +65,6 @@ public class DiscordManager {
         }
     }
 
-    /** Privacy restrictions must not wait behind the ordinary update cooldown. */
     public void requestPrivacyRefresh() {
         synchronized (refreshLock) {
             privacyRefreshRequested = true;
@@ -83,7 +79,6 @@ public class DiscordManager {
         info = new DiscordInfo(user.username(), avatar, user.id());
     }
 
-    /** Minecraft state and settings are read only on Minecraft's client thread. */
     private DiscordRichPresence createPresence() {
         DiscordRpc rpc = DiscordRpc.getInstance();
         if (rpc == null || !rpc.isEnabled()) return null;
@@ -127,7 +122,6 @@ public class DiscordManager {
         return preview;
     }
 
-    /** Safe to call before Discord connects or while the module is disabled. */
     public String getPreviewDetails() { return getPreview().details(); }
     public String getPreviewState() { return getPreview().state(); }
 
@@ -237,7 +231,6 @@ public class DiscordManager {
                                 try {
                                     DiscordRichPresence presence = snapshot.get(5, TimeUnit.SECONDS);
                                     synchronized (refreshLock) {
-                                        // A newer setting arrived while this client-thread snapshot was being read.
                                         if (refreshRequested) continue;
                                     }
                                     String payload = presence == null ? null : presence.toJson().toString();
@@ -246,8 +239,6 @@ public class DiscordManager {
                                         ipc.setActivity(presence);
                                         publishPolicy.published(payload, System.nanoTime());
                                     } else if (delayNanos > 0) {
-                                        // Rebuild on expiry instead of sending this possibly superseded text.
-                                        // New settings may wake this wait early; the publish deadline stays fixed.
                                         waitNanos = Math.min(waitNanos, delayNanos);
                                     }
                                 } finally {

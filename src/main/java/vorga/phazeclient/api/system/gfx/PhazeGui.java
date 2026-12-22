@@ -12,14 +12,6 @@ import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Keeps mod draws in submission order inside the deferred vanilla GUI.
- *
- * <p>While the GUI is extracted, mod draws are recorded. Whenever vanilla adds something to the
- * {@link GuiRenderState}, the draws recorded since the last such point become one
- * {@link PhazeSegmentState} placed before it. The segment covers the whole screen, so vanilla
- * layers everything submitted earlier below it and everything submitted later above it.</p>
- */
 public final class PhazeGui {
     private static final List<PhazeCommand> pending = new ArrayList<>();
     private static @Nullable GuiRenderState extracting;
@@ -30,7 +22,6 @@ public final class PhazeGui {
     private PhazeGui() {
     }
 
-    /** Start of the frame's GUI extraction into {@code state}. */
     public static void beginExtract(GuiRenderState state) {
         PhazeGfx.beginFrame();
         GuiBatch.beginFrame();
@@ -52,7 +43,6 @@ public final class PhazeGui {
         }
     }
 
-    /** True while mod draws are recorded for the vanilla GUI pass instead of being drawn at once. */
     public static boolean isExtracting() {
         return extracting != null;
     }
@@ -61,7 +51,6 @@ public final class PhazeGui {
         return extracting != null && extracting == state && !closing && PhazeGfx.recordingInto(pending);
     }
 
-    /** Called before vanilla adds to {@code state}: what the mod drew so far has to land below it. */
     public static void closeSegment(GuiRenderState state) {
         if (closing || extracting != state) return;
         closing = true;
@@ -74,7 +63,6 @@ public final class PhazeGui {
         }
     }
 
-    /** Places {@code commands}, if there are any, as one segment above everything in {@code state}. */
     static void flush(GuiRenderState state, List<PhazeCommand> commands) {
         if (commands.isEmpty()) return;
         List<PhazeCommand> copy = List.copyOf(commands);
@@ -82,7 +70,6 @@ public final class PhazeGui {
         state.addGuiElement(new PhazeSegmentState(copy, screen()));
     }
 
-    /** Flushes the GUI's own recording; false when {@code recording} is some other list. */
     static boolean flushPending(GuiRenderState state, @Nullable List<PhazeCommand> recording) {
         if (recording != pending) return false;
         flush(state, pending);
@@ -93,10 +80,8 @@ public final class PhazeGui {
         state.addGuiElement(new PhazeCaptureMarker(capture, begin, screen()));
     }
 
-    /** Closes a capture that was placed in the GUI state: its remaining draws, then the end marker. */
     static void endCapture(PhazeOffscreen.Embedded capture, List<PhazeCommand> rest) {
         GuiRenderState state = extracting;
-        // Without the end marker the capture runs to the end of the GUI.
         if (state == null) return;
         boolean outer = closing;
         closing = true;
@@ -119,7 +104,6 @@ public final class PhazeGui {
         return rectangle;
     }
 
-    /** Replays one segment between two vanilla draw ranges; no render pass is open here. */
     public static void replay(PhazeSegmentState segment, RenderTarget target, GpuBufferSlice dynamicTransforms,
                               @Nullable GpuBufferSlice projection) {
         PhazeGfx.run(segment.commands(), new PhazeTarget(target.getColorTextureView(), target.getDepthTextureView(), dynamicTransforms, projection));

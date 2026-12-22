@@ -5,7 +5,6 @@ import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Random;
 
-/** Offline planning/cache proofs. Pixel equivalence is additionally checked with a real GL context. */
 public final class HudBlurOptimizationChecks {
     private static int checks;
 

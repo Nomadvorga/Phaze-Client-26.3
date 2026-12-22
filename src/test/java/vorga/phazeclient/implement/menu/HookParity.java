@@ -21,7 +21,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Run with runGuiBench -PportParity -PprobeHooks=vanilla|sodium|irisOff|iris. */
 public final class HookParity {
     public static java.util.function.Consumer<net.minecraft.client.renderer.culling.Frustum> aspectProbe;
     private static void checkAspect(net.minecraft.client.Minecraft mc) {
@@ -42,7 +41,6 @@ public final class HookParity {
             for (float ratio : new float[]{0, 0.5f, 4f, 0}) {
                 if (ratio > 0) aspect.factor.setValue(ratio);
                 aspect.setStateSilent(ratio > 0);
-                // LevelRenderer updates the graph later in the same frame. Compare during extraction.
                 aspectProbe = frustum -> {
                     var expected = new ArrayList<net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection>();
                     graph.addSectionsInFrustum(frustum, expected, new ArrayList<>());
@@ -252,7 +250,6 @@ public final class HookParity {
                     mc.player.setItemInHand(off, ms == 100 || ms == -1 ? new ItemStack(Items.EXPERIENCE_BOTTLE) : ItemStack.EMPTY);
                     int interval = switch (ms) { case 50 -> 1; case 60, 100 -> 2; case 150 -> 3; default -> 4; };
                     cooldown.setInt(mc, 0);
-                    // Replay vanilla's tick decrement and actual held-use handler without waiting on a clock.
                     for (int tick = 0; tick < 12; tick++) {
                         cooldown.setInt(mc, Math.max(0, cooldown.getInt(mc) - 1));
                         handle.invoke(mc);

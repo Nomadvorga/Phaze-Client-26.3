@@ -24,7 +24,6 @@ import net.minecraft.world.level.block.Blocks;
 import java.util.List;
 import java.util.Queue;
 
-/** Invoke synchronously between frames with a loaded client world. */
 public final class RenderTweaksSkinsClientTest {
     private RenderTweaksSkinsClientTest() {}
 

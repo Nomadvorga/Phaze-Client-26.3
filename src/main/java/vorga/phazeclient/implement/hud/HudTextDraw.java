@@ -12,7 +12,6 @@ import static vorga.phazeclient.implement.hud.HudInfoText.*;
 import static vorga.phazeclient.implement.hud.HudPaint.*;
 import static vorga.phazeclient.implement.hud.HudStyle.*;
 
-/** HUD text measurement (with a bounded width cache) and MSDF text drawing. */
 final class HudTextDraw {
     private HudTextDraw() {}
 
@@ -39,7 +38,6 @@ final class HudTextDraw {
 
     static float getTextHudBaseWidth(Minecraft client, String text) {
         float width = Math.max(44.0f, getHudTextWidth(client, text, HUD_TEXT_SIZE) + 14.0f);
-        // Add 2 pixels to background width when text contains "A"
         if (text.contains("A") || text.contains("a")) {
             width += 2.0f;
         }

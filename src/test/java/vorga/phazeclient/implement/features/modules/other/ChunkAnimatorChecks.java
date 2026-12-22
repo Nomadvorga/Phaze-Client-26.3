@@ -24,7 +24,6 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 
-/** Actual column tracking and Sodium packing, with a deterministic clock and no GL/server services. */
 public final class ChunkAnimatorChecks {
     private static final String SUBJECT = "vorga/phazeclient/implement/features/modules/other/ChunkAnimator";
     private static final String MIXIN = "vorga/phazeclient/mixins/sodium/DefaultChunkRendererChunkAnimatorMixin";
@@ -283,7 +282,6 @@ public final class ChunkAnimatorChecks {
                 "world reset clears all animation trackers");
     }
 
-    /** Test-only replacement for System.currentTimeMillis in the isolated compiled animator. */
     public static long currentTimeMillis() { return now; }
 
     private record Region(int originX, int originY, int originZ) {}
@@ -301,9 +299,6 @@ public final class ChunkAnimatorChecks {
         Harness() throws Exception {
             OfflineClasses loader = new OfflineClasses();
             ClassNode node = read(SUBJECT);
-            // Bypass unrelated server-policy services and their persisted client ID.
-            // The real settings and animation methods stay intact. Event wiring is
-            // checked above; its callbacks are not installed in a non-Fabric JVM.
             check(node.methods.stream().noneMatch(method -> method.name.equals("isEnabled")), "offline eligibility does not overwrite animator logic");
             MethodNode eligibility = new MethodNode(Opcodes.ACC_PUBLIC, "isEnabled", "()Z", null, null);
             eligibility.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
@@ -403,7 +398,6 @@ public final class ChunkAnimatorChecks {
         boolean offsets(Region region, int[] slots, float[] out) throws Exception {
             begin.invoke(subject);
             boolean active = (boolean) offsets.invoke(subject, region.originX, region.originZ, slots, slots.length, out);
-            // Check the actual CPU mirror before GPU upload, including clearing a reused row.
             SodiumSectionAnimBuffer.setRow(1, active ? out : null);
             FloatBuffer mirror = (FloatBuffer) field(SodiumSectionAnimBuffer.class, "floats").get(null);
             mirror.get(256, out, 0, 256);

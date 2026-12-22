@@ -36,9 +36,6 @@ layout(location = 5) out vec2 texCoord0;
 #ifdef GLINT
 layout(location = 6) out vec2 texCoordGlint;
 #endif
-// Vanilla's shader plus the world colour correction. The overlay texture's rows repeat, so the row a vertex
-// picks also says whose correction applies: one row up is a player, two rows up any other entity, and three
-// rows up a block entity, whose vertex colour is corrected here instead of in the fragment shader.
 layout(location = 7) flat out int phazeWorldColorTarget;
 
 void main() {

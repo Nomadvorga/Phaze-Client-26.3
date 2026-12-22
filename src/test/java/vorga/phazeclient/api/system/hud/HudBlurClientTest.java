@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Arrays;
 import java.util.Locale;
 
-/** Real shader/FBO checks on deterministic images, without a world, network actions or user configs. */
 public final class HudBlurClientTest implements FabricClientGameTest {
     private int checks;
     private int largestDifference;
@@ -91,7 +90,6 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                                 HudBlurPlanner.scale(region, width, height, result.width(), result.height()), 1,
                                 "grouped blur equals full-image kernel at radius " + radius);
                     }
-                    // Screen UVs must work for both even and odd sizes with direct half-resolution sampling.
                     mask(result, maskResult, width, height, 0, 0.0F);
                     mask(reference, maskReference, width, height, 0, 0.0F);
                     byte[] fullExpected = read(maskReference), fullActual = read(maskResult);
@@ -104,7 +102,6 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                     compare(read(maskReference), read(maskResult), width, new HudBlurPlanner.Rect(0, 0, width, height), 1,
                             "bounded fine filter equals its five-tap reference");
                 }
-                // Both algorithm boundaries must converge to the same image from either side.
                 passes.invoke(blur, reference, 8.001F, List.of(whole));
                 mask(input, maskReference, width, height, 4, 1.0F);
                 mask(reference, input, maskResult, width, height, 5, 8.001F);
@@ -157,7 +154,6 @@ public final class HudBlurClientTest implements FabricClientGameTest {
                     "moving HUD gets a freshly computed fallback, not historical pixels");
             check(!groupTarget.colorView().isClosed(), "grouped texture remains valid through fallback");
         } finally {
-            // Blur owns the injected input/half/quarter buffers and any lazily allocated slots.
             blur.cleanup();
             for (PhazeOffscreen framebuffer : new PhazeOffscreen[]{reference, result, fine, maskReference, maskResult}) framebuffer.close();
         }

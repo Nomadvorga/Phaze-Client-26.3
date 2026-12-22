@@ -12,6 +12,8 @@ import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.implement.cosmetics.CosmeticsPreviewPicture;
 import vorga.phazeclient.api.system.animation.FrameRepaint;
 import vorga.phazeclient.implement.menu.MenuFrameCache;
+import vorga.phazeclient.implement.menu.MenuScreen;
+import vorga.phazeclient.implement.menu.MenuUiSettings;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import net.minecraft.resources.Identifier;
 import org.joml.Quaternionf;
@@ -45,14 +47,8 @@ import java.util.Set;
 import java.text.Collator;
 import java.util.Comparator;
 
-/**
- * Standalone COSMETICS top-tab. It owns selection, preview and cosmetic
- * settings without exposing cosmetics as a module in the Mods catalog.
- */
 public final class CosmeticsViewComponent extends AbstractComponent {
     private static final int INACTIVE_MOUSE = Integer.MIN_VALUE / 4;
-    // All page geometry uses the same four-unit rhythm. Layout owns both
-    // drawing bounds and hit targets, including the compact minimum size.
     private static final float UNIT = 4.0F;
     private static final float GAP = UNIT * 2.0F;
     private static final float INSET = UNIT * 3.0F;
@@ -66,11 +62,14 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     private static final float CARD_GAP = 4.0F;
     private static final float CARD_CAPTION_HEIGHT = 16.0F;
     private static final float ITEM_PICKER_REDUCTION = 1.11F;
-    private static final Identifier ICON_ALL = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/category_all.png");
-    private static final Identifier ICON_WINGS = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/category_wings.png");
-    private static final Identifier ICON_HATS = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/category_hats.png");
-    private static final Identifier ICON_SORT_ASC = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/sort_ascending.png");
-    private static final Identifier ICON_SORT_DESC = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/sort_descending.png");
+    private static final float SORT_WIDTH = 39.5F;
+    private static final float SORT_LABEL_SIZE = 6.2F;
+    private static final float SORT_OPTION_SIZE = 6.9F;
+    private static final Identifier[] CATEGORY_ICONS = java.util.Arrays.stream(CATEGORIES)
+            .map(name -> Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/category_" + name.toLowerCase(Locale.ROOT) + ".png"))
+            .toArray(Identifier[]::new);
+    private static final Identifier ICON_SORT_AZ = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/sort_descending.png");
+    private static final Identifier ICON_SORT_ZA = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/sort_ascending.png");
     private static final Identifier ICON_EYE = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/eye.png");
     private static final Identifier ICON_EYE_SLASH = Identifier.fromNamespaceAndPath("phaze", "textures/cosmetics/eye_slash.png");
     private static final float DEFAULT_PREVIEW_YAW = -35.0F;
@@ -100,12 +99,10 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     private static final long CATALOG_IDLE_REFRESH_NS = 1_000_000_000L / 15L;
     private final Set<String> awaitingVisibility = new HashSet<>();
     private final Set<String> livePreviewFallback = new HashSet<>();
-    /** First-time snapshot captures allowed per frame; spreads scroll spikes. */
     private int catalogCaptureBudget;
     private static final float PREVIEW_SUPERSAMPLE = 1.5F;
     private static final float PREVIEW_MAX_EDGE = 1024.0F;
     private static final float PREVIEW_MAX_PIXELS = 524_288.0F;
-    private final CosmeticsSettingsPanel settingsPanel = new CosmeticsSettingsPanel();
     private String searchQuery = "";
     private boolean searchFocused;
     private boolean searchSelectAll;
@@ -138,11 +135,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
 
     public void open() {
         open = true;
-        // Top-level pages switch instantly, like Mods/Settings/Configs.
         pageAnimation.setDirectionAndFinish(Direction.FORWARDS);
         CosmeticsState.getInstance().refreshCatalog();
-        // Decode/parse catalog assets off the render thread so scrolling
-        // never waits on a first-time model load or GIF decode.
         List<String> prewarmIds = new ArrayList<>();
         for (CosmeticsState.CosmeticEntry entry : CosmeticsState.getInstance().getCatalog()) {
             prewarmIds.add(entry.name());
@@ -161,7 +155,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         pageAnimation.setDirectionAndFinish(Direction.BACKWARDS);
         draggingPreview = false;
         draggingCatalogScrollbar = false;
-        settingsPanel.close();
         sortOpen = false;
         sortAnimation.setDirectionAndFinish(Direction.BACKWARDS);
         searchFocused = false;
@@ -178,8 +171,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         return open || pageAnimation.getOutputFloat() > 0.002F;
     }
 
-    /** Service the upload budget even on frames that only replay the catalog. */
     public void prepareFrame() {
+        if (draggingPreview || draggingCatalogScrollbar) FrameRepaint.now();
         if (shouldRender() && CosmeticsRenderer.uploadPrewarmed(2) > 0) FrameRepaint.invalidate();
     }
 
@@ -191,29 +184,14 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         globalAlpha *= pageAnimation.getOutputFloat();
         Layout layout = layout();
         try {
-            boolean modal = settingsPanel.shouldRender();
-            int pointerX = modal || sortOpen ? INACTIVE_MOUSE : mouseX;
-            int pointerY = modal || sortOpen ? INACTIVE_MOUSE : mouseY;
+            int pointerX = sortOpen ? INACTIVE_MOUSE : mouseX;
+            int pointerY = sortOpen ? INACTIVE_MOUSE : mouseY;
             renderTitle(context, layout);
             renderCategories(context, layout, pointerX, pointerY);
             renderCatalog(context, layout, pointerX, pointerY);
             renderPreview(context, layout, pointerX, pointerY);
             renderItemPicker(context, layout, pointerX, pointerY);
-            renderToolbar(context, layout, modal ? INACTIVE_MOUSE : mouseX, modal ? INACTIVE_MOUSE : mouseY);
-            if (settingsPanel.shouldRender()) {
-                positionSettingsPanel();
-                settingsPanel.globalAlpha = globalAlpha;
-                BatchedRectangle.flushIfBatching();
-                context.pose().pushPose();
-                try {
-                    // Vanilla held-item icons and equipped badges use positive GUI depth.
-                    context.pose().translate(0, 0, 1000);
-                    settingsPanel.render(context, mouseX, mouseY, delta);
-                    BatchedRectangle.flushIfBatching();
-                } finally {
-                    context.pose().popPose();
-                }
-            }
+            renderToolbar(context, layout, mouseX, mouseY);
         } finally {
             globalAlpha = inheritedAlpha;
         }
@@ -263,7 +241,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 fill(context, tab, fill, UNIT / 2.0F);
             }
             int textColor = selected ? MenuStyle.TEXT_PRIMARY : MenuStyle.TEXT_MUTED;
-            drawCategoryGlyph(context, label, tab.x + UNIT, tab.centerY() - UNIT, textColor);
+            UiMsdfIconAtlas.renderIconInkFitted(context, CATEGORY_ICONS[i], tab.x + GAP, tab.centerY(),
+                    GAP, GAP, applyGlobalAlpha(textColor));
             String count = " (" + categoryCount(label) + ")";
             float countWidth = MsdfFonts.medium().getWidth(count, 5.6F);
             String caption = fitText(MsdfFonts.medium(), categoryLabel(label), 5.6F,
@@ -292,17 +271,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }).count();
     }
 
-    private void drawCategoryGlyph(PhazeGraphics context, String label, float x, float y, int color) {
-        Identifier icon = switch (label) {
-            case "WINGS" -> ICON_WINGS;
-            case "HATS" -> ICON_HATS;
-            case "ACCESSORIES" -> ICON_HATS;
-            default -> ICON_ALL;
-        };
-        UiMsdfIconAtlas.renderIcon(context, icon, x, y, GAP, GAP,
-                applyGlobalAlpha(color), true);
-    }
-
     private static String categoryLabel(String category) {
         return switch (category) {
             case "WINGS" -> Lang.t("cosmetics.category.wings");
@@ -318,7 +286,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             case "TRAILS" -> Lang.t("cosmetics.category.trails");
             case "AURAS" -> Lang.t("cosmetics.category.auras");
             case "JACKETS" -> Lang.t("cosmetics.category.jackets");
-            default -> Lang.t("cosmetics.title");
+            default -> Lang.t("cosmetics.category.all");
         };
     }
 
@@ -390,27 +358,27 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 ));
             }
 
-            // Retain the two-capture budget and reusable per-cosmetic snapshots.
             BatchedRectangle.flushIfBatching();
             catalogCaptureBudget = 2;
-            // Oldest visible snapshots go first, so lower rows cannot starve.
+            long frame = Math.floorDiv(System.nanoTime(), CATALOG_IDLE_REFRESH_NS);
+            boolean scrolling = draggingCatalogScrollbar || smoothedCatalogScroll != catalogScroll;
             visibleCards.sort(Comparator.comparingLong(card -> catalogPreviewCaptureTimes.getOrDefault(
                     card.item.id.toLowerCase(Locale.ROOT), 0L)));
             for (VisibleCard card : visibleCards) {
-                if (!card.available) continue;
+                if (!card.available || card.y + card.height - CARD_CAPTION_HEIGHT <= viewport.y
+                        || card.y + 2 >= viewport.bottom()) continue;
                 Rect thumbnail = layout.thumbnailRect(new Rect(card.x, card.y, card.width, card.height));
                 Main.getInstance().getScissorManager().push(context.pose().last().pose(),
                         card.x, card.y, card.width, card.height - CARD_CAPTION_HEIGHT);
                 try {
                     renderCatalogModelPreview(context, card.item.id,
-                            thumbnail.x, thumbnail.y, thumbnail.width, thumbnail.height);
+                            thumbnail.x, thumbnail.y, thumbnail.width, thumbnail.height, frame, scrolling);
                 } finally {
                     BatchedRectangle.flushIfBatching();
                     Main.getInstance().getScissorManager().pop();
                 }
             }
 
-            // Submit text and markers after models so thumbnails cannot cover UI.
             for (VisibleCard card : visibleCards) {
                 drawWrappedText(context, card.label, MsdfFonts.medium(), CARD_LABEL_SIZE,
                         card.x + UNIT, card.y + card.height - CARD_CAPTION_HEIGHT + UNIT,
@@ -437,8 +405,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                         renderEquippedBadge(context, card.x, card.y, card.width, card.height - CARD_CAPTION_HEIGHT);
                     }
                     if (card.hoverProgress > 0.002F) {
-                        // Draw after the model's scissor is removed and inside the card edge.
-                        // The SDF needs its AA band in addition to the visible 0.6-pixel stroke.
                         rectangle.render(ShapeProperties.create(context.pose(), card.x + 0.5F, card.y + 0.5F,
                                         card.width - 1, card.height - CARD_CAPTION_HEIGHT - 1)
                                 .round(UNIT - 0.5F).color(0).thickness(1.6F)
@@ -483,7 +449,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     }
 
     private void renderCatalogModelPreview(PhazeGraphics context, String selection,
-                                           float previewX, float previewY, float previewW, float previewH) {
+                                           float previewX, float previewY, float previewW, float previewH,
+                                           long frame, boolean scrolling) {
         if (globalAlpha < 0.02F) return;
         String normalizedSelection = selection.toLowerCase(Locale.ROOT);
 
@@ -500,8 +467,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             FrameRepaint.now();
             return;
         }
+        FrameRepaint.at((frame + 1) * CATALOG_IDLE_REFRESH_NS);
         if (livePreviewFallback.contains(normalizedSelection)) {
-            FrameRepaint.at(System.nanoTime() + CATALOG_IDLE_REFRESH_NS);
             CosmeticsRenderer.renderCatalogModel(
                     context, selection,
                     previewX, previewY, previewW, previewH,
@@ -510,7 +477,7 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             return;
         }
 
-        float framebufferScale = previewRasterScale(context, previewW, previewH);
+        float framebufferScale = previewRasterScale(previewW, previewH);
         Object cacheKey = catalogPreviewCacheKeys.computeIfAbsent(
                 normalizedSelection, ignored -> new Object()
         );
@@ -545,16 +512,12 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 }
             }
         }
-        long now = System.nanoTime();
         boolean needsCapture = !snapshot.populated || snapshot.hash != visualHash;
         if (needsCapture) FrameRepaint.now();
-        if (!settingsPanel.shouldRender()) FrameRepaint.at(now + CATALOG_IDLE_REFRESH_NS);
-        boolean idleRefresh = !settingsPanel.shouldRender()
-                && now - catalogPreviewCaptureTimes.getOrDefault(normalizedSelection, 0L) >= CATALOG_IDLE_REFRESH_NS;
-        if ((needsCapture || idleRefresh) && catalogCaptureBudget > 0) {
-            // Several synchronous captures + GPU readbacks in a single frame
-            // is what stuttered while scrolling; defer the rest to next frame.
-            catalogCaptureBudget--;
+        boolean refresh = frame != catalogPreviewCaptureTimes.getOrDefault(normalizedSelection, Long.MIN_VALUE);
+        boolean limited = scrolling || needsCapture;
+        if ((needsCapture || refresh) && (!limited || catalogCaptureBudget > 0)) {
+            if (limited) catalogCaptureBudget--;
             boolean rendered = false;
             boolean captureCompleted = false;
             CardSnapshotCache.beginCapture(snapshot, previewW, previewH);
@@ -573,16 +536,15 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 }
                 captureCompleted = true;
             } finally {
-                CardSnapshotCache.endCapture(captureCompleted && rendered);
+                CardSnapshotCache.endCapture(captureCompleted && rendered, needsCapture);
             }
-            // A model may still be loading/invalid on the first catalog
-            // frame. Do not permanently cache that transparent attempt.
             if (rendered && (!needsCapture || CardSnapshotCache.hasVisiblePixels(snapshot))) {
                 snapshot.hash = visualHash;
-                catalogPreviewCaptureTimes.put(normalizedSelection, now);
+                catalogPreviewCaptureTimes.put(normalizedSelection, frame);
+                vorga.phazeclient.api.system.shape.batched.GuiDrawStats.catalogCaptures++;
             } else if (rendered && snapshot.populated && CardSnapshotCache.visibilityPending(snapshot)) {
                 snapshot.hash = visualHash;
-                catalogPreviewCaptureTimes.put(normalizedSelection, now);
+                catalogPreviewCaptureTimes.put(normalizedSelection, frame);
                 awaitingVisibility.add(normalizedSelection);
                 return;
             } else {
@@ -669,7 +631,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 .rotateZ((float) Math.PI)
                 .rotateX((float) Math.toRadians(previewPitch))
                 .rotateY((float) Math.toRadians(previewYaw));
-        // Keep the torso fixed when pitching the model about its midpoint.
         Vector3f offset = rotation.transform(new Vector3f(0, -0.9F, 0));
         float feetX = (viewport.centerX() - (x0 + x1) * 0.5F) / scale + offset.x;
         float feetY = (layout.previewBottom - y1) / scale - 0.9F + offset.y;
@@ -680,10 +641,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 hideEquippedCosmetics, selectedPreviewItem));
     }
 
-    private static float previewRasterScale(PhazeGraphics context, float width, float height) {
-        var matrix = context.pose().last().pose();
-        float displayScale = Math.max(Math.abs(matrix.m00()), Math.abs(matrix.m11()))
-                * (float) Minecraft.getInstance().getWindow().getGuiScale();
+    private static float previewRasterScale(float width, float height) {
+        float displayScale = (float) MenuScreen.INSTANCE.getOverlayScaleFactor() * MenuUiSettings.getInstance().getGuiScale();
         float desired = Math.max(1.0F, displayScale) * PREVIEW_SUPERSAMPLE;
         float edgeLimit = PREVIEW_MAX_EDGE / Math.max(width, height);
         float areaLimit = (float) Math.sqrt(PREVIEW_MAX_PIXELS / (width * height));
@@ -731,10 +690,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         return animation.getOutputFloat();
     }
 
-    private static int darkControlSurface(float emphasis) {
-        return MenuStyle.mix(MenuStyle.PANEL_BG | 0xFF000000, 0xFF000000, 0.22F + emphasis);
-    }
-
     private void stroke(PhazeGraphics context, float x1, float y1, float x2, float y2, int color) {
         BatchedRectangle.flushIfBatching();
         PoseStack matrices = context.pose();
@@ -750,11 +705,15 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         }
     }
 
+    private static int buttonSurface(boolean active, float hover) {
+        return MenuStyle.mix(MenuStyle.PANEL_CHIP | 0xFF000000,
+                MenuStyle.TEXT_PRIMARY, (active ? 0.035F : 0) + hover * 0.07F);
+    }
+
     private void iconButton(PhazeGraphics context, Rect bounds, String icon, boolean active, int mouseX, int mouseY) {
         int color = active ? MenuStyle.TEXT_PRIMARY : MenuStyle.TEXT_MUTED;
         float hover = hoverProgress("button:" + bounds.x + ":" + bounds.y, bounds.contains(mouseX, mouseY));
-        fill(context, bounds, MenuStyle.mix(MenuStyle.PANEL_CHIP | 0xFF000000,
-                MenuStyle.TEXT_PRIMARY, (active ? 0.035F : 0) + hover * 0.07F), 3);
+        fill(context, bounds, buttonSurface(active, hover), 3);
         float cx = bounds.centerX(), cy = bounds.centerY();
         switch (icon) {
             case "cross" -> {
@@ -774,17 +733,12 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         context.pose().pushPose();
         try {
             context.pose().translate(0, 0, 800);
-            fill(context, tip, darkControlSurface(0.1F), 3);
+            fill(context, tip, MenuStyle.mix(MenuStyle.PANEL_BG | 0xFF000000, 0xFF000000, 0.16F), 3);
             centeredText(context, label, 5.6F, tip, MenuStyle.TEXT_PRIMARY);
             BatchedRectangle.flushIfBatching();
         } finally {
             context.pose().popPose();
         }
-    }
-
-    private void positionSettingsPanel() {
-        settingsPanel.position(x + INSET, y + HEADER_OFFSET);
-        settingsPanel.size(width - INSET * 2, height - HEADER_OFFSET - INSET);
     }
 
     private void renderToolbar(PhazeGraphics context, Layout layout, int mouseX, int mouseY) {
@@ -798,24 +752,23 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                     Math.min(layout.search.width - 16, MsdfFonts.medium().getWidth(searchQuery, 5.4F)), 9),
                     MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, 0.25F), 1);
         }
-        if (searchFocused && !searchSelectAll) FrameRepaint.blink(500L);
         if (searchFocused && !searchSelectAll && (System.currentTimeMillis() / 500) % 2 == 0) {
             float caret = Math.min(layout.search.right() - UNIT,
                     layout.search.x + GAP + MsdfFonts.medium().getWidth(searchQuery, 5.4F));
             fill(context, new Rect(caret, layout.search.y + 5, 0.6F, 8), MenuStyle.TEXT_PRIMARY, 0);
         }
         float sortHover = hoverProgress("sort", layout.sort.contains(mouseX, mouseY));
-        fill(context, layout.sort, MenuStyle.mix(MenuStyle.PANEL_CHIP | 0xFF000000,
-                MenuStyle.TEXT_PRIMARY, sortHover * 0.07F), UNIT);
-        UiMsdfIconAtlas.renderIconInkFitted(context, sortDescending ? ICON_SORT_DESC : ICON_SORT_ASC,
-                layout.sort.x + 9, layout.sort.centerY(), 8, 8, applyGlobalAlpha(MenuStyle.TEXT_MUTED));
-        text(context, sortDescending ? "Z-A" : "A-Z", 5.4F, layout.sort.x + 17,
-                MenuStyle.centerMsdfTextY(5.4F, layout.sort.y, layout.sort.height), MenuStyle.TEXT_PRIMARY);
+        fill(context, layout.sort, buttonSurface(false, sortHover), UNIT);
+        UiMsdfIconAtlas.renderIconInkFitted(context, sortDescending ? ICON_SORT_ZA : ICON_SORT_AZ,
+                layout.sort.x + 9.5F, layout.sort.centerY(), 6.5F, 6.5F, applyGlobalAlpha(MenuStyle.TEXT_MUTED));
+        text(context, sortDescending ? "Z-A" : "A-Z", SORT_LABEL_SIZE, layout.sort.x + 15,
+                MenuStyle.centerMsdfTextY(SORT_LABEL_SIZE, layout.sort.y, layout.sort.height), MenuStyle.TEXT_PRIMARY);
         sortAnimation.setDirection(sortOpen ? Direction.FORWARDS : Direction.BACKWARDS);
         float progress = sortAnimation.getOutputFloat();
         context.pose().pushPose();
         try {
-            context.pose().translate(layout.sort.right() - 7, layout.sort.centerY(), 0);
+            context.pose().translate(layout.sort.right() - 8.5F, layout.sort.centerY(), 0);
+            context.pose().scale(0.55F, 0.55F, 1);
             context.pose().rotate(new Quaternionf().rotateZ((float) Math.PI * progress));
             stroke(context, -2, -1, 0, 1, MenuStyle.TEXT_MUTED);
             stroke(context, 0, 1, 2, -1, MenuStyle.TEXT_MUTED);
@@ -841,17 +794,15 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         context.pose().pushPose();
         try {
             context.pose().translate(0, -UNIT * (1 - progress), 900);
-            // One shared progress controls the whole popup, with no per-row reveal or cached text.
             globalAlpha *= progress;
-            fill(context, menu, darkControlSurface(0), UNIT);
+            fill(context, menu, buttonSurface(false, 0), UNIT);
             for (int i = 0; i < 2; i++) {
                 Rect option = layout.sortOption(i);
-                fill(context, option, darkControlSurface(((i == 1) == sortDescending ? 0.07F : 0)
-                        + hovers[i] * 0.1F), 3);
-                UiMsdfIconAtlas.renderIconInkFitted(context, i == 0 ? ICON_SORT_ASC : ICON_SORT_DESC,
-                        option.x + GAP, option.centerY(), 7, 7, applyGlobalAlpha(MenuStyle.TEXT_PRIMARY));
-                text(context, labels[i], 5.2F, option.x + 16,
-                        MenuStyle.centerMsdfTextY(5.2F, option.y, option.height), MenuStyle.TEXT_PRIMARY);
+                if (hovers[i] > 0) fill(context, option, buttonSurface(false, hovers[i]), UNIT);
+                UiMsdfIconAtlas.renderIconInkFitted(context, i == 0 ? ICON_SORT_AZ : ICON_SORT_ZA,
+                        option.x + 8, option.centerY(), 6.5F, 6.5F, applyGlobalAlpha(MenuStyle.TEXT_PRIMARY));
+                text(context, labels[i], SORT_OPTION_SIZE, option.x + 13,
+                        MenuStyle.centerMsdfTextY(SORT_OPTION_SIZE, option.y, option.height), MenuStyle.TEXT_PRIMARY);
             }
             BatchedRectangle.flushIfBatching();
         } finally {
@@ -899,15 +850,14 @@ public final class CosmeticsViewComponent extends AbstractComponent {
         Main.getInstance().getScissorManager().push(context.pose().last().pose(),
                 rail.x, rail.y, rail.width * progress, rail.height);
         try {
-            fill(context, rail, darkControlSurface(0), 3);
+            fill(context, rail, buttonSurface(itemPickerOpen, 0), 3);
             for (int i = 0; i < PREVIEW_ITEMS.length; i++) {
                 Rect slot = layout.itemTypeRect(i);
                 float hover = hoverProgress("item-type:" + i, overRail && slot.contains(mouseX, mouseY));
-                float selected = materialPickerOpen && i == selectedItemType ? 0.04F : 0;
-                fill(context, slot, darkControlSurface(selected + hover * 0.1F), 3);
+                if (hover > 0) fill(context, slot, buttonSurface(itemPickerOpen, hover), 3);
                 drawItem(context, new ItemStack(PREVIEW_ITEMS[i][selectedMaterial]), slot, 0.15F + 0.85F * hover);
             }
-            iconButton(context, layout.itemClear(), "cross", false, overRail ? mouseX : INACTIVE_MOUSE, mouseY);
+            iconButton(context, layout.itemClear(), "cross", itemPickerOpen, overRail ? mouseX : INACTIVE_MOUSE, mouseY);
         } finally {
             BatchedRectangle.flushIfBatching();
             Main.getInstance().getScissorManager().pop();
@@ -925,12 +875,12 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             Main.getInstance().getScissorManager().push(context.pose().last().pose(),
                     materialRail.x, materialRail.y, materialRail.width, materialRail.height * materialProgress);
             try {
-                fill(context, materialRail, darkControlSurface(0), 3);
+                fill(context, materialRail, buttonSurface(itemPickerOpen, 0), 3);
                 for (int i = 0; i < PREVIEW_ITEMS[0].length; i++) {
                     Rect slot = layout.materialRect(i);
                     float hover = hoverProgress("item-material:" + i,
                             overMaterials && slot.contains(mouseX, mouseY));
-                    fill(context, slot, darkControlSurface((i == selectedMaterial ? 0.04F : 0) + hover * 0.1F), 3);
+                    if (hover > 0) fill(context, slot, buttonSurface(itemPickerOpen, hover), 3);
                     drawItem(context, new ItemStack(PREVIEW_ITEMS[selectedItemType][i]), slot, 0.15F + 0.85F * hover);
                 }
             } finally {
@@ -985,11 +935,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!open || button != 0) return false;
-        if (settingsPanel.shouldRender()) {
-            positionSettingsPanel();
-            if (settingsPanel.isOpen()) settingsPanel.mouseClicked(mouseX, mouseY, button);
-            return true;
-        }
         Layout layout = layout();
         if (sortOpen) {
             if (layout.sort.contains(mouseX, mouseY)) {
@@ -1113,7 +1058,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (!open || button != 0) return false;
-        if (settingsPanel.shouldRender()) return settingsPanel.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
         if (draggingPreview) {
             previewYaw = (previewYaw - (float) (mouseX - previewDragX) * 2.2F) % 360.0F;
             previewPitch = (previewPitch - (float) (mouseY - previewDragY) * 2.2F) % 360.0F;
@@ -1131,7 +1075,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (settingsPanel.shouldRender()) return settingsPanel.mouseReleased(mouseX, mouseY, button);
         if (button == 0 && (draggingPreview || draggingCatalogScrollbar)) {
             draggingPreview = false;
             draggingCatalogScrollbar = false;
@@ -1143,10 +1086,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
         if (!open) return false;
-        if (settingsPanel.shouldRender()) {
-            settingsPanel.mouseScrolled(mouseX, mouseY, amount);
-            return true;
-        }
         Layout layout = layout();
         if (!layout.catalog.contains(mouseX, mouseY)) {
             return false;
@@ -1168,10 +1107,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean charTyped(char chr, int modifiers) {
         if (!open) return false;
-        if (settingsPanel.shouldRender()) {
-            if (settingsPanel.isOpen()) settingsPanel.charTyped(chr, modifiers);
-            return true;
-        }
         if (!searchFocused) return false;
         if (!Character.isISOControl(chr) && (searchSelectAll || searchQuery.length() < 128)) {
             if (searchSelectAll) searchQuery = "";
@@ -1185,10 +1120,6 @@ public final class CosmeticsViewComponent extends AbstractComponent {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!open) return false;
-        if (settingsPanel.shouldRender()) {
-            if (settingsPanel.isOpen()) settingsPanel.keyPressed(keyCode, scanCode, modifiers);
-            return true;
-        }
         if (keyCode == KeyCodes.KEY_ESCAPE) {
             if (sortOpen || itemPickerOpen || searchFocused) {
                 sortOpen = false;
@@ -1306,8 +1237,8 @@ public final class CosmeticsViewComponent extends AbstractComponent {
                 heading, panel, categories, catalog, name, playerViewport,
                 action,
                 columns, cardWidth, cardWidth * 0.78F + CARD_CAPTION_HEIGHT, previewScale, previewBottom,
-                 new Rect(catalogX, heading.y - 2, catalogWidth - 56, 16),
-                 new Rect(catalogX + catalogWidth - 52, heading.y - 2, 52, 16),
+                new Rect(catalogX, heading.y - 2, catalogWidth - SORT_WIDTH - UNIT, 16),
+                new Rect(catalogX + catalogWidth - SORT_WIDTH, heading.y - 2.5F, SORT_WIDTH, 17),
                  new Rect(panel.right() - 22, outfit.bottom() + 8, 14, 14),
                 new Rect(panel.x + 8, outfit.bottom() + 8, 14, 14), outfit
         );
@@ -1389,8 +1320,11 @@ public final class CosmeticsViewComponent extends AbstractComponent {
             return new Rect(catalog.right(), catalog.y + (catalog.height - thumbHeight) * progress, GAP, thumbHeight);
         }
 
-        private Rect sortMenu() { return new Rect(sort.centerX() - 58, sort.bottom() + UNIT, 116, 50); }
-        private Rect sortOption(int index) { return new Rect(sortMenu().x + 4, sortMenu().y + 4 + index * 23, 108, 19); }
+        private Rect sortMenu() { return new Rect(sort.x, sort.bottom() + 2, 107, 43); }
+        private Rect sortOption(int index) {
+            Rect menu = sortMenu();
+            return new Rect(menu.x + UNIT, menu.y + UNIT + index * 18.5F, menu.width - 2 * UNIT, 16.5F);
+        }
         private Rect itemRail() { return new Rect(itemPicker.right() + UNIT, itemPicker.y,
                 Math.min(previewPanel.right() - 26 - itemPicker.right() - UNIT, 122) / ITEM_PICKER_REDUCTION,
                 14 / ITEM_PICKER_REDUCTION); }

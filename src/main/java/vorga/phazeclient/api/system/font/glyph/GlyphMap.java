@@ -139,7 +139,6 @@ public class GlyphMap {
             }
         }
 
-        // Creating the texture uploads it, which only the render thread may do.
         Runnable register = () -> Minecraft.getInstance().getTextureManager()
                 .register(textureIdentifier, new DynamicTexture(textureIdentifier::toString, nativeImage));
         if (RenderSystem.isOnRenderThread()) {

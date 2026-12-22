@@ -53,19 +53,6 @@ public final class ArmorHud extends Module {
             .value("Units", "Percent")
             .selected("Units");
 
-    /**
-     * Color the durability number red/yellow/green based on remaining
-     * percentage. Boundaries match the user spec exactly:
-     * <ul>
-     *   <li>&gt; 75% durability: green - "fresh"</li>
-     *   <li>26-75% durability: yellow - "halfway"</li>
-     *   <li>&le; 25% durability: red - "needs replacement"</li>
-     * </ul>
-     * Default OFF so users get the historical white-on-background
-     * look unless they opt in. Note that the directionality is the
-     * inverse of the Cooldowns module (high = good for armor, high
-     * = bad for cooldown), so the colour stops are reversed.
-     */
     public final BooleanSetting colorByDurability = new BooleanSetting(
             "Color By Durability",
             "Color the durability number red/yellow/green based on remaining armor percentage"
@@ -76,12 +63,6 @@ public final class ArmorHud extends Module {
     private float hudX = DEFAULT_HUD_X;
     private float hudY = DEFAULT_HUD_Y;
     private float hudScale = DEFAULT_HUD_SCALE;
-    /**
-     * Screen the absolute coordinates above were measured on. The
-     * coordinates are the single source of truth; this only says what
-     * they are relative to, so they can be rescaled when the window
-     * changes size.
-     */
     private int hudRefWidth = -1;
     private int hudRefHeight = -1;
     private float hudLayoutWidth;
@@ -136,16 +117,7 @@ public final class ArmorHud extends Module {
         return hudBuffer;
     }
 
-    /**
-     * Whether this HUD currently renders a live blur backdrop. Used by the
-     * HUD batching to force unlimited refresh, since a throttled blur would
-     * freeze the world behind it between refreshes.
-     */
     public boolean hasActiveBackgroundBlur() {
-        // Float comparison instead of getInt(): mirrors RectHudModule -
-        // see that class's javadoc for why aligning with the renderer's
-        // getValue() > 0.0f gate is required to avoid the imprinted-HUD
-        // ghost.
         return background.isValue() && backgroundBlurRadius.getValue() > 0.0f;
     }
 
@@ -183,10 +155,6 @@ public final class ArmorHud extends Module {
         return hudScale;
     }
 
-    /**
-     * Runtime scale used by the renderer. A displayed HUD scale of 1.0
-     * corresponds to the former 2.0 visual size.
-     */
     public float getRenderHudScale() {
         return hudScale * 2.0F;
     }
@@ -211,14 +179,6 @@ public final class ArmorHud extends Module {
         return String.valueOf(remaining);
     }
 
-    /**
-     * Returns the colour the durability number should render in for
-     * the given (remaining, max) pair. Returns {@code 0xFFFFFFFF}
-     * when {@link #colorByDurability} is off so the caller can use
-     * the result unconditionally as the text colour. The thresholds
-     * are read on a 0..100 scale to match the user-supplied spec
-     * verbatim.
-     */
     public int colorForDurability(int remaining, int max) {
         if (!colorByDurability.isValue()) {
             return 0xFFFFFFFF;
@@ -228,12 +188,12 @@ public final class ArmorHud extends Module {
         }
         float ratio = (float) remaining / (float) max;
         if (ratio > 0.75F) {
-            return 0xFF55FF55; // green
+            return 0xFF55FF55;
         }
         if (ratio > 0.25F) {
-            return 0xFFFFAA00; // yellow
+            return 0xFFFFAA00;
         }
-        return 0xFFFF5555; // red
+        return 0xFFFF5555;
     }
 
     public int getResolvedBackgroundColor(net.minecraft.client.Minecraft client) {
@@ -307,7 +267,6 @@ public final class ArmorHud extends Module {
         markResolvedForCurrentScreen();
     }
 
-    /** Restores a position expressed as a fraction of the current GUI size. */
     public void setHudPositionRatio(float xRatio, float yRatio) {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
@@ -321,17 +280,6 @@ public final class ArmorHud extends Module {
     }
 
 
-    /**
-     * Re-scales the position when the window has changed size since
-     * these coordinates were set.
-     *
-     * <p>Single source of truth on purpose. An earlier version kept a
-     * stored ratio field alongside the absolute coordinates; the two
-     * could drift, and a stale ratio silently overwrote a correct
-     * position. Here the absolute values are the truth and
-     * {@code hudRefWidth/Height} only records which screen they were
-     * measured on, so there is nothing to fall out of sync with.
-     */
     private void resolveForCurrentScreen() {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
@@ -343,8 +291,6 @@ public final class ArmorHud extends Module {
             return;
         }
         if (hudRefWidth <= 0 || hudRefHeight <= 0) {
-            // No reference yet - treat the current coordinates as
-            // belonging to this screen.
             hudRefWidth = screenWidth;
             hudRefHeight = screenHeight;
             return;
@@ -359,16 +305,6 @@ public final class ArmorHud extends Module {
     }
 
 
-    /**
-     * Restores a saved position together with the screen it was
-     * measured on, in one step.
-     *
-     * <p>Setting x and y separately does not work: each setter first
-     * rescales the current coordinates to the live screen, so the
-     * second call would rescale the value the first one just wrote.
-     * Applying both plus the reference atomically avoids that, and the
-     * next read rescales once, correctly.
-     */
     public void setHudPosition(float x, float y, int refWidth, int refHeight) {
         this.hudX = x;
         this.hudY = y;
@@ -380,7 +316,6 @@ public final class ArmorHud extends Module {
         }
     }
 
-    /** Marks the current coordinates as belonging to the current screen. */
     private void markResolvedForCurrentScreen() {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
@@ -390,7 +325,6 @@ public final class ArmorHud extends Module {
         this.hudRefHeight = client.getWindow().getScreenHeight();
     }
 
-    /** Screen size these coordinates were measured on; -1 = unknown. */
     public int getHudRefWidth() {
         return hudRefWidth;
     }

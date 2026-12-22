@@ -22,7 +22,6 @@ import vorga.phazeclient.api.system.gfx.PhazeMeshData;
 import vorga.phazeclient.api.system.gfx.PhazePipelines;
 import vorga.phazeclient.mixins.GameRendererAccessor;
 
-/** Three independent late-world draws for ALL held/live paths, halos and marker bodies. */
 final class PredictionRenderBatch implements AutoCloseable {
     private static final Identifier GLOW_TEXTURE = Identifier.fromNamespaceAndPath("phaze", "textures/particles/bloom/bloom_soft.png");
     private static final int[] SPHERE_STACKS = {6, 8, 10, 12};
@@ -75,8 +74,6 @@ final class PredictionRenderBatch implements AutoCloseable {
         float clipY = forward.m01() * x + forward.m11() * y + forward.m21() * z + forward.m31();
         float offAxis = Math.max(Math.abs(clipX) * inverseXScale, Math.abs(clipY) * inverseYScale)
                 / Math.max(0.0001F, depth);
-        // Conservative near-side/projective bound, including wide-FOV screen edges.
-        // Close or off-axis markers cannot silently drop below their original detail.
         return focalPixels * radius * (1 + offAxis) / Math.max(0.0001F, depth - radius * depthScale);
     }
 
@@ -132,7 +129,6 @@ final class PredictionRenderBatch implements AutoCloseable {
     }
 
     private void tangent(double dx, double dy, double dz, double length) {
-        // Transform the tangent ONCE per segment, using Minecraft's exact normal-matrix rules.
         entry.transformNormal((float) (dx / length), (float) (dy / length), (float) (dz / length), normal);
     }
 
@@ -201,13 +197,11 @@ final class PredictionRenderBatch implements AutoCloseable {
     }
 
     private BufferBuilder vertex(BufferBuilder buffer, float x, float y, float z) {
-        // VertexConsumer's matrix overload allocates a temporary Vector3f at EVERY vertex.
         matrix.transformPosition(x, y, z, position);
         buffer.addVertex(position.x, position.y, position.z);
         return buffer;
     }
 
-    /** Depth tested, never written to depth: lines, then additive halos, then the marker bodies. */
     void draw() {
         if (lines == null && markers == null && glows == null) return;
         try {
@@ -224,7 +218,6 @@ final class PredictionRenderBatch implements AutoCloseable {
             }
             MeshData builtMarkers = endMarkers();
             if (builtMarkers != null) {
-                // Same outward sphere winding and back-face culling as the original renderer.
                 PhazeMeshData.submit(builtMarkers, sphere ? PhazePipelines.WORLD_QUADS_CULLED : PhazePipelines.WORLD_QUADS, null);
             }
         } finally {
@@ -252,7 +245,6 @@ final class PredictionRenderBatch implements AutoCloseable {
 
     void discard() {
         try (MeshData ignored = endLines(); MeshData ignoredMarkers = endMarkers(); MeshData ignoredGlows = endGlows()) {
-            // Close unfinished/exceptional frames without issuing a GPU draw.
         }
     }
 

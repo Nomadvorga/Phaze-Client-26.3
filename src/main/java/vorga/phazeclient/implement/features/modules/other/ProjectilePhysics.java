@@ -11,7 +11,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** Deterministic Minecraft 1.21.4 flight, independent of rendering and world mutation. */
 final class ProjectilePhysics {
     static final float HIT_MARGIN = 0.3F;
 
@@ -50,7 +49,6 @@ final class ProjectilePhysics {
 
         HitResult entityCollision(Vec3 start, Vec3 clippedEnd, AABB searchBox);
 
-        /** Entity.baseTick updates fluid flags and pushes velocity AFTER flight integration. */
         FluidMotion fluids(AABB bounds, Vec3 motion);
     }
 
@@ -68,7 +66,6 @@ final class ProjectilePhysics {
         return eye.add(0.0, -(double) 0.1F, 0.0);
     }
 
-    /** CrossbowItem.shoot rotates around the shooter's local up vector, including at vertical aim. */
     static Vec3 crossbowMotion(Vec3 look, Vec3 up, float angle, double speed) {
         Quaternionf rotation = new Quaternionf().setAngleAxis(
                 (double) (angle * ((float) Math.PI / 180.0F)), up.x, up.y, up.z);
@@ -89,7 +86,6 @@ final class ProjectilePhysics {
                 position.x + radius, position.y + (double) height, position.z + radius);
     }
 
-    /** Both vanilla projectile helpers clip entity queries to the first block/world-border hit. */
     static HitResult collision(Environment environment, Vec3 start, Vec3 end, AABB bounds) {
         BlockHitResult block = environment.blockCollision(start, end);
         Vec3 clippedEnd = block.getType() == HitResult.Type.MISS ? end : block.getLocation();
@@ -109,11 +105,9 @@ final class ProjectilePhysics {
             Vec3 movement = motion;
             float drag = touchingWater ? profile.waterDrag : 0.99F;
             if (!profile.persistent) {
-                // ThrownEntity: gravity, then drag, THEN collision and movement.
                 motion = motion.add(0.0, -gravity, 0.0).scale(drag);
                 movement = motion;
             } else {
-                // PersistentProjectileEntity captures movement at tick start.
                 motion = motion.scale(drag);
             }
 

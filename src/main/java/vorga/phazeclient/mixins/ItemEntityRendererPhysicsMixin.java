@@ -54,21 +54,17 @@ public class ItemEntityRendererPhysicsMixin {
         boolean isBlock = phaze$isBlock(state.item);
         Vector3fc scale = state.item.layers[0].itemTransform.scale();
 
-        // Lay flat: rotate 90 degrees on X axis
         matrixStack.rotate(Axis.XP.rotationDegrees(90.0f));
-        // Apply Y rotation (entity yaw)
         matrixStack.rotate(Axis.ZP.rotationDegrees(data.yRot));
 
         float scaleY = scale.y();
 
         if (isBlock) {
-            // Block items: offset down and apply rotation around center
             matrixStack.translate(0.0f, -0.2f, -0.08f);
             matrixStack.translate(0.0f, scaleY, 0.0f);
             matrixStack.rotate(Axis.YP.rotationDegrees(data.xRot));
             matrixStack.translate(0.0f, -scaleY, 0.0f);
         } else {
-            // Flat items: small offset
             matrixStack.translate(0.0f, 0.0f, -0.04f);
             matrixStack.rotate(Axis.YP.rotationDegrees(data.xRot));
         }
@@ -112,7 +108,6 @@ public class ItemEntityRendererPhysicsMixin {
         ci.cancel();
     }
 
-    // 26.3 vanilla tells 3D items from flat ones by the depth of the model bounds (was isGui3d).
     @Unique
     private static boolean phaze$isBlock(ItemStackRenderState item) {
         return item.getModelBoundingBox().getZsize() > 0.0625;

@@ -17,7 +17,6 @@ public enum ModuleCategory {
     }
 
     public String getLocalizedName() {
-        // Top-level GUI tabs are not the section/group labels inside modules.
         return name();
     }
 

@@ -1,7 +1,6 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// std140 without padding holes: PhazeQuad.submit passes these floats in this order.
 layout(std140) uniform PhazeParams {
     vec4 color1;
     vec4 color2;
@@ -41,23 +40,14 @@ void main() {
         return;
     }
 
-    // The old abs(distance)/(thickness - 2) band faded outlines thinner than
-    // two pixels even at the edge, then mixed coverage twice. Use the SDF's
-    // screen-space gradient for an orientation-independent AA ramp and make
-    // the outline the outer band of the shape's signed distance field.
     float distanceAA = length(vec2(dFdx(distance), dFdy(distance)));
     float aa = max(max(distanceAA, softness), 1.0E-4);
     float halfAa = aa * 0.5;
     float shapeCoverage = 1.0 - smoothstep(-halfAa, halfAa, distance);
-    // Thickness includes the anti-aliased edge itself.  The old shader's
-    // 1px/1.2px settings must not become a visibly wider band just because
-    // the new SDF coverage is uniform around corners.
     float strokeWidth = max(thickness - aa, 0.0);
     float fillCoverage = 1.0 - smoothstep(-strokeWidth - halfAa, -strokeWidth + halfAa, distance);
     float borderCoverage = max(shapeCoverage - fillCoverage, 0.0);
 
-    // Composite disjoint fill/outline coverage, preserving transparent fills
-    // while keeping the requested stroke width constant around rounded corners.
     float borderAlpha = outlineColor.a * borderCoverage;
     float fillAlpha = gradient.a * max(shapeCoverage - borderAlpha, 0.0);
     float outputAlpha = borderAlpha + fillAlpha;

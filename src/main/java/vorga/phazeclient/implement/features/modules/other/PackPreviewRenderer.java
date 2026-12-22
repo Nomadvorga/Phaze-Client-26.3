@@ -5,7 +5,6 @@ import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
-/** Compact, row-local preview; assets never come from the enabled pack stack. */
 public final class PackPreviewRenderer {
     private static final int HEIGHT = 44;
     private static final int ICON_SIZE = 16;

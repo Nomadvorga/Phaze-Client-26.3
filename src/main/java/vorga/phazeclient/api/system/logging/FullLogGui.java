@@ -8,7 +8,6 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Only called from mixins targeting Phaze's own GUI classes. */
 public final class FullLogGui {
     private static final ClassValue<List<Field>> FIELDS = new ClassValue<>() {
         @Override
@@ -54,7 +53,6 @@ public final class FullLogGui {
                         Field field = current.getDeclaredField(name);
                         if (field.trySetAccessible()) detail.append(' ').append(name).append('=').append(field.get(target));
                     } catch (NoSuchFieldException ignored) {
-                        // The transform lives on a superclass for most HUDs.
                     }
                 }
             }

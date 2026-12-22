@@ -41,7 +41,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.zip.CRC32;
 
-/** Native SDL input and actual world-backed HUD rendering. All files and options stay in build/. */
 public final class HudEditorClientTest implements FabricClientGameTest {
     private static int checks;
 
@@ -99,6 +98,10 @@ public final class HudEditorClientTest implements FabricClientGameTest {
                     new Target(PotionHud.getInstance(), 7),
                     new Target(ArmorHud.getInstance(), 29), new Target(Consumable.getInstance(), 22),
                     new Target(InventoryHud.getInstance(), 26), new Target(PaperDoll.getInstance(), 24)));
+            if (Boolean.getBoolean("phaze.hudPictures")) {
+                pictures(context, targets.get(1));
+                return;
+            }
             for (int guiScale : new int[]{1, 2, 3}) for (Target target : targets) dragAndResize(context, mouse, target, guiScale);
             idleBudgets(context, targets.getFirst());
             backgroundBudgets(context, mouse, targets.getFirst());
@@ -132,6 +135,54 @@ public final class HudEditorClientTest implements FabricClientGameTest {
         }
         System.out.println("HUD cached editor native integration PASSED: " + checks
                 + " checks; six widgets at GUI scale 1/2/3, independent background clocks and interruptions (no game FPS benchmark)");
+    }
+
+    private static void pictures(ClientGameTestContext context, Target potion) {
+        configure(context, potion, 2);
+        context.runOnClient(c -> {
+            c.player.setXRot(85);
+            int y = 64;
+            for (var h : List.of(PingHud.getInstance(), WailaHud.getInstance(), SprintHud.getInstance())) {
+                h.setStateSilent(true);
+                solid(h);
+                h.setHudScale(1);
+                h.setHudPosition(480, y, 1600, 900);
+                y += 112;
+            }
+            PingHud.getInstance().background.setValue(false);
+            WailaHud.getInstance().background.setValue(false);
+            PingHud.getInstance().showBrackets.setValue(true);
+            PingHud.getInstance().reverseOrder.setValue(false);
+            WailaHud.getInstance().showBrackets.setValue(true);
+        });
+        double[] p = point(context, potion, false);
+        context.getInput().setCursorPos(p[0], p[1]);
+        context.waitTicks(12);
+        context.takeScreenshot("hud-brackets-hover");
+        context.getInput().setCursorPos(960, 600);
+        context.runOnClient(c -> PingHud.getInstance().reverseOrder.setValue(true));
+        context.waitTicks(10);
+        context.takeScreenshot("hud-brackets-reverse");
+        context.runOnClient(c -> c.gui.setScreen(null));
+        context.waitTicks(5);
+        var start = context.computeOnClient(c -> c.player.position());
+        try {
+            context.runOnClient(c -> {
+                c.options.keyUp.setDown(true);
+                c.options.keySprint.setDown(true);
+            });
+            for (int i = 0; i < 6; i++) {
+                context.waitTicks(4);
+                context.runOnClient(c -> System.out.println("HUD sample distance=" + start.distanceTo(c.player.position())
+                        + " sprint=" + c.player.isSprinting() + " held=" + c.options.keySprint.isDown()));
+                context.takeScreenshot("hud-run-" + i);
+            }
+        } finally {
+            context.runOnClient(c -> {
+                c.options.keyUp.setDown(false);
+                c.options.keySprint.setDown(false);
+            });
+        }
     }
 
     private static void dragAndResize(ClientGameTestContext context, NativeMouseInput mouse, Target target, int guiScale) {

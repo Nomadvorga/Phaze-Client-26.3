@@ -28,7 +28,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 
-/** Warm resource draws must never change a previously bound world/HUD texture's sampler. */
 public final class TextureFilteringClientTest implements FabricClientGameTest {
     private static final String HUE = "textures/color_picker/hue.png";
     private static final String TRIANGLE = "textures/color_picker/triangle.png";

@@ -17,7 +17,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-/** Disk round trips and real JVM verification of transformed methods, no game/window needed. */
 public final class FullLogChecks {
     private static final String SOURCE = "vorga.phazeclient.mixins.LogProbeFixture";
     private static final String FEATURE = "vorga/phazeclient/implement/features/modules/other/HitColor";
@@ -214,7 +213,6 @@ public final class FullLogChecks {
             annotation.values = new ArrayList<>(List.of("mixin", SOURCE));
             if (method.visibleAnnotations == null) method.visibleAnnotations = new ArrayList<>();
             method.visibleAnnotations.add(annotation);
-            // Mixin creates some merged methods without an exception-handler list.
             if (method.tryCatchBlocks != null && method.tryCatchBlocks.isEmpty()) method.tryCatchBlocks = null;
             expected++;
         }
@@ -224,7 +222,6 @@ public final class FullLogChecks {
             for (var instruction : method.instructions) if (instruction instanceof MethodInsnNode call && call.owner.endsWith("/FullLog")) return true;
             return false;
         }), "Leave vanilla/other-mod methods unchanged");
-        // Do not recompute frames: this verifies compatibility with existing Mixin stack maps.
         ClassWriter bytes = new ClassWriter(0);
         node.accept(bytes);
         Class<?> fixture = new ClassLoader(FullLogChecks.class.getClassLoader()) {

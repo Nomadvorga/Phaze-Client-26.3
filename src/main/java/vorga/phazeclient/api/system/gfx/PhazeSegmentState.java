@@ -13,12 +13,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Holds the place of a run of mod draws in the vanilla GUI order. It has no vertices, so vanilla
- * draws nothing for it; {@code GuiRendererPhazeMixin} replays {@link #commands} at its position.
- */
 public final class PhazeSegmentState implements GuiElementRenderState {
-    /** Never compiled or drawn: only its vertex format and topology are read when the empty draw is created. */
     static final RenderPipeline MARKER = RenderPipeline.builder()
             .withLocation(PhazePipelines.phaze("pipeline/gui_segment_marker"))
             .withVertexShader("core/gui")
@@ -45,15 +40,10 @@ public final class PhazeSegmentState implements GuiElementRenderState {
         return commands;
     }
 
-    /**
-     * True when every command only draws into the target. Such a segment needs no pass of its own:
-     * it is drawn inside the render pass of the vanilla elements around it.
-     */
     public boolean drawsOnly() {
         return drawsOnly;
     }
 
-    /** For a {@link #drawsOnly} segment: uploads what its draws need. No render pass may be open. */
     public void prepare(PhazeTarget target) {
         List<PhazeDraw> list = ready;
         if (list == null) ready = list = new ArrayList<>(commands.size());
@@ -70,12 +60,10 @@ public final class PhazeSegmentState implements GuiElementRenderState {
         }
     }
 
-    /** Draws what {@link #prepare} readied into a pass on the same target with its default uniforms bound. */
     public void draw(RenderPass pass) {
         List<PhazeDraw> list = ready;
         PhazeTarget target = readyTarget;
         if (list == null || list.isEmpty() || target == null) return;
-        // The pass may carry the scissor of the vanilla draw before; the next vanilla draw sets its own.
         pass.disableScissor();
         try {
             for (int i = 0, size = list.size(); i < size; i++) list.get(i).draw(pass, target);

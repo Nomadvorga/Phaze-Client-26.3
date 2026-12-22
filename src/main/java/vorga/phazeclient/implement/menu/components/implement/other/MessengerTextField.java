@@ -13,11 +13,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 
-/**
- * One-line input used by the messenger's forms: nickname lookup, friend notes
- * and group names. Caret, select-all, clipboard and a horizontal scroll that
- * keeps the caret visible; nothing more, so every field behaves identically.
- */
 final class MessengerTextField implements QuickImports {
     static final float HEIGHT = 18.0F;
     private static final float TEXT_SIZE = 6.6F;
@@ -60,7 +55,6 @@ final class MessengerTextField implements QuickImports {
         if (!next) allSelected = false;
     }
 
-    /** Red outline until the value is edited again. */
     void setInvalid(boolean next) {
         invalid = next;
     }
@@ -69,7 +63,6 @@ final class MessengerTextField implements QuickImports {
         render(matrices, x, y, w, placeholder, null, alpha);
     }
 
-    /** {@code prefix} is a muted label inside the box, before the value (the "X:" of a coordinate). */
     void render(PoseStack matrices, float x, float y, float w, String placeholder, String prefix, float alpha) {
         boxX = x;
         boxY = y;
@@ -118,7 +111,6 @@ final class MessengerTextField implements QuickImports {
         }
     }
 
-    /** First visible index so the caret is always inside the box. */
     private int visibleStart(float available) {
         int start = 0;
         while (start < cursor && width(value.substring(start, cursor)) > available) {
@@ -131,7 +123,6 @@ final class MessengerTextField implements QuickImports {
         return mouseX >= boxX && mouseX <= boxX + boxW && mouseY >= boxY && mouseY <= boxY + HEIGHT;
     }
 
-    /** Focus on click inside, blur on click elsewhere; true when the click was the field's. */
     boolean mouseClicked(double mouseX, double mouseY) {
         boolean inside = contains(mouseX, mouseY);
         setFocused(inside);

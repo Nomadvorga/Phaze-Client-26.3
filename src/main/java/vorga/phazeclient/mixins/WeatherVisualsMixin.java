@@ -8,7 +8,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
 
-/** Limit overrides to weather columns and local splash particles/sounds. Biomes are shared with the integrated server. */
 @Mixin({WeatherEffectRenderer.class, ClientLevel.class})
 public abstract class WeatherVisualsMixin {
     @ModifyExpressionValue(method = {"extractRenderState", "tickWeatherEffects"}, require = 1,

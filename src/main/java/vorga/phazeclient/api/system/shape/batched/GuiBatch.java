@@ -19,39 +19,13 @@ import vorga.phazeclient.api.system.gfx.PhazeTarget;
 
 import java.util.Arrays;
 
-/**
- * One deferred stream of rounded rects, MSDF glyphs/icons and plain textured quads, drawn with a
- * single instanced {@code phaze:core/gui_batched} call in exact submission order.
- *
- * <p>Every primitive is one 116-byte instance; the vertex shader expands it into its quad. All a
- * primitive needs travels with it: geometry, SDF or MSDF parameters, a texture slot and the scissor
- * box active at submission ({@link GuiClipState}). Overlap, scissor changes and per-string shader
- * parameters therefore never split the batch. It is drained only before foreign draws and
- * framebuffer work, and when a ninth texture is needed.</p>
- *
- * <p>Instances of one frame share one buffer. Draining turns the pending instances into a
- * {@link Batch} command; the buffer restarts in {@link #beginFrame}.</p>
- */
 public final class GuiBatch {
     public static final int KIND_RECT = 0;
     public static final int KIND_MSDF = 1;
     public static final int KIND_TEXTURE = 2;
-    /** Quad UVs rotated a quarter turn, as {@code UiMsdfIconAtlas} legacy-oriented icons are. */
     public static final int UV_SWAP = 1 << 7;
     private static final int MAX_TEXTURES = PhazePipelines.GUI_BATCH_TEXTURES;
 
-    /*
-     * Instance layout (offset: attribute), PhazePipelines.GUI_BATCH_INSTANCE:
-     *   0  Geom0         origin.xy, edge-s.xy        (GUI space, after the CPU matrix)
-     *  16  Geom1         edge-t.xy, z, meta          (meta = kind | slot << 3 | flags)
-     *  32  Uv            u0, v0, u1, v1
-     *  48  Color0..3     RGBA8 at corners (s, t) = (0,0), (1,0), (0,1), (1,1)
-     *  64  ShapeA        rect: base.xy, size.xy | msdf: fade left, right, width, range
-     *  80  ShapeB        rect: corner radii     | msdf: fade strength l, r, thickness, smoothness
-     *  96  Params        rect: thickness, softness
-     * 104  OutlineColor  RGBA8
-     * 108  Clip          short4 min.xy, max.xy (framebuffer px, y-up)
-     */
     private static final int STRIDE = 116;
     private static final String[] SAMPLERS = new String[MAX_TEXTURES];
 
@@ -64,7 +38,6 @@ public final class GuiBatch {
 
     private static long data;
     private static int capacity;
-    /** Instances written this frame; those from {@link #batchStart} on are not drained yet. */
     private static int count;
     private static int batchStart;
     private static int frame;
@@ -78,12 +51,10 @@ public final class GuiBatch {
     private GuiBatch() {
     }
 
-    /** False once the batch pipeline failed to compile, until resources reload; every renderer then keeps its eager path. */
     public static boolean isAvailable() {
         return supported;
     }
 
-    /** The batch pipeline is tried again with the reloaded shaders. Render thread only. */
     public static void onResourcesReloaded() {
         vorga.phazeclient.implement.menu.MenuFrameCache.onResourcesReloaded();
         if (!supported) System.err.println("[Phaze/GuiBatch] Resources reloaded; batching enabled again");
@@ -94,7 +65,6 @@ public final class GuiBatch {
         return count > batchStart;
     }
 
-    /** Restarts the instance buffer. Commands recorded before this call no longer draw. */
     public static void beginFrame() {
         count = 0;
         batchStart = 0;
@@ -120,7 +90,6 @@ public final class GuiBatch {
         return data + (long) count++ * STRIDE;
     }
 
-    /** Slot for the texture; drains the batch first when all eight slots hold other textures. */
     private static int slot(GpuTextureView view, GpuSampler sampler) {
         for (int i = 0; i < textureCount; i++) {
             if (views[i] == view && samplers[i] == sampler) return i;
@@ -131,10 +100,6 @@ public final class GuiBatch {
         return textureCount++;
     }
 
-    /**
-     * One rounded rect over the local box {@code (x0, y0, w, h)}; corner colors are given at
-     * (s, t) = (0,0), (1,0), (0,1), (1,1) with s along x and t along y.
-     */
     static void rect(Matrix4f m, float x0, float y0, float w, float h,
                      int color00, int color10, int color01, int color11,
                      float baseX, float baseY, float sizeX, float sizeY,
@@ -155,7 +120,6 @@ public final class GuiBatch {
         putClip(p + 108L);
     }
 
-    /** Run of MSDF quads; a {@code fadeWidth} of zero disables the label fade. Valid until the next batch call. */
     public static Run msdf(GpuTextureView texture, GpuSampler sampler, float range, float thickness, float smoothness,
                            float fadeLeft, float fadeRight, float fadeWidth,
                            float fadeLeftStrength, float fadeRightStrength) {
@@ -164,13 +128,11 @@ public final class GuiBatch {
                 fadeLeftStrength, fadeRightStrength, thickness, smoothness);
     }
 
-    /** Run of textured quads drawn like {@code POSITION_TEX_COLOR}: texture times color. */
     public static Run texture(GpuTextureView texture, GpuSampler sampler) {
         int slot = slot(texture, sampler);
         return RUN.begin(KIND_TEXTURE | slot << 3, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
-    /** Submits every pending primitive as one draw. Callers go through {@link BatchedRectangle#flush}. */
     static void draw() {
         int first = batchStart;
         int instances = count - first;
@@ -188,20 +150,17 @@ public final class GuiBatch {
         PhazeGfx.submit(batch);
     }
 
-    /** Buffer range of {@code instances} instances from {@code first}, uploading what this frame has not sent yet. */
     private static GpuBufferSlice upload(int first, int instances) {
         GpuBuffer buffer = STREAM.mirror(data, (long) count * STRIDE, (long) capacity * STRIDE);
         return buffer.slice((long) first * STRIDE, (long) instances * STRIDE);
     }
 
-    /** Drops pending primitives without drawing them. */
     public static void discard() {
         count = batchStart;
         STREAM.truncate((long) count * STRIDE);
         clearSlots();
     }
 
-    /** Releases the GPU buffer and the instance memory; the next batch recreates them. */
     public static void close() {
         beginFrame();
         STREAM.close();
@@ -212,7 +171,6 @@ public final class GuiBatch {
         }
     }
 
-    /** One instanced draw of {@code count} instances from {@code first} of the frame's buffer. */
     private static final class Batch implements PhazeDraw {
         private final int frame, first, count;
         private final GpuTextureView[] views;
@@ -236,13 +194,11 @@ public final class GuiBatch {
             RenderPipeline definition = PhazePipelines.GUI_BATCHED.forTarget(target);
             pipeline = PhazePipelines.compiled(definition);
             if (pipeline == null) {
-                // Later scopes stay closed, so every renderer falls back to its eager path.
                 supported = false;
                 System.err.println("[Phaze/GuiBatch] Disabled: pipeline " + definition + " failed to compile");
                 return false;
             }
             instances = upload(first, count);
-            // Every declared sampler has to be bound; unused slots repeat the first texture.
             unusedView = views.length > 0 ? views[0] : PhazeGfx.whiteTexture();
             unusedSampler = views.length > 0 ? samplers[0] : RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
             return true;
@@ -256,7 +212,6 @@ public final class GuiBatch {
                 pass.setUniform(SAMPLERS[i], used ? views[i] : unusedView, used ? samplers[i] : unusedSampler);
             }
             pass.setVertexBuffer(0, instances);
-            // firstInstance stays 0: the OpenGL backend needs ARB_base_instance otherwise.
             pass.draw(4, count, 0, 0);
         }
 
@@ -266,7 +221,6 @@ public final class GuiBatch {
         }
     }
 
-    /** Origin and edge vectors of the local box under the affine GUI matrix, plus z and meta. */
     private static void putGeometry(long p, Matrix4f m, float x, float y, float w, float h, float z, int meta) {
         MemoryUtil.memPutFloat(p, m.m00() * x + m.m10() * y + m.m20() * z + m.m30());
         MemoryUtil.memPutFloat(p + 4L, m.m01() * x + m.m11() * y + m.m21() * z + m.m31());
@@ -292,12 +246,10 @@ public final class GuiBatch {
         MemoryUtil.memPutShort(p + 6L, GuiClipState.maxY());
     }
 
-    /** ARGB to the RGBA byte order of a little-endian int write. */
     private static int abgr(int argb) {
         return (argb & 0xFF00FF00) | ((argb >>> 16) & 0xFF) | ((argb & 0xFF) << 16);
     }
 
-    /** Quads sharing one kind, texture slot and parameter set. */
     public static final class Run {
         private int meta;
         private float ax, ay, az, aw, bx, by, bz, bw;
@@ -316,10 +268,6 @@ public final class GuiBatch {
             return this;
         }
 
-        /**
-         * Quad over the local box {@code (x, y, w, h)}: u runs {@code u0..u1} along x and v
-         * {@code v0..v1} along y, or, with {@link #UV_SWAP}, u along y and v along x.
-         */
         public void quad(Matrix4f m, float x, float y, float w, float h, float z,
                          float u0, float v0, float u1, float v1, int color, int flags) {
             long p = reserve();

@@ -5,9 +5,7 @@ import vorga.phazeclient.api.system.font.msdf.MsdfTextMetrics;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Shared layout for drawing, hit testing and clipping, independent of Minecraft/GL. */
 final class GuiTextLayout {
-    // MsdfRenderer's default thickness adds .05 * .5 * size to every glyph advance.
     static final float GLYPH_SPACING = MsdfTextMetrics.DEFAULT_GLYPH_SPACING;
     private static final int[] COLORS = {
             0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
@@ -64,14 +62,13 @@ final class GuiTextLayout {
                     }
                     if (valid) { rgb = hex; bold = defaultBold; i += 12; }
                 }
-                // Other legacy style controls are nonprinting (as in FontRenderer).
                 continue;
             }
             if (cp == '⏏') {
                 int end = text.indexOf('⏏', i);
                 if (end < 0) break;
                 try { rgb = Integer.parseInt(text.substring(i, end)) & 0xFFFFFF; }
-                catch (NumberFormatException ignored) { /* Malformed markers retain the previous color. */ }
+                catch (NumberFormatException ignored) {   }
                 i = end + 1;
                 continue;
             }

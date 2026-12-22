@@ -44,11 +44,6 @@ public final class ItemPickupLogger extends Module {
         return 21.0F;
     }
 
-    /**
-     * Posts a client-side chat message describing the pickup. Called from the
-     * mixin on {@code ClientPlayNetworkHandler.onItemPickupAnimation} after it
-     * has confirmed the local player is the collector.
-     */
     public void onPickup(ItemStack stack, int amount) {
         if (!isEnabled() || stack == null || stack.isEmpty()) {
             return;

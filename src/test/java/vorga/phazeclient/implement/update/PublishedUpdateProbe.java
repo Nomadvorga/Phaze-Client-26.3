@@ -14,7 +14,6 @@ import java.util.jar.JarFile;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 
-/** Opt-in network probe of the updater from the remapped release JAR; never schedules an install. */
 public final class PublishedUpdateProbe {
     public static void main(String[] args) throws Exception {
         Path artifact = Path.of(System.getProperty("phaze.updateProbe.jar")).toAbsolutePath();

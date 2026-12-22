@@ -1,23 +1,19 @@
 package vorga.phazeclient.api.system.hud;
 
-/** Cached inner/outer contours, separated by one physical pixel along the edge normal. */
 public final class HudRoundedContour {
     private static final HudRoundedContour[] CACHE = new HudRoundedContour[128];
     private static final int[] NEXT = new int[32];
     public final float width, height, radius, scaleX, scaleY;
     public final int capSegments;
-    // Left cap, straight centre, right cap. Each boundary stores inner/outer top/bottom.
     private final float[] ix, ox, iy, oy;
 
     private HudRoundedContour(float width, float height, float radius, float scaleX, float scaleY) {
         this.width = width; this.height = height; this.radius = radius;
         this.scaleX = scaleX; this.scaleY = scaleY;
-        // Chord sagitta <= ~0.08 physical pixels (until the deliberately bounded cap).
         capSegments = Math.max(4, Math.min(64, (int) Math.ceil(2 * Math.sqrt(radius * Math.max(scaleX, scaleY)))));
         int count = capSegments * 2 + 2;
         ix = new float[count]; ox = new float[count]; iy = new float[count]; oy = new float[count];
         float minScale = Math.min(scaleX, scaleY), maxScale = Math.max(scaleX, scaleY);
-        // Do not offset past the minimum curvature radius of a tiny scaled ellipse.
         float half = Math.min(0.5F, radius * minScale * minScale / maxScale * 0.5F);
         for (int i = 0; i < count; i++) {
             boolean left = i <= capSegments;
@@ -25,7 +21,6 @@ public final class HudRoundedContour {
             double angle = step * (Math.PI * 0.5 / capSegments);
             float nx = left ? -(float) Math.cos(angle) : (float) Math.sin(angle);
             float ny = left ? -(float) Math.sin(angle) : -(float) Math.cos(angle);
-            // Exact endpoints prevent cracks between caps and the straight centre/sides.
             if (step == 0) { nx = left ? -1 : 0; ny = left ? 0 : -1; }
             if (step == capSegments) { nx = left ? 0 : 1; ny = left ? -1 : 0; }
             float x = (left ? radius : width - radius) + nx * radius;

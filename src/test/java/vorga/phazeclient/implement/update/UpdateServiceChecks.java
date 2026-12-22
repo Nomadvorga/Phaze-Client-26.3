@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
-/** Offline metadata selection and the real download/staging path, using controlled HTTP responses. */
 public final class UpdateServiceChecks {
     private static final String MC = "26.3";
     private static final String CDN = "https://cdn.modrinth.com/data/update.jar";

@@ -10,7 +10,6 @@ import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
 import vorga.phazeclient.implement.features.modules.hud.TabEditor;
 import vorga.phazeclient.implement.features.modules.other.Animations;
 
-/** Drives the tab-list slide animation and renders the closing slide after the key is released. */
 public final class TabListSlide {
     private static boolean tabWasOpenedThisCycle = false;
 
@@ -57,13 +56,9 @@ public final class TabListSlide {
             return;
         }
 
-        // Exordium is optional. When it is absent or has not completed its
-        // first player-list capture yet, preserve the original full-render
-        // close path as a correctness fallback.
         if (client.level == null || client.player == null) return;
         Scoreboard scoreboard = client.level.getScoreboard();
         Objective objective = scoreboard.getDisplayObjective(DisplaySlot.LIST);
-        // Vanilla already hid the overlay. Toggling visibility again narrates the list every frame.
         context.vanilla().nextStratum();
         playerListHud.extractRenderState(context.vanilla(), context.guiWidth(), scoreboard, objective);
     }

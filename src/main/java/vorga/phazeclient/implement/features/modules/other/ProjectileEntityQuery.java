@@ -4,7 +4,6 @@ import java.util.List;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Reuses a local broad phase within ONE synchronous simulation; narrow-phase hits remain exact. */
 final class ProjectileEntityQuery<T> {
     private static final double QUERY_PADDING = 8.0;
 
@@ -35,8 +34,6 @@ final class ProjectileEntityQuery<T> {
         for (int i = 0, size = candidates.size(); i < size; i++) {
             T entity = candidates.get(i);
             AABB bounds = source.bounds(entity);
-            // Match the ORIGINAL, unexpanded world query before applying vanilla's hit margin.
-            // The padded query is just a candidate cache, never a larger projectile hitbox.
             if (!bounds.intersects(search) || !source.canHit(entity)) continue;
             var hit = bounds.inflate(ProjectilePhysics.HIT_MARGIN).clip(start, end);
             if (hit.isEmpty()) continue;

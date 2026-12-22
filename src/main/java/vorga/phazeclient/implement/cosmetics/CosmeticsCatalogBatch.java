@@ -11,7 +11,6 @@ import net.minecraft.resources.Identifier;
 import vorga.phazeclient.api.system.gfx.PhazeMeshData;
 import vorga.phazeclient.api.system.gfx.PhazePipelines;
 
-/** Draw catalog geometry immediately into the menu's active capture target. */
 final class CosmeticsCatalogBatch extends SubmitNodeStorage {
     private ByteBufferBuilder vertices;
     private BufferBuilder builder;

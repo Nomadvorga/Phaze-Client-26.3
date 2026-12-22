@@ -17,7 +17,6 @@ public class MonitorInfoProvider {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return;
 
-        // The monitor holding most of the window, which is also the one a fullscreen window is on.
         Monitor monitor = mc.getWindow().findBestMonitor();
         int id = monitor != null ? monitor.id() : -1;
         if (id != lastMonitorId) {

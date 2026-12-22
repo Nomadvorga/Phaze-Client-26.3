@@ -18,9 +18,6 @@ public abstract class DefaultFluidRendererWorldColorMixin {
             return;
         }
 
-        // Reserve alpha 254 as a fluid marker. The patched chunk vertex shader
-        // restores alpha to 1.0 and applies live uniforms, so settings do not
-        // require rebuilding already-loaded chunks.
         for (int i = 0; i < Math.min(quadColors.length, 4); i++) {
             quadColors[i] = (quadColors[i] & 0x00FFFFFF) | 0xFE000000;
         }

@@ -25,26 +25,6 @@ import java.util.Map;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
 
-/**
- * "CONFIGS" tab content. The sidebar is hidden by {@code MenuScreen}
- * while this view is open, so the card grid spans the full menu width
- * minus equal side margins. No header / back-arrow / title - the user
- * told us those duplicated information already shown in the top tabs.
- *
- * <p>Three square-ish cards per row, each carrying:
- * <ul>
- *   <li>Top-left: file / file-import type icon.</li>
- *   <li>Top: config name (ellipsis-trimmed to the card width).</li>
- *   <li>Under the name: size chip + short modified chip
- *       ("Сегодня, 03:32", "Вчера, 21:07", "1 день назад").</li>
- *   <li>Bottom-right: three square keys (rename / share / delete),
- *       delete on a red-tinted plate.</li>
- * </ul>
- *
- * <p>Click on the card body activates that config (loads it). The wheel
- * moves a scroll target that the render eases towards, and the scissor
- * window ends flush with the GUI's bottom edge.
- */
 public class ConfigsViewComponent extends AbstractComponent {
 
     private static final float CARD_HEIGHT = 54.0F;
@@ -55,17 +35,11 @@ public class ConfigsViewComponent extends AbstractComponent {
     private static final float CARD_ICON_SIZE = 16.0F;
     private static final float NAME_SIZE = 7.0F;
     private static final float META_SIZE = 5.6F;
-    /** MSDF glyphs for the config cards. All five are baked from their
-     *  original 24x24 SVG sources, so the atlas hands back the real
-     *  proportions instead of a re-traced PNG approximation. */
     private static final Identifier ICON_TIME = Identifier.fromNamespaceAndPath("phaze", "textures/configs/time.png");
     private static final Identifier ICON_FILE = Identifier.fromNamespaceAndPath("phaze", "textures/configs/file.png");
     private static final Identifier ICON_FILE_IMPORT = Identifier.fromNamespaceAndPath("phaze", "textures/configs/file_import.png");
     private static final Identifier ICON_SIZE = Identifier.fromNamespaceAndPath("phaze", "textures/configs/size.png");
     private static final Identifier ICON_CLOUD = Identifier.fromNamespaceAndPath("phaze", "textures/configs/cloud.png");
-    /** Square inline action buttons (rename / share / delete), each with
-     *  its own rounded-square plate so they read as three keys instead
-     *  of one grouped strip. Hover-anim per (config, kind). */
     private static final float ACTION_BUTTON_SIZE = 14.0F;
     private static final float ACTION_BUTTON_GAP = 3.0F;
     private static final float ACTION_BUTTON_RADIUS = 3.5F;
@@ -73,51 +47,20 @@ public class ConfigsViewComponent extends AbstractComponent {
     private static final float ACTION_ICON_SIZE = 8.5F;
     private static final float ACTIONS_TRAIL_PAD = 6.0F;
     private static final float ACTIONS_BOTTOM_PAD = 6.0F;
-    /** One size for every meta glyph: size, modified time and cloud are
-     *  all square 24x24 sources, so they share a single optical weight.
-     *  This is the height of the visible *ink*, not the atlas cell: the
-     *  glyphs are ink-fitted, so at the menu's 2x overlay scale they land
-     *  on ~16 device pixels instead of the ~11 the padded cell produced. */
     private static final float META_ICON_SIZE = 8.0F;
-    /** Tighter MSDF alpha ramp than the atlas default (0.42). The default
-     *  spreads the edge over ~1.7 screen pixels, which turns the 1.5-unit
-     *  strokes of these outline icons into gray mush once they are this
-     *  small; 0.30 keeps a full pixel of antialiasing but holds the peak
-     *  opacity, so the strokes stay crisp. Same shader, same quad count. */
     private static final float META_ICON_SMOOTHNESS = 0.30F;
     private static final float META_ICON_GAP = 3.0F;
     private static final float META_GROUP_GAP = 8.0F;
 
-    /** Top inset keeps the grid out from under the top tabs. The bottom
-     *  inset is hair-thin so the scissor (and therefore the cards) ends
-     *  flush with the GUI's bottom edge instead of leaving a dead band. */
     private static final float TOP_MARGIN = 50.0F;
     private static final float BOTTOM_MARGIN = 2.0F;
     private static final float SIDE_MARGIN = 12.0F;
 
     private final Animation openAnim = new DecelerateAnimation().setMs(1).setValue(1);
     private final Map<String, Animation> rowHoverAnims = new HashMap<>();
-    /** Hover animations per (config name + action kind) so each
-     *  inline icon button (rename / share / delete) animates
-     *  independently. Key format: {@code <name>::<kind>}. */
     private final Map<String, Animation> actionHoverAnims = new HashMap<>();
-    /** Per-row "is this the active config?" animation. Tweens the
-     *  outline colour from the standard BORDER to the green-tinted
-     *  CHIP_ACTIVE mix when a config becomes active and back when
-     *  another config takes its place. Same approach the module
-     *  card uses for its enable/disable outline pulse, so the two
-     *  surfaces feel like one design language. */
     private final Map<String, Animation> activeAnims = new HashMap<>();
 
-    /** Popup attached to the row whose kebab the user clicked.
-     *  Lives until its fade-out animation finishes so close-clicks
-     *  visually trail off instead of snapping.
-     *
-     *  <p>Kept around because the share / rename modals are still
-     *  spawned via the same constants the popup formerly used. The
-     *  popup itself is no longer rendered or instantiated - the row
-     *  shows three inline icon buttons (rename / share / delete)
-     *  instead. */
     private KebabPopup popup = null;
 
     private boolean open = false;
@@ -130,8 +73,6 @@ public class ConfigsViewComponent extends AbstractComponent {
     private long nextRelativeRefreshMs = 0L;
 
     private float scrollOffset = 0.0F;
-    /** Glide target follower: mouse wheel moves {@link #scrollOffset},
-     *  rendering eases towards it so the grid scrolls smoothly. */
     private float smoothScrollOffset = 0.0F;
     private float maxScrollOffset = 0.0F;
 
@@ -193,27 +134,14 @@ public class ConfigsViewComponent extends AbstractComponent {
         nextRelativeRefreshMs = now + 1000L;
     }
 
-    /**
-     * Hook the import modal calls after a successful download. Just
-     * a thin wrapper around {@link #refreshMetadataCaches} that the menu
-     * can pass as a {@code Runnable} - keeps the import path from
-     * having to know about ConfigsView's internals.
-     */
     public void refreshAfterImport() {
         refreshMetadataCaches();
     }
 
-    /* ============================================================ */
-    /* render                                                       */
-    /* ============================================================ */
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (!open && openAnim.getOutputFloat() <= 0.001F) return;
-        // Combine the menu's open/close fade (globalAlpha, set by
-        // MenuScreen each frame) with our own configs-view open/close
-        // fade so the rows AND the kebab popup softly fade in/out
-        // alongside the rest of the GUI instead of snapping.
         float fadeAlpha = openAnim.getOutputFloat() * globalAlpha;
         refreshRelativeModifiedCache();
 
@@ -224,8 +152,6 @@ public class ConfigsViewComponent extends AbstractComponent {
 
         renderRows(context, mouseX, mouseY, listX, listTop, listW, listBottom, fadeAlpha);
 
-        // Drop the popup once its fade-out is fully done so we don't
-        // keep dispatching hover work to a transparent panel.
         if (popup != null) {
             popup.render(context, mouseX, mouseY, fadeAlpha);
             if (popup.isFullyClosed()) {
@@ -241,23 +167,17 @@ public class ConfigsViewComponent extends AbstractComponent {
         ConfigManager mgr = ConfigManager.getInstance();
         String[] names = mgr.getConfigList();
 
-        // Bound scroll to the actual visible window so the user can
-        // never scroll past the last row or above the first.
         float listH = listBottom - listY;
         int rowCount = (names.length + CARD_COLUMNS - 1) / CARD_COLUMNS;
         float contentH = rowCount * (CARD_HEIGHT + CARD_GAP) - CARD_GAP;
         maxScrollOffset = Math.max(0.0F, contentH - listH);
         if (scrollOffset < 0.0F) scrollOffset = 0.0F;
         if (scrollOffset > maxScrollOffset) scrollOffset = maxScrollOffset;
-        // Ease the rendered offset towards the wheel target so scrolling
-        // glides instead of snapping one row per notch.
         smoothScrollOffset = (float) MathUtil.interpolateSmooth(3.2D, smoothScrollOffset, scrollOffset);
         if (Math.abs(smoothScrollOffset - scrollOffset) < 0.01F) {
             smoothScrollOffset = scrollOffset;
         }
 
-        // GL scissor so any card that runs past the visible window is
-        // clipped to it. The window ends flush with the GUI bottom edge.
         BatchedRectangle.flushIfBatching();
         context.enableScissor((int) listX, (int) listY,
                 (int) (listX + listW), (int) listBottom);
@@ -266,7 +186,6 @@ public class ConfigsViewComponent extends AbstractComponent {
                 (int) (listX + listW) - (int) listX, (int) listBottom - (int) listY)) {
             mouseX = mouseY = INACTIVE_MOUSE;
         }
-        // Equal side margins + equal column gaps keep the grid centred.
         float cardW = (listW - CARD_GAP * (CARD_COLUMNS - 1)) / CARD_COLUMNS;
         for (int i = 0; i < names.length; i++) {
             int column = i % CARD_COLUMNS;
@@ -286,24 +205,20 @@ public class ConfigsViewComponent extends AbstractComponent {
                             float cardX, float cardY, float cardW,
                             String name, float fadeAlpha) {
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, cardX, cardY, cardW, CARD_HEIGHT);
+        if (hovered) {
+            vorga.phazeclient.api.system.cursor.CursorManager.requestHand();
+        }
         Animation rowAnim = rowHoverAnims.computeIfAbsent(name,
                 k -> new DecelerateAnimation().setMs(160).setValue(1));
         rowAnim.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float h = rowAnim.getOutputFloat();
 
-        // Active config tweens between the normal BORDER outline and
-        // the green-tinted cosmetics-style selection, so picking a
-        // config fades the highlight in instead of snapping.
         boolean isActive = name.equalsIgnoreCase(ConfigManager.getInstance().getCurrentConfigName());
         Animation activeAnim = activeAnims.computeIfAbsent(name,
                 k -> new DecelerateAnimation().setMs(300).setValue(1));
         activeAnim.setDirection(isActive ? Direction.FORWARDS : Direction.BACKWARDS);
         float activeT = activeAnim.getOutputFloat();
 
-        // Match the cosmetics card: CARD_BG fill, BORDER outline at 1.5px,
-        // brightening on hover. The active config keeps the green-tinted
-        // outline (BORDER_LIGHT → CHIP_ACTIVE) and gains the same extra
-        // 0.7px of stroke the cosmetics selection uses.
         int selectedBorder = MenuStyle.mix(MenuStyle.BORDER_LIGHT, MenuStyle.CHIP_ACTIVE, 0.72F);
         int outline = MenuStyle.mix(MenuStyle.BORDER, selectedBorder, activeT);
         outline = MenuStyle.mix(outline, MenuStyle.BORDER_LIGHT, h * 0.55F);
@@ -314,17 +229,11 @@ public class ConfigsViewComponent extends AbstractComponent {
                 .color(MenuStyle.withAlpha(fill, fadeAlpha * 0.92F))
                 .build());
 
-        // Type icon top-left: the cloud-import document for configs
-        // received through a share key, the plain document for local
-        // ones. Both are the original 24x24 SVGs baked into the atlas.
         boolean imported = importedCache.getOrDefault(name, Boolean.FALSE);
         UiMsdfIconAtlas.renderIcon(matrix, imported ? ICON_FILE_IMPORT : ICON_FILE,
                 cardX + CARD_PAD, cardY + CARD_PAD, CARD_ICON_SIZE, CARD_ICON_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, fadeAlpha * 0.85F));
 
-        // Name beside the icon, meta strip (size + modified / cloud)
-        // under it. The meta row is addressed by its centre line so the
-        // text and its glyph share one optical centre.
         float textX = cardX + CARD_PAD + CARD_ICON_SIZE + 6.0F;
         float nameY = cardY + CARD_PAD + 1.0F;
         float metaCenterY = nameY + NAME_SIZE + 5.5F;
@@ -339,12 +248,9 @@ public class ConfigsViewComponent extends AbstractComponent {
         );
         renderRowMeta(matrix, cardX, textX, metaCenterY, cardW, name, imported, fadeAlpha);
 
-        // Three square action buttons bottom-right: rename → share →
-        // delete. Each has its own plate, hover animation and hit-area.
         renderActionButtons(matrix, mouseX, mouseY, cardX, cardY, cardW, name, fadeAlpha);
     }
 
-    /** Trims a card title with an ellipsis when it outgrows the card. */
     private static String fitLabel(String text, float maxWidth) {
         if (MsdfFonts.bold().getWidth(text, NAME_SIZE) <= maxWidth) return text;
         String ellipsis = "…";
@@ -357,25 +263,15 @@ public class ConfigsViewComponent extends AbstractComponent {
         return builder.append(ellipsis).toString();
     }
 
-    /**
-     * Bottom-line meta strip: size + (cloud badge OR last-modified
-     * humanised). Every chip is an MSDF glyph followed by a label, and
-     * the label is vertically centred on its glyph.
-     */
     private void renderRowMeta(PoseStack matrix, float cardX, float textX, float metaCenterY,
                                float cardW, String configName, boolean imported, float fadeAlpha) {
         int metaColor = MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, fadeAlpha * 0.95F);
         String sizeLabel = sizeCache.getOrDefault(configName, "—");
-        // Imported configs read just "облако" / "Cloud" next to the
-        // cloud glyph; the icon already carries the meaning.
         String modifiedLabel = imported
                 ? Lang.translate("Cloud")
                 : relativeModifiedCache.getOrDefault(configName, "—");
         Identifier modifiedIcon = imported ? ICON_CLOUD : ICON_TIME;
 
-        // The strip normally aligns with the name. On narrow cards it
-        // falls back to the full card width so nothing runs past the
-        // card's right edge.
         float startX = textX;
         float available = cardX + cardW - CARD_PAD - startX;
         float total = metaChipWidth(sizeLabel) + META_GROUP_GAP + metaChipWidth(modifiedLabel);
@@ -395,14 +291,9 @@ public class ConfigsViewComponent extends AbstractComponent {
                 + MsdfFonts.bold().getWidth(label, META_SIZE);
     }
 
-    /** Renders one icon+label chip with both centred on {@code centerY}
-     *  and returns the x coordinate immediately after the label. */
     private static float renderMetaChip(PoseStack matrix, float startX, float centerY,
                                         Identifier icon, String label,
                                         int color, float iconSize) {
-        // Ink-fitted: the visible shape (not the padded atlas cell) fills
-        // the icon box, so the glyph keeps its native 24x24 proportions at
-        // a full-size footprint and sits exactly on the row centre line.
         UiMsdfIconAtlas.renderIconInkFitted(matrix, icon,
                 startX + iconSize * 0.5F, centerY,
                 iconSize, iconSize, color, 0.0F, META_ICON_SMOOTHNESS);
@@ -434,8 +325,6 @@ public class ConfigsViewComponent extends AbstractComponent {
         if (sec < 60L) return Lang.translate("just now");
         long min = sec / 60L;
         if (min < 60L) return formatRelativeAgo(min, "minute");
-        // Recent days read better as "Сегодня, 03:32" / "Вчера, 21:07"
-        // than as a growing hour count; older entries stay relative.
         java.util.Calendar modified = java.util.Calendar.getInstance();
         modified.setTimeInMillis(modifiedAt);
         java.util.Calendar day = java.util.Calendar.getInstance();
@@ -490,11 +379,6 @@ public class ConfigsViewComponent extends AbstractComponent {
         return plural;
     }
 
-    /** Visual order of the inline action buttons on every row.
-     *  Indexed by the {@link ActionKind} ordinal. The kebab popup's
-     *  legacy constants ({@code "kebab.share"} etc.) still drive the
-     *  share / rename modals, but the row UI itself now uses
-     *  these icons instead. */
     private enum ActionKind {
         RENAME("textures/edit.png"),
         SHARE("textures/share.png"),
@@ -525,14 +409,15 @@ public class ConfigsViewComponent extends AbstractComponent {
                                     float btnX, float btnY, String configName,
                                     ActionKind kind, float fadeAlpha) {
         boolean hover = MathUtil.isHovered(mouseX, mouseY, btnX, btnY, ACTION_BUTTON_SIZE, ACTION_BUTTON_SIZE);
+        if (hover) {
+            vorga.phazeclient.api.system.cursor.CursorManager.requestHand();
+        }
         String key = configName + "::" + kind.name();
         Animation a = actionHoverAnims.computeIfAbsent(key,
                 k -> new DecelerateAnimation().setMs(140).setValue(1));
         a.setDirection(hover ? Direction.FORWARDS : Direction.BACKWARDS);
         float h = a.getOutputFloat();
 
-        // Each key sits on its own rounded-square plate; delete keeps a
-        // red-tinted plate so the destructive action reads at a glance.
         boolean delete = kind == ActionKind.DELETE;
         int plateFill = delete
                 ? MenuStyle.mix(MenuStyle.PANEL_BG, 0xFFB55F73, 0.14F + h * 0.12F)
@@ -557,31 +442,17 @@ public class ConfigsViewComponent extends AbstractComponent {
                         .build());
     }
 
-    /* ============================================================ */
-    /* events                                                       */
-    /* ============================================================ */
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!open) return false;
         if (button != 0) return false;
 
-        // Popup intercepts first so a click inside it lands on its
-        // action menu, not on the row underneath. Only popups that
-        // are still opening / fully open answer to clicks - one that
-        // is mid-fade-out is purely visual.
         if (popup != null && popup.isInteractive()) {
             if (popup.handleClick(mouseX, mouseY)) {
                 popup.close();
                 return true;
             }
-            // Click outside the popup starts its smooth fade-out. We
-            // deliberately FALL THROUGH so a click on a different
-            // kebab in the same gesture immediately spawns the new
-            // popup - without this, the user has to click twice
-            // (once to close the old popup, once to open the new
-            // one), which reads as "clicking the kebab does nothing"
-            // half the time.
             popup.close();
         }
 
@@ -605,10 +476,6 @@ public class ConfigsViewComponent extends AbstractComponent {
             float cardX = listX + column * (cardW + CARD_GAP);
             float cardY = listTop + row * (CARD_HEIGHT + CARD_GAP) - smoothScrollOffset;
             if (cardY + CARD_HEIGHT > listTop && cardY < listBottom) {
-                // Square action buttons take precedence over the
-                // body-click "load this config" hit-area, so the
-                // user can rename / share / delete without the card
-                // also activating itself underneath.
                 float actionsStartX = cardX + cardW - actionsTotalW - ACTIONS_TRAIL_PAD;
                 float btnY = cardY + CARD_HEIGHT - ACTION_BUTTON_SIZE - ACTIONS_BOTTOM_PAD;
                 ActionKind hit = null;
@@ -636,12 +503,6 @@ public class ConfigsViewComponent extends AbstractComponent {
         return false;
     }
 
-    /** Routes an inline action button click to the appropriate
-     *  flow. Renames go through the rename modal so the user can
-     *  type a new name; share spawns the share-key creation modal;
-     *  delete is one-shot through {@link ConfigManager#deleteConfig}.
-     *  All three mirror what the old kebab popup used to do, just
-     *  without the popup intermediate UI. */
     private void handleActionClick(String configName, ActionKind kind) {
         switch (kind) {
             case RENAME -> MenuScreen.INSTANCE.openConfigRenameModal(configName, this::refreshMetadataCaches);
@@ -653,12 +514,6 @@ public class ConfigsViewComponent extends AbstractComponent {
         }
     }
 
-    /**
-     * Returns true while a kebab popup is currently visible (open or
-     * mid-fade-out). MenuScreen reads this to refuse menu-window
-     * drags while a popup or modal is up - otherwise the click that
-     * closes the popup also drags the entire menu, which feels broken.
-     */
     public boolean isPopupOpen() {
         return popup != null && popup.isInteractive();
     }
@@ -672,9 +527,6 @@ public class ConfigsViewComponent extends AbstractComponent {
         return true;
     }
 
-    /* ============================================================ */
-    /* helpers                                                      */
-    /* ============================================================ */
 
     private static String nextRename(String base) {
         for (int i = 2; i < 100; i++) {
@@ -706,18 +558,7 @@ public class ConfigsViewComponent extends AbstractComponent {
         } catch (Throwable ignored) {}
     }
 
-    /* ============================================================ */
-    /* popup inner class                                            */
-    /* ============================================================ */
 
-    /**
-     * Small action menu spawned at click-point. Three rows:
-     * Поделиться / Переименовать / Удалить. Smooth fade-in on
-     * spawn AND smooth fade-out when dismissed (outside-click,
-     * action picked, or sister popup opened on a different row).
-     * Per-item hover is animated through its own DecelerateAnimation
-     * so the highlight slides instead of snapping under the cursor.
-     */
     private static final class KebabPopup {
         private static final float ITEM_H = 16.0F;
         private static final float WIDTH = 100.0F;
@@ -747,9 +588,6 @@ public class ConfigsViewComponent extends AbstractComponent {
             }
         }
 
-        /** Begin the fade-out tween. The popup keeps rendering until
-         *  {@link #isFullyClosed()} flips true so its highlight rows
-         *  visibly trail off instead of disappearing in one frame. */
         void close() {
             this.closing = true;
             this.fade.setDirection(Direction.BACKWARDS);
@@ -758,11 +596,6 @@ public class ConfigsViewComponent extends AbstractComponent {
             }
         }
 
-        /** True while the popup is opening or fully open - i.e. it
-         *  should still receive clicks and block menu drags. Once
-         *  {@link #close()} is called this flips false even before
-         *  the fade-out finishes, so the next click can reach the
-         *  rows beneath. */
         boolean isInteractive() {
             return !closing;
         }
@@ -776,10 +609,6 @@ public class ConfigsViewComponent extends AbstractComponent {
             float a = fade.getOutputFloat() * menuFadeAlpha;
             if (a <= 0.001F) return;
 
-            // Layout: popup hangs DOWN-LEFT from the kebab so its
-            // upper-right corner lines up with the dots. If it would
-            // overflow the menu's bottom edge, anchor it ABOVE the
-            // kebab instead.
             float popupX = anchorX - WIDTH;
             float popupY = anchorY + 4.0F;
             float popupH = ITEMS.length * ITEM_H;
@@ -799,10 +628,6 @@ public class ConfigsViewComponent extends AbstractComponent {
 
             for (int i = 0; i < ITEMS.length; i++) {
                 float iy = popupY + i * ITEM_H;
-                // Only register hover while the popup is open;
-                // closing popups should drain their highlight to 0
-                // alongside the panel fade so the row glow doesn't
-                // outlive the panel.
                 boolean hover = !closing
                         && MathUtil.isHovered(mouseX, mouseY, popupX, iy, WIDTH, ITEM_H);
                 itemHover[i].setDirection(hover ? Direction.FORWARDS : Direction.BACKWARDS);
@@ -848,11 +673,6 @@ public class ConfigsViewComponent extends AbstractComponent {
                 case 1 -> MenuScreen.INSTANCE.openConfigRenameModal(configName, owner::refreshMetadataCaches);
                 case 2 -> {
                     ConfigManager mgr = ConfigManager.getInstance();
-                    // Default is now a regular file - the manager
-                    // recreates it on first save - so it's safe to
-                    // delete from the UI too. Active-config delete
-                    // is also fine: deleteConfig auto-switches to
-                    // the next available config.
                     mgr.deleteConfig(configName);
                     owner.refreshMetadataCaches();
                 }

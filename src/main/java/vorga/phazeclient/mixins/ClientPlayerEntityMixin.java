@@ -19,15 +19,6 @@ import vorga.phazeclient.implement.features.modules.other.TotemTracker;
 @Mixin(LocalPlayer.class)
 public class ClientPlayerEntityMixin {
 
-    /**
-     * Last server host observed on the client tick. {@code null} means
-     * "not yet sampled" - distinct from {@code ""} which is the legal
-     * value returned by {@link ServerUtil#getCurrentServerHost()} when
-     * the player is in singleplayer / on the main menu. We use {@code
-     * null} as the initial sentinel so the first tick after startup
-     * always registers as a "change" and we kick off the rules refresh
-     * for the actual current host, even if that host is empty.
-     */
     private static String phaze$lastObservedHost = null;
 
     @Inject(method = "respawn", at = @At("HEAD"))
@@ -42,25 +33,11 @@ public class ClientPlayerEntityMixin {
         FreeLook.getInstance().tick();
         ColorCorrection.getInstance().tick();
         MouseClicker.getInstance().onTick();
-        // Totem Tracker prunes stale per-player counters once per
-        // tick. Also a no-op when disabled or when the user-set
-        // reset cooldown is 0 (the default).
         TotemTracker.getInstance().pruneStaleEntries();
-        // Trap Timer fires its expiry chat notification when the
-        // millis stopwatch crosses the configured duration. Cheap
-        // when disabled / inactive (early return inside the module).
         vorga.phazeclient.implement.features.modules.other.TrapTimer.getInstance().tick();
-        // FT helper prunes its dead / removed tracked snowballs
-        // once per tick so the renderer never has to filter (formerly
-        // a separate SnowballTracker module, merged into FT helper
-        // so its lifetime matches the snowballs themselves).
         vorga.phazeclient.implement.features.modules.other.FTHelper.getInstance().tickTrackedSnowballs();
-        // Predictions trails prune stale trail positions.
         vorga.phazeclient.implement.features.modules.other.Predictions.getInstance().tickTrails();
 
-        // Sample the server tick time so the TPS HUD has a fresh
-        // rolling window. Client tick is 20Hz lockstep with render,
-        // but world time advances on the server schedule.
         net.minecraft.client.Minecraft mc =
                 net.minecraft.client.Minecraft.getInstance();
         if (mc != null && mc.level != null) {
@@ -69,24 +46,6 @@ public class ClientPlayerEntityMixin {
         }
     }
 
-    /**
-     * Poll the current server host every tick and trigger an async
-     * remote-rules fetch when it differs from the last sampled host.
-     *
-     * <p>We intentionally hook {@code tick()} instead of connection
-     * lifecycle events like {@code ClientPlayConnectionEvents.JOIN}:
-     * BungeeCord / Velocity networks swap the backend server without
-     * firing Fabric's play-join event again, leaving the client running
-     * on a new server under the old server's rules. Sampling on the
-     * client tick is essentially free (~20Hz string compare) and lets
-     * us shove a refresh request straight into the rules-service queue
-     * the moment a transition is detected.
-     *
-     * <p>{@link RemoteRulesService#requestRefresh()} itself is rate-
-     * limited / coalesced internally, so spamming this from a hostile
-     * client mod cannot blow up our API budget - it'll just collapse
-     * down to one in-flight request per scheduler turn.
-     */
     private static void phaze$detectHostChange() {
         String current = ServerUtil.getCurrentServerHost();
         if (current == null) {

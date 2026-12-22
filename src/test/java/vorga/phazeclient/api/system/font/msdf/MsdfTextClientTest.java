@@ -18,7 +18,6 @@ import java.lang.reflect.Field;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
 import com.mojang.renderpearl.api.textures.FilterMode;
 
-/** Opt-in render-thread regression checks. Root owns Fabric client-test entrypoint registration. */
 public final class MsdfTextClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
@@ -120,7 +119,6 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
             }
         };
         glyphField.set(font, injected);
-        // Latin and Cyrillic glyphs are served from a direct array; empty it so lookups reach the map.
         MsdfGlyph[] direct = (MsdfGlyph[]) field(MsdfFont.class, "directGlyphs").get(font);
         MsdfGlyph[] directOriginal = direct.clone();
         java.util.Arrays.fill(direct, null);

@@ -21,7 +21,6 @@ import static net.minecraft.util.Mth.clamp;
 
 @Getter
 public final class ItemPickerColorWindow extends AbstractWindow {
-    /** The whole texture, upright: u across the quad, v down it. */
     private static final float[] UPRIGHT_UV = {0, 0, 0, 1, 1, 1, 1, 0};
 
     private static final Identifier HUE_TEXTURE = Identifier.parse("textures/color_picker/hue.png");

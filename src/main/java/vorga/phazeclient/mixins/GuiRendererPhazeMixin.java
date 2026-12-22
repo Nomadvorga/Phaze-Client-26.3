@@ -33,10 +33,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.function.Supplier;
 
-/**
- * Replays each {@link PhazeSegmentState} at its position in the vanilla GUI draw list, and draws what lies
- * between two {@link PhazeCaptureMarker}s into the capture's texture instead of the screen.
- */
 @Mixin(GuiRenderer.class)
 public abstract class GuiRendererPhazeMixin {
     @Shadow
@@ -46,21 +42,17 @@ public abstract class GuiRendererPhazeMixin {
     @Final
     private List<?> draws;
 
-    /** Segments and capture markers by their index in the draw list. */
     @Unique
     private final Int2ObjectMap<GuiElementRenderState> phaze$marks = new Int2ObjectOpenHashMap<>();
 
-    /** Segments that only draw, by their draw: these are drawn inside vanilla's pass. */
     @Unique
     private final IdentityHashMap<Object, PhazeSegmentState> phaze$inline = new IdentityHashMap<>();
 
-    /** Height of the capture being drawn minus the window's, in pixels: vanilla measures its scissor from the window's bottom. */
     @Unique
     private int phaze$scissorShift;
 
     @Inject(method = "addElementToMesh", at = @At("HEAD"))
     private void phaze$ownDraw(GuiElementRenderState elementState, CallbackInfo ci) {
-        // A mark never shares a draw, so its index in the draw list is its own.
         if (elementState instanceof PhazeSegmentState || elementState instanceof PhazeCaptureMarker) this.previousDraw = null;
     }
 
@@ -81,10 +73,6 @@ public abstract class GuiRendererPhazeMixin {
         original.call(selected != null ? selected : vanilla, rotX, rotY);
     }
 
-    /**
-     * Vanilla draws one pass per range. A segment that needs passes of its own and a capture marker end that
-     * pass and start the next; a segment that only draws stays inside it.
-     */
     @WrapOperation(method = "draw", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/client/gui/render/GuiRenderer;executeDrawRange(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/pipeline/RenderTarget;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;II)V"))
     private void phaze$replaySegments(GuiRenderer self, Supplier<String> label, RenderTarget main, GpuBufferSlice dynamicTransforms,
@@ -93,14 +81,12 @@ public abstract class GuiRendererPhazeMixin {
             original.call(self, label, main, dynamicTransforms, startIndex, endIndex);
             return;
         }
-        // An end marker without its start in this range only ends a pass.
         int index = startIndex;
         while (index < endIndex) {
             index = this.phaze$drawRange(self, label, main, dynamicTransforms, null, index, endIndex, original);
         }
     }
 
-    /** Draws {@code from..end} into {@code target} up to the end marker of the capture it belongs to; returns the index after it. */
     @Unique
     private int phaze$drawRange(GuiRenderer self, Supplier<String> label, RenderTarget target, GpuBufferSlice dynamicTransforms,
                                 @Nullable GpuBufferSlice projection, int from, int end, Operation<Void> original) {
@@ -131,7 +117,6 @@ public abstract class GuiRendererPhazeMixin {
         return end;
     }
 
-    /** One vanilla pass over {@code from..to}; the draw-only segments in it are readied first and drawn in that pass. */
     @Unique
     private void phaze$drawShared(GuiRenderer self, Supplier<String> label, RenderTarget target, GpuBufferSlice dynamicTransforms,
                                   @Nullable GpuBufferSlice projection, int from, int to, Operation<Void> original) {
@@ -153,7 +138,6 @@ public abstract class GuiRendererPhazeMixin {
         if (segment != null) segment.draw(renderPass);
     }
 
-    /** Draws the content of a capture, which starts at {@code from}, into its texture; returns the index after its end marker. */
     @Unique
     private int phaze$drawCapture(GuiRenderer self, Supplier<String> label, PhazeOffscreen.Embedded capture,
                                   GpuBufferSlice outerTransforms, @Nullable GpuBufferSlice outerProjection,
@@ -165,7 +149,6 @@ public abstract class GuiRendererPhazeMixin {
         ProjectionType savedType = RenderSystem.getProjectionType();
         int savedShift = this.phaze$scissorShift;
         try {
-            // Vanilla draws take the projection from RenderSystem.
             if (target.projection() != null) RenderSystem.setProjectionMatrix(target.projection(), ProjectionType.ORTHOGRAPHIC);
             this.phaze$scissorShift = renderTarget.height
                     - Minecraft.getInstance().gameRenderer.gameRenderState().windowRenderState.height;

@@ -7,6 +7,7 @@ import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
+import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
@@ -49,8 +50,6 @@ public class ValueComponent extends AbstractSettingComponent {
         super(setting);
         this.setting = setting;
         if (isGuiScaleSetting()) {
-            // GUI Scale uses only the regular 0.1 step grid. It must not
-            // inherit the magnetic scale snap used by HUD-size controls.
             setting.range(0.90F, MenuUiSettings.MAX_GUI_SCALE).step(0.1F);
             if (setting.getValue() < 0.90F) {
                 setting.setValue(0.90F);
@@ -98,16 +97,14 @@ public class ValueComponent extends AbstractSettingComponent {
         float centerY = y + height / 2.0F;
 
         isSliderHovered = MathUtil.isHovered(mouseX, mouseY, cachedSliderStartX - 4, centerY - 6, cachedSliderWidth + 8, 12);
+        if (dragging) {
+            CursorManager.beginDrag(CursorManager.SHAPE_HRESIZE);
+        } else if (isSliderHovered) {
+            CursorManager.requestHand();
+        }
 
         renderSettingCard(context, 0.0f, hoverProgress);
 
-        // Format the value cleanly: when the step is a whole
-        // number AND the value itself is a whole number, hide the
-        // trailing ".0" so an integer-stepped slider doesn't read
-        // as "2.0" when "2" is what the user expects. Anything
-        // with a fractional step or a fractional value keeps the
-        // raw String.valueOf output so 0.5-step sliders still show
-        // their precision.
         float rawValue = setting.getValue();
         float stepSize = setting.getStep();
         String value;
@@ -137,6 +134,9 @@ public class ValueComponent extends AbstractSettingComponent {
         if (mouseX != INACTIVE_MOUSE) changeValue(difference);
 
         resetIcon.position(x, y, height).alpha(currentAlpha * resetIconAlpha).modified(isModified).render(matrices);
+        if (isModified && resetIcon.isHovered(mouseX, mouseY)) {
+            CursorManager.requestHand();
+        }
     }
 
     @Override
@@ -161,6 +161,7 @@ public class ValueComponent extends AbstractSettingComponent {
         if (wasClicked) {
             playButtonClickSound();
             dragging = true;
+            CursorManager.beginDrag(CursorManager.SHAPE_HRESIZE);
             if (isGuiScaleSetting()) {
                 Theme.getInstance().beginGuiScaleAdjustment();
             }
@@ -174,6 +175,9 @@ public class ValueComponent extends AbstractSettingComponent {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         boolean wasDragging = dragging;
+        if (wasDragging) {
+            CursorManager.endDrag();
+        }
         dragging = false;
         if (wasDragging && isGuiScaleSetting()) {
             Theme.getInstance().endGuiScaleAdjustment();
@@ -206,11 +210,6 @@ public class ValueComponent extends AbstractSettingComponent {
         }
 
         float thumbX = Mth.clamp((float) (sliderStartX + animation), sliderStartX, sliderStartX + sliderWidth);
-        // One SDF rect for the whole thumb: fill = sliderColor for
-        // the inner disc, outline = thumbBgColor as the 1 px ring.
-        // Visually identical to the previous (outer thumbBgColor
-        // disc + smaller sliderColor disc on top) pair, but in a
-        // single rasterisation pass.
         float thumbBorder = (THUMB_OUTER - THUMB_INNER) * 0.5F;
         rectangle.render(ShapeProperties.create(matrix, thumbX - THUMB_OUTER / 2, sliderY - THUMB_OUTER / 2, THUMB_OUTER, THUMB_OUTER)
                 .round(THUMB_OUTER / 2)
@@ -228,23 +227,12 @@ public class ValueComponent extends AbstractSettingComponent {
             return;
         }
 
-        // Raw position-derived value. Snapped down to the
-        // configured step so an integer-stepped slider can never
-        // land on, e.g., 4.7 - the user explicitly asked for the
-        // ползунок to scroll only whole-number values when the
-        // setting declares step >= 1. Sub-1 steps still get their
-        // intended granularity (e.g. 0.05).
         float rangeMin = setting.getMin();
         float rangeMax = setting.getMax();
         float rawValue = difference == 0
                 ? rangeMin
                 : (difference / cachedSliderWidth) * (rangeMax - rangeMin) + rangeMin;
 
-        // Magnet first, step second. Snapping before the step grid
-        // means the target does not have to sit on a step boundary,
-        // and the latch survives the rounding below - doing it the
-        // other way round would let a step of 0.05 pull 1.0 back off
-        // to 0.95 the moment the grid disagreed.
         float snapped2 = setting.applySnap(rawValue);
         boolean magnetHolding = snapped2 != rawValue;
         if (magnetHolding) {
@@ -256,19 +244,11 @@ public class ValueComponent extends AbstractSettingComponent {
 
         float step = setting.getStep();
         if (step <= 0.0F) step = 0.01F;
-        // Snap to the nearest step boundary: round((value - min)/step)
-        // gives an integer step index, multiplied back to get the
-        // actual snapped value. Add a tiny epsilon before rounding
-        // so float drift doesn't tip a clean step boundary the
-        // wrong way (e.g. 1.9999... rounding down to 1 instead of
-        // up to 2).
         float steps = Math.round((rawValue - rangeMin) / step + 1e-6F);
         float snapped = rangeMin + steps * step;
         if (snapped < rangeMin) snapped = rangeMin;
         if (snapped > rangeMax) snapped = rangeMax;
 
-        // Two-decimal cleanup for fractional steps (avoids
-        // 0.300000004 artefacts from FP accumulation).
         BigDecimal bd = BigDecimal.valueOf(snapped).setScale(2, RoundingMode.HALF_UP);
         float newValue = bd.floatValue();
         if (setting.isInteger()) newValue = (int) newValue;

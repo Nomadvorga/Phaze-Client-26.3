@@ -22,12 +22,9 @@ public final class WorldColorTerrainSync {
     }
 
     public static boolean shouldUseBakedFluidColors() {
-        // Fluid colors come from the chunk shader uniforms, so slider changes
-        // apply to already-built chunks without a terrain rebuild.
         return false;
     }
 
     public static void requestTerrainRefreshThrottled(long minDelayMs) {
-        // Live shader-uniform updates are used now.
     }
 }

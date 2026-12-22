@@ -63,7 +63,6 @@ public class ClientMain implements ClientModInitializer {
                 MsdfFonts.onResourcesReloaded();
                 UiMsdfIconAtlas.onResourcesReloaded();
                 MenuPanoramaRenderer.onResourcesReloaded();
-                // External ZIP panoramas keep their dynamic textures across resource-pack reloads.
                 vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.getInstance().onResourcesReloaded(Minecraft.getInstance());
                 vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance().invalidateNameWidths();
                 ClientRenderResources.clear(Minecraft.getInstance());
@@ -78,7 +77,6 @@ public class ClientMain implements ClientModInitializer {
     }
 
     private void onClientTick(Minecraft client) {
-        // Keep expiring the HUD state while disconnected, even when no HUD is drawn.
         ComboCounterHud.getInstance().expireIfIdle();
 
         while (OPEN_MENU_KEY.consumeClick()) {

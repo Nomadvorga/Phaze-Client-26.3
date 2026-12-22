@@ -1,10 +1,5 @@
 package vorga.phazeclient.api.system.shape.batched;
 
-/**
- * The mod's scissor box, in framebuffer pixels with y up. Batched GUI primitives copy the clip that
- * is active when they are submitted, so scissor changes never have to drain the batch; other mod
- * draws are scissored to it ({@code PhazeClippedDraw}).
- */
 public final class GuiClipState {
     private static boolean enabled;
     private static int x, y, width, height;
@@ -36,7 +31,6 @@ public final class GuiClipState {
     public static int boxWidth() { return width; }
     public static int boxHeight() { return height; }
 
-    /** Clip as {minX, minY, maxX, maxY} in framebuffer pixels, GL (y-up) orientation. */
     static short minX() { return enabled ? clamp(x) : Short.MIN_VALUE; }
     static short minY() { return enabled ? clamp(y) : Short.MIN_VALUE; }
     static short maxX() { return enabled ? clamp((long) x + Math.max(0, width)) : Short.MAX_VALUE; }

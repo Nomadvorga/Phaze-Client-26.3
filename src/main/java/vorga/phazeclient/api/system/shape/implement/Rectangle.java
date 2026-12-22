@@ -19,10 +19,6 @@ public class Rectangle implements Shape, QuickImports {
 
     @Override
     public void render(ShapeProperties shape) {
-        // Inside a BatchedRectangle scope the rect joins the shared instanced batch; the
-        // gui_batched rect branch is round.fsh with its uniforms as per-instance attributes,
-        // so both paths produce the same pixels. Outside a scope (HUD, standalone components)
-        // the rect is drawn on its own.
         if (BatchedRectangle.isBatching()) {
             BatchedRectangle.submit(shape);
             return;
@@ -55,14 +51,11 @@ public class Rectangle implements Shape, QuickImports {
         params[23] = round.w;
         params[24] = width;
         params[25] = height;
-        // gl_FragCoord is relative to the render target being drawn into: while CardSnapshotCache
-        // captures into a card-sized target, the SDF location has to use that target's height.
         params[26] = pos.x;
         params[27] = BatchedRectangle.getActiveFbHeight() - height - pos.y;
         params[28] = thickness;
         params[29] = softness;
 
-        // Match the batched SDF quad's framebuffer-space AA padding.
         float pixelScale = Math.max(1.0E-4F, Math.min(Math.abs(size.x), Math.abs(size.y)));
         float geometryPad = Math.max(softness, Math.max(1.0F, softness) / pixelScale);
         PhazeQuad.submit(PhazePipelines.ROUND, matrix4f, shape.getX() - geometryPad / 2.0F,

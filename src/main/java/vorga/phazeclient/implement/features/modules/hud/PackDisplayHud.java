@@ -33,7 +33,6 @@ public class PackDisplayHud extends RectHudModule {
     public static final int ICON_SIZE = 28;
     private static final Identifier UNKNOWN_PACK_ICON = Identifier.withDefaultNamespace("textures/misc/unknown_pack.png");
     private static final int UNKNOWN_PACK_ICON_SIZE = 128;
-    /** Larger pack.png files are downscaled before upload so a huge icon cannot pin megabytes of VRAM. */
     private static final int MAX_ICON_SIZE = 256;
     private static final Identifier PACK_ICON_TEXTURE = Identifier.fromNamespaceAndPath("phaze", "dynamic/pack_display_icon");
     private static final PackSource FABRIC_MOD_SOURCE = resolveFabricModSource();
@@ -88,10 +87,6 @@ public class PackDisplayHud extends RectHudModule {
         return "item_scroller.png";
     }
 
-    /**
-     * ResourcePackManager replaces its enabled list on every change, so an identity
-     * check detects a new pack on the next frame without rescanning profiles.
-     */
     private void updatePackName(Minecraft client) {
         if (client == null || client.getResourcePackRepository() == null) return;
         Collection<Pack> profiles = client.getResourcePackRepository().getSelectedPacks();
@@ -151,7 +146,6 @@ public class PackDisplayHud extends RectHudModule {
         }
     }
 
-    /** Built-in packs that Fabric mods contribute ("Fabric Mods", "Fabric Mod "X"") are not user resource packs. */
     private static boolean isModPack(Pack profile) {
         if ("fabric".equals(profile.getId())) return true;
         PackSource source = profile.getPackSource();
@@ -206,7 +200,6 @@ public class PackDisplayHud extends RectHudModule {
         return cachedDescriptionLines;
     }
 
-    /** The icon slot is reserved while the first icon decodes, so the panel never changes width when it arrives. */
     public float getTextStartX() {
         return (displayPackIcon.isValue() ? ICON_SIZE : 0) + TEXT_PADDING;
     }
@@ -236,7 +229,6 @@ public class PackDisplayHud extends RectHudModule {
         return cachedIconHeight;
     }
 
-    /** One draw of the full cached image; fitting is calculated only when the icon changes. */
     public void drawPackIcon(PhazeGraphics context) {
         if (cachedIcon == null || !displayPackIcon.isValue()) return;
         context.blit(PhazeGraphics.Layer.TEXTURED, cachedIcon,
@@ -253,7 +245,6 @@ public class PackDisplayHud extends RectHudModule {
         cachedDrawIconHeight = Math.max(1, Math.round((float) ICON_SIZE * cachedIconHeight / longestSide));
     }
 
-    /** The current icon stays on screen until its replacement is decoded, so a reload never blanks the widget. */
     public void onResourcesReloaded(Minecraft client) {
         observedProfiles = null;
         textStale = true;
@@ -268,10 +259,6 @@ public class PackDisplayHud extends RectHudModule {
         }
     }
 
-    /**
-     * Zip access and PNG decoding run on the IO worker; only the GPU upload returns to the
-     * render thread. A newer request bumps the generation, so a stale result is closed unused.
-     */
     private void requestIcon(Minecraft client, Pack profile) {
         int generation = ++iconGeneration;
         if (profile == null) {
@@ -299,7 +286,6 @@ public class PackDisplayHud extends RectHudModule {
         invalidateHud();
     }
 
-    /** Same icon resolution as the vanilla pack screen: the pack's own pack.png, else null for the unknown-pack icon. */
     private static NativeImage loadIcon(Pack profile) {
         try (PackMetadataResources pack = profile.openMetadata()) {
             IoSupplier<InputStream> supplier = pack.getRootResource("pack.png");

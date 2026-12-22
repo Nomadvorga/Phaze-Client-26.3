@@ -40,7 +40,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.jar.JarFile;
 
-/** Checks and stages Phaze updates without blocking the client thread. */
 public final class UpdateService {
     private static final Logger LOG = LoggerFactory.getLogger("PhazeUpdates");
     private static final String MODRINTH_PROJECT = "phazeclient";
@@ -85,16 +84,13 @@ public final class UpdateService {
 
     public static boolean isIgnored(String version) { return UpdatePreferences.get().isIgnored(version); }
 
-    /** Applies to every main-menu instance for the rest of this client process. */
     public static void dismissNoticeUntilRestart() { INSTANCE.noticeDismissed = true; }
 
     public static boolean shouldShowNotice(String version) {
-        // An explicitly requested install can be retried even when the checkbox was selected.
         return version != null && !INSTANCE.noticeDismissed
                 && (INSTANCE.failedAttempts > 0 || !isIgnored(version));
     }
 
-    /** Numeric comparison used for client versions such as 1.2 and 1.12. */
     public static int compareVersions(String left, String right) {
         List<BigInteger> a = numericParts(left), b = numericParts(right);
         for (int i = 0; i < Math.max(a.size(), b.size()); i++) {
@@ -221,8 +217,6 @@ public final class UpdateService {
     private record PublishedCandidate(UpdateCandidate candidate, Instant published) { }
 
     private static UpdateCandidate newest(List<PublishedCandidate> candidates, String currentVersion) {
-        // Historic release labels were not monotonic (1.11 preceded 1.2). Only the latest
-        // stable publication may be offered; filtering by version first resurrects old builds.
         UpdateCandidate latest = candidates.stream().max(Comparator.comparing(PublishedCandidate::published)
                         .thenComparing(entry -> entry.candidate().version(), UpdateService::compareVersions))
                 .map(PublishedCandidate::candidate).orElse(null);
@@ -252,7 +246,6 @@ public final class UpdateService {
         if (!isInstallableJar(currentJar)) throw new IOException("The current Phaze JAR location is not a regular file");
         Path directory = currentJar.toAbsolutePath().getParent().resolve(".phaze-update");
         Files.createDirectories(directory);
-        // Remote filenames are display metadata; staging names never come from a release path.
         Path partial = directory.resolve(UUID.randomUUID() + ".part");
         Path staged = directory.resolve(UUID.randomUUID() + ".jar");
         try {
@@ -286,7 +279,6 @@ public final class UpdateService {
         }
     }
 
-    /** The helper replaces only the loaded mod, and only after the game process exits. */
     static Process startInstaller(Path staged, Path target, long parentPid) throws IOException {
         Path directory = staged.toAbsolutePath().getParent();
         if (directory == null || target == null || parentPid <= 0) throw new IOException("Invalid update installation paths");

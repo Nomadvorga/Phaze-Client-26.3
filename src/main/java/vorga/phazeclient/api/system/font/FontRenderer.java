@@ -44,15 +44,6 @@ public class FontRenderer implements QuickImports {
 
     private final Object2ObjectMap<Identifier, ObjectList<DrawEntry>> GLYPH_PAGE_CACHE = new Object2ObjectOpenHashMap<>();
     private final ObjectList<GlyphMap> maps = new ObjectArrayList<>();
-    /**
-     * Char-keyed so lookups don't box.
-     *
-     * <p>This was a {@code HashMap<Character, Glyph>}, which meant every
-     * locateGlyph() call autoboxed its argument. {@code Character.valueOf}
-     * only caches 0..127, so every Cyrillic character - i.e. most of the
-     * Russian UI - allocated a fresh Character per lookup, once per glyph
-     * per string per frame.
-     */
     private final Char2ObjectOpenHashMap<Glyph> glyphCache = new Char2ObjectOpenHashMap<>();
     @Getter
     private Font font;
@@ -197,7 +188,6 @@ public class FontRenderer implements QuickImports {
                     continue;
                 }
                 if (textColor) {
-                    // Invalid or overflowing payloads remain hidden without changing color.
                     if (applyColors && decimal <= Integer.MAX_VALUE) {
                         decimal = c >= '0' && c <= '9' ? Math.max(0, decimal) * 10 + (c - '0') : Long.MAX_VALUE;
                     }
@@ -336,8 +326,6 @@ public class FontRenderer implements QuickImports {
         matrix.scale(0.5F, 0.5F, 1);
         Matrix4f matrix4f = matrix.last().pose();
 
-        // Glyph quads join the GUI batch as plain textured quads (texture times color), in page order,
-        // so they keep their place between the rectangles submitted before and after them.
         for (Identifier identifier : GLYPH_PAGE_CACHE.keySet()) {
             AbstractTexture page = Minecraft.getInstance().getTextureManager().getTexture(identifier);
             GuiBatch.Run run = GuiBatch.texture(page.getTextureView(), page.getSampler());
@@ -354,7 +342,6 @@ public class FontRenderer implements QuickImports {
                         u1, v1, u2, v2, ColorUtil.multShaderColor(drawEntry.color()), 0);
             }
         }
-        // Outside a batching scope nothing would drain the batch later.
         if (!BatchedRectangle.isBatching()) BatchedRectangle.flush();
         matrix.popPose();
     }
@@ -409,21 +396,6 @@ public class FontRenderer implements QuickImports {
         return currentLine + previous;
     }
 
-    /**
-     * Linearly blends two ARGB colors.
-     *
-     * <p>The result used to be memoized in a static {@code HashMap<Long,
-     * Integer>} capped at 10 000 entries. That cache boxed a fresh
-     * {@code Long} key on every call (the values are far outside the
-     * {@code Long.valueOf} cache range), which cost more than the two dozen
-     * arithmetic ops it was avoiding, and retained up to 10 000 boxed pairs
-     * for the process lifetime.
-     *
-     * <p>Side effect of the removal: the cache keyed on {@code t} quantized
-     * to 1/100, so gradients were stepped and the value actually returned
-     * depended on whichever {@code t} first landed in a bucket. They are now
-     * computed continuously, i.e. slightly smoother and deterministic.
-     */
     private int interpolateColor(int colorStart, int colorEnd, float t) {
         float startAlpha = (colorStart >> 24 & 255) / 255.0F;
         float startRed = (colorStart >> 16 & 255) / 255.0F;

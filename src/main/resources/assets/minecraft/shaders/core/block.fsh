@@ -7,7 +7,6 @@
 #include <minecraft:oit.glsl>
 #include <phaze:world_color.glsl>
 
-// Vanilla's moving-block shader plus the world colour correction, split like the terrain shader's.
 #ifdef ALPHA_CUTOUT
 const bool phazeFluidLayer = ALPHA_CUTOUT < 0.3;
 #else

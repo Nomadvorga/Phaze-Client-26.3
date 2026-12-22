@@ -13,7 +13,6 @@ import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 import java.util.Locale;
 
-/** Optional CPU comparison. Includes vertex upload preparation and identical quad sorting, not GPU/FPS. */
 public final class HitRangePerformanceBench {
     private static volatile long sink;
 

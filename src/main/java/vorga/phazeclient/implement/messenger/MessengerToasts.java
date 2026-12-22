@@ -21,11 +21,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
-/**
- * In-game messenger toasts in the top-right corner: a new message, a friend
- * coming online, a friend request or a group invite. At most three at once,
- * each for five seconds; the stream thread only enqueues, the HUD draws.
- */
 public final class MessengerToasts implements QuickImports {
     private static final MessengerToasts INSTANCE = new MessengerToasts();
     private static final long LIFETIME_MS = 5_000L;
@@ -82,12 +77,10 @@ public final class MessengerToasts implements QuickImports {
         if (!prefs.toasts()) return;
         if (notice.kind() == MessengerService.NoticeKind.FRIEND_ONLINE && !prefs.friendOnlineToasts()) return;
         MessengerService.Ping ping = notice.ping();
-        // A marker the player can not see here is not worth interrupting them for.
         if (notice.kind() == MessengerService.NoticeKind.PING
                 && (ping == null || !ChatWorld.isHere(ping.serverKey(), ping.dimension()))) return;
         if (notice.kind() == MessengerService.NoticeKind.MENTION) {
             playSound(PhazeSounds.PING, 0.9F);
-            // Already reading that chat: the sound is enough.
             if (notice.conversationId() != null && notice.conversationId().equals(openConversation())) return;
         }
         String name = notice.username() == null ? "Unknown" : notice.username();
@@ -116,7 +109,6 @@ public final class MessengerToasts implements QuickImports {
         return group == null ? sender : sender + " · " + group.name();
     }
 
-    /** One sound per burst: a flood of mentions or points must not turn into a flood of sounds. */
     private void playSound(net.minecraft.sounds.SoundEvent sound, float volume) {
         long now = System.currentTimeMillis();
         if (now - lastPingAt < PING_SOUND_GAP_MS) return;
@@ -126,7 +118,6 @@ public final class MessengerToasts implements QuickImports {
                 SimpleSoundInstance.forUI(sound, 1.0F, volume)));
     }
 
-    /** The conversation on screen in the open messenger, or null. */
     private static String openConversation() {
         Minecraft client = Minecraft.getInstance();
         if (!(client.gui.screen() instanceof MenuScreen menu) || !menu.isMessengerViewOpen()) return null;

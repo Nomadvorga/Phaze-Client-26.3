@@ -32,8 +32,6 @@ public final class AutoSprint extends Module {
 
         if (!isEnabled()) return;
 
-        // Mirror upstream conditions: only auto-sprint when actually moving
-        // forward, not sneaking / using an item, and with enough hunger.
         if (client.player.zza > 0
                 && !client.player.isSprinting()
                 && !client.player.isShiftKeyDown()

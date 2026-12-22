@@ -11,10 +11,6 @@ import vorga.phazeclient.base.util.shader.IrisChunkAnimShaderPatcher;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorShaderHelper;
 import vorga.phazeclient.implement.chunkanimator.IrisSectionAnimBinding;
 
-/**
- * Shader pack path of the World Animator: when Iris binds one of its world programs, a terrain program
- * patched by {@link IrisChunkAnimShaderPatcher} gets the section buffer and the animation parameters.
- */
 @Mixin(targets = "net.irisshaders.iris.pipeline.programs.ExtendedShader", remap = false)
 public abstract class IrisExtendedShaderChunkAnimatorMixin {
     @Unique

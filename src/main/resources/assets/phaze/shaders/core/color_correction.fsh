@@ -1,7 +1,6 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// std140 without padding holes: the color correction passes these values in this order.
 layout(std140) uniform PhazeParams {
     float Brightness;
     float Contrast;
@@ -33,30 +32,17 @@ vec3 hsv2rgb(vec3 c) {
     return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
 }
 
-// Каждая стадия обёрнута в проверку своего параметра.
-//
-// Ветвление идёт по uniform'у, то есть значение одинаково для всех
-// фрагментов вокруг - дивергенции варпов нет, ветка стоит практически
-// ничего. Раньше выполнялись все стадии подряд, включая две самых дорогих:
-// полный круг rgb2hsv/hsv2rgb и pow(). Обе при своих дефолтах (Hue = 0,
-// Gamma = 1) математически ничего не делают, но считались на каждый пиксель
-// экрана каждый кадр, даже если пользователь трогал только, скажем,
-// насыщенность.
 void main() {
     vec3 color = texture(Sampler0, texCoord).rgb;
 
-    // Brightness
     if (Brightness != 0.0) {
         color += Brightness;
     }
 
-    // Contrast (around mid-gray)
     if (Contrast != 1.0) {
         color = (color - 0.5) * Contrast + 0.5;
     }
 
-    // Saturation + Vibrance. lum берётся до применения насыщенности и
-    // переиспользуется vibrance - ровно как в неветвлённой версии.
     if (Saturation != 1.0 || Vibrance != 0.0) {
         float lum = dot(color, vec3(0.299, 0.587, 0.114));
 
@@ -64,7 +50,6 @@ void main() {
             color = mix(vec3(lum), color, Saturation);
         }
 
-        // Vibrance (boost low-saturation colors more)
         if (Vibrance != 0.0) {
             float maxC = max(color.r, max(color.g, color.b));
             float minC = min(color.r, min(color.g, color.b));
@@ -74,9 +59,6 @@ void main() {
         }
     }
 
-    // Hue rotation. Самая дорогая стадия шейдера. При Hue = 0 круг
-    // rgb2hsv -> hsv2rgb - тождество с точностью до ошибки float, но кламп
-    // на входе в него влияет на результат, поэтому он сохранён отдельно.
     if (Hue != 0.0) {
         vec3 hsv = rgb2hsv(clamp(color, 0.0, 1.0));
         hsv.x = fract(hsv.x + Hue);
@@ -85,15 +67,11 @@ void main() {
         color = clamp(color, 0.0, 1.0);
     }
 
-    // Temperature (shift blue <-> orange)
     if (Temperature != 0.0) {
         color.r += Temperature * 0.1;
         color.b -= Temperature * 0.1;
     }
 
-    // Gamma. pow() - трансцендентная функция; при Gamma = 1 показатель
-    // равен единице, и вызов тождественен. Финальный clamp ниже делает то
-    // же, что делал max(color, 0.0) внутри pow.
     if (Gamma != 1.0) {
         color = pow(max(color, 0.0), vec3(1.0 / Gamma));
     }

@@ -5,7 +5,6 @@ import vorga.phazeclient.base.util.Lang;
 
 import java.util.List;
 
-/** Ordinary text setting with a stable config key, short row label and opt-in Tab completion. */
 public final class DiscordTemplateSetting extends TextSetting {
     private final String label;
     private static final String ALL_TOKENS = String.join(", ", DiscordPresenceRenderer.TOKENS);

@@ -1,8 +1,6 @@
 #ifndef MINECRAFT_GLOBALS_GLSL
 #define MINECRAFT_GLOBALS_GLSL
 
-// Vanilla's block followed by the world colour correction of each target and the World Animator parameters
-// (see GlobalSettingsUniformWorldColorMixin). PhazeChunkAnim: xyz = slide direction, w = mode.
 layout(std140) uniform Globals {
     ivec3 CameraBlockPos;
     float GlintAlpha;

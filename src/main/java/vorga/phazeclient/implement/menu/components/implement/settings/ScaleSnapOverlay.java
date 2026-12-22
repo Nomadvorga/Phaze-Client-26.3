@@ -7,34 +7,12 @@ import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.implement.menu.MenuStyle;
 
-/**
- * The large "x1.00" readout that appears in the middle of the screen
- * only while a HUD is being resized in chat. GUI sliders do not use it.
- *
- * <h3>Why it is centred and not next to the slider</h3>
- * The HUD being resized is elsewhere on screen. A centred readout
- * is where you are looking
- * anyway, and it is far enough from the pointer not to sit under it.
- *
- * <h3>Why it ignores GUI Scale</h3>
- * Minecraft scales the whole interface by an integer factor, so text
- * drawn normally is four times bigger at GUI Scale 4 than at 1. This
- * readout is a measuring aid, not part of the layout - it should be
- * the same physical size on screen whichever scale the player runs.
- * Dividing the transform by the window's scale factor cancels
- * Minecraft's multiplication, leaving a constant on-screen size.
- *
- * <p>Chat HUD resizing supplies the state. InGameHudMixin draws the
- * readout on the final framebuffer, outside cached HUD render passes.
- */
 public final class ScaleSnapOverlay {
 
-    /** Physical size of the value text, in unscaled screen pixels. */
     private static final float VALUE_SIZE = 34.0F;
     private static final float HINT_SIZE = 9.0F;
     private static final float GAP = 6.0F;
 
-    /** Cleared this long after the last update, in case a drag ends abnormally. */
     private static final long STALE_AFTER_MS = 250L;
 
     private static volatile String valueText;
@@ -45,14 +23,6 @@ public final class ScaleSnapOverlay {
     private ScaleSnapOverlay() {
     }
 
-    /**
-     * Called every frame a HUD is being resized in chat.
-     *
-     * @param value   current value, already snapped
-     * @param snapped true when the magnet is holding it, which is
-     *                worth showing - otherwise the player cannot tell
-     *                "exactly 1.0" from "1.0 rounded for display"
-     */
     public static void show(float value, boolean snapped, String hint) {
         valueText = "x" + String.format(java.util.Locale.ROOT, "%.2f", value);
         hintText = hint;
@@ -83,9 +53,6 @@ public final class ScaleSnapOverlay {
         if (guiScale <= 0.0D) {
             guiScale = 1.0D;
         }
-        // Work in scaled coordinates for positioning, then undo the
-        // GUI scale for the glyph size only, so the text lands in the
-        // middle of the screen at a fixed physical size.
         float centerX = client.getWindow().getGuiScaledWidth() / 2.0F;
         float centerY = client.getWindow().getGuiScaledHeight() / 2.0F;
 

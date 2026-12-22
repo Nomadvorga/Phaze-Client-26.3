@@ -136,7 +136,6 @@ public final class FontData {
             return range;
         }
 
-        /** Atlas pixels per em. */
         public float size() {
             return size;
         }

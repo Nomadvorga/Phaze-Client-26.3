@@ -19,10 +19,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 
-/**
- * Pulse-style hotbar selector: every configured key jumps to the first
- * matching item in the player's hotbar.
- */
 public final class FastSwap extends Module {
     private static final FastSwap INSTANCE = new FastSwap();
     private static final String KEY_DESCRIPTION = "Select the first matching item in your hotbar";

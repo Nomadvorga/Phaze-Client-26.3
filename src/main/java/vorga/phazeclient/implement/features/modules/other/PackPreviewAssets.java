@@ -34,12 +34,6 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.IoSupplier;
 
-/**
- * One-shot, bounded asset inspection, independent of the enabled resource stack.
- * Requests capture client resources on the render thread; decoding needs no GPU.
- * Prepared images are uploaded and released on the render thread. Each Data
- * owns every texture it exposes, including vanilla copies.
- */
 public final class PackPreviewAssets {
     public static final long BLOCK_CYCLE_MILLIS = 1500L;
     public static final int MAX_BLOCK_SPRITES = 64;
@@ -59,7 +53,6 @@ public final class PackPreviewAssets {
     private PackPreviewAssets() {
     }
 
-    /** Texture size is the uploaded first frame; original sizes are the uncapped frame dimensions. */
     public record Sprite(Identifier id, int width, int height, int originalWidth, int originalHeight,
                           boolean custom) {
     }
@@ -75,10 +68,6 @@ public final class PackPreviewAssets {
                 client.getVanillaPackResources().fullResources());
     }
 
-    /**
-     * The profile's resources as one pack. A file or folder pack opens as a single entry; only the built-in pack
-     * opens as several layers, and {@code vanilla} is the view over all of them.
-     */
     private static PackResources open(Pack profile, PackResources vanilla) {
         List<PackResources> layers = profile.open().toList();
         if (layers.size() == 1) return layers.get(0);
@@ -113,7 +102,6 @@ public final class PackPreviewAssets {
                     try {
                         pack.close();
                     } catch (RuntimeException ignored) {
-                        // A ZIP close failure does not invalidate decoded images.
                     }
                 }
             }
@@ -136,7 +124,6 @@ public final class PackPreviewAssets {
             return data.textureBytes();
         }
 
-        /** Limits both driver calls and pixel transfer per frame; pixels are not rescaled here. */
         boolean upload(int maxTextures, long maxBytes) {
             if (closed || transferred) throw new IllegalStateException("Prepared preview is no longer owned");
             int textures = 0;
@@ -191,7 +178,6 @@ public final class PackPreviewAssets {
         }
     }
 
-    /** Inspect flags without a client, GPU, enabled packs, or texture uploads. */
     public static Features inspectFeatures(PackResources pack) {
         Loader loader = new Loader(pack);
         loader.scan();
@@ -199,7 +185,6 @@ public final class PackPreviewAssets {
         return new Features(loader.animations, loader.lightmap, loader.sounds);
     }
 
-    /** All collections are immutable. A Sprite's id is valid only until this handle is closed. */
     public static final class Data implements AutoCloseable {
         private final Minecraft client;
         private final String packId;
@@ -237,23 +222,18 @@ public final class PackPreviewAssets {
 
         public String packId() { return packId; }
         public List<List<Sprite>> blockBatches() { return blockBatches; }
-        /** Supply elapsed time since the preview opened, or a monotonic clock in milliseconds. */
         public List<Sprite> blocksAt(long elapsedMillis) {
             return blockBatches.get(PackPreviewAssetLogic.batchIndex(elapsedMillis, blockBatches.size()));
         }
         public Map<String, Sprite> items() { return items; }
-        /** In order: bordered full, bordered half, empty container. */
         public List<Sprite> hearts() { return hearts; }
         public Map<String, Sprite> particles() { return particles; }
-        /** Modal custom block/item frame width, or 0 when no usable custom block/item PNG was read. */
         public int resolution() { return resolution; }
-        /** Verified changed canonical block IDs; may be a lower bound if diagnostics reports a scan limit. */
         public int changedBlockCount() { return changedBlockCount; }
         public boolean animations() { return animations; }
         public boolean lightmap() { return lightmap; }
         public boolean sounds() { return sounds; }
         public List<String> diagnostics() { return diagnostics; }
-        /** Uploaded RGBA bytes; NativeImageBackedTexture also retains an equally sized CPU image. */
         public long textureBytes() { return textureBytes; }
         public boolean isClosed() { return closed; }
 
@@ -268,7 +248,6 @@ public final class PackPreviewAssets {
         }
     }
 
-    /** Opens a profile directly even when disabled. Missing/broken profiles still produce vanilla previews. */
     public static Data load(Minecraft client, String packId) {
         try (Prepared prepared = request(client, packId).decode(() -> false)) {
             prepared.upload(Integer.MAX_VALUE, Long.MAX_VALUE);
@@ -313,7 +292,6 @@ public final class PackPreviewAssets {
 
         private Prepared load() {
             scan();
-            // Required icons take priority over the optional block/resolution scan's decode budget.
             Map<String, Sprite> items = new LinkedHashMap<>();
             for (Map.Entry<String, String> entry : PackPreviewAssetLogic.itemPaths().entrySet()) {
                 checkCancelled();
@@ -366,7 +344,6 @@ public final class PackPreviewAssets {
                 }
                 for (String namespace : namespaces.subList(0, Math.min(namespaces.size(), MAX_NAMESPACES))) {
                     checkCancelled();
-                    // Actual API: the second argument is a namespace, the third is a path prefix.
                     try {
                         PackResources.ResourceOutput collect = (id, supplier) -> {
                             checkCancelled();
@@ -377,15 +354,12 @@ public final class PackPreviewAssets {
                                 resources.put(id, supplier);
                             } else {
                                 note("Resource index limited to " + MAX_RESOURCES + "; feature detection may be partial");
-                                // Keep the lexicographically first IDs, independent of ZIP/directory enumeration order.
                                 if (resources.comparator().compare(id, resources.lastKey()) < 0) {
                                     resources.pollLastEntry();
                                     resources.put(id, supplier);
                                 }
                             }
                         };
-                        // PathResourcePack rejects an empty path prefix. Enumerate
-                        // supported directories explicitly for folder AND ZIP packs.
                         for (String prefix : List.of("textures", "sounds", "optifine/lightmap", "mcpatcher/lightmap")) {
                             checkCancelled();
                             pack.listResources(TYPE, namespace, prefix, collect);
@@ -463,7 +437,6 @@ public final class PackPreviewAssets {
                     }
                 }
                 if (changed < 4) {
-                    // Deliberately vanilla: one to three changed blocks must not leak into this fixed set.
                     List<Sprite> fixed = new ArrayList<>(4);
                     for (String name : FIXED_BLOCKS) {
                         try (Image image = fallback(Identifier.withDefaultNamespace("textures/block/" + name + ".png"))) {
@@ -543,7 +516,6 @@ public final class PackPreviewAssets {
                         note("Item resolution scan limited to " + MAX_CANDIDATES + " candidates");
                         break;
                     }
-                    // Resolve modern before legacy aliases, independently of enumeration order.
                     for (String alias : PackPreviewAssetLogic.aliases(path)) {
                         try (Raw raw = raw(Identifier.fromNamespaceAndPath(id.getNamespace(), alias), true)) {
                             if (raw != null) {
@@ -647,8 +619,6 @@ public final class PackPreviewAssets {
             }
             try {
                 String text = new String(bytes, StandardCharsets.UTF_8);
-                // JsonParser itself accepts lenient JSON even with older Gson versions.
-                // Validate tokens strictly first, so comments/trailing values/bare names do not count.
                 try (JsonReader validation = new JsonReader(new StringReader(text))) {
                     validation.setLenient(false);
                     validation.skipValue();
@@ -718,7 +688,6 @@ public final class PackPreviewAssets {
         }
 
         private Sprite register(Image image) {
-            // The decoded copy belongs to Prepared until a texture takes ownership.
             NativeImage copy = new NativeImage(image.pixels.getWidth(), image.pixels.getHeight(), true);
             Identifier id = Identifier.fromNamespaceAndPath("phaze", texturePrefix + owned.size());
             try {
@@ -756,7 +725,6 @@ public final class PackPreviewAssets {
                     return frame(custom, true);
                 }
             }
-            // Classic icons.png: empty (16,0), full (52,0), half (61,0), each 9x9 on a 256x256 sheet.
             try (Raw atlas = raw(Identifier.withDefaultNamespace("textures/gui/icons.png"), true)) {
                 if (atlas != null && atlas.pixels.getWidth() % 256 == 0 && atlas.pixels.getHeight() % 256 == 0) {
                     int sx = atlas.pixels.getWidth() / 256;
@@ -868,7 +836,6 @@ public final class PackPreviewAssets {
         }
     }
 
-    /** An actual animation object, not merely a .mcmeta filename or unrelated texture metadata. */
     private static JsonObject animation(JsonObject metadata) {
         if (metadata == null || !metadata.has("animation") || !metadata.get("animation").isJsonObject()) {
             return null;
@@ -921,7 +888,6 @@ public final class PackPreviewAssets {
         return true;
     }
 
-    /** Nonempty valid event definitions count even if their files/referenced events live in vanilla. */
     private static boolean soundDefinitions(JsonObject definitions) {
         if (definitions == null) {
             return false;

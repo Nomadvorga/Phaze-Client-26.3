@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-/** Offline exception/state-boundary checks; real framebuffer checks live in RenderSafetyClientTest. */
 public final class HudRenderSafetyChecks {
     private static int checks;
     private static final String HUD = "vorga/phazeclient/api/system/hud/";
@@ -132,7 +131,6 @@ public final class HudRenderSafetyChecks {
     }
 
     private static boolean hasFinally(MethodNode m) {
-        // javac emits Throwable handlers for try-with-resources and catch-all handlers for explicit finally.
         return m.tryCatchBlocks.stream().anyMatch(t -> t.type == null || "java/lang/Throwable".equals(t.type));
     }
     private static int index(MethodNode m, String name) {

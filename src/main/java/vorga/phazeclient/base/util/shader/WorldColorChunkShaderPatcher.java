@@ -3,12 +3,6 @@ package vorga.phazeclient.base.util.shader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Adds the world colour correction to Sodium's terrain fragment shader as vanilla loads its source. The
- * parameters come from vanilla's {@code Globals} block, which {@code RenderPipelineBuilderWorldColorMixin}
- * adds to every pipeline using this shader. Fluid quads are marked with vertex alpha 254 by
- * {@code DefaultFluidRendererWorldColorMixin}; the shader restores the alpha.
- */
 public final class WorldColorChunkShaderPatcher {
     public static final String SODIUM_NAMESPACE = "sodium";
     public static final String SODIUM_TERRAIN_SHADER = "blocks/block_layer_opaque";
@@ -35,8 +29,6 @@ public final class WorldColorChunkShaderPatcher {
 
             """;
 
-    // With order-independent transparency the output is a weighted sum, so the correction has to go in
-    // before the fog, on the colour and the fog colour alike.
     private static final String OUTPUT = """
             #ifdef OIT_ACCUMULATE
                 fragColor = calculateFinalColor(phazeWorldColor(color));

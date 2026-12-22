@@ -17,10 +17,6 @@ import vorga.phazeclient.base.util.shader.WorldColorChunkShaderPatcher;
 import java.io.IOException;
 import java.util.Optional;
 
-/**
- * Sodium 0.9 loads its terrain shader through vanilla's shader manager, so its source is patched here, as the
- * text is read: the World Animator in both stages, the world colour correction in the fragment stage.
- */
 @Mixin(ShaderManager.class)
 public abstract class ShaderManagerSourcePatchMixin {
     @Inject(method = "loadConfigs", at = @At("HEAD"))

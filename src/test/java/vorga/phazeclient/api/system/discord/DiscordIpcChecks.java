@@ -20,7 +20,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Offline protocol checks. No Discord account, native library or network needed. */
 public final class DiscordIpcChecks {
     private static int checks;
     private enum Reply { OK, ERROR, BLOCK, BAD_JSON, BAD_LENGTH, CLOSE, EOF }

@@ -16,10 +16,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Safe to reference from transformed vanilla classes before Minecraft/Main exist.
- * In particular, do not introduce references to Minecraft, Settings or Module here.
- */
 public final class FullLog {
     private static final AtomicLong SEQUENCE = new AtomicLong();
     private static final ArrayDeque<String> MIXIN_HISTORY = new ArrayDeque<>();
@@ -80,7 +76,6 @@ public final class FullLog {
         summaries.scheduleAtFixedRate(FullLog::flushNow, INTERVAL_MILLIS, INTERVAL_MILLIS, TimeUnit.MILLISECONDS);
     }
 
-    /** Detach immediately; the UI must never join a thread performing disk I/O. */
     public static synchronized void stopAsync() {
         DRAINING.removeIf(FullLogWriter::isClosed);
         FullLogWriter current = writer;
@@ -94,7 +89,6 @@ public final class FullLog {
         DRAINING.add(current);
     }
 
-    /** Shutdown/tests explicitly wait for all detached sessions, outside the lifecycle monitor. */
     public static void stop() {
         List<FullLogWriter> closing;
         synchronized (FullLog.class) {
@@ -170,14 +164,12 @@ public final class FullLog {
         return text.length() <= length ? text : text.substring(0, length) + " [TRUNCATED]";
     }
 
-    /** The timer is the only normal disk publisher; stopping drains one final partial interval. */
     static synchronized void flushNow() {
         flushAt(System.nanoTime());
     }
 
     static synchronized void flushAt(long now) {
         if (!isEnabled()) {
-            // A failed disk writer must not leave hot counters running without a destination.
             FullLogCounters.stop();
             return;
         }
@@ -221,7 +213,6 @@ public final class FullLog {
         FullLogCounters.refreshGates();
     }
 
-    /** No singleton lookup, reflection, or isEnabled() calls inside transformed render code. */
     public static boolean shouldTrace(String owners) {
         if (!isEnabled()) return false;
         return traceOwners(owners);
@@ -235,10 +226,10 @@ public final class FullLog {
         if (owners.isEmpty()) return true;
         boolean knownFeature = false;
         Map<String, Boolean> states = featureStates;
-        if (states.isEmpty()) return false; // Module state has not been restored yet during early startup.
+        if (states.isEmpty()) return false;
         for (String owner : OWNERS.computeIfAbsent(owners, value -> value.split(";"))) {
             Boolean state = states.get(owner);
-            if (state == null) continue; // A static helper, not a toggleable module.
+            if (state == null) continue;
             knownFeature = true;
             if (state) return true;
         }
@@ -304,9 +295,6 @@ public final class FullLog {
 
     public static void mixinSetup(String detail) {
         if (!detail.startsWith("APPLY_BEGIN ")) {
-            // The Mixin transformer calls this while holding its class-loading lock.
-            // Never acquire the lifecycle/summary monitor from that thread: the
-            // summary may itself be resolving a newly used diagnostic class.
             synchronized (MIXIN_HISTORY) {
                 if (MIXIN_HISTORY.size() == 2048) MIXIN_HISTORY.removeFirst();
                 MIXIN_HISTORY.addLast(detail);

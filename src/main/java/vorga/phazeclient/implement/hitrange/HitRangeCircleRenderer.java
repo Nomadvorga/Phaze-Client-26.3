@@ -1,34 +1,3 @@
-/*
- * MIT License
- *
- * Phaze port of the "hitrange" mod by uku3lig (uku).
- * Original source: https://github.com/uku3lig/hitrange
- *
- * Copyright (c) 2023 uku
- *
- * Permission is hereby granted, free of charge, to any person obtaining a
- * copy of this software and associated documentation files (the "Software"),
- * to deal in the Software without restriction, including without limitation
- * the rights to use, copy, modify, merge, publish, distribute, sublicense,
- * and/or sell copies of the Software, and to permit persons to whom the
- * Software is furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
- *
- * Modifications (Phaze):
- *   - Rewired the configuration backing from HitRangeConfig + ukulib
- *     screens to Phaze's Setting / Module system.
- *   - Inlined the in-range / random-color decision so callers don't
- *     have to repeat the HitRangeConfig.color / inRangeColor lookup
- *     for every entity.
- *   - The class no longer extends RenderPhase; the constructor that
- *     existed only to keep the compiler happy about the COLOR_PROGRAM
- *     constants is replaced by direct constant access on the RenderPhase
- *     superclass via fully-qualified static reference.
- */
 package vorga.phazeclient.implement.hitrange;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -44,24 +13,12 @@ import org.joml.Vector3f;
 import vorga.phazeclient.implement.features.modules.other.HitRange;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
 
-/**
- * Draws the configurable hit-range circle around an entity, in three
- * geometric flavours (line / thick ring / filled disc).
- *
- * <p>Geometry is cached in primitive arrays; the cache is recomputed
- * whenever a geometry-impacting Phaze setting (radius / thickness /
- * segments / render mode) fires its {@code onChange} - see
- * {@link HitRange}'s constructor wiring. Reading from a pre-computed
- * arrays keep the per-frame cost to a tight {@code for} over the
- * segment count, with no per-vertex trig.
- */
 public final class HitRangeCircleRenderer {
     private static final float FILLED_OUTLINE_Y_EPSILON = 0.0015F;
 
     private static int segments;
     private static float[] innerXZ, outerXZ;
     private static float[] transformedInner, transformedOuter;
-    // Only used synchronously on the client/render thread. Never retained by BufferBuilder.
     private static final Vector3f TRANSFORM_POINT = new Vector3f();
 
     static {
@@ -71,24 +28,10 @@ public final class HitRangeCircleRenderer {
     private HitRangeCircleRenderer() {
     }
 
-    /**
-     * Emits the configured circle around the given player state.
-     * Caller must have transformed {@code matrices} to the player's
-     * camera-relative render position; the late pass supplies the view.
-     * The renderer only walks the cached angle list
-     * and lays down vertices at {@code (dx, dy, dz)}.
-     */
     public static void drawCircle(PoseStack matrices, AvatarRenderState state, float modelOffsetY) {
         drawCircle(matrices, state.x, state.y, state.z, state.id, null, modelOffsetY);
     }
 
-    /**
-     * {@code modelOffsetY} is the renderer position offset already baked into {@code matrices}
-     * (vanilla lowers a sneaking player's model); it is cancelled so the ring stays at the hitbox feet.
-     * Self rendering doesn't need to rebuild vanilla's full player/item/armor render state.
-     *
-     * @param name the player's profile name, or null to look it up by {@code id} when it is needed
-     */
     public static void drawCircle(PoseStack matrices, double x, double y, double z,
                                   int id, String name, float modelOffsetY) {
         if (!WorldOverlayRenderer.isRecording()) return;
@@ -100,8 +43,6 @@ public final class HitRangeCircleRenderer {
 
         int color = config.color.getColor();
         if (config.randomColors.isValue()) {
-            // Hash the display name into an opaque-ARGB color. Same name
-            // -> same color across frames -> visually stable per player.
             color = (name != null ? name : profileName(id)).hashCode() | 0xFF000000;
         } else if (
                 config.colorWhenInRange.isValue()
@@ -138,7 +79,6 @@ public final class HitRangeCircleRenderer {
         return level != null && level.getEntity(id) instanceof Player player ? player.getGameProfile().name() : "";
     }
 
-    /** Same strict squared-distance comparison as Vec3d.isInRange, without temporary Vec3ds. */
     public static boolean isInRange(double x, double y, double z, double px, double py, double pz, double radius) {
         double dx = x - px, dy = y - py, dz = z - pz;
         return dx * dx + dy * dy + dz * dz < radius * radius;
@@ -166,12 +106,6 @@ public final class HitRangeCircleRenderer {
             return;
         }
 
-        // DEBUG_LINES (not DEBUG_LINE_STRIP) so the vertex stream is
-        // pairs of independent line segments. Strip mode connects the
-        // last vertex of one player's ring to the first vertex of the
-        // next player's ring when both render in the same batch,
-        // producing the spurious "cones" that fan out from each player
-        // toward the local player.
         transformPoints(positionMatrix, innerXZ, transformedInner, dy);
         for (int i = 0; i < segments; i++) {
             vertex(vertices, transformedInner, i * 3, argb);
@@ -216,14 +150,6 @@ public final class HitRangeCircleRenderer {
             return;
         }
 
-        // TRIANGLES (not TRIANGLE_FAN) so each disc is independent.
-        // Fan mode shares the first emitted vertex as the pivot for
-        // every subsequent triangle in the entire batch, which means
-        // the second player's first vertex becomes part of triangles
-        // anchored on the FIRST player's centre - the source of the
-        // "cones" the user sees on a server with many ranged rings.
-        // Emitting (centre, A, B) for each segment as an explicit
-        // triangle list makes every disc self-contained and cone-free.
         transformPoints(positionMatrix, innerXZ, transformedInner, dy);
         positionMatrix.transformPosition(0, dy, 0, TRANSFORM_POINT);
         float cx = TRANSFORM_POINT.x, cy = TRANSFORM_POINT.y, cz = TRANSFORM_POINT.z;
@@ -250,15 +176,9 @@ public final class HitRangeCircleRenderer {
             xyz[offset + 1] = TRANSFORM_POINT.y;
             xyz[offset + 2] = TRANSFORM_POINT.z;
         }
-        // Copy the exact first point; no modulo, extra transform or seam rounding difference.
         System.arraycopy(xyz, 0, xyz, segments * 3, 3);
     }
 
-    /**
-     * Rebuilds the cached angle table. Invoked at class load and from
-     * every geometry-impacting setting's {@code onChange} on
-     * {@link HitRange}.
-     */
     public static void computeAngles() {
         HitRange config = HitRange.getInstance();
 

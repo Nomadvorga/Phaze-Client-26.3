@@ -12,7 +12,6 @@ import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
 
-/** FontRenderer-compatible menu adapter. No draw/measurement path uses legacy glyph maps. */
 public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRenderer {
     private static final int LAYOUT_CACHE_LIMIT = 512;
     private final float size;
@@ -20,7 +19,6 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
     private final Map<String, GuiTextLayout> layouts = new HashMap<>();
 
     MsdfGuiFontRenderer(float size, boolean bold) {
-        // The superclass requires an AWT descriptor, but never rasterizes it: every glyph API is overridden.
         super(new Font(Font.SANS_SERIF, bold ? Font.BOLD : Font.PLAIN, 1), size);
         this.size = size;
         this.bold = bold;
@@ -34,7 +32,6 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
         return size;
     }
 
-    /** Convert legacy drawString's baseline-adjusted Y to MsdfRenderer's top coordinate. */
     public float msdfY(double y) {
         return (float) y - 1.85F;
     }
@@ -65,7 +62,6 @@ public final class MsdfGuiFontRenderer extends FontRenderer implements GuiTextRe
 
     @Override
     public float getStringHeight(String text) {
-        // Legacy callers divide this value by two to obtain screen-space height.
         return layout(text).height * 2.0F;
     }
 

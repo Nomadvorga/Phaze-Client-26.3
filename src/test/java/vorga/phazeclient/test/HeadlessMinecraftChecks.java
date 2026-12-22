@@ -2,7 +2,6 @@ package vorga.phazeclient.test;
 
 import java.lang.reflect.InvocationTargetException;
 
-/** 26.3 ships with official names. Keep Minecraft, Realms and Blaze3D in the same loader. */
 public final class HeadlessMinecraftChecks {
     private HeadlessMinecraftChecks() {}
 

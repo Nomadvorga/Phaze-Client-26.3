@@ -20,7 +20,6 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Exercises refresh decisions and real CPU-side matrix/scissor ownership, with no GPU device. */
 public final class MenuFrameCacheChecks {
     private static int checks;
 
@@ -193,7 +192,6 @@ public final class MenuFrameCacheChecks {
     }
 
     private static PhazeGraphics context() throws Exception {
-        // Avoid the extractor constructor, which requires a running client and sprite atlas.
         Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
         Field unsafe = unsafeType.getDeclaredField("theUnsafe"); unsafe.setAccessible(true);
         GuiGraphicsExtractor extractor = (GuiGraphicsExtractor) unsafeType.getMethod("allocateInstance", Class.class)

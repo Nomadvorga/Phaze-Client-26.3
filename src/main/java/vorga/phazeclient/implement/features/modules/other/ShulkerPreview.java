@@ -1,29 +1,3 @@
-/*
- * Portions of the chest-frame rendering approach (9-slice GUI sprite
- * + slot-highlight pattern + per-vertex tint flow) are adapted from
- * ShulkerBoxTooltip by MisterPeModder (Yanis Guaye), MIT License.
- *
- *   Source: https://github.com/MisterPeModder/ShulkerBoxTooltip
- *   Specifically: common/src/main/java/com/misterpemodder/shulkerboxtooltip/
- *                 impl/renderer/ModPreviewRenderer.java
- *
- * The bundled {@code shulker_box_tooltip.png} sprite + .mcmeta in
- * {@code assets/phaze/textures/gui/sprites/} are the same texture
- * shipped under MIT in the upstream project's
- * {@code shulkerboxtooltip} resource pack.
- *
- * MIT License
- * Copyright (c) 2019 Yanis Guaye
- *
- * Permission is hereby granted, free of charge, to any person
- * obtaining a copy of this software and associated documentation
- * files (the "Software"), to deal in the Software without
- * restriction, including without limitation the rights to use, copy,
- * modify, merge, publish, distribute, sublicense, and/or sell copies
- * of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the standard MIT license terms.
- * Full license text in {@code .scripts/sbt-LICENSE}.
- */
 package vorga.phazeclient.implement.features.modules.other;
 
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
@@ -47,90 +21,28 @@ import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
-/**
- * Tooltip-style preview of a shulker-box's contents while hovering
- * the stack in any inventory screen. Adapted from MisterPeModder's
- * {@code ModPreviewRenderer} (MIT, see file header).
- *
- * <h3>Rendering</h3>
- * Single 9-slice GUI sprite call paints the entire chest-frame
- * panel - background, all four borders, drop-shadow - via the
- * vanilla {@code RenderType.guiTextured} pipeline. The sprite is
- * registered in our own {@code phaze} namespace through the
- * {@code .mcmeta} sidecar, so it does NOT collide with vanilla GUI
- * atlas entries (those live under {@code minecraft}).
- *
- * <h3>Slot highlight</h3>
- * Hovered slot gets a 24x24 halo using vanilla's
- * {@code container/slot_highlight_back} (under the item) and
- * {@code container/slot_highlight_front} (over the item) sprites,
- * matching the upstream mod and the vanilla bundle behaviour.
- *
- * <h3>Tinting (Color By Shulker)</h3>
- * Dye-coloured shulker boxes tint the panel sprite via the
- * per-vertex {@code int color} channel of {@code drawGuiTexture}.
- * The GUI shader samples that channel directly, so the tint
- * reaches every pixel including the chest-frame borders. Each RGB
- * channel is clamped to a minimum of 0.15 (matching upstream
- * {@code ColorKey.ofDye}) so very dark dyes (black, gray) don't
- * crush the texture detail to mud. Uncolored shulker boxes get a
- * fixed light-purple tint ({@code 0x977FD7}) matching upstream
- * {@code ColorKey.SHULKER_BOX}.
- *
- * <h3>Per-tick caching</h3>
- * Container contents change at server-tick rate (~20 Hz). Re-walking
- * {@code container.streamNonEmpty()} at 240 FPS would be wasted
- * work, so we cache the resolved stacks + overlay flags and refresh
- * only when the hovered stack identity changes or the game tick
- * counter advances.
- */
 public final class ShulkerPreview extends Module {
     private static final ShulkerPreview INSTANCE = new ShulkerPreview();
 
-    /** 9-slice chest-frame sprite. Resource path:
-     *  {@code assets/phaze/textures/gui/sprites/shulker_box_tooltip.png}.
-     *  Sidecar {@code .mcmeta} declares {@code nine_slice} scaling
-     *  (border=7, 32x32 source, {@code stretch_inner=false}) so all
-     *  four corners stay pixel-locked while the inner area tiles to
-     *  fit the panel footprint - identical to upstream's bundled
-     *  sprite. */
     private static final Identifier PANEL_SPRITE =
             Identifier.fromNamespaceAndPath("phaze", "shulker_box_tooltip");
 
-    /** Light-purple tint applied to uncolored shulker boxes, taken
-     *  verbatim from upstream {@code ColorKey.SHULKER_BOX}
-     *  ({@code ofRgb(9922455)}). Matches the chest-frame colour the
-     *  upstream mod shows for the default purple shulker. */
     private static final int UNCOLORED_SHULKER_RGB = 9922455;
 
-    /** Vanilla slot-highlight sprites - same ones MisterPeModder's
-     *  mod uses. The "back" sprite goes UNDER the item icon, the
-     *  "front" sprite goes OVER it. */
     private static final Identifier SLOT_HIGHLIGHT_BACK =
             Identifier.withDefaultNamespace("container/slot_highlight_back");
     private static final Identifier SLOT_HIGHLIGHT_FRONT =
             Identifier.withDefaultNamespace("container/slot_highlight_front");
 
-    /** Slot footprint and grid. Mirrors
-     *  {@code ModPreviewRenderer(18, 18, 8, 8)} from upstream:
-     *  18x18 cells, 8px inset = 7px 9-slice border + 1px breathing
-     *  room. */
     private static final int SLOT_SIZE = 18;
     private static final int GRID_COLS = 9;
     private static final int GRID_ROWS = 3;
     private static final int SLOT_OFFSET_X = 8;
     private static final int SLOT_OFFSET_Y = 8;
 
-    /** Total panel footprint. {@code 14 + cols*18} by
-     *  {@code 14 + rows*18}, where 14 = 2 * 7 accounts for the
-     *  9-slice border. Mirrors {@code getWidth()/getHeight()} in
-     *  upstream. */
     private static final int PREVIEW_W = 14 + GRID_COLS * SLOT_SIZE;
     private static final int PREVIEW_H = 14 + GRID_ROWS * SLOT_SIZE;
 
-    /** Slot-highlight sprite dimensions: 24x24, centred on a slot
-     *  with a 4px outer offset (so the halo extends past the slot
-     *  border by 3px on every side). */
     private static final int HIGHLIGHT_SIZE = 24;
     private static final int HIGHLIGHT_OFFSET = 4;
 
@@ -231,9 +143,6 @@ public final class ShulkerPreview extends Module {
                 && blockItem.getBlock() instanceof ShulkerBoxBlock;
     }
 
-    /** Clamp a 0-255 channel value to the equivalent of
-     *  {@code Math.max(0.15F, channel / 255F)} from upstream's
-     *  {@code ColorKey.ofDye}. 0.15 * 255 = 38.25, rounded to 38. */
     private static int clampDyeChannel(int channel) {
         return channel < 38 ? 38 : channel;
     }
@@ -252,7 +161,6 @@ public final class ShulkerPreview extends Module {
         int screenW = mc.gui.screen().width;
         int screenH = mc.gui.screen().height;
 
-        // Position to the right of cursor by default; flip to left if it would clip.
         int x = mouseX + CURSOR_OFFSET;
         if (x + PREVIEW_W > screenW) {
             x = mouseX - CURSOR_OFFSET - PREVIEW_W;
@@ -261,20 +169,8 @@ public final class ShulkerPreview extends Module {
         if (y < 4) y = 4;
         if (y + PREVIEW_H > screenH - 4) y = screenH - 4 - PREVIEW_H;
 
-        // The extractor orders deferred draws by stratum, not by the pose's Z offset.
         context.vanilla().nextStratum();
 
-        // Tint resolution. The GUI render layer samples
-        // {@code .color(int)} per vertex - global setShaderColor is
-        // ignored. So we feed the tint through drawGuiTexture's
-        // {@code int color} overload. -1 (0xFFFFFFFF) = no tint.
-        //
-        // Mirrors upstream's {@code ModPreviewRenderer.getColor()}:
-        //   - colors disabled -> ColorKey.DEFAULT (white, no tint)
-        //   - uncolored shulker -> ColorKey.SHULKER_BOX (light purple)
-        //   - dyed shulker -> ColorKey.ofDye(dye), which clamps each
-        //     RGB channel to a min of 0.15 (38/255) so very dark dyes
-        //     stay visible.
         int tintArgb = -1;
         if (colorByShulker.isValue()) {
             DyeColor dye = resolveShulkerColor(hoveredStack);
@@ -289,16 +185,9 @@ public final class ShulkerPreview extends Module {
             }
         }
 
-        // Single 9-slice draw paints the whole chest-frame panel
-        // (background + all four borders + drop-shadow) with the
-        // dye tint baked into the per-vertex color channel. The
-        // {@code .mcmeta} sidecar declares nine_slice scaling
-        // (border=7, source 32x32), so corners stay pixel-locked
-        // while the inner area stretches to PREVIEW_W x PREVIEW_H.
         context.blitSprite(PhazeGraphics.Layer.TEXTURED, PANEL_SPRITE,
                 x, y, PREVIEW_W, PREVIEW_H, tintArgb);
 
-        // Refresh the per-tick cache.
         int tick = mc.gui != null ? mc.gui.hud.getGuiTicks() : 0;
         if (hoveredStack != lastHoveredStack || container != lastContainer || tick != lastTick) {
             lastHoveredStack = hoveredStack;
@@ -306,9 +195,6 @@ public final class ShulkerPreview extends Module {
             lastTick = tick;
             int idx = 0;
             int cap = GRID_COLS * GRID_ROWS;
-            // streamNonEmpty allocates an iterator; confined to the
-            // once-per-tick refresh path so the per-frame render
-            // stays alloc-free.
             java.util.Iterator<ItemStack> iter = container.nonEmptyItemCopyStream().iterator();
             while (iter.hasNext() && idx < cap) {
                 ItemStack stack = iter.next();
@@ -333,12 +219,6 @@ public final class ShulkerPreview extends Module {
         int gridOriginX = x + SLOT_OFFSET_X;
         int gridOriginY = y + SLOT_OFFSET_Y;
 
-        // Determine which slot (if any) the cursor is currently
-        // over. We use the SAME bbox math as MisterPeModder's
-        // {@code BasePreviewRenderer.getSlotAt}: the slot is
-        // {@code (mouseX - panelX - slotOffsetX) / slotSize}, with
-        // a -1 fudge to compensate for the 1px breathing room the
-        // upstream panel uses. Returns -1 when out of bounds.
         int hoveredSlot = -1;
         int relX = mouseX + 1 - x - SLOT_OFFSET_X;
         int relY = mouseY + 1 - y - SLOT_OFFSET_Y;
@@ -350,8 +230,6 @@ public final class ShulkerPreview extends Module {
             }
         }
 
-        // Keep resolved models local to this extraction. Vanilla batches lighting and
-        // holds the submitted states until the GUI is rendered later in the frame.
         var models = new TrackingItemStackRenderState[cachedSlotsToDraw];
         var gui = context.vanilla();
         var clip = PhazeGraphics.clipArea();
@@ -369,12 +247,6 @@ public final class ShulkerPreview extends Module {
             int slotY = gridOriginY + row * SLOT_SIZE;
             boolean highlighted = i == hoveredSlot;
 
-            // Layer order matches upstream ModPreviewRenderer.drawSlot:
-            //   1. BACK sprite via getGuiTexturedOverlay (under item,
-            //      additive blend so the inner glow shines through)
-            //   2. Item icon + count/durability overlay
-            //   3. FRONT sprite via getGuiTextured (over item, opaque
-            //      so the outer rim sits cleanly on top)
             if (highlighted) {
                 context.blitSprite(PhazeGraphics.Layer.TEXTURED_OVERLAY,
                         SLOT_HIGHLIGHT_BACK,

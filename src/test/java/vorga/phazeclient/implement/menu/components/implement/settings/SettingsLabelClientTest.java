@@ -17,7 +17,6 @@ import vorga.phazeclient.implement.menu.components.implement.other.CheckComponen
 
 import java.util.List;
 
-/** Isolated, opt-in entrypoint; registration is owned by the main test suite. */
 public final class SettingsLabelClientTest implements FabricClientGameTest {
     private static final String LONG_KEY = "Distance in blocks at which the fog reaches full opacity";
 
@@ -52,8 +51,6 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
             System.out.println("Settings label idle screenshot: " + context.takeScreenshot("settings-label-ru-idle"));
             context.runOnClient(client -> {
                 for (AbstractSettingComponent row : rows()) {
-                    // Dispatch only the click: keep the real cursor outside the card
-                    // so a hover entry cannot masquerade as a click-triggered cycle.
                     check(!row.mouseClicked(row.x + 35, row.y + row.height / 2, 0),
                             "Value/Select/Boolean label clicks keep their original unhandled semantics");
                     near(row.label.state().offset(System.nanoTime()), 0, "click alone does not start a marquee");
@@ -68,14 +65,10 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
                 }
             });
 
-            // A real pointer can hover only one row at a time. Test each type
-            // independently, entering over its control rather than its label.
             hoverCycle(context, fixture, fixture.value, "value");
             hoverCycle(context, fixture, fixture.select, "select");
             hoverCycle(context, fixture, fixture.bool, "boolean");
 
-            // Returning to a card arms another cycle. Leaving mid-animation
-            // scrolls the label back to its start.
             hoverControl(context, fixture.value);
             context.waitFor(client -> component(fixture.value).label.state().offset(System.nanoTime()) > 1.0F);
             moveOutside(context);
@@ -103,7 +96,6 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
                     near(row.label.state().offset(System.nanoTime()), 0, "control clicks alone do not start a marquee");
                 }
             });
-            // Let modified/reset visibility animations settle before testing their hit areas.
             context.waitTicks(6);
             context.runOnClient(client -> {
                 for (AbstractSettingComponent row : rows()) {
@@ -157,8 +149,6 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
 
     private static void smoothViewportChanges(ClientGameTestContext context, Fixture fixture) {
         moveOutside(context);
-        // Keep the reset icon visible on both values: this isolates the abrupt
-        // digit-width change (0.5 -> 100.0) from the already animated left inset.
         context.runOnClient(client -> fixture.value.setValue(0.5F));
         context.waitTicks(8);
         float wide = context.computeOnClient(client -> component(fixture.value).label.state().getWidth());
@@ -206,7 +196,6 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
         System.out.println("Settings label " + name + " hover tail screenshot: "
                 + context.takeScreenshot("settings-label-ru-" + name + "-hover-tail"));
         context.waitFor(client -> component(setting).label.state().offset(System.nanoTime()) == 0);
-        // Keep the cursor stationary over the control: completed hover must not loop.
         context.waitTicks(8);
         context.runOnClient(client -> {
             fixture.checkUnchanged();
@@ -227,8 +216,6 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
             double centerX = menu.x + menu.width / 2.0;
             double centerY = menu.y + menu.height / 2.0;
             double guiScale = MenuUiSettings.getInstance().getGuiScale();
-            // Inverse of MenuScreen.toMenuCoordinateX/Y: logical card -> overlay
-            // -> vanilla scaled screen -> raw framebuffer coordinates for TestInput.
             double factor = menu.getOverlayRenderScale() * client.getWindow().getGuiScale();
             return new double[]{(centerX + (row.x + row.width - controlRightInset - centerX) * guiScale) * factor,
                     (centerY + (row.y + row.height / 2.0 - centerY) * guiScale) * factor};
@@ -266,7 +253,6 @@ public final class SettingsLabelClientTest implements FabricClientGameTest {
         private final Module module = new Module("SettingsLabelFixture", ModuleCategory.OTHER, false);
 
         private Fixture() {
-            // Fixture changes cannot enter the user's config persistence path.
             for (Setting setting : new Setting[]{value, select, bool}) setting.setSaveToConfig(false);
             module.setup(value, select, bool);
         }

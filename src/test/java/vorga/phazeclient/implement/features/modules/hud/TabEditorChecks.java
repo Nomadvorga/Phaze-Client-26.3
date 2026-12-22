@@ -9,7 +9,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 
-/** Headless checks of the Tab Editor's settings layout, defaults and name styling. */
 public final class TabEditorChecks {
     private static int checks;
 

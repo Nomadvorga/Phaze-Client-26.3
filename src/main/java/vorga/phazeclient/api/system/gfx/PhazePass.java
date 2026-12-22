@@ -11,11 +11,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
-/**
- * A screen-filling shader pass into a texture of its own: the steps of a blur chain and copies between
- * textures. The pipeline pairs {@code minecraft:core/screenquad} with a fragment shader that reads
- * {@code Sampler0} and, when it has parameters, the {@code PhazeParams} block.
- */
 public final class PhazePass implements PhazeCommand {
     private final GpuTextureView destination;
     private final RenderPipeline pipeline;
@@ -36,19 +31,11 @@ public final class PhazePass implements PhazeCommand {
         this.regions = regions;
     }
 
-    /**
-     * Submits the pass.
-     *
-     * @param params  the {@code PhazeParams} block in declaration order, or null when the shader has none
-     * @param regions pixel rectangles of the destination to write as {@code x, y, width, height} runs (y up), or
-     *                null for all of it
-     */
     public static void submit(GpuTextureView destination, RenderPipeline pipeline, float @Nullable [] params,
                               GpuTextureView source, GpuSampler sampler, int @Nullable [] regions) {
         PhazeGfx.submit(new PhazePass(destination, pipeline, params, source, sampler, regions));
     }
 
-    /** {@link #submit} over the whole destination for a shader that also reads {@code Sampler1}. */
     public static void submit(GpuTextureView destination, RenderPipeline pipeline, float[] params,
                               GpuTextureView source, GpuSampler sampler, GpuTextureView source1, GpuSampler sampler1) {
         PhazePass pass = new PhazePass(destination, pipeline, params, source, sampler, null);
@@ -57,10 +44,6 @@ public final class PhazePass implements PhazeCommand {
         PhazeGfx.submit(pass);
     }
 
-    /**
-     * Copies the pixel rectangle {@code sx, sy, sw, sh} of {@code source} onto the rectangle {@code dx, dy, dw, dh}
-     * of {@code destination}, scaled with the sampler's filter.
-     */
     public static void copy(GpuTextureView source, GpuSampler sampler, int sx, int sy, int sw, int sh,
                             GpuTextureView destination, int dx, int dy, int dw, int dh) {
         if (dw <= 0 || dh <= 0) return;

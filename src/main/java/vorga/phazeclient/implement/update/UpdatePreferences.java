@@ -12,7 +12,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-/** Atomic notice preference that expires when a different client version is installed. */
 final class UpdatePreferences {
     private static final Logger LOG = LoggerFactory.getLogger("PhazeUpdates");
     private final Path file;

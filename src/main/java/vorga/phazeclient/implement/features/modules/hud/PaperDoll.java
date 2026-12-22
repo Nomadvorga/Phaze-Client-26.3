@@ -5,11 +5,6 @@ import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 
-/**
- * Small live copy of the camera entity drawn on the HUD. It mirrors the real
- * pose (sneaking, swimming, gliding, riding, swinging) from a fixed three-quarter
- * view; position and size are edited in chat like every other HUD.
- */
 public final class PaperDoll extends RectHudModule {
     public static final String HEAD_FLOATY = "Floaty";
     public static final String HEAD_STATIC = "Static";
@@ -17,11 +12,9 @@ public final class PaperDoll extends RectHudModule {
     public static final String HEAD_FLOATY_HORIZONTAL = "Floaty Horizontal";
     public static final String HEAD_STATIC_HORIZONTAL = "Static Horizontal";
 
-    /** GUI pixels per block at render scale 1. */
     public static final float BASE_DOLL_SIZE = 25.0F;
     public static final float BASE_WIDTH = 50.0F;
     public static final float BASE_HEIGHT = 60.0F;
-    /** Feet position inside the panel at render scale 1. */
     public static final float FEET_X = 25.0F;
     public static final float FEET_Y = 55.0F;
 

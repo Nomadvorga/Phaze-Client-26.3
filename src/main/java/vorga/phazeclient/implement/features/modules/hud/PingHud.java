@@ -12,10 +12,6 @@ public final class PingHud extends RectHudModule {
     }
 
     public final BooleanSetting dynamicPingColor = new BooleanSetting("Dynamic Ping Color", "Color ping by thresholds").setValue(true);
-    /**
-     * Swap the {@code Ping} label position. Default OFF renders
-     * {@code "Ping: 50 ms"}; ON renders {@code "50 ms Ping"}.
-     */
     public final BooleanSetting reverseOrder = new BooleanSetting("Reverse Order", "Show value before label, e.g. \"50 ms Ping\" instead of \"Ping: 50 ms\"").setValue(false);
 
     private int cachedPing = -1;
@@ -32,7 +28,6 @@ public final class PingHud extends RectHudModule {
     }
 
     public void updatePing(int latency) {
-        // Update every frame for real-time ping display
         cachedPing = Math.max(0, latency);
     }
 

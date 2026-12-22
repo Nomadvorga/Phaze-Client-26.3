@@ -5,6 +5,7 @@ import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
+import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -43,12 +44,6 @@ import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
 
-/**
- * Full-width messenger page. Layout calculations intentionally live in one
- * place so every panel keeps the same gap, padding and vertical rhythm at
- * every menu size and theme: lists, forms and the right-hand panel all share
- * the card geometry of the direct-message list.
- */
 public final class MessengerViewComponent extends AbstractComponent {
     private static final float SIDE = 8.0F;
     private static final float TOP = 42.0F;
@@ -64,7 +59,6 @@ public final class MessengerViewComponent extends AbstractComponent {
     private static final float NAV_TOP_OFFSET = PROFILE_HEIGHT + 9.0F;
     private static final float FRIEND_PREVIEW_TOP_OFFSET = NAV_TOP_OFFSET
             + Section.values().length * NAV_HEIGHT - NAV_GAP + 16.0F;
-    /** Height of a one-line message: name line, one text line and the gap to the next message. */
     private static final float MESSAGE_ROW = 22.0F;
     private static final float MESSAGE_AVATAR_SIZE = 17.0F;
     private static final float MESSAGE_TEXT_X = 22.0F;
@@ -72,7 +66,6 @@ public final class MessengerViewComponent extends AbstractComponent {
     private static final float MESSAGE_TEXT_SIZE = 6.0F;
     private static final float MESSAGE_LINE_STEP = 8.0F;
     private static final float MESSAGE_ROW_GAP = MESSAGE_ROW - MESSAGE_TEXT_TOP - MESSAGE_LINE_STEP;
-    /** Wrapped text keeps this distance from the list's right (scissor) edge. */
     private static final float MESSAGE_TEXT_RIGHT_INSET = 2.0F;
     private static final int WRAP_CACHE_LIMIT = 512;
     private static final float COMPACT_FRIEND_ROW = 18.0F;
@@ -90,7 +83,6 @@ public final class MessengerViewComponent extends AbstractComponent {
     private static final float DIRECT_CARD_NAME_OFFSET = (DIRECT_CARD_HEIGHT - (CARD_TEXT_LINE_STEP + 5.2F)) / 2.0F;
     private static final float REQUEST_CARD_HEIGHT = DIRECT_CARD_HEIGHT;
     private static final float REQUEST_ROW_STEP = DIRECT_ROW_STEP;
-    /** Accept and decline are avatar-sized squares; decline keeps the avatar's inset from the right edge. */
     private static final float REQUEST_BUTTON_SIZE = CARD_AVATAR_SIZE;
     private static final float REQUEST_BUTTON_GAP = 4.0F;
     private static final float REQUEST_ICON_SIZE = 7.0F;
@@ -111,22 +103,18 @@ public final class MessengerViewComponent extends AbstractComponent {
     private static final float CARD_RADIUS = 5.0F;
     private static final float DIRECT_HEADER_HEIGHT = 27.0F;
     private static final float DIRECT_BACK_INSET = 3.0F;
-    /** Square back button: as wide as it is tall inside the header. */
     private static final float DIRECT_BACK_SIZE = DIRECT_HEADER_HEIGHT - DIRECT_BACK_INSET * 2.0F;
     private static final float DIRECT_BACK_ICON_SIZE = 10.0F;
     private static final float INPUT_HEIGHT = 18.0F;
     private static final float INPUT_ERROR_RESERVE = 9.0F;
     private static final float INPUT_TEXT_SIZE = 7.2F;
     private static final float SEND_WIDTH = 42.0F;
-    /** Header controls (the "+" of Groups, the Requests tabs) share one height. */
     private static final float HEADER_CONTROL_HEIGHT = 15.0F;
     private static final float GEAR_SIZE = 13.0F;
     private static final float GEAR_ICON_SIZE = 7.6F;
     private static final float UNREAD_HEIGHT = 9.0F;
-    /** Digits have no descenders, so the generic MSDF centring leaves them low by about this much. */
     private static final float UNREAD_DIGIT_LIFT = -0.45F;
     private static final float ADD_BUTTON_WIDTH = 52.0F;
-    /** The nickname field, then one line for its result, then the request cards. */
     private static final float ADD_ROW_RESERVE = MessengerTextField.HEIGHT + 11.0F;
     private static final float ATTACH_HEIGHT = 26.0F;
     private static final float ATTACH_BUTTON_HEIGHT = 14.0F;
@@ -164,10 +152,8 @@ public final class MessengerViewComponent extends AbstractComponent {
     private double scroll;
     private String scrollListKey;
     private float scrollListHeight;
-    /** Scroll of the card lists and forms; messages keep their own bottom-anchored scroll. */
     private double listScroll;
     private double membersScroll;
-    /** The sidebar friend list; it used to stop at five and left the next card clickable but undrawn. */
     private double friendsScroll;
     private final Map<Long, WrappedText> wrapCache = new LinkedHashMap<>(64, 0.75F, true) {
         @Override
@@ -175,7 +161,6 @@ public final class MessengerViewComponent extends AbstractComponent {
             return size() > WRAP_CACHE_LIMIT;
         }
     };
-    /** "member:<id>" hover and label keys, built once per member instead of every frame. */
     private final Map<String, String> memberKeys = new HashMap<>();
     private final Map<Long, MessageView> viewCache = new LinkedHashMap<>(64, 0.75F, true) {
         @Override
@@ -200,7 +185,6 @@ public final class MessengerViewComponent extends AbstractComponent {
     private volatile ActionMessage inputNotice;
     private boolean attachOpen;
 
-    /** Someone the input can mention: a group mate, the direct-chat partner, a friend or a recent global sender. */
     private record MentionCandidate(String id, String username) {}
     private static final int MENTION_COLOR = 0xFF5AA9FF;
     private static final int MENTION_MAX = 5;
@@ -209,7 +193,6 @@ public final class MessengerViewComponent extends AbstractComponent {
     private static final float MENTION_MENU_WIDTH = 120.0F;
     private List<MentionCandidate> mentionList = List.of();
     private int mentionIndex;
-    /** Index of the '@' being completed, or -1; the list is rebuilt only when the token under the caret changes. */
     private int mentionAt = -1;
     private int mentionDismissedAt = -1;
     private String mentionInput;
@@ -227,7 +210,6 @@ public final class MessengerViewComponent extends AbstractComponent {
             codePoint -> codePoint < 128 && (Character.isLetterOrDigit(codePoint) || codePoint == '_' || codePoint == '#'));
     private final MessengerTextField noteField = new MessengerTextField(MessengerPrefs.NOTE_MAX, codePoint -> true);
     private static final long MESSAGE_VISIBLE_MS = 5_000L;
-    /** Service statuses that report success or connection state, never a failed action. */
     private static final Set<String> NON_ERROR_STATUSES = Set.of(
             "Online", "Offline", "Messenger reconnecting", "Friend request sent", "Friend request pending",
             "Friend added", "Friend removed", "Friend request declined", "User unblocked");
@@ -240,11 +222,6 @@ public final class MessengerViewComponent extends AbstractComponent {
     record ActionMessage(String text, int color, long shownAt) {}
     private record WrappedText(String text, float width, List<String> lines) {}
 
-    /**
-     * What a message row shows besides its wrapped text, built once per message: an edited message
-     * is a new record and gets a new view. Card lines are refitted only when their width,
-     * the language or the action label change.
-     */
     private static final class MessageView {
         MessengerService.Message message;
         String avatarKey, senderKey, attachmentKey, time;
@@ -253,7 +230,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         String actionLabel;
         float actionWidth;
     }
-    /** A labelled action in the right-hand panel; render and click walk the same list. */
     private record DetailButton(String key, String label, int style, Runnable action) {}
     private record AttachAction(String label, boolean enabled) {}
 
@@ -291,7 +267,6 @@ public final class MessengerViewComponent extends AbstractComponent {
     public void open() {
         if (!open) hoverAnimations.clear();
         open = true;
-        // Top-level pages switch instantly, like Mods/Settings/Configs.
         pageAnimation.setDirectionAndFinish(Direction.FORWARDS);
         service.start();
         service.refreshRequestsAsync();
@@ -316,7 +291,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         finishNoteEdit();
         nameField.setFocused(false);
         nickField.setFocused(false);
-        // While the menu is closed nothing is on screen: new messages count as unread and toast.
         service.selectConversation(null);
     }
 
@@ -328,13 +302,11 @@ public final class MessengerViewComponent extends AbstractComponent {
         return open || pageAnimation.getOutputFloat() > 0.002F;
     }
 
-    /* ---- state helpers ------------------------------------------------ */
 
     private MessengerService.Group selectedGroup() {
         return service.getGroup(selectedGroupId);
     }
 
-    /** The conversation whose messages are on screen (or under a form opened from it). */
     private String openConversationId() {
         if (section == Section.DIRECT && selectedConversation() != null) return selectedConversationId;
         if (section == Section.GROUPS && selectedGroup() != null) return selectedGroupId;
@@ -401,7 +373,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    /* ---- left panel ---------------------------------------------------- */
 
     private void renderProfile(PhazeGraphics context, float panelX, float panelY, float panelW,
                                int mouseX, int mouseY) {
@@ -482,17 +453,12 @@ public final class MessengerViewComponent extends AbstractComponent {
         context.disableScissor();
     }
 
-    /** Keeps the sidebar list inside its viewport; shared by drawing, clicking and the wheel. */
     private float clampFriendsScroll(int count, float viewport) {
         float total = count == 0 ? 0.0F : (count - 1) * COMPACT_FRIEND_STEP + COMPACT_FRIEND_ROW;
         friendsScroll = Math.max(0.0D, Math.min(Math.max(0.0D, total - viewport), friendsScroll));
         return (float) friendsScroll;
     }
 
-    /**
-     * The friend under the pointer, or -1. A card the viewport clips away has no hitbox:
-     * only the part that is actually on screen can be clicked.
-     */
     private int friendPreviewIndex(double mouseX, double mouseY, float listX, float listTop,
                                    float listW, float listBottom) {
         float viewport = listBottom - listTop;
@@ -525,7 +491,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return server == null ? null : server.name();
     }
 
-    /* ---- center ------------------------------------------------------- */
 
     private void renderCenter(PhazeGraphics context, float contentX, float contentY, float contentW,
                               float contentH, int mouseX, int mouseY) {
@@ -597,7 +562,6 @@ public final class MessengerViewComponent extends AbstractComponent {
                 contentW - 60.0F);
     }
 
-    /** The header card with the square back button every sub-page (DM, group, form) shares. */
     private void renderConversationHeader(PhazeGraphics context, float contentX, float contentY, float contentW,
                                           int mouseX, int mouseY) {
         drawChatCard(context, contentX, contentY, contentW, DIRECT_HEADER_HEIGHT, 0.0F);
@@ -655,7 +619,6 @@ public final class MessengerViewComponent extends AbstractComponent {
                 .round(stroke / 2.0F).color(color).build());
     }
 
-    /** Right-aligned "Incoming · Sent" chips; render and click share these rectangles. */
     private float[][] requestTabRects(float contentX, float contentY, float contentW) {
         String[] labels = requestTabLabels();
         float[][] rects = new float[2][];
@@ -717,18 +680,12 @@ public final class MessengerViewComponent extends AbstractComponent {
         renderMessageList(context, list, contentX, listTop, contentW, listBottom, mouseX, mouseY);
     }
 
-    /**
-     * Messages are bottom-anchored. {@code scroll} is the distance scrolled up from the newest
-     * message: 0 shows the newest at the bottom, the maximum shows the oldest at the top, and
-     * nothing beyond either end is reachable.
-     */
     private void renderMessageList(PhazeGraphics context, List<MessengerService.Message> list,
                                    float contentX, float listTop, float contentW, float listBottom,
                                    int mouseX, int mouseY) {
         float rowW = contentW - 6.0F;
         float total = messageListHeight(list, rowW);
         String key = section == Section.GLOBAL ? MessengerService.GLOBAL_CONVERSATION_ID : openConversationId();
-        // A new message must not drag a reader who scrolled up away from what they are reading.
         if (key != null && key.equals(scrollListKey) && scroll > 0.0D && total > scrollListHeight) {
             scroll += total - scrollListHeight;
         }
@@ -764,7 +721,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return message.attachment() != null && !isHiddenMessage(message);
     }
 
-    /** In a group the local player still sees who they blocked speak, but not what they said. */
     private boolean isHiddenMessage(MessengerService.Message message) {
         return section == Section.GROUPS && service.isBlocked(message.senderId());
     }
@@ -773,7 +729,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return isHiddenMessage(message) ? Lang.t("messenger.hidden_message") : message.text();
     }
 
-    /** Word-wrapped once per message and width; rendering and hit-testing reuse the cached lines. */
     private List<String> wrappedLines(MessengerService.Message message, float rowW) {
         float width = Math.max(30.0F, rowW - MESSAGE_TEXT_X - MESSAGE_TEXT_RIGHT_INSET);
         String text = displayText(message);
@@ -800,7 +755,6 @@ public final class MessengerViewComponent extends AbstractComponent {
                 line.setLength(0);
             }
             String rest = word;
-            // A single word wider than the line is split at the last code point that still fits.
             while (!rest.isEmpty() && renderedTextWidth(rest, size) > width) {
                 int end = rest.offsetByCodePoints(0, 1);
                 while (end < rest.length()) {
@@ -817,20 +771,17 @@ public final class MessengerViewComponent extends AbstractComponent {
         return List.copyOf(lines);
     }
 
-    /* ---- card lists --------------------------------------------------- */
 
     private boolean insideList(double mouseX, double mouseY, float boxX, float boxY, float boxW, float boxH) {
         return mouseY >= listClipTop && mouseY <= listClipBottom && inside(mouseX, mouseY, boxX, boxY, boxW, boxH);
     }
 
-    /** Clamps {@link #listScroll} for {@code count} rows and returns it. */
     private float clampListScroll(int count, float step, float height, float viewport) {
         float total = count == 0 ? 0.0F : (count - 1) * step + height;
         listScroll = Math.max(0.0D, Math.min(Math.max(0.0D, total - viewport), listScroll));
         return (float) listScroll;
     }
 
-    /** A card under the mouse in a scrolled list; the top edge of the viewport hides cards above it. */
     private int scrolledIndex(double mouseX, double mouseY, float listX, float top, float listW,
                               float cardHeight, float step, float listBottom, int size) {
         if (mouseY < top) return -1;
@@ -909,7 +860,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    /** Centred in the list area, wrapped onto two lines when it would not fit on one. */
     private void drawEmptyState(PhazeGraphics context, String text, float listX, float listTop,
                                 float listW, float listBottom) {
         List<String> lines = splitToWidth(text, listW - 12.0F, EMPTY_STATE_TEXT_SIZE);
@@ -1079,7 +1029,6 @@ public final class MessengerViewComponent extends AbstractComponent {
                 MenuStyle.mix(MenuStyle.TEXT_MUTED, MenuStyle.TEXT_PRIMARY, unblockHover * 0.45F), true);
     }
 
-    /** Grows with the localized label so the larger text never touches the button edges. */
     private static float unblockWidth(String label) {
         return Math.max(UNBLOCK_MIN_WIDTH, MsdfFonts.bold().getWidth(label, UNBLOCK_TEXT_SIZE) + UNBLOCK_TEXT_PAD * 2.0F);
     }
@@ -1092,7 +1041,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return rowY + (BLOCKED_ROW_HEIGHT - UNBLOCK_HEIGHT) / 2.0F;
     }
 
-    /** A pill with the unread count, right-aligned at {@code right}; returns its width (0 when none). */
     private float renderUnread(PhazeGraphics context, int count, float right, float centerY) {
         if (count <= 0) return 0.0F;
         String text = count > 99 ? "99+" : String.valueOf(count);
@@ -1101,7 +1049,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         float pillY = centerY - UNREAD_HEIGHT / 2.0F;
         rectangle.render(ShapeProperties.create(context.pose(), pillX, pillY, w, UNREAD_HEIGHT)
                 .round(UNREAD_HEIGHT / 2.0F).color(applyGlobalAlpha(MenuStyle.CHIP_ACTIVE)).build());
-        // Centred on the visible glyphs, not their advance: a lone "1" would otherwise sit off-centre.
         MsdfFont font = MsdfFonts.bold();
         float textX = pillX + w / 2.0F - (font.getInkLeft(text, 4.6F) + font.getInkRight(text, 4.6F)) / 2.0F;
         float textY = MenuStyle.centerMsdfTextY(4.6F, pillY, UNREAD_HEIGHT, UNREAD_DIGIT_LIFT);
@@ -1109,7 +1056,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return w;
     }
 
-    /** One head, or a 2x2 grid of member heads in the same square. */
     private void renderAvatarGrid(PhazeGraphics context, List<MessengerService.GroupMember> members,
                                   float gridX, float gridY, float size) {
         int count = Math.min(4, members.size());
@@ -1131,7 +1077,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    /* ---- messages ----------------------------------------------------- */
 
     private void renderMessage(PhazeGraphics context, MessengerService.Message message, float rowX,
                                float rowY, float rowW, int mouseX, int mouseY) {
@@ -1226,7 +1171,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return where == null ? detail : detail + " · " + where;
     }
 
-    /** Only the three vanilla worlds are named; a server's own ("lobby", "spawn_world") says nothing useful. */
     private static String dimensionLabel(String dimension) {
         return switch (dimension) {
             case "minecraft:overworld" -> Lang.t("messenger.dim_overworld");
@@ -1239,11 +1183,9 @@ public final class MessengerViewComponent extends AbstractComponent {
     private AttachAction attachmentAction(MessengerService.Message message) {
         MessengerService.Attachment attachment = message.attachment();
         if ("config".equals(attachment.type())) return new AttachAction(Lang.t("messenger.config_apply"), true);
-        // Parsing already refused malformed keys and dimensions; this only guards a missing one.
         if (attachment.serverKey() == null || attachment.dimension() == null) {
             return new AttachAction(Lang.t("messenger.point_elsewhere"), false);
         }
-        // Every member sees the point in the world: its author edits it, everyone else may hide it.
         if (isMe(message.senderId())) return new AttachAction(Lang.t("messenger.point_edit"), true);
         boolean hidden = MessengerPrefs.get().isPointHidden(message.id());
         return new AttachAction(Lang.t(hidden ? "messenger.point_show" : "messenger.point_hide"), true);
@@ -1289,7 +1231,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         MenuScreen.INSTANCE.openWaypointCardEditor(world, attachment.realm(), card,
                 ChatWorld.label(originalServer, attachment.realm()),
                 (serverKey, realm, edited) -> {
-                    // The server name follows the point: the original one, or ours when it moved here.
                     String name = serverKey.equals(world) ? originalServer : ChatWorld.nameableHost();
                     ChatWorld.Point point = new ChatWorld.Point(serverKey, realm, edited.dimension(),
                             edited.blockX(), edited.blockY(), edited.blockZ());
@@ -1304,7 +1245,6 @@ public final class MessengerViewComponent extends AbstractComponent {
                 }));
     }
 
-    /* ---- input and attachments --------------------------------------- */
 
     private float inputBoxX(float contentX) {
         return contentX + (conversationOpen() ? INPUT_HEIGHT + GAP : 0.0F);
@@ -1397,13 +1337,11 @@ public final class MessengerViewComponent extends AbstractComponent {
         return new boolean[]{idle && ChatWorld.here() != null, idle && ChatWorld.lastDeath() != null, idle};
     }
 
-    /* ---- @mentions ---------------------------------------------------- */
 
     private static boolean isNameChar(char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
     }
 
-    /** Finds an "@prefix" right before the caret and the people it can complete to. */
     private void updateMentions() {
         String conversation = openConversationId();
         if (input == mentionInput && cursor == mentionCursor && section == mentionSection
@@ -1438,7 +1376,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         if (!sameToken || previousAt != at || mentionIndex >= found.size()) mentionIndex = 0;
     }
 
-    /** People in this chat first, online ones before the rest; never the player themselves. */
     private List<MentionCandidate> mentionCandidates() {
         List<MentionCandidate> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -1469,7 +1406,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return mentionAt >= 0 && !mentionList.isEmpty() && inputFocused && canEditInput();
     }
 
-    /** Replaces "@pre" (and the rest of that word) with "@Name " and puts the caret after the space. */
     private void applyMention(MentionCandidate candidate) {
         if (mentionAt < 0 || mentionAt >= input.length() || sendPending) return;
         int end = cursor;
@@ -1526,12 +1462,10 @@ public final class MessengerViewComponent extends AbstractComponent {
         return true;
     }
 
-    /** Where the next glyph starts after {@code text}: the renderer's per-glyph spacing included. */
     private static float mentionAdvance(String text, float size, boolean bold) {
         return (bold ? MsdfFonts.bold() : MsdfFonts.medium()).getWidth(text, size) + text.length() * 0.025F * size;
     }
 
-    /** Draws text with every "@name" in the mention colour; plain text costs one call as before. */
     private void drawMentionText(PhazeGraphics context, String text, float textX, float textY, float size, int color) {
         int at = text.indexOf('@');
         if (at < 0) {
@@ -1560,7 +1494,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         if (segment < text.length()) drawText(context, text.substring(segment), drawX, textY, size, color, false);
     }
 
-    /** The menu sits on the attach button's left edge, just above the input row. */
     private static float[] attachMenuRect(float contentX, float inputY) {
         float h = ATTACH_MENU_ROW * 3.0F + 4.0F;
         return new float[]{contentX, inputY - 4.0F - h, ATTACH_MENU_WIDTH, h};
@@ -1599,7 +1532,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         if (conversationId == null) return true;
         String caption = input.isBlank() ? attachLabels()[index] : input.trim();
         if (index == 0) {
-            // The point is set up in the waypoint dialog first; its name becomes the card caption.
             String serverKey = ChatWorld.serverKey();
             if (serverKey == null || ChatWorld.here() == null) return true;
             MenuScreen.INSTANCE.openWaypointSender(WaypointEditorModal.draftHere(input.isBlank() ? "" : caption), (key, realm, waypoint) -> {
@@ -1620,7 +1552,6 @@ public final class MessengerViewComponent extends AbstractComponent {
             service.sendWithAttachment(conversationId, caption, ChatWorld.attachment("death", point), this::finishSend);
             return true;
         }
-        // The current config goes up as a share key first, the card carries only that key.
         String payload;
         try {
             payload = ConfigManager.getInstance().exportCurrentToString();
@@ -1657,7 +1588,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         sendResultReady = true;
     }
 
-    /* ---- forms -------------------------------------------------------- */
 
     private void openForm(Form next) {
         form = next;
@@ -1696,7 +1626,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         };
     }
 
-    /** Friends the current form can pick: everyone for a new group, non-members for an invite. */
     private List<MessengerService.Friend> pickableFriends() {
         List<MessengerService.Friend> friends = service.getFriends();
         if (form != Form.INVITE) return friends;
@@ -1707,7 +1636,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return outside;
     }
 
-    /** Where the form's scrolled list starts; render and click must agree on it. */
     private float formListTop(float contentY) {
         float top = contentY + DIRECT_HEADER_HEIGHT + 6.0F;
         return form == Form.CREATE_GROUP ? top + MessengerTextField.HEIGHT + 16.0F : top + 10.0F;
@@ -1944,7 +1872,6 @@ public final class MessengerViewComponent extends AbstractComponent {
 
     private volatile boolean pendingCloseForm;
 
-    /* ---- right panel -------------------------------------------------- */
 
     private void renderDetails(PhazeGraphics context, float panelX, float panelY, float panelW,
                                float panelH, int mouseX, int mouseY) {
@@ -2033,7 +1960,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         if (selected != null && !isMe(selected.id())) MessengerPrefs.get().setNote(selected.id(), noteField.value());
     }
 
-    /** Destructive group actions ask once more; the label tells the player to click again. */
     private String armedLabel(DetailButton button) {
         return button.key().equals(armedKey) && System.currentTimeMillis() - armedAt < CONFIRM_WINDOW_MS
                 ? Lang.t("messenger.confirm") : button.label();
@@ -2181,7 +2107,6 @@ public final class MessengerViewComponent extends AbstractComponent {
 
     private volatile boolean pendingCloseGroup;
 
-    /** Members fill the panel between the title and the group's own buttons, scrolling if needed. */
     private static float groupButtonsTop(float panelY, float panelH, int buttons) {
         return panelY + panelH - buttons * DETAIL_BUTTON_STEP + (DETAIL_BUTTON_STEP - DETAIL_BUTTON_HEIGHT);
     }
@@ -2233,7 +2158,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         }
     }
 
-    /** At most two centered lines; a message never runs past the details panel. */
     private static List<String> splitToWidth(String text, float width, float size) {
         if (renderedTextWidth(text, size) <= width) return List.of(text);
         int split = -1;
@@ -2378,7 +2302,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return null;
     }
 
-    /* ---- input handling ----------------------------------------------- */
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -2404,7 +2327,6 @@ public final class MessengerViewComponent extends AbstractComponent {
             if (inside(mouseX, mouseY, contentX, inputY, INPUT_HEIGHT, INPUT_HEIGHT)) return true;
         }
         if (editingNote && !noteField.contains(mouseX, mouseY)) finishNoteEdit();
-        // A field only takes clicks while it is on screen; its last rectangle may belong to another page.
         boolean nameVisible = form == Form.CREATE_GROUP || form == Form.RENAME;
         boolean nickVisible = form == Form.NONE && section == Section.REQUESTS;
         boolean nameHit = nameVisible ? nameField.mouseClicked(mouseX, mouseY) : blur(nameField);
@@ -2782,7 +2704,6 @@ public final class MessengerViewComponent extends AbstractComponent {
             return true;
         }
         if (form == Form.NONE && (section == Section.GLOBAL || conversationOpen())) {
-            // Wheel up (positive) moves towards older messages; render clamps the upper end.
             scroll = Math.max(0.0D, scroll + amount * MESSAGE_ROW);
             return true;
         }
@@ -3004,7 +2925,6 @@ public final class MessengerViewComponent extends AbstractComponent {
             pendingNickClear = false;
             nickField.setValue("");
         }
-        // Removed from a group (kicked, or deleted elsewhere) while it was open.
         if (section == Section.GROUPS && selectedGroupId != null && selectedGroup() == null) {
             closeConversation();
             if (form == Form.INVITE || form == Form.RENAME) closeForm();
@@ -3015,9 +2935,6 @@ public final class MessengerViewComponent extends AbstractComponent {
             if (sendResultSuccess && pendingText != null && input.equals(pendingText)) {
                 input = "";
                 cursor = selectionAnchor = 0;
-                // Start slowmode only after MessengerService accepted the
-                // message into the local list, which is the same point at
-                // which it is already visible in the chat.
                 nextSendAt = System.currentTimeMillis() + 5_000L;
             }
             pendingText = null;
@@ -3081,7 +2998,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return best;
     }
 
-    /** Keeps the caret visible while rendering the input as one physical line. */
     private int[] visibleInputRange(float available) {
         if (input.isEmpty() || renderedTextWidth(input, INPUT_TEXT_SIZE) <= available) {
             return new int[]{0, input.length()};
@@ -3096,8 +3012,6 @@ public final class MessengerViewComponent extends AbstractComponent {
             return new int[]{start, end};
         }
 
-        // When editing in the middle, reserve most of the line for the text
-        // before the caret, then append as much text after it as fits.
         start = cursor;
         while (start > 0) {
             int previous = input.offsetByCodePoints(start, -1);
@@ -3114,7 +3028,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return new int[]{start, Math.max(start, end)};
     }
 
-    /** The send error line sits above the input; the message list stops above it instead of under it. */
     private float inputErrorReserve() {
         return activeInputNotice() != null || inputError() != null ? INPUT_ERROR_RESERVE : 0.0F;
     }
@@ -3123,7 +3036,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         actionMessage = new ActionMessage(text, ERROR_COLOR, System.currentTimeMillis());
     }
 
-    /** A failure of something done in the open chat: shown on the line above its input, not in the side panel. */
     private void showInputNotice(String text) {
         inputNotice = new ActionMessage(text, ERROR_COLOR, System.currentTimeMillis());
     }
@@ -3163,7 +3075,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return inputErrorFor(service.getStatus(), service.getStatusChangedAt(), System.currentTimeMillis());
     }
 
-    /** The line above the input: only real failures, and each one for {@link #MESSAGE_VISIBLE_MS}. */
     static String inputErrorFor(String status, long changedAt, long now) {
         if (status == null || NON_ERROR_STATUSES.contains(status) || isFriendActionStatus(status)) return null;
         if (now - changedAt >= MESSAGE_VISIBLE_MS) return null;
@@ -3178,7 +3089,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         return Lang.t("messenger.error_send");
     }
 
-    /** The reason code the server's moderation refused a message with. */
     static String moderationText(String reason) {
         return Lang.t(switch (reason) {
             case "spam" -> "messenger.mod_spam";
@@ -3191,12 +3101,10 @@ public final class MessengerViewComponent extends AbstractComponent {
         });
     }
 
-    /** Moderation refusals are rule reminders, shown in amber rather than as failures. */
     static boolean isModerationStatus(String status) {
         return status != null && status.startsWith(MessengerService.MESSAGE_BLOCKED);
     }
 
-    /** Friend and group actions report in their own panel, never as a send error above the input. */
     private static boolean isFriendActionStatus(String status) {
         return status.startsWith("friend_") || status.startsWith("group_") || status.equals("too_many_pending_requests")
                 || status.equals("Friend request failed") || status.equals("Request failed")
@@ -3246,8 +3154,6 @@ public final class MessengerViewComponent extends AbstractComponent {
         String value = text == null ? "" : text.replace('\r', ' ').replace('\n', ' ');
         SettingLabel label = marqueeLabels.computeIfAbsent(key, ignored -> new SettingLabel());
         label.updateHover(hovered);
-        // SettingLabel intentionally uses the same bold MSDF atlas as module
-        // labels, including the existing edge fade and hover marquee.
         label.renderMsdf(context.pose(), value, size, textX, textY,
                 right, top, height, applyGlobalAlpha(color));
     }
@@ -3262,10 +3168,10 @@ public final class MessengerViewComponent extends AbstractComponent {
         Animation animation = hoverAnimations.computeIfAbsent(key, ignored -> new DecelerateAnimation()
                 .setMs(HOVER_MS).setValue(1).setDirectionAndFinish(Direction.BACKWARDS));
         animation.setDirection(open && hovered ? Direction.FORWARDS : Direction.BACKWARDS);
+        if (open && hovered) CursorManager.requestHand();
         return animation.getOutputFloat();
     }
 
-    /** A smooth on/off value for switches and checks. */
     private float animatedState(String key, boolean on) {
         Animation animation = stateAnimations.computeIfAbsent(key, ignored -> new DecelerateAnimation()
                 .setMs(HOVER_MS).setValue(1).setDirectionAndFinish(on ? Direction.FORWARDS : Direction.BACKWARDS));
@@ -3288,7 +3194,6 @@ public final class MessengerViewComponent extends AbstractComponent {
 
     private void drawChatCard(PhazeGraphics context, float drawX, float drawY, float drawW, float drawH,
                               float hover, float opacity) {
-        // Match module-setting rows, including their translucent fill and soft outline.
         int color = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.settingSurface(false), 0xFFFFFFFF,
                 hover * 0.08F), opacity * 0.78F);
         int border = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.settingOutline(false), 0xFFFFFFFF,
@@ -3323,13 +3228,10 @@ public final class MessengerViewComponent extends AbstractComponent {
         float textWidth = MsdfFonts.bold().getWidth(value, textSize);
         float badgeWidth = Math.max(10.0F, textWidth + 2.0F);
         float badgeX = rowX + rowW - badgeWidth - 3.0F;
-        // The badge has no surface now; its invisible box still gives every
-        // value (one digit or several) the same automatic X/Y centering.
         drawCentered(context, value, badgeX, rowY, badgeWidth, rowH,
                 textSize, MenuStyle.TEXT_PRIMARY, true);
     }
 
-    /** "Online · HolyWorld" when a known server is shared, cut to {@code maxWidth}. */
     private void drawStatus(PhazeGraphics context, float statusX, float statusY, boolean online, String server, float maxWidth) {
         String text = Lang.t(online ? "messenger.online" : "messenger.offline");
         if (online && server != null) text = text + " · " + server;
@@ -3348,17 +3250,12 @@ public final class MessengerViewComponent extends AbstractComponent {
                 online ? MenuStyle.ACCENT_GREEN : MenuStyle.TEXT_MUTED, false);
     }
 
-    /**
-     * The head texture already carries its rounded corners, so an avatar is one textured quad
-     * at exact float coordinates. A user who blocked the local player is shown anonymised.
-     */
     private void renderAvatar(PhazeGraphics context, float avatarX, float avatarY, float size,
                               String userId, String name) {
         int head = service.isBlockedBy(userId) ? skins.anonymousHead() : skins.head(name);
         drawHead(context, head, avatarX, avatarY, size);
     }
 
-    /** One atlas quad at float coordinates; it joins the open GUI batch instead of breaking it. */
     private void drawHead(PhazeGraphics context, int head, float drawX, float drawY, float size) {
         skins.draw(context.pose().last().pose(), head, drawX, drawY, size,
                 applyGlobalAlpha(0xFFFFFFFF));

@@ -10,7 +10,6 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-/** Runs the actual OS installer in a sandbox with spaces, Unicode and quotes in its paths. */
 public final class UpdateInstallerChecks {
     public static void main(String[] args) throws Exception {
         Path directory = Files.createTempDirectory("phaze updater тест '");

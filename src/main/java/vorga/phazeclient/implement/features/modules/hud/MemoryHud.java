@@ -14,10 +14,6 @@ public final class MemoryHud extends RectHudModule {
     public final SelectSetting displayMode = new SelectSetting("Display Mode", "Memory display format")
             .value("Percentage", "Megabytes", "Gigabytes");
     public final BooleanSetting colorBasedOnUsage = new BooleanSetting("Color Based On Usage", "Change color based on memory usage").setValue(true);
-    /**
-     * Swap the {@code Mem} label position. Default OFF renders
-     * {@code "Mem: 50%"}; ON renders {@code "50% Mem"}.
-     */
     public final BooleanSetting reverseOrder = new BooleanSetting("Reverse Order", "Show value before label, e.g. \"50% Mem\" instead of \"Mem: 50%\"").setValue(false);
 
     private MemoryHud() {
@@ -35,9 +31,6 @@ public final class MemoryHud extends RectHudModule {
 
         String mode = displayMode.getSelected();
 
-        // Build the unit-suffixed numeric portion first so the
-        // "Reverse Order" branch can decide where to glue the "Mem"
-        // label without duplicating the formatting code.
         String value;
         if (mode.equals("Percentage")) {
             double percentage = (usedMemory * 100.0) / maxMemory;
@@ -63,11 +56,11 @@ public final class MemoryHud extends RectHudModule {
         double percentage = (usedMemory * 100.0) / maxMemory;
 
         if (percentage < 50) {
-            return 0xFF00FF00; // Green
+            return 0xFF00FF00;
         } else if (percentage < 75) {
-            return 0xFFFFFF00; // Yellow
+            return 0xFFFFFF00;
         } else {
-            return 0xFFFF0000; // Red
+            return 0xFFFF0000;
         }
     }
 

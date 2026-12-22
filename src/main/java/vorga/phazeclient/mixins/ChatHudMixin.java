@@ -33,20 +33,9 @@ import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MessageSignature;
 
-/**
- * Consolidated mixin for {@link ChatComponent}: Collapse, HistoryLimit,
- * MentionHighlight, MessageSlide, NickHider and Translator. The shadowed fields
- * belong to MessageSlide. The chat badge is drawn by {@code ChatLineBadgeMixin},
- * on the surfaces the lines are extracted to. {@code ChatHudAccessor} (interface)
- * stays as a separate file because Mixin doesn't allow merging accessor
- * interfaces with class-form mixins.
- */
 @Mixin(ChatComponent.class)
 public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
 
-    // ---------------------------------------------------------------
-    // ChatHudMessageSlideMixin: shadows + unique state
-    // ---------------------------------------------------------------
 
     @Shadow private int chatScrollbarPos;
 
@@ -79,25 +68,9 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     @Unique private float phaze$frameDx = 0.0F;
     @Unique private float phaze$frameDy = 0.0F;
     @Unique private boolean phaze$frameActive = false;
-    /** The surface the lines are being extracted to, and whether the line in progress was moved on it. */
     @Unique private ChatComponent.ChatGraphicsAccess phaze$surface;
     @Unique private boolean phaze$lineShifted;
 
-    // ---------------------------------------------------------------
-    // ChatHudNickHiderMixin + MentionHighlight (combined HEAD)
-    // ---------------------------------------------------------------
-    // Order matters: MentionHighlight must see the ORIGINAL text so
-    // it can match against the player's real username; only AFTER the
-    // mention has been processed do we let NickHider replace the
-    // username with the user's configured stand-in. The previous
-    // setup ran the two as separate {@code @ModifyVariable} hooks at
-    // the same HEAD point - the order between sibling ModifyVariable
-    // hooks is undefined per Mixin spec, and on the user's machine it
-    // happened to land NickHider first, which silently stripped the
-    // username before MentionHighlight could match it. Combining the
-    // two into a single hook (mention → hide) guarantees the order
-    // and fixes the "ping doesn't fire when other players say my
-    // name" bug.
 
     @ModifyVariable(
             method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
@@ -124,9 +97,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         return result;
     }
 
-    // ---------------------------------------------------------------
-    // ChatHudCollapseMixin
-    // ---------------------------------------------------------------
 
     @Inject(
             method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
@@ -147,14 +117,10 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         }
 
         ci.cancel();
-        // A collapsed row is re-added as an unsigned system line of the same source.
         GuiMessageTag tag = this.minecraft.hasSingleplayerServer() ? GuiMessageTag.systemSinglePlayer() : GuiMessageTag.system();
         helper.runWithBypass(() -> this.addMessage(replacement, null, source, tag));
     }
 
-    // ---------------------------------------------------------------
-    // ChatHudTranslatorMixin
-    // ---------------------------------------------------------------
 
     @Inject(
             method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
@@ -169,9 +135,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         translator.onIncomingChat(message, signature);
     }
 
-    // ---------------------------------------------------------------
-    // ChatHudHistoryLimitMixin
-    // ---------------------------------------------------------------
 
     @ModifyExpressionValue(
             method = {
@@ -189,9 +152,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         return helper.getChatHistoryLimit();
     }
 
-    // ---------------------------------------------------------------
-    // ChatHudMessageSlideMixin: arrival stamp + per-frame compute
-    // ---------------------------------------------------------------
 
     @Inject(
             method = "addMessageToQueue(Lnet/minecraft/client/multiplayer/chat/GuiMessage;)V",
@@ -202,8 +162,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         if (!trimmedMessages.isEmpty()) {
             phaze$latestAddedTick = trimmedMessages.get(0).addedTime();
         }
-        // Do not wait for Exordium's component FPS cooldown: the next HUD
-        // frame captures the new row once, then the animation uses that cache.
         ExordiumAnimationBridge.requestImmediateCapture(ExordiumAnimationBridge.CHAT);
     }
 
@@ -285,10 +243,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         phaze$surface = null;
     }
 
-    /**
-     * Everything a line draws (background, text, tag) goes through its consumer, in the chat's scaled
-     * pose: the newest message is moved as a whole by moving that pose around the call.
-     */
     @Inject(method = "forEachLine", at = @At(value = "INVOKE", target = PHAZE_LINE_ACCEPT))
     private void phaze$shiftLine(CallbackInfoReturnable<Integer> cir, @Local GuiMessage.Line line) {
         if (phaze$surface == null || !phaze$shouldShift(line)) {

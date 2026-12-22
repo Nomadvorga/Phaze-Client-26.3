@@ -3,7 +3,6 @@ package vorga.phazeclient.api.system.hud;
 import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 
-/** A capture is published only after an explicit commit; close aborts partial output. */
 public final class HudCapture implements AutoCloseable {
     private static HudCapture active;
     private final HudCapture parent;
@@ -30,7 +29,6 @@ public final class HudCapture implements AutoCloseable {
         close();
     }
 
-    /** Lifecycle disposal must unwind children before their texture-owning parents. */
     static void abortAll() {
         Throwable failure = null;
         while (active != null) {
@@ -54,7 +52,6 @@ public final class HudCapture implements AutoCloseable {
             committed = false;
             throw failure;
         } finally {
-            // After the batch: a committed capture takes what was just flushed with it.
             target.endCapture(committed);
             BatchedRectangle.restoreRenderTargetFbHeight(previousHeight);
             active = parent;

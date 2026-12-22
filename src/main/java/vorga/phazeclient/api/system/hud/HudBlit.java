@@ -4,7 +4,6 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
 
-/** Shared premultiplied-alpha cache composition onto whatever target the caller is drawing into. */
 final class HudBlit {
     private HudBlit() {}
 
@@ -17,7 +16,6 @@ final class HudBlit {
         return true;
     }
 
-    /** A single cropped quad: mouse motion changes only vertices, never the cached pixels or blur source. */
     static boolean drawTransformed(PhazeOffscreen source, GpuSampler sampler, HudCachedTransform captured, float x, float y, float scale) {
         Minecraft mc = Minecraft.getInstance();
         if (source == null || !source.exists() || captured == null || mc == null || mc.getWindow() == null
