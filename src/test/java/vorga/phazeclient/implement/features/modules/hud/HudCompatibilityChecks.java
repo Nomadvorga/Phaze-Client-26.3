@@ -303,7 +303,7 @@ public final class HudCompatibilityChecks {
             armor.backgroundPreset.setSelected("Gradient");
             check(armor.backgroundPreset.isSelected("Vanilla") && !armor.backgroundPreset.getList().contains("Gradient"),
                     "retired preset falls back to Vanilla when loading an older profile");
-            for (String preset : List.of("Lunar Blue", "Custom Color")) {
+            for (String preset : List.of("Blue", "Custom Color")) {
                 armor.backgroundPreset.setSelected(preset);
                 int rgb = armor.getResolvedBackgroundColor(null) & 0x00FFFFFF;
                 for (int opacity : new int[]{0, 20, 50, 100}) {

@@ -135,7 +135,7 @@ public final class Predictions extends Module {
             "Pick a fixed color preset (same names as the Theme list)"
     ).value(
             "Black",
-            "Lunar Blue",
+            "Blue",
             "Mocha Gold",
             "Rose Quartz",
             "Emerald Frost",
@@ -157,7 +157,7 @@ public final class Predictions extends Module {
             "Sunset",
             "Violet",
             "Ocean"
-    ).selected("Lunar Blue")
+    ).selected("Blue")
             .visible(() -> !useThemeColor.isValue());
 
     public final BooleanSetting entityColorEnabled = new BooleanSetting(
@@ -175,7 +175,7 @@ public final class Predictions extends Module {
     ).value(
             "Default",
             "Black",
-            "Lunar Blue",
+            "Blue",
             "Mocha Gold",
             "Rose Quartz",
             "Emerald Frost",

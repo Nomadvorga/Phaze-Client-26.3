@@ -49,7 +49,7 @@ public class SearchComponent extends AbstractComponent {
     private static final float SEARCH_HEIGHT = 14;
     private static final float SEARCH_TEXT_SIZE = 6.0F;
     private static final float MSDF_GLYPH_TRACKING = MsdfTextMetrics.DEFAULT_GLYPH_SPACING * SEARCH_TEXT_SIZE;
-    private static final Identifier SEARCH_ICON = Identifier.withDefaultNamespace("textures/search_lunar.png");
+    private static final Identifier SEARCH_ICON = Identifier.withDefaultNamespace("textures/search.png");
     private static final float ICON_PADDING = 4.0F;
     private static final float INPUT_TEXT_X_OFFSET = ICON_SIZE + 2 * ICON_PADDING;
     private static final float INPUT_SCISSOR_X_OFFSET = INPUT_TEXT_X_OFFSET
