@@ -1,11 +1,212 @@
 package vorga.phazeclient.implement.features.modules.client;
 
-@Deprecated
-public final class Theme {
-    private Theme() {
+import com.google.gson.JsonObject;
+import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
+import vorga.phazeclient.implement.cosmetics.CosmeticsState.CosmeticType;
+import java.util.EnumMap;
+import vorga.phazeclient.api.feature.module.Module;
+import vorga.phazeclient.api.feature.module.ModuleCategory;
+import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
+import vorga.phazeclient.base.util.Lang;
+import vorga.phazeclient.base.util.color.ColorPalette;
+import vorga.phazeclient.base.util.color.ThemeColorPalette;
+import vorga.phazeclient.implement.menu.MenuPalette;
+import vorga.phazeclient.implement.menu.MenuPalettes;
+import vorga.phazeclient.implement.menu.MenuStyle;
+import vorga.phazeclient.implement.menu.MenuUiSettings;
+
+public final class Theme extends Module {
+    private static final Theme INSTANCE = new Theme();
+
+    @Override public String getIcon() { return "theme.png"; }
+
+    public static Theme getInstance() {
+        return INSTANCE;
     }
 
-    public static Settings getInstance() {
-        return Settings.getInstance();
+    private ColorPalette currentPalette = new ThemeColorPalette(MenuPalettes.BLUE);
+    private boolean guiScaleAdjustmentActive;
+    private boolean syncingGuiScale;
+
+    public final SelectSetting menuTheme = new SelectSetting("Theme", "Menu & HUD theme preset")
+            .value(MenuPalettes.presetNames())
+            .selected("Blue");
+
+    public final ValueSetting blurRadius = new ValueSetting("Blur Radius", "Adjust background blur strength")
+            .range(0, 32)
+            .setValue(16);
+
+    public final ValueSetting guiScale = new ValueSetting("GUI Scale", "Scale the entire Phaze GUI")
+            .range(MenuUiSettings.MIN_GUI_SCALE, MenuUiSettings.MAX_GUI_SCALE)
+            .step(0.1F)
+            .setValue(MenuUiSettings.DEFAULT_GUI_SCALE)
+            .onAdjustment(this::beginGuiScaleAdjustment, this::endGuiScaleAdjustment)
+            .onChange(ignored -> applyGuiScale());
+
+
+    public final SelectSetting language = new SelectSetting("Language", "UI language for menu strings")
+            .value(Lang.EN, Lang.RU)
+            .selected(Lang.EN)
+            .onChange(Lang::setActive);
+
+    public final BooleanSetting hideMyPets = new BooleanSetting(
+            "Hide My Pets in First Person", "Hide your pets in first-person view").setValue(false);
+    public final BooleanSetting hideAllOtherCosmetics = new BooleanSetting(
+            "Hide All Other Cosmetics", "Hide cosmetics worn by other players").setValue(false);
+    private final EnumMap<CosmeticType, BooleanSetting> hiddenCosmetics = new EnumMap<>(CosmeticType.class);
+
+    public boolean hidesOtherCosmetic(CosmeticType type) {
+        return hideAllOtherCosmetics.isValue() || hiddenCosmetics.get(type).isValue();
+    }
+
+    public void migrateCosmeticVisibility(JsonObject values) {
+        String key = hideAllOtherCosmetics.getConfigId();
+        var legacy = values.get("Render Other Player Cosmetics");
+        if (!values.has(key) && legacy != null && legacy.isJsonPrimitive()) {
+            values.addProperty(key, !legacy.getAsBoolean());
+        }
+    }
+
+    private void setupCosmetics() {
+        hideAllOtherCosmetics.setFullWidth(true);
+        hideMyPets.setFullWidth(true);
+        setup(new SectionSetting("Cosmetics"), hideAllOtherCosmetics, hideMyPets);
+        for (CosmeticType type : CosmeticType.values()) {
+            String label = switch (type) {
+                case WING -> "Hide Wings";
+                case HAT -> "Hide Hats";
+                case GLOVES -> "Hide Gloves";
+                case HAND_EFFECT -> "Hide Hand Effects";
+                case BOOTS -> "Hide Boots";
+                case HALO -> "Hide Halos";
+                case BACK -> "Hide Back Pieces";
+                case PET -> "Hide Pets";
+                case TAIL -> "Hide Tails";
+                case TRAIL -> "Hide Trails";
+                case NECK -> "Hide Accessories";
+                case AURA -> "Hide Auras";
+                case JACKET -> "Hide Jackets";
+            };
+            BooleanSetting toggle = new BooleanSetting(label, "Only affects other players")
+                    .setValue(false).visible(() -> !hideAllOtherCosmetics.isValue());
+            toggle.setFullWidth(true);
+            hiddenCosmetics.put(type, toggle);
+            setup(toggle);
+        }
+    }
+
+    public final BooleanSetting customLoadingScreen = new BooleanSetting(
+            "Custom Loading Screen",
+            "Use the custom Phaze splash screen instead of Minecraft's vanilla screen"
+    ).setValue(true).onChange(MenuUiSettings::syncCustomLoadingScreenEnabled);
+
+    public final BooleanSetting fullLogs = new BooleanSetting(
+            "Full Logs",
+            "Summarize mixin calls, player actions, Phaze GUI and errors once per second in Phaze/logs. Managed logs are limited to 64 MiB"
+    ).setValue(false).onChange(vorga.phazeclient.api.system.logging.FullLogRuntime::setEnabled);
+
+    private Theme() {
+        super("themes", "Settings", ModuleCategory.OTHER, false, false);
+        language.setFullWidth(true);
+        guiScale.setFullWidth(true);
+        customLoadingScreen.setFullWidth(true);
+        fullLogs.setFullWidth(true);
+        setup(menuTheme, blurRadius, language, guiScale, customLoadingScreen, fullLogs);
+        setupCosmetics();
+
+        Lang.setActive(language.getSelected());
+
+        applyTheme();
+        applyMenuTheme();
+    }
+
+    public void syncLanguage() {
+        Lang.setActive(language.getSelected());
+    }
+
+    public float getFadeSpeed() {
+        return 1.0f;
+    }
+
+    public int[] getClientColors() {
+        MenuPalette palette = getCurrentMenuPalette();
+        return new int[]{palette.chipActive(), palette.chipNew(), palette.accentGreen()};
+    }
+
+    public ColorPalette getCurrentPalette() {
+        applyTheme();
+        return currentPalette;
+    }
+
+    public MenuPalette getCurrentMenuPalette() {
+        return MenuPalettes.byName(menuTheme.getSelected());
+    }
+
+    public float getMenuBlurRadius() {
+        float value = blurRadius.getValue();
+        return (float) (Math.log1p(value) * 1.5);
+    }
+
+    public float getHudBlurQualityMultiplier() {
+        return 0.03f + (0.70f * 0.70f * 0.97f);
+    }
+
+    public int getHudBlurMode() {
+        return 2;
+    }
+
+    public float getHudBlurRadiusMultiplier() {
+        return 2.5f;
+    }
+
+
+    public void syncGuiScale(float value) {
+        syncingGuiScale = true;
+        try {
+            guiScale.restoreValue(value);
+        } finally {
+            syncingGuiScale = false;
+        }
+    }
+
+    private void applyGuiScale() {
+        if (syncingGuiScale || guiScaleAdjustmentActive) return;
+        // The setting already notifies the profile listener. Echoing a menu edit loses the original value.
+        MenuUiSettings.getInstance().restoreGuiScale(guiScale.getSerializedValue());
+    }
+
+    public void beginGuiScaleAdjustment() {
+        guiScaleAdjustmentActive = true;
+    }
+
+    public void endGuiScaleAdjustment() {
+        if (!guiScaleAdjustmentActive) return;
+        guiScaleAdjustmentActive = false;
+        applyGuiScale();
+    }
+
+    @Override
+    public String getDescription() {
+        return "GUI themes, scale, language, blur, and loading screen settings";
+    }
+
+    @Override
+    public boolean isVisible() {
+        return false;
+    }
+
+    @Override
+    public boolean showIconInSettings() {
+        return false;
+    }
+
+    public void applyMenuTheme() {
+        MenuStyle.apply(getCurrentMenuPalette());
+    }
+
+    public void applyTheme() {
+        currentPalette = new ThemeColorPalette(getCurrentMenuPalette());
     }
 }

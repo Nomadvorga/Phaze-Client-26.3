@@ -36,6 +36,7 @@ public class Image implements Shape, QuickImports {
         float y = shape.getY();
 
         matrix.pushPose();
+        try {
         matrix.translate(x, y, 0.0F);
         matrix.rotate(Axis.ZP.rotationDegrees(shape.getRotation()));
         matrix.translate(-x, -y, 0.0F);
@@ -52,11 +53,12 @@ public class Image implements Shape, QuickImports {
         float drawX = x + (rawWidth - drawWidth) * 0.5F;
         float drawY = y + (rawHeight - drawHeight) * 0.5F;
 
-        if (!UiMsdfIconAtlas.renderIcon(matrix, textureId, drawX, drawY, drawWidth, drawHeight, shape.getColor().x)) {
-            renderRawTexture(matrix, textureId, drawX, drawY, drawWidth, drawHeight, shape.getColor().x);
+        int drawColor = vorga.phazeclient.api.system.draw.PhazeAlpha.tint(shape.getColor().x);
+        if (!UiMsdfIconAtlas.renderIcon(matrix, textureId, drawX, drawY, drawWidth, drawHeight, drawColor)) {
+            renderRawTexture(matrix, textureId, drawX, drawY, drawWidth, drawHeight, drawColor);
         }
 
-        matrix.popPose();
+        } finally { matrix.popPose(); }
     }
 
     private static void renderRawTexture(PoseStack matrix, Identifier textureId, float x, float y, float width, float height, int color) {

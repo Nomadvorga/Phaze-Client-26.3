@@ -5,106 +5,66 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.NonFinal;
-import net.minecraft.client.Minecraft;
-import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.SettingRepository;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
-import vorga.phazeclient.base.QuickImports;
-import vorga.phazeclient.base.util.HolyWorldFeatureControlService;
-import vorga.phazeclient.base.util.RemoteRulesService;
-import vorga.phazeclient.base.util.ServerUtil;
+import vorga.phazeclient.api.system.localization.LocalizationManager;
 import vorga.phazeclient.base.util.input.KeyCodes;
-import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
 
 import java.util.function.Consumer;
 
 @Getter
 @Setter
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
-public class Module extends SettingRepository implements QuickImports {
+public class Module extends SettingRepository {
+    /** Client services are attached only after the complete registry has been validated. */
+    public interface Policy {
+        boolean isServerLocked(Module module);
+        boolean inWorld();
+        void requestFeatureStatus(String identifier);
+        void moduleChanged(Module module);
+    }
+
     String name;
     String visibleName;
+    String descriptionTranslationKey;
     ModuleCategory category;
     @NonFinal ModuleCategory secondaryCategory;
     boolean showEnable;
     boolean canBind;
     Animation animation = new DecelerateAnimation().setMs(150).setValue(1);
-    @Getter(AccessLevel.NONE)
-    String identifier;
-
-    private static volatile int lockEpoch = 1;
-
-    @NonFinal
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    int lockSample;
 
     public Module(String name, ModuleCategory category) {
-        this.name = name;
-        this.category = category;
-        this.visibleName = name;
-        this.identifier = extractModuleContext(name);
-        this.secondaryCategory = null;
-        this.showEnable = true;
-        this.canBind = false;
-        initializeModule();
+        this(name, name, category, true, false);
     }
 
     public Module(String name, ModuleCategory category, boolean showEnable) {
-        this.name = name;
-        this.category = category;
-        this.visibleName = name;
-        this.identifier = extractModuleContext(name);
-        this.secondaryCategory = null;
-        this.showEnable = showEnable;
-        this.canBind = false;
-        initializeModule();
+        this(name, name, category, showEnable, false);
     }
 
     public Module(String name, ModuleCategory category, boolean showEnable, boolean canBind) {
-        this.name = name;
-        this.category = category;
-        this.visibleName = name;
-        this.identifier = extractModuleContext(name);
-        this.secondaryCategory = null;
-        this.showEnable = showEnable;
-        this.canBind = canBind;
-        initializeModule();
+        this(name, name, category, showEnable, canBind);
     }
 
     public Module(String name, String visibleName, ModuleCategory category) {
-        this.name = name;
-        this.visibleName = visibleName;
-        this.identifier = extractModuleContext(name);
-        this.category = category;
-        this.secondaryCategory = null;
-        this.showEnable = true;
-        this.canBind = false;
-        initializeModule();
+        this(name, visibleName, category, true, false);
     }
 
     public Module(String name, String visibleName, ModuleCategory category, boolean showEnable) {
-        this.name = name;
-        this.visibleName = visibleName;
-        this.identifier = extractModuleContext(name);
-        this.category = category;
-        this.secondaryCategory = null;
-        this.showEnable = showEnable;
-        this.canBind = false;
-        initializeModule();
+        this(name, visibleName, category, showEnable, false);
     }
 
     public Module(String name, String visibleName, ModuleCategory category, boolean showEnable, boolean canBind) {
+        super(extractModuleContext(name));
         this.name = name;
         this.visibleName = visibleName;
-        this.identifier = extractModuleContext(name);
+        this.descriptionTranslationKey = "setting.description." + settingOwner();
         this.category = category;
         this.secondaryCategory = null;
         this.showEnable = showEnable;
         this.canBind = canBind;
-        initializeModule();
+        if (category == ModuleCategory.HUD) settingLayout().enablePairedRows();
     }
 
     @NonFinal
@@ -121,8 +81,26 @@ public class Module extends SettingRepository implements QuickImports {
     @Setter(AccessLevel.NONE)
     boolean serverSuppressed;
 
+    @NonFinal
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    boolean batchingState;
+
     @Setter
-    private static Consumer<Module> globalStateChangeListener;
+    private static volatile Consumer<Module> globalStateChangeListener;
+
+    @NonFinal
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    Policy policy;
+
+    final boolean hasPolicy() {
+        return policy != null;
+    }
+
+    final void bindPolicy(Policy policy) {
+        this.policy = policy;
+    }
 
     public void switchState() {
         setState(!state);
@@ -132,24 +110,39 @@ public class Module extends SettingRepository implements QuickImports {
         if (state && isServerLocked()) {
             return;
         }
-        if (state) {
-            HolyWorldFeatureControlService.getInstance().requestFeatureStatus(getIdentifier());
-        }
+        if (state && policy != null) policy.requestFeatureStatus(getIdentifier());
         animation.setDirection(state ? Direction.FORWARDS : Direction.BACKWARDS);
         if (state != this.state) {
             this.state = state;
-            handleStateChange();
+            // An enable may arrive after a lock was lifted but before the next sync tick.
+            if (state) serverSuppressed = false;
+            if (!serverSuppressed) runLifecycle(state);
             notifyStateChange();
         }
     }
 
     private void notifyStateChange() {
-        if (vorga.phazeclient.api.system.logging.FullLog.isEnabled()) {
-            vorga.phazeclient.api.system.logging.FullLogRuntime.moduleChanged(this);
+        if (batchingState) return;
+        if (policy != null) policy.moduleChanged(this);
+        Consumer<Module> listener = globalStateChangeListener;
+        if (listener != null) listener.accept(this);
+    }
+
+    /** Keep normal activation callbacks but publish only the final enabled flag and key. */
+    public final void batchStateChanges(Runnable changes) {
+        if (batchingState) {
+            changes.run();
+            return;
         }
-        if (globalStateChangeListener != null) {
-            globalStateChangeListener.accept(this);
+        boolean before = state;
+        int beforeKey = key;
+        batchingState = true;
+        try {
+            changes.run();
+        } finally {
+            batchingState = false;
         }
+        if (before != state || beforeKey != key) notifyStateChange();
     }
 
     public void setKey(int key) {
@@ -166,10 +159,8 @@ public class Module extends SettingRepository implements QuickImports {
         animation.setDirection(state ? Direction.FORWARDS : Direction.BACKWARDS);
         if (state != this.state) {
             this.state = state;
-            toggleSilent(isEnabled());
-            if (vorga.phazeclient.api.system.logging.FullLog.isEnabled()) {
-                vorga.phazeclient.api.system.logging.FullLogRuntime.moduleChanged(this);
-            }
+            if (state) serverSuppressed = false;
+            if (policy != null) policy.moduleChanged(this);
         }
     }
 
@@ -183,7 +174,7 @@ public class Module extends SettingRepository implements QuickImports {
 
     private void restoreState(boolean state, boolean silent) {
         if (state && isServerLocked()) {
-            syncServerLock();
+            syncServerLock(true);
             this.state = true;
             return;
         }
@@ -195,74 +186,36 @@ public class Module extends SettingRepository implements QuickImports {
     }
 
     public void syncServerLock() {
-        boolean locked = isServerLocked();
-        lockSample = lockEpoch << 1 | (locked ? 1 : 0);
+        syncServerLock(isServerLocked());
+    }
+
+    private void syncServerLock(boolean locked) {
         if (locked == serverSuppressed) {
             return;
         }
         serverSuppressed = locked;
-        if (!showEnable || !state) {
-            return;
-        }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) {
-            return;
-        }
-        if (locked) {
-            deactivate();
-        } else {
-            activate();
-        }
+        if (showEnable && state) runLifecycle(!locked);
     }
 
-    private void handleStateChange() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null && mc.level != null && !serverSuppressed) {
-            if (state) {
-                activate();
-            } else {
-                deactivate();
-            }
-        }
-        toggleSilent(isEnabled());
-    }
-
-    private void toggleSilent(boolean activate) {
-    }
-
-    private void initializeModule() {
-        if (!showEnable) {
-            toggleSilent(true);
-        }
+    private void runLifecycle(boolean active) {
+        if (policy == null || !policy.inWorld()) return;
+        if (active) activate();
+        else deactivate();
     }
 
     public boolean isEnabled() {
-        if (showEnable && !state) {
-            return false;
-        }
-        int epoch = lockEpoch;
-        int sample = lockSample;
-        if (sample >>> 1 == epoch) {
-            return (sample & 1) == 0;
-        }
-        boolean locked = isServerLocked();
-        lockSample = epoch << 1 | (locked ? 1 : 0);
-        return !locked;
+        return (!showEnable || state) && !isServerLocked();
     }
 
-    public static void advanceLockEpoch() {
-        int next = lockEpoch + 1 & 0x3FFFFFFF;
-        lockEpoch = next == 0 ? 1 : next;
-    }
-
-    public boolean isEnabledByDefault() {
+    public boolean isDefaultStateOn() {
         return false;
     }
 
+    public boolean isEnabledByDefault() {
+        return isDefaultStateOn();
+    }
+
     public boolean isVisible() {
-        if (RemoteRulesService.getInstance().shouldHideModuleWhenOffline(getIdentifier())) {
-            return false;
-        }
         return !isServerLocked();
     }
 
@@ -272,32 +225,13 @@ public class Module extends SettingRepository implements QuickImports {
     public void deactivate() {
     }
 
-    @Override
-    public final void setup(Setting... settings) {
-        String moduleContext = identifier;
-
-        for (Setting setting : settings) {
-            setModuleContextRecursive(setting, moduleContext);
-        }
-        super.setup(settings);
-    }
-
     private static String extractModuleContext(String moduleName) {
-        if (moduleName != null && moduleName.startsWith("module.") && moduleName.endsWith(".name")) {
-            String withoutPrefix = moduleName.substring(7);
-            return withoutPrefix.substring(0, withoutPrefix.length() - 5);
+        String prefix = "module.", suffix = ".name";
+        if (moduleName != null && moduleName.startsWith(prefix) && moduleName.endsWith(suffix)) {
+            int end = moduleName.length() - suffix.length();
+            return end <= prefix.length() ? "" : moduleName.substring(prefix.length(), end);
         }
         return moduleName;
-    }
-
-    private void setModuleContextRecursive(Setting setting, String moduleName) {
-        setting.setModuleContext(moduleName);
-
-        if (setting instanceof GroupSetting group) {
-            for (Setting subSetting : group.getSubSettings()) {
-                setModuleContextRecursive(subSetting, moduleName);
-            }
-        }
     }
 
     public String getVisibleName() {
@@ -310,7 +244,7 @@ public class Module extends SettingRepository implements QuickImports {
     }
 
     public String getDisplayDescription() {
-        return vorga.phazeclient.base.util.Lang.translate(getDescription());
+        return LocalizationManager.getInstance().getOrDefault(descriptionTranslationKey, getDescription());
     }
 
     public String getDescription() {
@@ -338,7 +272,7 @@ public class Module extends SettingRepository implements QuickImports {
     }
 
     public String getIdentifier() {
-        return identifier;
+        return settingOwner();
     }
 
     public boolean isServerAllowed() {
@@ -346,27 +280,6 @@ public class Module extends SettingRepository implements QuickImports {
     }
 
     public boolean isServerLocked() {
-        if (RemoteRulesService.getInstance().shouldHideModuleWhenOffline(getIdentifier())) {
-            return true;
-        }
-        String host = ServerUtil.getCurrentServerHost();
-        if (host == null || host.isEmpty()) {
-            return false;
-        }
-
-        String identifier = getIdentifier();
-
-        if (RemoteRulesService.getInstance().isModuleExplicitlyAllowed(identifier)) {
-            return false;
-        }
-
-        if (!isServerAllowed()) {
-            return true;
-        }
-        if (!ServerUtil.isModuleAllowedByMirroredRules(identifier)) {
-            return true;
-        }
-        return RemoteRulesService.getInstance().isModuleBlocked(identifier)
-                || HolyWorldFeatureControlService.getInstance().isFeatureDisabled(identifier);
+        return policy != null && policy.isServerLocked(this);
     }
 }

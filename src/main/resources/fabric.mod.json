@@ -1,7 +1,6 @@
-
 {
-  "accessWidener": "phaze.accesswidener",
   "schemaVersion": 1,
+  "accessWidener": "phaze.accesswidener",
   "id": "phaze",
   "version": "${version}",
   "name": "PhazeClient",
@@ -11,8 +10,8 @@
     "Nomadvorga"
   ],
   "contact": {
-    "website": "none",
-    "repo": "none"
+    "sources": "https://github.com/Nomadvorga/PhazeClient-26.3",
+    "issues": "https://github.com/Nomadvorga/PhazeClient-26.3/issues"
   },
   "license": "MIT",
   "environment": "client",
@@ -32,9 +31,8 @@
   ],
   "depends": {
     "fabricloader": ">=${loader_version}",
-    "fabric-resource-loader-v0": "*",
-    "fabric-api": "*",
     "minecraft": "~${minecraft_version}",
-    "java": ">=25"
+    "java": ">=25",
+    "fabric-api": "*"
   }
 }

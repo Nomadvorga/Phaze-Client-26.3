@@ -82,4 +82,9 @@ public class ShapeProperties {
     public static ShapeProperties.ShapePropertiesBuilder create(PoseStack matrix, double x, double y, double width, double height) {
         return ShapeProperties.builder().matrix(matrix).x((float) x).y((float) y).width((float) width).height((float) height);
     }
+    public static ShapePropertiesBuilder create(org.joml.Matrix3x2fc matrix, double x, double y, double width, double height) {
+        com.mojang.blaze3d.vertex.PoseStack stack = new com.mojang.blaze3d.vertex.PoseStack();
+        stack.last().pose().set(vorga.phazeclient.base.util.render.GuiMatrix.mat4(matrix));
+        return create(stack, x, y, width, height);
+    }
 }

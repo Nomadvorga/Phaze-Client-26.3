@@ -37,11 +37,10 @@ final class PhazeBootstrapShaders implements ShaderSource {
     }
 
     static void closeCache() {
-        if (cache != null) {
-            cache.close();
-            cache = null;
-        }
+        PipelineCache old = cache;
+        cache = null;
         FAILED.clear();
+        if (old != null) old.close();
     }
 
     @Override

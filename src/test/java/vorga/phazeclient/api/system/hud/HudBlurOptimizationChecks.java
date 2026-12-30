@@ -1,17 +1,15 @@
 package vorga.phazeclient.api.system.hud;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Random;
 
 public final class HudBlurOptimizationChecks {
     private static int checks;
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
         history();
         samplingCoverage();
-        cache();
+        menuCache();
         roundedContours();
         System.out.println("HUD blur optimization checks passed: " + checks);
     }
@@ -66,7 +64,8 @@ public final class HudBlurOptimizationChecks {
         }
         HudRoundedContour typical = HudRoundedContour.get(160, 48, 8, 1, 1);
         int newQuads = (typical.points() - 1) * 3 + 2;
-        int oldQuads = 1 + HudBackgroundGeometry.caps(8, 1).strips * 6;
+        int oldStrips = Math.clamp((int) Math.ceil(8 * 1.5F), 8, 128);
+        int oldQuads = 1 + oldStrips * 6;
         check(newQuads < oldQuads, "typical rounded solid emits fewer quads than the old staircase");
         System.out.println("Rounded contour topology (160x48, radius 8, scale 1): " + oldQuads + " -> " + newQuads + " quads; not an FPS benchmark");
     }
@@ -102,42 +101,44 @@ public final class HudBlurOptimizationChecks {
         }
     }
 
-    private static void cache() throws Exception {
-        Class<?> type = Class.forName("vorga.phazeclient.api.system.shape.implement.Blur$HudBlurCache");
-        Class<?> rect = Class.forName("vorga.phazeclient.api.system.shape.implement.Blur$BlurRegion");
-        Constructor<?> constructor = type.getDeclaredConstructor(); constructor.setAccessible(true);
-        Constructor<?> rectangle = rect.getDeclaredConstructor(int.class, int.class, int.class, int.class);
-        rectangle.setAccessible(true);
-        Object cache = constructor.newInstance();
-        Method select = accessible(type, "select", int.class, float.class, rect, rect, long.class);
-        Method remember = accessible(type, "remember", int.class, int.class, float.class, rect, rect);
-        Method contains = accessible(type, "hasPrepared", int.class, float.class, rect, long.class);
-        Method discard = accessible(type, "discardOverlapping", int.class, rect);
-        Object region = rectangle.newInstance(10, 10, 20, 20), write = rectangle.newInstance(6, 6, 28, 28);
-        int slot = (int) select.invoke(cache, 2, 12.0F, region, write, 1L);
-        remember.invoke(cache, slot, 2, 12.0F, region, write);
-        check((boolean) contains.invoke(cache, 2, 12.0F, region, 1L), "prepared region hit");
-        check(!(boolean) contains.invoke(cache, 2, 12.001F, region, 1L), "radius change cannot read a stale blur");
-        check(!(boolean) contains.invoke(cache, 2, 12.0F, region, 2L), "new world source cannot reuse old pixels");
-        Object moved = rectangle.newInstance(11, 10, 20, 20);
-        check(!(boolean) contains.invoke(cache, 2, 12.0F, moved, 1L), "moving and growing HUD falls back to live preparation");
-        Object neighbour = rectangle.newInstance(31, 6, 5, 5);
-        discard.invoke(cache, slot, neighbour);
-        check(!(boolean) contains.invoke(cache, 2, 12.0F, region, 1L), "overlapping half-resolution guard invalidates metadata");
-        for (int i = 0; i < 17; i++) {
-            Object part = rectangle.newInstance(i * 2, 0, 20, 20);
-            remember.invoke(cache, slot, 2, 24.0F, part, part);
-        }
-        for (int i = 0; i < 17; i++) {
-            Object part = rectangle.newInstance(i * 2, 0, 20, 20);
-            check((boolean) contains.invoke(cache, 2, 24.0F, part, 1L), "overlapping same-radius group retains every prepared region");
-        }
-        select.invoke(cache, 2, 12.0F, region, write, 2L);
-        check(!(boolean) contains.invoke(cache, 2, 24.0F, rectangle.newInstance(0, 0, 20, 20), 1L), "source revision invalidates all regions");
-    }
-
-    private static Method accessible(Class<?> owner, String name, Class<?>... parameters) throws Exception {
-        Method method = owner.getDeclaredMethod(name, parameters); method.setAccessible(true); return method;
+    private static void menuCache() {
+        MenuBlurCache<HudBlurPlanner.Rect> cache = new MenuBlurCache<>();
+        check(cache.needsCapture(-1L), "a new target needs pixels regardless of the nanoTime origin");
+        cache.captured(-1L);
+        check(!cache.needsCapture(16_666_665L) && cache.needsCapture(16_666_666L), "base input refresh interval");
+        HudBlurPlanner.Rect first = new HudBlurPlanner.Rect(10, 100, 20, 20);
+        HudBlurPlanner.Rect collision = new HudBlurPlanner.Rect(12, 38, 20, 20);
+        HudBlurPlanner.Rect shifted = new HudBlurPlanner.Rect(11, 100, 20, 20);
+        var a = cache.select(first, false, 12);
+        check(!a.valid() && !cache.select(first, false, 12).valid(), "incomplete filter pass must retry");
+        a.prepared(1L);
+        check(cache.select(new HudBlurPlanner.Rect(10, 100, 20, 20), false, 12.01F) == a && a.valid(),
+                "exact bounds and sub-tolerance radius reuse the result");
+        var b = cache.select(collision, false, 12);
+        check(b != a && !b.valid(), "regions colliding in the old 31-based hash must draw separately");
+        b.prepared(2L);
+        var c = cache.select(shifted, false, 12);
+        check(c != a && c != b && !c.valid(), "single pixel shifts retain exact physical bounds");
+        c.prepared(3L);
+        cache.capturedOverlay();
+        var overlay = cache.select(first, true, 12);
+        check(overlay != a && !overlay.valid(), "overlay and base revisions cannot alias");
+        overlay.prepared(4L);
+        check(cache.select(first, false, 12) == a && a.valid(), "touching a base entry preserves it");
+        var whole = cache.select(null, false, 12);
+        check(whole == b && !whole.valid(), "full cache evicts the least recently used result");
+        whole.prepared(5L);
+        check(cache.select(null, false, 12) == whole && whole.valid(), "full-frame requests can hit");
+        cache.captured(6L);
+        check(cache.select(first, true, 12) == overlay && overlay.valid(), "base refresh leaves overlay results intact");
+        check(cache.select(first, false, 12) == a && !a.valid(), "new base revision must refilter");
+        a.prepared(7L);
+        check(!cache.select(first, false, 13).valid(), "new radius invalidates a matching region");
+        cache.invalidate();
+        check(cache.needsCapture(8L) && !cache.hasOverlay() && !overlay.valid() && !whole.valid(),
+                "resize or screen switch inside the capture interval revokes both sources");
+        cache.captured(9L);
+        check(!cache.select(first, false, 12).valid(), "post-resize pixels need a new filter pass");
     }
 
     private static void check(boolean success, String message) {

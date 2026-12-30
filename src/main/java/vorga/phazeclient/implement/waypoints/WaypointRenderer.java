@@ -1,38 +1,34 @@
 package vorga.phazeclient.implement.waypoints;
 
-import net.minecraft.world.level.Level;
-import net.minecraft.resources.ResourceKey;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import vorga.phazeclient.base.util.MessengerPrefs;
-import vorga.phazeclient.base.util.MessengerService;
-import vorga.phazeclient.implement.features.modules.other.Waypoints;
-import vorga.phazeclient.implement.messenger.ChatWorld;
-import vorga.phazeclient.api.system.gfx.PhazeMeshData;
-import vorga.phazeclient.api.system.gfx.PhazePipelines;
-import vorga.phazeclient.mixins.GameRendererAccessor;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.font.TextRenderable;
-import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.client.multiplayer.ClientLevel;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import vorga.phazeclient.api.system.render.OverlayVertexConsumers;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import vorga.phazeclient.api.system.render.Render3DUtil;
+import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
+import vorga.phazeclient.base.util.MessengerPrefs;
+import vorga.phazeclient.base.util.MessengerService;
+import vorga.phazeclient.implement.features.modules.world.Waypoints;
+import vorga.phazeclient.implement.messenger.ChatWorld;
+import vorga.phazeclient.implement.messenger.model.Attachment;
+import vorga.phazeclient.implement.messenger.model.Message;
+import vorga.phazeclient.implement.messenger.model.Ping;
+import vorga.phazeclient.implement.messenger.model.SharedPoint;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 public final class WaypointRenderer {
     private static final float FILL_ALPHA = 0.5F;
@@ -50,30 +46,14 @@ public final class WaypointRenderer {
     private static final double BEAM_WIDTH = 0.0016D;
     private static final double BEAM_MIN_HALF = 0.05D;
     private static final double HIGHLIGHT_GROW = 0.002D;
-    private static final float OUTLINE_WIDTH = 2.0F;
+    private static final float LINE_WIDTH = 2.0F;
+    private static final Matrix4f LABEL_MATRIX = new Matrix4f();
     private static final int DEATH_FALLBACK = 0xFFFF3333;
     private static final int SHARED_FALLBACK = 0xFF7FD3FF;
 
-    private static final Map<GpuTextureView, ByteBufferBuilder> TEXT_ALLOCATORS = new HashMap<>();
-    private static final Map<GpuTextureView, BufferBuilder> TEXT_BUILDERS = new LinkedHashMap<>();
-    private static final ByteBufferBuilder GEOMETRY = new ByteBufferBuilder(4096);
-    private static final GlyphSink GLYPHS = new GlyphSink();
-
-    private static final class GlyphSink implements Font.GlyphVisitor {
-        Matrix4f matrix;
-
-        @Override
-        public void acceptRenderable(TextRenderable renderable) {
-            BufferBuilder builder = TEXT_BUILDERS.computeIfAbsent(renderable.textureView(), key -> new BufferBuilder(
-                    TEXT_ALLOCATORS.computeIfAbsent(key, ignored -> new ByteBufferBuilder(2048)),
-                    PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR));
-            renderable.render(matrix, builder, 0xF000F0, false);
-        }
-    }
-
     private static final List<Mark> POOL = new ArrayList<>();
     private static Mark[] order = new Mark[16];
-    private static int count;
+    private static int count, sortedCount;
 
     private static List<Waypoint> cachedWaypoints = List.of();
     private static String cachedWorld;
@@ -84,6 +64,7 @@ public final class WaypointRenderer {
     }
 
     private static final class Mark {
+        final int slot;
         int x, y, z;
         int color;
         boolean text, highlight, beam, distance;
@@ -93,33 +74,59 @@ public final class WaypointRenderer {
         String labelName;
         int labelMeters = Integer.MIN_VALUE;
         boolean labelText, labelDistance;
-        String label;
+        Component labelTextObject;
         float labelWidth;
+
+        Mark(int slot) { this.slot = slot; }
     }
 
-    private static ResourceKey<Level> cachedDimensionKey;
-    private static String cachedDimensionName;
+    @FunctionalInterface
+    public interface BearingVisitor {
+        void accept(double x, double z, int color);
+    }
+
+    private static WeakReference<ClientLevel> renderedWorld = new WeakReference<>(null);
+    private static int savedCount;
+
+    /** The client thread retires old world snapshots and font measurements on disconnect and reload. */
+    public static void clear() {
+        renderedWorld.clear();
+        count = sortedCount = savedCount = 0;
+        POOL.clear();
+        Arrays.fill(order, null);
+        cachedWaypoints = List.of();
+        cachedWorld = cachedDimension = null;
+        cachedVersion = -1;
+        sharedViews = List.of();
+        sharedServer = sharedRealm = sharedDimension = null;
+        sharedMessages = sharedHidden = sharedStore = -1;
+    }
+
+    /** Visit the same filtered points as the world overlay, before distance sorting. */
+    public static void visitBearings(ClientLevel world, BearingVisitor saved, BearingVisitor shared) {
+        if (world == null || !renderedWorld.refersTo(world)) return;
+        for (int i = 0; i < count; i++) {
+            BearingVisitor visitor = i < savedCount ? saved : shared;
+            if (visitor == null) continue;
+            Mark mark = POOL.get(i);
+            visitor.accept(mark.x + .5, mark.z + .5, mark.color);
+        }
+    }
 
     public static void render(PoseStack matrices, Vec3 camera) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.level == null || camera == null) return;
-        ResourceKey<Level> dimensionKey = client.level.dimension();
-        if (dimensionKey != cachedDimensionKey) {
-            cachedDimensionName = dimensionKey.identifier().toString();
-            cachedDimensionKey = dimensionKey;
-        }
-        String dimension = cachedDimensionName;
+        String dimension = ChatWorld.dimension();
+        if (dimension == null) return;
         count = 0;
+        if (!renderedWorld.refersTo(client.level)) renderedWorld = new WeakReference<>(client.level);
         collect(client, dimension);
         if (count == 0) return;
 
-        double limit = Math.max(64.0D, client.options.getEffectiveRenderDistance() * 16);
-        double px = client.player.getX(), py = client.player.getY(), pz = client.player.getZ();
+        double limit = Math.max(64.0D, client.options.getEffectiveRenderDistance() * 16.0D);
         for (int index = 0; index < count; index++) {
-            Mark mark = order[index];
+            Mark mark = POOL.get(index);
             double cx = mark.x + 0.5D, cy = mark.y + 0.5D, cz = mark.z + 0.5D;
-            double dx = cx - px, dy = cy - py, dz = cz - pz;
-            mark.meters = Math.sqrt(dx * dx + dy * dy + dz * dz);
             mark.rx = cx - camera.x;
             mark.ry = cy - camera.y;
             mark.rz = cz - camera.z;
@@ -129,22 +136,15 @@ public final class WaypointRenderer {
             mark.fade = (float) (t * t * (3.0D - 2.0D * t));
         }
         sortFarToNear();
-
-        try {
-            drawBeamsAndFills(client, camera);
-            drawOutlines();
-            if (!client.gui.hud.isHidden()) {
-                drawLabels(client, matrices);
-                drawText();
-            }
-        } finally {
-            discardText();
-        }
+        drawBeamsAndHighlights(client, camera, matrices.last().pose());
+        if (!client.gui.hud.isHidden()) drawLabels(client, matrices);
     }
-
 
     private static void collect(Minecraft client, String dimension) {
         Waypoints module = Waypoints.getInstance();
+        double max = module.maxDistance.getValue();
+        double maxSq = max * max;
+        double px = client.player.getX(), py = client.player.getY(), pz = client.player.getZ();
         if (module.isEnabled()) {
             String world = WaypointStore.currentWorldKey();
             WaypointStore store = WaypointStore.get();
@@ -155,39 +155,37 @@ public final class WaypointRenderer {
                     cachedWorld = world;
                     cachedDimension = dimension;
                 }
-                double max = module.maxDistance.getValue();
-                double maxSq = max * max;
-                double px = client.player.getX(), py = client.player.getY(), pz = client.player.getZ();
                 for (Waypoint waypoint : cachedWaypoints) {
                     double dx = waypoint.blockX() + 0.5D - px, dy = waypoint.blockY() + 0.5D - py, dz = waypoint.blockZ() + 0.5D - pz;
-                    if (dx * dx + dy * dy + dz * dz > maxSq) continue;
+                    double distanceSq = dx * dx + dy * dy + dz * dz;
+                    if (distanceSq > maxSq) continue;
                     add(waypoint.blockX(), waypoint.blockY(), waypoint.blockZ(), waypoint.name(), waypoint.color(),
-                            waypoint.showText(), waypoint.highlight(), waypoint.showBeam(), waypoint.showDistance());
+                            waypoint.showText(), waypoint.highlight(), waypoint.showBeam(), waypoint.showDistance(), distanceSq);
                 }
             }
         }
 
+        savedCount = count;
         String server = ChatWorld.serverKey();
         if (server == null) return;
         if (module.chatWaypoints.isValue()) {
             refreshShared(server, dimension);
-            double max = module.maxDistance.getValue();
-            double maxSq = max * max;
-            double px = client.player.getX(), py = client.player.getY(), pz = client.player.getZ();
             for (SharedView view : sharedViews) {
                 double dx = view.x() + 0.5D - px, dy = view.y() + 0.5D - py, dz = view.z() + 0.5D - pz;
-                if (dx * dx + dy * dy + dz * dz > maxSq) continue;
+                double distanceSq = dx * dx + dy * dy + dz * dz;
+                if (distanceSq > maxSq) continue;
                 int bits = view.display();
                 add(view.x(), view.y(), view.z(), view.name(), view.color(),
-                        (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0);
+                        (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, distanceSq);
             }
         }
-        for (MessengerService.Ping ping : MessengerService.getInstance().getActivePings()) {
+        for (Ping ping : MessengerService.getInstance().getActivePings()) {
             if (!server.equals(ping.serverKey()) || !dimension.equals(ping.dimension())) continue;
             String name = ping.label() == null || ping.label().isBlank() ? ping.username() : ping.username() + " · " + ping.label();
+            double dx = ping.x() + 0.5D - px, dy = ping.y() + 0.5D - py, dz = ping.z() + 0.5D - pz;
             add(ping.x(), ping.y(), ping.z(), name,
                     MessengerService.isAdmin(ping.userId()) ? ChatWorld.ADMIN_PING_COLOR : ChatWorld.PING_COLOR,
-                    true, true, true, true);
+                    true, true, true, true, dx * dx + dy * dy + dz * dz);
         }
     }
 
@@ -218,9 +216,9 @@ public final class WaypointRenderer {
         sharedRealm = realm;
         sharedDimension = dimension;
         List<SharedView> views = new ArrayList<>();
-        for (MessengerService.SharedPoint point : service.sharedPoints()) {
-            MessengerService.Message message = point.message();
-            MessengerService.Attachment card = message.attachment();
+        for (SharedPoint point : service.sharedPoints()) {
+            Message message = point.message();
+            Attachment card = message.attachment();
             if (!server.equals(card.serverKey()) || !dimension.equals(card.dimension())) continue;
             if (card.realm() != null && !card.realm().equals(realm)) continue;
             if (prefs.isPointHidden(message.id()) || store.findByMessage(server, message.id()) != null) continue;
@@ -233,10 +231,11 @@ public final class WaypointRenderer {
     }
 
     private static void add(int x, int y, int z, String name, int color,
-                            boolean text, boolean highlight, boolean beam, boolean distance) {
+                            boolean text, boolean highlight, boolean beam, boolean distance, double distanceSq) {
         if (!text && !highlight && !beam && !distance) return;
-        if (count == POOL.size()) POOL.add(new Mark());
+        if (count == POOL.size()) POOL.add(new Mark(count));
         Mark mark = POOL.get(count);
+        mark.meters = Math.sqrt(distanceSq);
         mark.x = x;
         mark.y = y;
         mark.z = z;
@@ -246,15 +245,21 @@ public final class WaypointRenderer {
         mark.highlight = highlight;
         mark.beam = beam;
         mark.distance = distance;
-        if (order.length <= count) order = java.util.Arrays.copyOf(order, order.length * 2);
-        order[count++] = mark;
+        count++;
     }
 
     private static void sortFarToNear() {
+        // Keep the previous permutation when possible. Movement normally changes only a few pairs.
+        if (sortedCount != count) {
+            if (order.length < count) order = new Mark[Math.max(count, order.length * 2)];
+            for (int i = 0; i < count; i++) order[i] = POOL.get(i);
+            sortedCount = count;
+        }
         for (int index = 1; index < count; index++) {
             Mark mark = order[index];
             int slot = index - 1;
-            while (slot >= 0 && order[slot].meters < mark.meters) {
+            while (slot >= 0 && (order[slot].meters < mark.meters
+                    || (order[slot].meters == mark.meters && order[slot].slot > mark.slot))) {
                 order[slot + 1] = order[slot];
                 slot--;
             }
@@ -262,14 +267,13 @@ public final class WaypointRenderer {
         }
     }
 
-
-    private static void drawBeamsAndFills(Minecraft client, Vec3 camera) {
+    private static void drawBeamsAndHighlights(Minecraft client, Vec3 camera, Matrix4f matrix) {
         double top = client.level.getMaxY() + 1.0D;
         BufferBuilder buffer = null;
         for (int index = 0; index < count; index++) {
             Mark mark = order[index];
             if (!mark.beam || mark.fade <= 0.0F || mark.y >= top) continue;
-            if (buffer == null) buffer = begin(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            if (buffer == null) buffer = quads();
             double s = mark.scale;
             double bx = mark.rx * s, bz = mark.rz * s;
             double horizontal = Math.sqrt(bx * bx + bz * bz);
@@ -285,90 +289,53 @@ public final class WaypointRenderer {
             float y0 = (float) ((mark.y - camera.y) * s);
             float y1 = (float) ((top - camera.y) * s);
             int argb = withAlpha(mark.color, BEAM_ALPHA * mark.fade);
-            buffer.addVertex((float) (bx - sx), y0, (float) (bz - sz)).setColor(argb);
-            buffer.addVertex((float) (bx + sx), y0, (float) (bz + sz)).setColor(argb);
-            buffer.addVertex((float) (bx + sx), y1, (float) (bz + sz)).setColor(argb);
-            buffer.addVertex((float) (bx - sx), y1, (float) (bz - sz)).setColor(argb);
+            float x1 = (float) (bx - sx), x2 = (float) (bx + sx);
+            float z1 = (float) (bz - sz), z2 = (float) (bz + sz);
+            buffer.addVertex(x1, y0, z1).setColor(argb);
+            buffer.addVertex(x2, y0, z2).setColor(argb);
+            buffer.addVertex(x2, y1, z2).setColor(argb);
+            buffer.addVertex(x1, y1, z1).setColor(argb);
         }
+        BufferBuilder lines = null;
         for (int index = 0; index < count; index++) {
             Mark mark = order[index];
             if (!mark.highlight || mark.scale < 1.0D) continue;
-            if (buffer == null) buffer = begin(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR);
-            box(buffer, mark, withAlpha(mark.color, FILL_ALPHA));
-        }
-        draw(buffer, false);
-    }
-
-    private static void box(BufferBuilder buffer, Mark mark, int argb) {
-        float x1 = (float) (mark.rx - 0.5D - HIGHLIGHT_GROW), x2 = (float) (mark.rx + 0.5D + HIGHLIGHT_GROW);
-        float y1 = (float) (mark.ry - 0.5D - HIGHLIGHT_GROW), y2 = (float) (mark.ry + 0.5D + HIGHLIGHT_GROW);
-        float z1 = (float) (mark.rz - 0.5D - HIGHLIGHT_GROW), z2 = (float) (mark.rz + 0.5D + HIGHLIGHT_GROW);
-        quad(buffer, x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2, argb);
-        quad(buffer, x1, y2, z1, x1, y2, z2, x2, y2, z2, x2, y2, z1, argb);
-        quad(buffer, x1, y1, z1, x1, y2, z1, x2, y2, z1, x2, y1, z1, argb);
-        quad(buffer, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2, argb);
-        quad(buffer, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1, argb);
-        quad(buffer, x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2, argb);
-    }
-
-    private static void quad(BufferBuilder buffer, float ax, float ay, float az, float bx, float by, float bz,
-                             float cx, float cy, float cz, float dx, float dy, float dz, int argb) {
-        buffer.addVertex(ax, ay, az).setColor(argb);
-        buffer.addVertex(bx, by, bz).setColor(argb);
-        buffer.addVertex(cx, cy, cz).setColor(argb);
-        buffer.addVertex(dx, dy, dz).setColor(argb);
-    }
-
-    private static void drawOutlines() {
-        BufferBuilder buffer = null;
-        for (int index = 0; index < count; index++) {
-            Mark mark = order[index];
-            if (!mark.highlight || mark.scale < 1.0D) continue;
-            if (buffer == null) buffer = begin(PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
+            if (buffer == null) buffer = quads();
+            if (lines == null) {
+                lines = WorldOverlayRenderer.buffer(PrimitiveTopology.LINES,
+                        DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH, LINE_WIDTH, false);
+            }
             float x1 = (float) (mark.rx - 0.5D - HIGHLIGHT_GROW), x2 = (float) (mark.rx + 0.5D + HIGHLIGHT_GROW);
             float y1 = (float) (mark.ry - 0.5D - HIGHLIGHT_GROW), y2 = (float) (mark.ry + 0.5D + HIGHLIGHT_GROW);
             float z1 = (float) (mark.rz - 0.5D - HIGHLIGHT_GROW), z2 = (float) (mark.rz + 0.5D + HIGHLIGHT_GROW);
-            int argb = 0xFF000000 | mark.color;
-            edge(buffer, x1, y1, z1, x2, y1, z1, 1, 0, 0, argb);
-            edge(buffer, x1, y1, z2, x2, y1, z2, 1, 0, 0, argb);
-            edge(buffer, x1, y2, z1, x2, y2, z1, 1, 0, 0, argb);
-            edge(buffer, x1, y2, z2, x2, y2, z2, 1, 0, 0, argb);
-            edge(buffer, x1, y1, z1, x1, y2, z1, 0, 1, 0, argb);
-            edge(buffer, x2, y1, z1, x2, y2, z1, 0, 1, 0, argb);
-            edge(buffer, x1, y1, z2, x1, y2, z2, 0, 1, 0, argb);
-            edge(buffer, x2, y1, z2, x2, y2, z2, 0, 1, 0, argb);
-            edge(buffer, x1, y1, z1, x1, y1, z2, 0, 0, 1, argb);
-            edge(buffer, x2, y1, z1, x2, y1, z2, 0, 0, 1, argb);
-            edge(buffer, x1, y2, z1, x1, y2, z2, 0, 0, 1, argb);
-            edge(buffer, x2, y2, z1, x2, y2, z2, 0, 0, 1, argb);
+            int argb = 0xFF000000 | (mark.color & 0xFFFFFF);
+            Render3DUtil.vertexBoxFill(buffer, x1, y1, z1, x2, y2, z2, withAlpha(mark.color, FILL_ALPHA));
+            Render3DUtil.vertexBoxOutline(matrix, lines,
+                    x1, y1, z1, x2, y2, z2, argb, LINE_WIDTH);
         }
-        draw(buffer, true);
     }
 
-    private static void edge(BufferBuilder buffer, float ax, float ay, float az, float bx, float by, float bz,
-                             float nx, float ny, float nz, int argb) {
-        buffer.addVertex(ax, ay, az).setColor(argb).setNormal(nx, ny, nz).setLineWidth(OUTLINE_WIDTH);
-        buffer.addVertex(bx, by, bz).setColor(argb).setNormal(nx, ny, nz).setLineWidth(OUTLINE_WIDTH);
+    private static BufferBuilder quads() {
+        return WorldOverlayRenderer.buffer(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR, 1.0F, false);
     }
 
     private static void drawLabels(Minecraft client, PoseStack matrices) {
         Font font = client.font;
         Quaternionf rotation = client.gameRenderer.mainCamera().rotation();
+        OverlayVertexConsumers consumers = WorldOverlayRenderer.FADING_TEXT;
         BufferBuilder buffer = null;
         for (int index = 0; index < count; index++) {
             Mark mark = order[index];
             if (mark.fade <= 0.0F || !updateLabel(mark, font)) continue;
-            if (buffer == null) buffer = begin(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            if (buffer == null) buffer = quads();
             double s = mark.scale;
             double ax = mark.rx * s, ay = (mark.ry + 0.5D) * s, az = mark.rz * s;
             float distance = (float) Math.sqrt(ax * ax + ay * ay + az * az);
             float scale = LABEL_SCALE * Math.max(LABEL_NEAR_DISTANCE, distance);
 
-            matrices.pushPose();
-            matrices.translate(ax, ay, az);
-            matrices.rotate(rotation);
-            matrices.scale(scale, -scale, scale);
-            Matrix4f matrix = matrices.last().pose();
+            // The text and background use positions only. Leave the shared stack unchanged even on draw failure.
+            Matrix4f matrix = LABEL_MATRIX.set(matrices.last().pose())
+                    .translate((float) ax, (float) ay, (float) az).rotate(rotation).scale(scale, -scale, scale);
 
             float textX = -mark.labelWidth / 2.0F;
             float textY = -(font.lineHeight + LABEL_LIFT);
@@ -383,24 +350,21 @@ public final class WaypointRenderer {
             rect(buffer, matrix, left, upper + LABEL_BORDER, left + LABEL_BORDER, lower - LABEL_BORDER, border);
             rect(buffer, matrix, right - LABEL_BORDER, upper + LABEL_BORDER, right, lower - LABEL_BORDER, border);
             int textAlpha = Math.round(255.0F * fade);
-            if (textAlpha >= MIN_TEXT_ALPHA) {
-                GLYPHS.matrix = matrix;
-                font.prepareText(mark.label, textX, textY, (textAlpha << 24) | 0xFFFFFF, false, 0).visit(GLYPHS);
+            if (textAlpha >= MIN_TEXT_ALPHA && mark.labelTextObject != null) {
+                WorldOverlayRenderer.text(font, mark.labelTextObject, textX, textY, (textAlpha << 24) | 0xFFFFFF, false, matrix, 0xF000F0, false);
             }
-            matrices.popPose();
         }
-        draw(buffer, false);
     }
 
     private static boolean updateLabel(Mark mark, Font font) {
         boolean text = mark.text && !mark.name.isEmpty();
         if (!text && !mark.distance) return false;
         int meters = (int) mark.meters;
-        if (mark.label == null || mark.labelMeters != meters || mark.labelText != text
-                || mark.labelDistance != mark.distance || !mark.name.equals(mark.labelName)) {
-            String distance = "[" + meters + "m]";
-            mark.label = text && mark.distance ? mark.name + " " + distance : text ? mark.name : distance;
-            mark.labelWidth = font.width(mark.label);
+        if (mark.labelTextObject == null || mark.labelText != text || mark.labelDistance != mark.distance
+                || (mark.distance && mark.labelMeters != meters) || (text && !mark.name.equals(mark.labelName))) {
+            String label = !mark.distance ? mark.name : text ? mark.name + " [" + meters + "m]" : "[" + meters + "m]";
+            mark.labelTextObject = Component.literal(label);
+            mark.labelWidth = font.width(mark.labelTextObject);
             mark.labelMeters = meters;
             mark.labelText = text;
             mark.labelDistance = mark.distance;
@@ -414,42 +378,6 @@ public final class WaypointRenderer {
         buffer.addVertex(matrix, x1, y2, 0.0F).setColor(argb);
         buffer.addVertex(matrix, x2, y2, 0.0F).setColor(argb);
         buffer.addVertex(matrix, x2, y1, 0.0F).setColor(argb);
-    }
-
-    private static void drawText() {
-        if (TEXT_BUILDERS.isEmpty()) return;
-        for (Map.Entry<GpuTextureView, BufferBuilder> entry : TEXT_BUILDERS.entrySet()) {
-            MeshData built = entry.getValue().build();
-            if (built == null) continue;
-            PhazeMeshData.submit(built, PhazePipelines.WORLD_TEXTURED_XRAY, null, entry.getKey(),
-                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-        }
-        TEXT_BUILDERS.clear();
-    }
-
-    private static void discardText() {
-        for (BufferBuilder builder : TEXT_BUILDERS.values()) {
-            try {
-                MeshData built = builder.build();
-                if (built != null) built.close();
-            } catch (RuntimeException ignored) {
-            }
-        }
-        TEXT_BUILDERS.clear();
-        for (ByteBufferBuilder allocator : TEXT_ALLOCATORS.values()) allocator.clear();
-    }
-
-    private static BufferBuilder begin(PrimitiveTopology topology, VertexFormat format) {
-        return new BufferBuilder(GEOMETRY, topology, format);
-    }
-
-    private static void draw(BufferBuilder buffer, boolean lines) {
-        if (buffer == null) return;
-        MeshData built = buffer.build();
-        if (built == null) return;
-        GpuBufferSlice noFog = lines ? ((GameRendererAccessor) Minecraft.getInstance().gameRenderer).phaze$fogRenderer()
-                .getBuffer(FogRenderer.FogMode.NONE) : null;
-        PhazeMeshData.submit(built, lines ? PhazePipelines.WORLD_LINES_XRAY : PhazePipelines.WORLD_QUADS_XRAY, noFog);
     }
 
     private static int withAlpha(int color, float alpha) {

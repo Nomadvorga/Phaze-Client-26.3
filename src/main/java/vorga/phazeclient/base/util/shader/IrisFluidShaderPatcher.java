@@ -10,7 +10,7 @@ public final class IrisFluidShaderPatcher {
         if (name == null || source == null) {
             return source;
         }
-        String lowerName = name.toLowerCase();
+        String lowerName = name.toLowerCase(java.util.Locale.ROOT);
         if ((!lowerName.contains("water") && !lowerName.contains("translucent")) || source.contains(MARKER)) {
             return source;
         }

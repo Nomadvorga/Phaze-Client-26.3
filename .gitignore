@@ -2,6 +2,7 @@
 /*
 !/.gitignore
 !/src/
+!/motion/
 !/gradle/
 !/gradlew
 !/gradlew.bat
@@ -29,4 +30,37 @@ build/
 *.zip
 *.rar
 # Bundled cosmetic models are archives.
+!/src/main/resources/assets/phaze/cosmetics/models/*.zip
+
+# Runtime and build support for v1.31.
+!/.gitattributes
+!/.github/
+/.github/**
+!/.github/workflows/
+!/.github/workflows/*.yml
+!/docs/
+/docs/*
+!/docs/architecture.md
+!/scripts/
+!/scripts/**
+!/security/
+!/security/manifest-ed25519-public.pem
+/.codex_tmp/
+/port-build-*.log
+/Phaze/
+/run/
+/logs/
+/libs/
+/libs-compileonly/
+.env
+.env.*
+!.env.example
+*.pem
+!security/manifest-ed25519-public.pem
+*.p12
+*.pfx
+secrets.*
+credentials.json
+service-account*.json
+/src/main/resources/assets/phazeclient/shaders/core/post/post.rar
 !/src/main/resources/assets/phaze/cosmetics/models/*.zip

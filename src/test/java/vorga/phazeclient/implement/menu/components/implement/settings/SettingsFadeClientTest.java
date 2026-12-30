@@ -1,15 +1,15 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
+import com.mojang.blaze3d.platform.NativeImage;
+import org.joml.Matrix3x2fStack;
 import org.joml.Matrix4f;
+import vorga.phazeclient.api.system.shape.batched.GuiBatch;
+import vorga.phazeclient.base.util.render.GuiMatrix;
+import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -211,15 +211,14 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-            PhazeGraphics context = PhazeGraphics.of(graphics);
+        public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor nativeGraphics, int mouseX, int mouseY, float delta) {
+            PhazeGraphics context = PhazeGraphics.of(nativeGraphics);
             check(!MsdfRenderer.isUsingFallback(), testCase.name() + ": real MSDF shader required");
             context.fill(0, 0, width, height, 0xFF000000);
-            float[] shaderColor = PhazeGfx.getShaderColor().clone();
-            PoseStack matrices = context.pose();
+            GuiBatch.flush();
+            com.mojang.blaze3d.vertex.PoseStack matrices = context.pose();
             matrices.pushPose();
             try {
-                PhazeGfx.setShaderColor(1, 1, 1, 1);
                 double guiScale = minecraft.getWindow().getGuiScale();
                 int scale = (int) guiScale;
                 check(scale >= 1 && Math.abs(guiScale - scale) < 0.0001,
@@ -244,24 +243,23 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
                 check(label.state().isOverflowing(), "fixture text must overflow");
                 float textX = testCase.route() == Route.DIRECT ? -8 : testCase.tail() ? -label.state().getOverflow() : 0;
                 if (reference) {
-                    MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, matrices.last().pose(), textX, TEXT_Y, 0);
+                    MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, GuiMatrix.mat4(matrices), textX, TEXT_Y, 0);
                 } else {
                     renderFaded(context, textX, labelWidth, labelHeight, scale, now);
                 }
 
-                MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, matrices.last().pose(),
+                MsdfRenderer.renderText(font, TEXT, SIZE, COLOR, GuiMatrix.mat4(matrices),
                         0, TEXT_Y + PLAIN_STEP / PIXEL_SCALE, 0);
                 check(!MsdfRenderer.isUsingFallback(), testCase.name() + ": drawing did not trigger fallback");
             } finally {
                 matrices.popPose();
-                PhazeGfx.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
             }
         }
 
         private void renderFaded(PhazeGraphics context, float textX, float labelWidth, float labelHeight,
                                  int guiScale, long now) {
-            PoseStack matrices = context.pose();
-            Matrix4f matrix = matrices.last().pose();
+            com.mojang.blaze3d.vertex.PoseStack matrices = context.pose();
+            Matrix4f matrix = GuiMatrix.mat4(matrices);
             ScissorManager scissor = Main.getInstance().getScissorManager();
             if (testCase.parent()) {
                 scissor.push(new Matrix4f(), parent.left() / (float) guiScale, parent.top() / (float) guiScale,
@@ -294,6 +292,7 @@ public final class SettingsFadeClientTest implements FabricClientGameTest {
                 }
                 if (testCase.parent()) {
                     context.fill(-2, 0, 0, 3, 0xFFFF00FF);
+                    GuiBatch.flush();
                 }
             } finally {
                 if (testCase.parent()) scissor.pop();

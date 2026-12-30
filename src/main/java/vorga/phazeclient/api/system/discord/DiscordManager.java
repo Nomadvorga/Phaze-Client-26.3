@@ -1,12 +1,11 @@
 package vorga.phazeclient.api.system.discord;
 
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.discord.utils.DiscordRichPresence;
 import vorga.phazeclient.api.system.discord.utils.RPCButton;
-import vorga.phazeclient.implement.features.modules.other.DiscordRpc;
+import vorga.phazeclient.implement.features.modules.integration.DiscordRpc;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -19,6 +18,7 @@ public class DiscordManager {
     private final Object refreshLock = new Object();
     private final DiscordIpcClient ipc = new DiscordIpcClient("1500846872087105639", this::ready);
     private volatile boolean running;
+    private boolean stopped;
     private volatile DiscordInfo info = new DiscordInfo("Unknown", "", "");
     private final long startTimestamp = System.currentTimeMillis() / 1000;
     private volatile long worldJoinTimestamp = startTimestamp;
@@ -37,25 +37,27 @@ public class DiscordManager {
     private DiscordPresenceRenderer.Templates previewTemplates;
 
     public synchronized void init() {
-        if (discordDaemonThread.getState() != Thread.State.NEW) return;
+        if (stopped || discordDaemonThread.getState() != Thread.State.NEW) return;
         if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return;
         running = true;
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> onWorldJoin());
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            worldJoinTimestamp = 0;
-            context = null;
-            preview = new DiscordPresenceRenderer.Lines("", "");
-            requestPresenceRefresh();
-        });
         discordDaemonThread.setDaemon(true);
         discordDaemonThread.start();
     }
 
     public void stopRPC() {
-        running = false;
+        synchronized (this) {
+            if (stopped) return;
+            stopped = true;
+            running = false;
+        }
         discordDaemonThread.interrupt();
         requestPresenceRefresh();
         ipc.close();
+        try {
+            discordDaemonThread.join(250);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     public void requestPresenceRefresh() {
@@ -206,6 +208,13 @@ public class DiscordManager {
         requestPresenceRefresh();
     }
 
+    public void onWorldDisconnect() {
+        worldJoinTimestamp = 0;
+        context = null;
+        preview = new DiscordPresenceRenderer.Lines("", "");
+        requestPresenceRefresh();
+    }
+
     private class DiscordDaemonThread extends Thread {
         @Override
         public void run() {
@@ -227,7 +236,7 @@ public class DiscordManager {
                         if (connected || ipc.connect()) {
                             Minecraft client = Minecraft.getInstance();
                             if (client != null && running) {
-                                Future<DiscordRichPresence> snapshot = client.submit(DiscordManager.this::createPresence);
+                                Future<DiscordRichPresence> snapshot = client.submit(() -> running ? createPresence() : null);
                                 try {
                                     DiscordRichPresence presence = snapshot.get(5, TimeUnit.SECONDS);
                                     synchronized (refreshLock) {

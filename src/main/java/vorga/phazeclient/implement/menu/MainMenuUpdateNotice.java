@@ -1,18 +1,19 @@
 package vorga.phazeclient.implement.menu;
 
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import vorga.phazeclient.api.system.cursor.CursorManager;
+import vorga.phazeclient.implement.menu.MenuKey;
 import net.minecraft.resources.Identifier;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
+import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.implement.Rectangle;
-import vorga.phazeclient.base.util.Lang;
+import vorga.phazeclient.base.util.render.GuiMatrix;
 import vorga.phazeclient.implement.update.UpdateCandidate;
 import vorga.phazeclient.implement.update.UpdateService;
 
@@ -38,10 +39,16 @@ final class MainMenuUpdateNotice {
 
     private final Rectangle rectangle = new Rectangle();
     private final Runnable download;
-    private final Animation checkedAnimation = animation();
-    private final Animation hoverAnimation = animation();
-    private final Animation closeHoverAnimation = animation();
-    private final Animation[] actionHoverAnimations = {animation(), animation()};
+    private final Animation checkedAnimation = new DecelerateAnimation().setMs(ANIMATION_MS).setValue(1)
+            .setDirectionAndFinish(Direction.BACKWARDS);
+    private final Animation hoverAnimation = new DecelerateAnimation().setMs(ANIMATION_MS).setValue(1)
+            .setDirectionAndFinish(Direction.BACKWARDS);
+    private final Animation closeHoverAnimation = new DecelerateAnimation().setMs(ANIMATION_MS).setValue(1)
+            .setDirectionAndFinish(Direction.BACKWARDS);
+    private final Animation[] actionHoverAnimations = {
+            new DecelerateAnimation().setMs(ANIMATION_MS).setValue(1).setDirectionAndFinish(Direction.BACKWARDS),
+            new DecelerateAnimation().setMs(ANIMATION_MS).setValue(1).setDirectionAndFinish(Direction.BACKWARDS)
+    };
     private boolean open;
     private boolean checked;
     private int focused = -1;
@@ -49,7 +56,6 @@ final class MainMenuUpdateNotice {
     private Layout layout;
     private UpdateCandidate candidate;
     private String seenVersion;
-    private int seenFailures = UpdateService.failedAttempts();
     private final boolean fixedCandidate;
 
     MainMenuUpdateNotice(Runnable download) {
@@ -65,18 +71,23 @@ final class MainMenuUpdateNotice {
         this.open = initialCandidate != null && UpdateService.shouldShowNotice(initialCandidate.version());
     }
 
-    private static Animation animation() {
-        return new DecelerateAnimation().setMs(ANIMATION_MS).setValue(1).setDirectionAndFinish(Direction.BACKWARDS);
-    }
-
     boolean isOpen() {
         syncCandidate();
         return open && candidate != null && UpdateService.shouldShowNotice(candidate.version());
     }
 
-    boolean isChecked() { return checked; }
-    Layout currentLayout() { return layout; }
-    UpdateCandidate candidate() { syncCandidate(); return candidate; }
+    boolean isChecked() {
+        return checked;
+    }
+
+    Layout currentLayout() {
+        return layout;
+    }
+
+    UpdateCandidate candidate() {
+        syncCandidate();
+        return candidate;
+    }
 
     void reset() {
         checked = false;
@@ -93,22 +104,18 @@ final class MainMenuUpdateNotice {
     private void syncCandidate() {
         if (fixedCandidate) return;
         UpdateCandidate available = UpdateService.available();
-        if (available == null) {
-            open = false;
-            candidate = null;
-            return;
-        }
-        int failures = UpdateService.failedAttempts();
-        if (!available.version().equals(seenVersion) || failures != seenFailures) {
+        if (available == null) return;
+        if (!available.version().equals(seenVersion)) {
             candidate = available;
             seenVersion = available.version();
-            seenFailures = failures;
             if (UpdateService.shouldShowNotice(available.version())) {
                 open = true;
                 progress = 0.0F;
                 focused = -1;
             }
-        } else if (candidate == null) candidate = available;
+        } else if (candidate == null) {
+            candidate = available;
+        }
     }
 
     void layout(float width, float height, float menuScale) {
@@ -125,7 +132,9 @@ final class MainMenuUpdateNotice {
         progress += (1.0F - progress) * modalSmoothing;
         float alpha = 1.0F - (float) Math.pow(1.0F - progress, 3);
         box(context, 0, 0, width, height, 0, color(0x66000000, alpha));
-        updateHover(mouseX, mouseY, alpha < 0.98F, smoothing);
+
+        boolean moving = alpha < 0.98F;
+        updateHover(mouseX, mouseY, moving, smoothing);
         drawPanelFrame(context, alpha);
         drawContent(context, alpha);
         drawButtons(context, alpha);
@@ -136,7 +145,8 @@ final class MainMenuUpdateNotice {
     private void drawPanelFrame(PhazeGraphics context, float alpha) {
         box(context, layout.x(), layout.y(), layout.w(), layout.h(), 16 * layout.scale(), color(0xFF20212A, alpha));
         box(context, layout.x() + layout.scale(), layout.y() + layout.scale(),
-                layout.w() - 2 * layout.scale(), layout.h() - 2 * layout.scale(), 15 * layout.scale(), color(PANEL, alpha));
+                layout.w() - 2 * layout.scale(), layout.h() - 2 * layout.scale(),
+                15 * layout.scale(), color(PANEL, alpha));
         box(context, layout.x() + layout.scale(), layout.y() + 244 * layout.scale(),
                 layout.w() - 2 * layout.scale(), layout.scale(), 0, color(SURFACE, alpha));
     }
@@ -144,41 +154,48 @@ final class MainMenuUpdateNotice {
     private void drawContent(PhazeGraphics context, float alpha) {
         float s = layout.scale();
         float contentX = layout.x() + 28 * s;
-        leftText(context, MsdfFonts.medium(), Lang.t("updates.title"), 26 * s, contentX,
+        leftText(context, MsdfFonts.medium(), "Обновление Phaze Client", 26 * s, contentX,
                 layout.y() + 28 * s, color(TEXT_PRIMARY, alpha));
-        String version = "Phaze v" + candidate.version() + "  /  Minecraft " + candidate.minecraftVersion();
-        float versionSize = Math.min(18 * s, 18 * s * (layout.w() - 56 * s)
-                / Math.max(1, MsdfFonts.medium().getInkWidth(version, 18 * s)));
-        leftText(context, MsdfFonts.medium(), version, versionSize, contentX,
-                layout.y() + 68 * s, color(TEXT_MUTED, alpha));
-        boolean failed = !fixedCandidate && UpdateService.failedAttempts() > 0;
-        leftText(context, MsdfFonts.medium(), Lang.t(failed ? "updates.failed_line1" : "updates.line1"), 20 * s,
-                contentX, layout.y() + 112 * s, color(failed ? 0xFFFFA8A8 : TEXT_SECONDARY, alpha));
-        leftText(context, MsdfFonts.medium(), Lang.t(failed ? "updates.failed_line2" : "updates.line2"), 20 * s,
+        drawVersion(context, contentX, layout.y() + 68 * s, 18 * s, alpha);
+        leftText(context, MsdfFonts.medium(), "Установите новую версию, чтобы получить", 20 * s,
+                contentX, layout.y() + 112 * s, color(TEXT_SECONDARY, alpha));
+        leftText(context, MsdfFonts.medium(), "новые функции и исправления", 20 * s,
                 contentX, layout.y() + 140 * s, color(TEXT_SECONDARY, alpha));
+    }
+
+    private void drawVersion(PhazeGraphics context, float inkLeft, float y, float size, float alpha) {
+        String version = "Phaze v" + candidate.version() + "  /  Minecraft " + candidate.minecraftVersion();
+        float fittedSize = Math.min(size, size * (layout.w() - 56 * layout.scale())
+                / Math.max(1, MsdfFonts.medium().getInkWidth(version, size)));
+        leftText(context, MsdfFonts.medium(), version, fittedSize, inkLeft, y, color(TEXT_MUTED, alpha));
     }
 
     private void updateHover(float mouseX, float mouseY, boolean moving, float smoothing) {
         boolean hovered = !moving && layout.control(0).contains(mouseX, mouseY);
-        if (hovered) CursorManager.requestHand();
         hoverAnimation.setDirection(hovered || focused == 0 ? Direction.FORWARDS : Direction.BACKWARDS);
+        if (hovered) CursorManager.requestHand();
         for (int i = 0; i < actionHoverAnimations.length; i++) {
             boolean actionHovered = !moving && layout.control(i + 1).contains(mouseX, mouseY);
+            actionHoverAnimations[i].setDirection(actionHovered || focused == i + 1
+                    ? Direction.FORWARDS : Direction.BACKWARDS);
             if (actionHovered) CursorManager.requestHand();
-            actionHoverAnimations[i].setDirection(actionHovered || focused == i + 1 ? Direction.FORWARDS : Direction.BACKWARDS);
         }
         boolean closeHovered = !moving && layout.control(3).contains(mouseX, mouseY);
-        if (closeHovered) CursorManager.requestHand();
         closeHoverAnimation.setDirection(closeHovered || focused == 3 ? Direction.FORWARDS : Direction.BACKWARDS);
+        if (closeHovered) CursorManager.requestHand();
         if (smoothing <= 0.0F) hoverAnimation.setDirectionAndFinish(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
     }
 
     private void drawCheckbox(PhazeGraphics context, float alpha) {
         float s = layout.scale();
-        float state = checkedAnimation.getOutputFloat(), hover = hoverAnimation.getOutputFloat();
+        float state = checkedAnimation.getOutputFloat();
+        float hover = hoverAnimation.getOutputFloat();
         Bounds check = layout.control(0);
-        float textSize = 18 * s, checkSize = 20 * s;
-        float checkY = check.y() + (check.h() - checkSize) / 2, checkX = check.x();
+        String label = "Не напоминать об этой версии";
+        float textSize = 18 * s;
+        float checkSize = 20 * s;
+        float checkY = check.y() + (check.h() - checkSize) / 2;
+        float checkX = check.x();
         int border = MenuStyle.mix(MenuStyle.mix(0xFF555762, 0xFF8B8E9A, hover), ACCENT, state);
         if (focused == 0) {
             rectangle.render(ShapeProperties.create(context.pose(), checkX - 4 * s, checkY - 4 * s,
@@ -188,17 +205,19 @@ final class MainMenuUpdateNotice {
         box(context, checkX, checkY, checkSize, checkSize, 5 * s, color(border, alpha));
         box(context, checkX + s, checkY + s, checkSize - 2 * s, checkSize - 2 * s,
                 4 * s, color(MenuStyle.mix(SURFACE, DOWNLOAD_PALETTE.fill(), state), alpha));
-        if (state > 0.01F) UiMsdfIconAtlas.renderIconInkFitted(context, CHECK_ICON, checkX + checkSize / 2,
-                checkY + checkSize / 2, 12 * s, 12 * s, color(ACCENT, alpha * state));
-        leftText(context, MsdfFonts.medium(), Lang.t("updates.ignore"), textSize, checkX + checkSize + 12 * s,
-                check.y() + (check.h() - textSize * 0.7F) / 2, color(MenuStyle.mix(TEXT_SECONDARY, TEXT_PRIMARY, hover), alpha));
+        if (state > 0.01F) {
+            UiMsdfIconAtlas.renderIconInkFitted(context, CHECK_ICON, checkX + checkSize / 2,
+                    checkY + checkSize / 2, 12 * s, 12 * s, color(ACCENT, alpha * state));
+        }
+        leftText(context, MsdfFonts.medium(), label, textSize, checkX + checkSize + 12 * s,
+                check.y() + (check.h() - textSize * 0.7F) / 2,
+                color(MenuStyle.mix(TEXT_SECONDARY, TEXT_PRIMARY, hover), alpha));
     }
 
     private void drawButtons(PhazeGraphics context, float alpha) {
-        boolean failed = !fixedCandidate && UpdateService.failedAttempts() > 0;
-        button(context, layout.control(1), Lang.t(failed ? "updates.retry" : "updates.download"), DOWNLOAD_ICON, DOWNLOAD_PALETTE,
+        button(context, layout.control(1), "Скачать", DOWNLOAD_ICON, DOWNLOAD_PALETTE,
                 actionHoverAnimations[0].getOutputFloat(), focused == 1, layout.scale(), alpha);
-        button(context, layout.control(2), Lang.t("updates.later"), null, LATER_PALETTE,
+        button(context, layout.control(2), "Позже", null, LATER_PALETTE,
                 actionHoverAnimations[1].getOutputFloat(), focused == 2, layout.scale(), alpha);
     }
 
@@ -207,10 +226,14 @@ final class MainMenuUpdateNotice {
         Bounds close = layout.control(3);
         float hover = closeHoverAnimation.getOutputFloat();
         box(context, close.x(), close.y(), close.w(), close.h(), 8 * s, color(SURFACE, alpha * hover));
-        if (focused == 3) rectangle.render(ShapeProperties.create(context.pose(), close.x(), close.y(), close.w(), close.h())
-                .round(8 * s).softness(1).thickness(s).outlineColor(color(TEXT_SECONDARY, alpha)).color(0).build());
+        if (focused == 3) {
+            rectangle.render(ShapeProperties.create(context.pose(), close.x(), close.y(), close.w(), close.h())
+                    .round(8 * s).softness(1).thickness(s)
+                    .outlineColor(color(TEXT_SECONDARY, alpha)).color(0).build());
+        }
         UiMsdfIconAtlas.renderIconInkFitted(context, CLOSE_ICON, close.x() + close.w() / 2,
-                close.y() + close.h() / 2, 20 * s, 20 * s, color(MenuStyle.mix(TEXT_SECONDARY, TEXT_PRIMARY, hover), alpha));
+                close.y() + close.h() / 2, 20 * s, 20 * s,
+                color(MenuStyle.mix(TEXT_SECONDARY, TEXT_PRIMARY, hover), alpha));
     }
 
     void mouseClicked(float x, float y, int button) {
@@ -225,17 +248,22 @@ final class MainMenuUpdateNotice {
         }
     }
 
-    void keyPressed(int keyCode, int modifiers) {
+    void keyPressed(MenuKey input) {
         if (!isOpen()) return;
-        if (keyCode == KeyCodes.KEY_ESCAPE) activate(2);
-        else if (keyCode == KeyCodes.KEY_TAB) {
-            boolean backwards = (modifiers & KeyCodes.MOD_SHIFT) != 0;
+        if (input.key() == KeyCodes.KEY_ESCAPE) {
+            activate(2);
+        } else if (input.key() == KeyCodes.KEY_TAB) {
+            boolean backwards = (input.modifiers() & KeyCodes.MOD_SHIFT) != 0;
             int position = -1;
-            for (int i = 0; i < FOCUS_ORDER.length; i++) if (FOCUS_ORDER[i] == focused) position = i;
+            for (int i = 0; i < FOCUS_ORDER.length; i++) {
+                if (FOCUS_ORDER[i] == focused) position = i;
+            }
             focused = FOCUS_ORDER[position < 0 ? (backwards ? FOCUS_ORDER.length - 1 : 0)
                     : Math.floorMod(position + (backwards ? -1 : 1), FOCUS_ORDER.length)];
-        } else if (focused >= 0 && (keyCode == KeyCodes.KEY_ENTER || keyCode == KeyCodes.KEY_KP_ENTER
-                || keyCode == KeyCodes.KEY_SPACE)) activate(focused);
+        } else if (focused >= 0 && (input.key() == KeyCodes.KEY_ENTER
+                || input.key() == KeyCodes.KEY_KP_ENTER || input.key() == KeyCodes.KEY_SPACE)) {
+            activate(focused);
+        }
     }
 
     private void activate(int index) {
@@ -247,7 +275,9 @@ final class MainMenuUpdateNotice {
         if (candidate != null && checked) UpdateService.ignore(candidate.version());
         UpdateService.dismissNoticeUntilRestart();
         open = false;
-        if (index == 1) download.run();
+        if (index == 1) {
+            download.run();
+        }
     }
 
     private void button(PhazeGraphics context, Bounds bounds, String label, Identifier icon,
@@ -257,51 +287,66 @@ final class MainMenuUpdateNotice {
                 .round(radius).softness(1).thickness(scale)
                 .outlineColor(color(MenuStyle.mix(palette.outline(), palette.hoverOutline(), hover), alpha))
                 .color(color(MenuStyle.mix(palette.fill(), palette.hoverFill(), hover), alpha)).build());
-        if (focused) rectangle.render(ShapeProperties.create(context.pose(), bounds.x() - 4 * scale, bounds.y() - 4 * scale,
-                        bounds.w() + 8 * scale, bounds.h() + 8 * scale).round(radius + 4 * scale).softness(1).thickness(scale)
-                .outlineColor(color(TEXT_SECONDARY, alpha)).color(0).build());
-        float textSize = 20 * scale, iconHeight = 20 * scale;
+        if (focused) {
+            rectangle.render(ShapeProperties.create(context.pose(), bounds.x() - 4 * scale, bounds.y() - 4 * scale,
+                             bounds.w() + 8 * scale, bounds.h() + 8 * scale).round(radius + 4 * scale).softness(1).thickness(scale)
+                    .outlineColor(color(TEXT_SECONDARY, alpha)).color(0).build());
+        }
+        float textSize = 20 * scale;
+        float iconHeight = 20 * scale;
         float iconWidth = icon == null ? 0 : iconHeight * UiMsdfIconAtlas.resolveAspectRatio(icon)
                 * UiMsdfIconAtlas.ink(icon).width() / Math.max(0.0001F, UiMsdfIconAtlas.ink(icon).height());
         float gap = icon == null ? 0 : 8 * scale;
         MsdfFont font = MsdfFonts.medium();
-        float left = bounds.x() + (bounds.w() - iconWidth - gap - font.getInkWidth(label, textSize)) / 2;
+        float totalWidth = iconWidth + gap + font.getInkWidth(label, textSize);
+        float left = bounds.x() + (bounds.w() - totalWidth) / 2;
         float centerY = bounds.y() + bounds.h() / 2;
         int textColor = color(MenuStyle.mix(palette.text(), palette.hoverText(), hover), alpha);
-        if (icon != null) UiMsdfIconAtlas.renderIconInkFitted(context, icon, left + iconWidth / 2, centerY,
-                iconWidth, iconHeight, textColor);
-        leftText(context, font, label, textSize, left + iconWidth + gap, centerY - textSize * 0.35F, textColor);
+        if (icon != null) {
+            UiMsdfIconAtlas.renderIconInkFitted(context, icon, left + iconWidth / 2, centerY,
+                    iconWidth, iconHeight, textColor);
+        }
+        leftText(context, font, label, textSize, left + iconWidth + gap,
+                centerY - textSize * 0.35F, textColor);
     }
 
     private void box(PhazeGraphics context, float x, float y, float w, float h, float radius, int color) {
-        rectangle.render(ShapeProperties.create(context.pose(), x, y, w, h).round(Math.max(0, radius)).softness(1).color(color).build());
+        rectangle.render(ShapeProperties.create(context.pose(), x, y, w, h)
+                .round(Math.max(0, radius)).softness(1).color(color).build());
     }
 
-    private static void leftText(PhazeGraphics context, MsdfFont font, String text, float size, float inkLeft, float y, int color) {
-        MsdfRenderer.renderText(font, text, size, color, context.pose().last().pose(),
+    private static void leftText(PhazeGraphics context, MsdfFont font, String text, float size,
+                                 float inkLeft, float y, int color) {
+        MsdfRenderer.renderText(font, text, size, color, GuiMatrix.mat4(context.pose()),
                 inkLeft - font.getInkLeft(text, size), y, 0);
     }
 
-    private static int color(int color, float alpha) { return MenuStyle.withAlpha(color, alpha); }
-
-    record Bounds(float x, float y, float w, float h) {
-        boolean contains(float px, float py) { return px >= x && px <= x + w && py >= y && py <= y + h; }
+    private static int color(int color, float alpha) {
+        return MenuStyle.withAlpha(color, alpha);
     }
 
-    private record ButtonPalette(int outline, int hoverOutline, int fill, int hoverFill, int text, int hoverText) { }
+    record Bounds(float x, float y, float w, float h) {
+        boolean contains(float px, float py) {
+            return px >= x && px <= x + w && py >= y && py <= y + h;
+        }
+    }
+
+    private record ButtonPalette(int outline, int hoverOutline, int fill, int hoverFill, int text, int hoverText) {}
 
     record Layout(float x, float y, float scale) {
         float w() { return PANEL_WIDTH * scale; }
         float h() { return PANEL_HEIGHT * scale; }
+
         Bounds control(int index) {
             return switch (index) {
-                case 0 -> bounds(28, 188, 400, 32);
+                case 0 -> bounds(28, 188, 328, 32);
                 case 1 -> bounds(416, 264, 156, 44);
                 case 2 -> bounds(292, 264, 112, 44);
                 case 3 -> bounds(540, 24, 32, 32);
                 default -> throw new IllegalArgumentException("Unknown update notice control: " + index);
             };
         }
+
         private Bounds bounds(float left, float top, float width, float height) {
             return new Bounds(x + left * scale, y + top * scale, width * scale, height * scale);
         }

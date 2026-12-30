@@ -123,25 +123,45 @@ public final class MenuFrameCache {
 
     record Island(Consumer<PhazeGraphics> draw, Matrix4f matrix, Clip clip) {
         void run(PhazeGraphics context) {
+            run(context, value -> value.apply(context), BatchedRectangle::flushIfBatching, BatchedRectangle::discardPending);
+        }
+
+        void run(PhazeGraphics context, Consumer<Clip> apply, Runnable drain, Runnable discard) {
             Clip outer = Clip.current(context);
             long parentDeadline = FrameRepaint.deadline();
             var pose = context.pose();
             pose.pushPose();
+            Throwable failure = null;
             try {
                 pose.setIdentity();
                 pose.mulPose(matrix);
-                clip.apply(context);
+                apply.accept(clip);
                 draw.accept(context);
-                BatchedRectangle.flushIfBatching();
-            } catch (RuntimeException | Error failure) {
-                BatchedRectangle.discardPending();
-                throw failure;
+                drain.run();
+            } catch (RuntimeException | Error problem) {
+                failure = problem;
+                try { discard.run(); }
+                catch (RuntimeException | Error cleanup) { problem.addSuppressed(cleanup); }
+                throw problem;
             } finally {
-                pose.popPose();
-                outer.apply(context);
-                FrameRepaint.reset();
-                FrameRepaint.at(parentDeadline);
+                restore(failure, pose::popPose, () -> apply.accept(outer),
+                        () -> { FrameRepaint.reset(); FrameRepaint.at(parentDeadline); });
             }
+        }
+    }
+
+    private static void restore(Throwable failure, Runnable... actions) {
+        Throwable first = failure;
+        for (Runnable action : actions) {
+            try { action.run(); }
+            catch (RuntimeException | Error cleanup) {
+                if (first == null) first = cleanup;
+                else if (first != cleanup) first.addSuppressed(cleanup);
+            }
+        }
+        if (failure == null) {
+            if (first instanceof RuntimeException problem) throw problem;
+            if (first instanceof Error problem) throw problem;
         }
     }
 
@@ -183,6 +203,7 @@ public final class MenuFrameCache {
         long now = System.nanoTime(), version = FrameRepaint.version();
         if (!enabled || !cacheable || !canCapture(context)) {
             state.begin();
+            island = null;
             content.run();
             return;
         }

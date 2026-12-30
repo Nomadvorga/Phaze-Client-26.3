@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionController;
-import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
+import vorga.phazeclient.implement.features.modules.world.SkyCustomizer;
 
 @Mixin(value = SkyRenderer.class, priority = 1500)
 public abstract class WorldRendererSkyDomeTintMixin {

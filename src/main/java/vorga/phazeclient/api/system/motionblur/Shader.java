@@ -1,36 +1,43 @@
 package vorga.phazeclient.api.system.motionblur;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
-import vorga.phazeclient.api.system.gfx.PhazePipelines;
-import vorga.phazeclient.implement.features.modules.other.MotionBlur;
+import vorga.phazeclient.implement.features.modules.graphics.MotionBlur;
 
 public class Shader {
     private final MotionBlur config;
     private final PostEffectShader motionBlurShader;
 
     private static final float FPS_SMOOTHING = 0.1f;
+
     private static final float TIER_GUARD = 0.06f;
 
     private long lastNano = System.nanoTime();
-    private float currentBlur = 0.0f;
+    private float currentBlur = Float.NaN;
     private float currentFPS = 0.0f;
     private int sampleTier = -1;
-    private int staticFrames = 0;
-    private static final int STATIC_FRAMES_TO_SKIP = 8;
 
-    private final float[] params = new float[78];
+    private final MotionBlurHistory history = new MotionBlurHistory();
 
-    private final Matrix4f tempPrevModelView = new Matrix4f();
-    private final Matrix4f tempPrevProjection = new Matrix4f();
-    private final Matrix4f tempProjInverse = new Matrix4f();
-    private final Matrix4f tempMvInverse = new Matrix4f();
+    private int lastSampleAmount = -1;
+    private float lastViewWidth = -1.0f;
+    private float lastViewHeight = -1.0f;
+    private float lastHandDepthThreshold = Float.NaN;
+    private boolean blurAlgorithmSent = false;
 
     public Shader(MotionBlur config) {
         this.config = config;
-        motionBlurShader = new PostEffectShader(PhazePipelines.MOTION_BLUR, true);
+        // applyMotionBlur computes the effective strength, including refresh-rate scaling.
+        // Binding a new processor must not overwrite it with the unscaled setting.
+        motionBlurShader = new PostEffectShader(Identifier.fromNamespaceAndPath("phazeclient", "motion_blur"));
+
+        motionBlurShader.declareUniformBlock("MotionBlurConfig",
+                "mvInverse", "projInverse", "prevModelView", "prevProjection",
+                "cameraPos", "prevCameraPos", "view_res",
+                "BlendFactor", "inverseSamples", "handDepthThreshold",
+                "motionBlurSamples", "halfSamples", "blurAlgorithm");
     }
 
     public void applyMotionBlurBeforeHands() {
@@ -51,16 +58,17 @@ public class Shader {
             return;
         }
 
-        if (staticFrames >= STATIC_FRAMES_TO_SKIP) {
-            return;
-        }
+        if (!history.shouldRender()) return;
+
         applyMotionBlur();
     }
 
     private void applyMotionBlur() {
         Minecraft client = Minecraft.getInstance();
+
         MonitorInfoProvider.updateDisplayInfo();
         int displayRefreshRate = MonitorInfoProvider.getRefreshRate();
+
         float baseStrength = config.getStrength();
         float scaledStrength = baseStrength;
         if (config.isUseRRC()) {
@@ -68,21 +76,41 @@ public class Shader {
             if (fpsOverRefresh < 1.0f) fpsOverRefresh = 1.0f;
             scaledStrength = baseStrength * fpsOverRefresh;
         }
-        currentBlur = scaledStrength;
+
+        if (currentBlur != scaledStrength) {
+            motionBlurShader.setUniformValue("BlendFactor", scaledStrength);
+            currentBlur = scaledStrength;
+        }
 
         int sampleAmount = getSampleAmountForFPS(currentFPS);
-        RenderTarget main = client.gameRenderer.mainRenderTarget();
+        if (sampleAmount != lastSampleAmount) {
+            motionBlurShader.setUniformValue("motionBlurSamples", sampleAmount);
+            motionBlurShader.setUniformValue("halfSamples", sampleAmount / 2);
+            motionBlurShader.setUniformValue("inverseSamples", 1.0f / sampleAmount);
+            lastSampleAmount = sampleAmount;
+        }
 
-        params[67] = scaledStrength;
-        params[71] = 1.0f / sampleAmount;
-        params[72] = main.width;
-        params[73] = main.height;
-        params[74] = config.getHandDepthThreshold();
-        params[75] = Float.intBitsToFloat(sampleAmount);
-        params[76] = Float.intBitsToFloat(sampleAmount / 2);
-        params[77] = Float.intBitsToFloat(1);
+        float viewWidth = client.gameRenderer.mainRenderTarget().width;
+        float viewHeight = client.gameRenderer.mainRenderTarget().height;
+        if (viewWidth != lastViewWidth || viewHeight != lastViewHeight) {
+            motionBlurShader.setUniformValue("view_res", viewWidth, viewHeight);
+            lastViewWidth = viewWidth;
+            lastViewHeight = viewHeight;
+        }
 
-        motionBlurShader.render(params);
+        if (!blurAlgorithmSent) {
+            motionBlurShader.setUniformValue("blurAlgorithm", 1);
+            blurAlgorithmSent = true;
+        }
+
+        float handDepthThreshold = config.getHandDepthThreshold();
+        if (handDepthThreshold != lastHandDepthThreshold) {
+            motionBlurShader.setUniformValue("handDepthThreshold", handDepthThreshold);
+            lastHandDepthThreshold = handDepthThreshold;
+        }
+
+        motionBlurShader.render(0.0f);
+
     }
 
     private int getSampleAmountForFPS(float fps) {
@@ -137,32 +165,33 @@ public class Shader {
         };
     }
 
-    public void setFrameMotionBlur(Matrix4f modelView, Matrix4f prevModelView,
-                                   Matrix4f projection, Matrix4f prevProjection,
-                                   Vector3f cameraPos, Vector3f prevCameraPos) {
-        boolean unchanged = modelView.equals(prevModelView)
-                && projection.equals(prevProjection)
-                && cameraPos.equals(prevCameraPos);
-        staticFrames = unchanged ? Math.min(staticFrames + 1, STATIC_FRAMES_TO_SKIP) : 0;
+    public void setFrameMotionBlur(Object world, Object screen, Vec3 camera, Matrix4f modelView, Matrix4f projection) {
+        history.capture(world, screen, camera, modelView, projection, motionBlurShader);
+    }
 
-        tempMvInverse.set(modelView).invert().get(params, 0);
-        tempProjInverse.set(projection).invert().get(params, 16);
-        tempPrevModelView.set(prevModelView).get(params, 32);
-        tempPrevProjection.set(prevProjection).get(params, 48);
-        params[64] = cameraPos.x;
-        params[65] = cameraPos.y;
-        params[66] = cameraPos.z;
-        params[68] = prevCameraPos.x;
-        params[69] = prevCameraPos.y;
-        params[70] = prevCameraPos.z;
+    public void setFrameMotionBlur(Matrix4f modelView, Matrix4f projection, Matrix4f previousView, Matrix4f previousProjection,
+                                   org.joml.Vector3f camera, org.joml.Vector3f previousCamera) {
+        Minecraft client = Minecraft.getInstance();
+        setFrameMotionBlur(client.level, client.gui.screen(), new Vec3(camera.x, camera.y, camera.z), modelView, projection);
+    }
+    public void resetHistory() {
+        history.reset();
     }
 
     public void updateBlurStrength(float strength) {
+        motionBlurShader.setUniformValue("BlendFactor", strength);
         currentBlur = strength;
     }
 
     public void reload() {
+        resetHistory();
         motionBlurShader.reload();
+
+        lastSampleAmount = -1;
+        lastViewWidth = -1.0f;
+        lastViewHeight = -1.0f;
+        lastHandDepthThreshold = Float.NaN;
+        blurAlgorithmSent = false;
         currentBlur = Float.NaN;
     }
 }

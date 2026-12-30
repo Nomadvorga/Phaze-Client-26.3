@@ -13,8 +13,14 @@ import vorga.phazeclient.api.system.logging.FullLog;
 public abstract class FullLoggingInputMixin {
     @Inject(method = "keyPress", at = @At("HEAD"), require = 1)
     private void phaze$fullLogGameplayKey(long window, int action, KeyEvent event, CallbackInfo ci) {
-        if (FullLog.isEnabled() && FullLogRuntime.isGameplayInput(window)) {
+        if (FullLog.isEnabled() && phaze$isGameplayInput(window)) {
             FullLog.event("GAMEPLAY_KEY", "action=" + action);
         }
+    }
+    @org.spongepowered.asm.mixin.Unique
+    private static boolean phaze$isGameplayInput(long window) {
+        var client = net.minecraft.client.Minecraft.getInstance();
+        return client != null && window == client.getWindow().handle()
+                && client.player != null && client.gui.screen() == null;
     }
 }

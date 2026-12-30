@@ -1,6 +1,6 @@
 package vorga.phazeclient.mixins;
 
-import vorga.phazeclient.implement.features.modules.other.AspectRatio;
+import vorga.phazeclient.implement.features.modules.graphics.AspectRatio;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -8,7 +8,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.material.FogType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import vorga.phazeclient.implement.features.modules.other.OldAnimations;
+import vorga.phazeclient.implement.features.modules.graphics.OldAnimations;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
@@ -17,10 +17,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
-import vorga.phazeclient.implement.features.modules.other.Animations;
-import vorga.phazeclient.implement.features.modules.other.FreeLook;
-import vorga.phazeclient.implement.features.modules.other.NoFluid;
-import vorga.phazeclient.implement.features.modules.other.SmoothCamera;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
+import vorga.phazeclient.implement.features.modules.camera.FreeLook;
+import vorga.phazeclient.implement.features.modules.graphics.NoFluid;
+import vorga.phazeclient.implement.features.modules.camera.SmoothCamera;
 
 @Mixin(Camera.class)
 public abstract class CameraMixin {
@@ -192,7 +192,7 @@ public abstract class CameraMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/world/entity/Entity;getEyeHeight()F"
             )
-    )
+    , require = 1)
     private float phaze$oldSneakEyeHeight(Entity entity) {
         OldAnimations oldAnim = OldAnimations.getInstance();
         if (oldAnim != null && oldAnim.isEnabled() && oldAnim.oldSneak.isValue()) {

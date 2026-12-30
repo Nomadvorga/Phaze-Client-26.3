@@ -1,0 +1,33 @@
+{
+  "sodium": {
+    "name": "sodium-fabric-0.9.3+mc26.3.jar",
+    "url": "https://cdn.modrinth.com/data/AANobbMI/versions/tFcTKXDx/sodium-fabric-0.9.3%2Bmc26.3.jar",
+    "sha512": "fa087631e4677b571336974452ba2d21360c4f844325c1fe1695ee3907c3679212aea9081405c6793d55930b88661d62b615342453719a27cf11184946603dc4"
+  },
+  "sodium-extra": {
+    "name": "sodium-extra-fabric-0.9.6+mc26.3.jar",
+    "url": "https://cdn.modrinth.com/data/PtjYWJkn/versions/OoLJ6law/sodium-extra-fabric-0.9.6%2Bmc26.3.jar",
+    "sha512": "6ce614d734a6e1f379f881bb36e0191ec9b1d1f75df47bec0972b15f5651eda4002074f348a6d7016c29cfa6182152884f5c34682ce36344e6f969ab3eefea71",
+    "libraries": ["greenlight-api-0.1.0+mc26.3.jar"]
+  },
+  "reeses-sodium-options": {
+    "name": "reeses-sodium-options-fabric-2.2.6+mc26.3.jar",
+    "url": "https://cdn.modrinth.com/data/Bh37bMuy/versions/VqOzCvaS/reeses-sodium-options-fabric-2.2.6%2Bmc26.3.jar",
+    "sha512": "6ff352edb659d1f000dcff593dc1b7c53753932f7fd69dbcb39e613775a75451810aba09b4df696e3eab8b6380360c88257130ee00bc8671628ec0a73b0b9204"
+  },
+  "iris": {
+    "name": "iris-fabric-1.12.3+mc26.3.jar",
+    "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/fvZhQOqk/iris-fabric-1.12.3%2Bmc26.3.jar",
+    "sha512": "c6c3017eec6cf816bd672389d0332f2d3f99f54131aaf2c0644d2f8adc9251e6391d0a2228905d6b0b021f1dcb84ef532969ec495b258150080cbfb405510b3b",
+    "libraries": [
+      "antlr4-runtime-4.13.1.jar",
+      "glsl-transformer-3.0.0-pre3.jar",
+      "jcpp-1.4.14.jar"
+    ]
+  },
+  "immediatelyfast": {
+    "name": "ImmediatelyFast-Fabric-1.17.2+26.3.jar",
+    "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/T5V2fmpY/ImmediatelyFast-Fabric-1.17.2%2B26.3.jar",
+    "sha512": "e245c1039c6889a6a3aba8ada497208ba089883dc200641648f27daadcdd8b8597dea99143858ebbc3c3bbc427354803f4f6aa500bc2e98d8d9455d3dc9b4d77"
+  }
+}

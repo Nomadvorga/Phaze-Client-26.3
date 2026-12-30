@@ -1,16 +1,18 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+
 import lombok.Getter;
 import lombok.Setter;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
+import vorga.phazeclient.base.util.render.GuiMatrix;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import com.mojang.blaze3d.vertex.PoseStack;
 
 @Getter
 @Setter
@@ -66,6 +68,9 @@ public class ModuleDescriptionComponent extends AbstractComponent {
         boxY = Math.max(10f, Math.min(boxY, (float) screenHeight - boxHeight - 10f));
 
         PoseStack matrices = context.pose();
+
+        PoseStack textPose = fontPose(context);
+
         rectangle.render(ShapeProperties.create(matrices, boxX, boxY, boxWidth, boxHeight)
                 .round(4).softness(1).thickness(1.4F)
                 .outlineColor(MenuStyle.BORDER_LIGHT)
@@ -76,9 +81,15 @@ public class ModuleDescriptionComponent extends AbstractComponent {
         float textX = boxX + padding;
         float textY = boxY + padding;
         for (String line : lines) {
-            GuiFonts.getSize(fontSize).drawString(matrices, line, textX, textY - 0.5f, textColor);
+            GuiFonts.getSize(fontSize).drawString(context.pose(), line, textX, textY - 0.5f, textColor);
             textY += lineHeight;
         }
+    }
+
+    private static PoseStack fontPose(PhazeGraphics context) {
+        PoseStack pose = new PoseStack();
+        pose.mulPose(GuiMatrix.mat4(context.pose()));
+        return pose;
     }
 
     public void setHoveredModule(Module module) {

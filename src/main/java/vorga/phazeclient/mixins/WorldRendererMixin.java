@@ -31,8 +31,8 @@ import vorga.phazeclient.api.system.render.Render3DUtil;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
 import vorga.phazeclient.api.system.shape.implement.Blur;
 import vorga.phazeclient.implement.features.modules.hud.NametagHud;
-import vorga.phazeclient.implement.features.modules.other.BlockOverlay;
-import vorga.phazeclient.implement.features.modules.other.HitRange;
+import vorga.phazeclient.implement.features.modules.world.BlockOverlay;
+import vorga.phazeclient.implement.features.modules.overlay.HitRange;
 import vorga.phazeclient.implement.hitrange.HitRangeCircleRenderer;
 import vorga.phazeclient.implement.hud.NametagWorldRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
@@ -78,18 +78,8 @@ public abstract class WorldRendererMixin {
                 && module.background.isValue()
                 && module.backgroundBlurRadius.getValue() > 0.0f
                 && !hidden;
-        Blur.INSTANCE.beginWorldSpaceFrame(capture);
-        NametagWorldRenderer.beginFrame();
-    }
+        Blur.INSTANCE.beginWorldSpaceFrame(capture ? module.backgroundBlurRadius.getValue() : 0.0f);
 
-    @Inject(method = "executeOutline", at = @At("HEAD"))
-    private void phaze$captureNametagBlurInput(FeatureRenderDispatcher.PreparedFrame featureFrame, CallbackInfo ci) {
-        NametagWorldRenderer.capture();
-    }
-
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lorg/joml/Matrix4fStack;popMatrix()Lorg/joml/Matrix4fStack;"))
-    private void phaze$drawNametagBackdrops(CallbackInfo ci, @Local FeatureRenderDispatcher.PreparedFrame featureFrame) {
-        NametagWorldRenderer.draw(featureFrame);
     }
 
     @Inject(method = "submitEntities", at = @At(value = "TAIL"))
@@ -142,7 +132,7 @@ public abstract class WorldRendererMixin {
                                          RenderType renderType, BlockOutlineRenderState state, int color, float width,
                                          boolean afterTerrain, Operation<Void> original) {
         BlockOverlay module = BlockOverlay.getInstance();
-        if (module == null || !module.isEnabled()) {
+        if (module == null || !module.isEnabled() || !WorldOverlayRenderer.isRecording()) {
             original.call(renderer, matrices, collector, renderType, state, color, width, afterTerrain);
             return;
         }
@@ -162,38 +152,9 @@ public abstract class WorldRendererMixin {
                                 LevelRenderState levelRenderState,
                                 CallbackInfo ci) {
         BlockOverlay module = BlockOverlay.getInstance();
-        if (module == null || !module.isEnabled()) return;
-        if (!"Filled".equalsIgnoreCase(module.style.getSelected())) return;
-
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.level == null) return;
-        if (!(mc.hitResult instanceof BlockHitResult bhr)
-                || bhr.getType() != HitResult.Type.BLOCK) {
-            return;
-        }
-        BlockPos pos = bhr.getBlockPos();
-        BlockState state = mc.level.getBlockState(pos);
-        if (state.isAir()) return;
-
-        VoxelShape shape = state.getShape(mc.level, pos,
-                net.minecraft.world.phys.shapes.CollisionContext.of(mc.gameRenderer.mainCamera().entity()));
-        if (shape.isEmpty()) return;
-
-        Vec3 cameraPos = levelRenderState.cameraRenderState.pos;
-        int fillColor = module.fillColor.getColor();
-        float fillAlphaScale = ((fillColor >>> 24) & 0xFF) / 255.0F;
-        int opaqueRgb = 0xFF000000 | (fillColor & 0x00FFFFFF);
-
-        shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) ->
-                Render3DUtil.vertexBoxFill(matrices,
-                        WorldOverlayRenderer.quads(true),
-                        new AABB(pos.getX() + minX - cameraPos.x,
-                                pos.getY() + minY - cameraPos.y,
-                                pos.getZ() + minZ - cameraPos.z,
-                                pos.getX() + maxX - cameraPos.x,
-                                pos.getY() + maxY - cameraPos.y,
-                                pos.getZ() + maxZ - cameraPos.z),
-                        opaqueRgb, fillAlphaScale)
-        );
+        BlockOutlineRenderState snapshot = levelRenderState.blockOutlineRenderState;
+        if (!WorldOverlayRenderer.isRecording() || module == null || !module.isEnabled() || snapshot == null) return;
+        module.writeFill(WorldOverlayRenderer.quads(true), snapshot.shape(), snapshot.pos(),
+                levelRenderState.cameraRenderState.pos, snapshot.isTranslucent(), snapshot.isTranslucent());
     }
 }

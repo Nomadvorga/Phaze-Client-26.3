@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorShaderHelper;
-import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
+import vorga.phazeclient.implement.features.modules.world.ChunkAnimator;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

@@ -96,22 +96,12 @@ public final class FullLog {
             closing = List.copyOf(DRAINING);
         }
         for (FullLogWriter current : closing) current.close();
-        synchronized (FullLog.class) {
-            DRAINING.removeIf(FullLogWriter::isClosed);
-        }
+        synchronized (FullLog.class) { DRAINING.removeIf(FullLogWriter::isClosed); }
     }
 
-    public static void event(String category, String detail) {
-        publish("TRACE", category, detail, false);
-    }
-
-    public static void event(String category, String key, String detail) {
-        buffer("TRACE", category, key, detail, false);
-    }
-
-    public static void critical(String category, String detail) {
-        publish("ERROR", category, detail, true);
-    }
+    public static void event(String category, String detail) { publish("TRACE", category, detail, false); }
+    public static void event(String category, String key, String detail) { buffer("TRACE", category, key, detail, false); }
+    public static void critical(String category, String detail) { publish("ERROR", category, detail, true); }
 
     public static void error(String context, Throwable error) {
         if (!isEnabled()) return;
@@ -155,18 +145,13 @@ public final class FullLog {
         }
     }
 
-    private static String recordKey(String level, String category, String key) {
-        return level + '\u0000' + category + '\u0000' + key;
-    }
-
+    private static String recordKey(String level, String category, String key) { return level + '\u0000' + category + '\u0000' + key; }
     private static String limit(String text, int length) {
         if (text == null) return "null";
         return text.length() <= length ? text : text.substring(0, length) + " [TRUNCATED]";
     }
 
-    static synchronized void flushNow() {
-        flushAt(System.nanoTime());
-    }
+    static synchronized void flushNow() { flushAt(System.nanoTime()); }
 
     static synchronized void flushAt(long now) {
         if (!isEnabled()) {
@@ -213,14 +198,8 @@ public final class FullLog {
         FullLogCounters.refreshGates();
     }
 
-    public static boolean shouldTrace(String owners) {
-        if (!isEnabled()) return false;
-        return traceOwners(owners);
-    }
-
-    static boolean featureEnabled(String owner) {
-        return Boolean.TRUE.equals(featureStates.get(owner));
-    }
+    public static boolean shouldTrace(String owners) { return isEnabled() && traceOwners(owners); }
+    static boolean featureEnabled(String owner) { return Boolean.TRUE.equals(featureStates.get(owner)); }
 
     static boolean traceOwners(String owners) {
         if (owners.isEmpty()) return true;
@@ -249,9 +228,7 @@ public final class FullLog {
     }
 
     public static void mixinExpected(String source, String method, String owners) {
-        if (shouldTrace(owners)) {
-            probe(registerProbe(source, method, owners), FullLogCounters.EXPECTED);
-        }
+        if (shouldTrace(owners)) probe(registerProbe(source, method, owners), FullLogCounters.EXPECTED);
     }
 
     static String enabledOwners(String owners) {
@@ -278,13 +255,8 @@ public final class FullLog {
         return FullLogCounters.register(source, method, owner, true);
     }
 
-    public static void probe(int id, int phase) {
-        FullLogCounters.record(id, phase);
-    }
-
-    public static void probeError(Throwable error, int id) {
-        FullLogCounters.error(error, id);
-    }
+    public static void probe(int id, int phase) { FullLogCounters.record(id, phase); }
+    public static void probeError(Throwable error, int id) { FullLogCounters.error(error, id); }
 
     public static void featureCall(String owner, String method, String source, String phase) {
         if (isEnabled() && Boolean.TRUE.equals(featureStates.get(owner))) {

@@ -1,5 +1,7 @@
 package vorga.phazeclient.mixins;
 
+import vorga.phazeclient.integration.render.WorldNametagText;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.ChatFormatting;
@@ -22,7 +24,7 @@ import vorga.phazeclient.base.util.MessengerService;
 import vorga.phazeclient.base.util.PhazeBadgeUtil;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.features.modules.hud.NametagHud;
-import vorga.phazeclient.implement.features.modules.other.TotemTracker;
+import vorga.phazeclient.implement.features.modules.overlay.TotemTracker;
 import vorga.phazeclient.implement.hud.NametagWorldRenderer;
 import vorga.phazeclient.implement.messenger.ChatWorld;
 
@@ -56,14 +58,14 @@ public abstract class EntityRendererMixin {
     @Inject(method = SUBMIT_NAME_DISPLAY, at = @At("HEAD"), cancellable = true)
     private void phaze$controlNametagVisibility(EntityRenderState state, PoseStack matrices, SubmitNodeCollector collector,
                                                 CameraRenderState camera, int offset, CallbackInfo ci) {
-        if (CosmeticsRenderer.isRenderingPreview()) return;
+        if (state instanceof vorga.phazeclient.implement.cosmetics.PreviewMarker marker && marker.phaze$previewSelection() != null) { ci.cancel(); return; }
         NametagHud module = NametagHud.getInstance();
         if (!module.isEnabled()) return;
 
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.options == null) return;
 
-        if ((module.hideInF1.isValue() && client.gui.hud.isHidden()) || state.distanceToCameraSq > 4096.0) {
+        if (module.shouldHide(false) || state.distanceToCameraSq > 4096.0) {
             ci.cancel();
             return;
         }
@@ -98,62 +100,19 @@ public abstract class EntityRendererMixin {
             ),
             index = 3
     )
-    private Component phaze$decorateNametag(Component text) {
-        if (text == null) return null;
-        return phaze$withBadge(phaze$withTotemSuffix(phaze$withTeammateColor(phaze$withOwnNameColor(text))));
-    }
-
-    private static Component phaze$withOwnNameColor(Component original) {
-        NametagHud module = NametagHud.getInstance();
-        if (!module.isEnabled()) return original;
-
-        Minecraft client = Minecraft.getInstance();
-        if (client == null || client.player == null) return original;
-
-        String selfName = client.player.getName().getString();
-        int textColor = 0xFFFFFF;
-        if (module.replaceOwnNameColor.isValue() && selfName.equals(original.getString())) {
-            textColor = 0x55FFFF;
+    private Component phaze$decorateNametag(Component original) {
+        // Player-specific self color and totem lines belong to PlayerEntityRendererMixin.
+        Component decorated = vorga.phazeclient.base.util.NametagTextDecorator.decorate(original,
+                (Object) this instanceof AvatarRenderer);
+        if (decorated == null) return null;
+        if ((Object) this instanceof AvatarRenderer && !MessengerService.getInstance().getTeammates().isEmpty()) {
+            String identity = PhazeBadgeUtil.extractNametagIdentity(decorated.getString());
+            if (ChatWorld.isTeammate(identity)) {
+                MutableComponent styled = decorated.copy();
+                styled.setStyle(styled.getStyle().withColor(ChatWorld.TEAMMATE_COLOR));
+                decorated = styled;
+            }
         }
-
-        MutableComponent styled = original.copy();
-        styled.setStyle(styled.getStyle().withColor(textColor));
-        return styled;
-    }
-
-    private Component phaze$withTeammateColor(Component original) {
-        if (!((Object) this instanceof AvatarRenderer)) return original;
-        if (MessengerService.getInstance().getTeammates().isEmpty()) return original;
-        String identity = PhazeBadgeUtil.extractNametagIdentity(original.getString());
-        if (!ChatWorld.isTeammate(identity)) return original;
-        MutableComponent styled = original.copy();
-        styled.setStyle(styled.getStyle().withColor(ChatWorld.TEAMMATE_COLOR));
-        return styled;
-    }
-
-    private static Component phaze$withTotemSuffix(Component original) {
-        TotemTracker tracker = TotemTracker.getInstance();
-        if (tracker == null || !tracker.isEnabled() || !tracker.nametagSuffix.isValue()) {
-            return original;
-        }
-        int count = tracker.getLossCountFromText(original.getString());
-        if (count <= 0) {
-            return original;
-        }
-        MutableComponent decorated = original.copy();
-        decorated.append(Component.literal(" | ").withStyle(ChatFormatting.GRAY));
-        decorated.append(Component.literal("-" + count).withStyle(ChatFormatting.RED));
-        return decorated;
-    }
-
-    private Component phaze$withBadge(Component original) {
-        if (!((Object) this instanceof AvatarRenderer)) {
-            return original;
-        }
-        String identity = PhazeBadgeUtil.extractNametagIdentity(original.getString());
-        if (identity == null || !PhazeBadgeUtil.isPhazeUser(identity)) {
-            return original;
-        }
-        return PhazeBadgeUtil.withWorldBadge(original, PhazeBadgeUtil.isCodeBadgeUser(identity));
+        return WorldNametagText.glyphs(decorated);
     }
 }

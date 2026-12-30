@@ -1,6 +1,6 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import vorga.phazeclient.api.system.localization.LocalizationManager;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.ButtonSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.base.util.Lang;
@@ -8,8 +8,6 @@ import vorga.phazeclient.implement.menu.components.implement.other.ButtonCompone
 import vorga.phazeclient.base.util.math.MathUtil;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
-
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public class SButtonComponent extends AbstractSettingComponent {
     private final ButtonComponent buttonComponent = new ButtonComponent();
@@ -33,14 +31,10 @@ public class SButtonComponent extends AbstractSettingComponent {
 
         renderSettingCard(context, 0.0f, hoverProgress);
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.pose());
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
 
-        String buttonText = setting.getButtonName();
-        if (buttonText == null || buttonText.isBlank()) {
-            buttonText = LocalizationManager.getInstance().get("module.setting.button_click");
-        } else {
-            buttonText = Lang.translate(buttonText);
-        }
+        String buttonText = setting.presentation().localizedCaption();
+        if (buttonText.isBlank()) buttonText = Lang.t("module.setting.button_click");
 
         ButtonComponent actionButton = (ButtonComponent) buttonComponent.setText(buttonText)
                 .setRunnable(setting.getRunnable());
@@ -50,12 +44,10 @@ public class SButtonComponent extends AbstractSettingComponent {
         label.render(context.pose(), labelFont, text, x + 10 + textOffset, centeredTextY(labelFont, text),
                 x + width - 17 - buttonWidth, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
-
         actionButton.position(x + width - 9 - buttonWidth, y + height / 2.0F - 7.0F);
         actionButton.globalAlpha = currentAlpha;
         actionButton.render(context, mouseX, mouseY, delta);
     }
-
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {

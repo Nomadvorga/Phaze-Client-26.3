@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper;
+import vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsHelper;
 
 @Mixin(PlayerHeadSpecialRenderer.class)
 public abstract class ThreeDSkinsHeadItemMixin {

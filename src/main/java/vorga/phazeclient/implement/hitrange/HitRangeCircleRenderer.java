@@ -1,16 +1,19 @@
 package vorga.phazeclient.implement.hitrange;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.client.player.LocalPlayer;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import vorga.phazeclient.implement.features.modules.other.HitRange;
+import vorga.phazeclient.implement.features.modules.overlay.HitRange;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
 
 public final class HitRangeCircleRenderer {
@@ -29,7 +32,29 @@ public final class HitRangeCircleRenderer {
     }
 
     public static void drawCircle(PoseStack matrices, AvatarRenderState state, float modelOffsetY) {
-        drawCircle(matrices, state.x, state.y, state.z, state.id, null, modelOffsetY);
+        boolean random = HitRange.getInstance().randomColors.isValue();
+        String name = random ? colorName(profileName(state.id), state.nameTag, state.id, true) : null;
+        drawCircle(matrices, state.x, state.y, state.z, state.id, name, modelOffsetY);
+    }
+
+    private static Component profileName(int id) {
+        var level = Minecraft.getInstance().level;
+        return level != null && level.getEntity(id) instanceof net.minecraft.world.entity.player.Player player
+                ? Component.literal(player.getGameProfile().name()) : null;
+    }
+
+    static String colorName(Component playerName, Component displayName, int id, boolean randomColors) {
+        if (!randomColors) return null;
+        return playerName != null ? playerName.getString()
+                : displayName != null ? displayName.getString() : Integer.toString(id);
+    }
+
+    public static void drawCircle(PoseStack matrices, vorga.phazeclient.api.system.render.OverlayVertexConsumers consumers,
+                                  AvatarRenderState state) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        float modelOffsetY = player != null && state.id == player.getId() ? 0.0F
+                : state.passengerOffset != null ? (float) state.passengerOffset.y : 0.0F;
+        drawCircle(matrices, state, modelOffsetY);
     }
 
     public static void drawCircle(PoseStack matrices, double x, double y, double z,
@@ -43,7 +68,7 @@ public final class HitRangeCircleRenderer {
 
         int color = config.color.getColor();
         if (config.randomColors.isValue()) {
-            color = (name != null ? name : profileName(id)).hashCode() | 0xFF000000;
+            color = name.hashCode() | 0xFF000000;
         } else if (
                 config.colorWhenInRange.isValue()
                         && id != player.getId()
@@ -57,26 +82,18 @@ public final class HitRangeCircleRenderer {
         HitRange.Mode mode = config.mode();
         switch (mode) {
             case LINE -> {
-                if ((color >>> 24) != 0) drawCircleLines(matrices, WorldOverlayRenderer.thinLines(true), dy, color);
+                if ((color >>> 24) != 0) drawCircleLines(matrices, buffer(PrimitiveTopology.DEBUG_LINES), dy, color);
             }
             case THICK -> {
-                if ((color >>> 24) != 0) drawCircleQuad(matrices, WorldOverlayRenderer.quads(true), dy, color);
+                if ((color >>> 24) != 0) drawCircleQuad(matrices, buffer(PrimitiveTopology.QUADS), dy, color);
             }
             case FILLED -> {
-                ResolvedCircleColors resolvedColors = resolveColors(config, mode, color);
-                if (((resolvedColors.fillArgb() >>> 24) & 0xFF) > 0) {
-                    drawCircleTriangles(matrices, WorldOverlayRenderer.triangles(true), dy, resolvedColors.fillArgb());
-                }
-                if (((resolvedColors.outlineArgb() >>> 24) & 0xFF) > 0) {
-                    drawCircleLines(matrices, WorldOverlayRenderer.thinLines(true), dy + FILLED_OUTLINE_Y_EPSILON, resolvedColors.outlineArgb());
-                }
+                int outline = outlineColor(color, config.outlineOpacity.getValue());
+                BufferBuilder fill = (color >>> 24) != 0 ? buffer(PrimitiveTopology.TRIANGLES) : null;
+                BufferBuilder lines = (outline >>> 24) != 0 ? buffer(PrimitiveTopology.DEBUG_LINES) : null;
+                drawFilledCircle(matrices, fill, lines, dy, color, outline);
             }
         }
-    }
-
-    private static String profileName(int id) {
-        ClientLevel level = Minecraft.getInstance().level;
-        return level != null && level.getEntity(id) instanceof Player player ? player.getGameProfile().name() : "";
     }
 
     public static boolean isInRange(double x, double y, double z, double px, double py, double pz, double radius) {
@@ -84,24 +101,26 @@ public final class HitRangeCircleRenderer {
         return dx * dx + dy * dy + dz * dz < radius * radius;
     }
 
-    private static ResolvedCircleColors resolveColors(HitRange config, HitRange.Mode mode, int color) {
-        if (mode != HitRange.Mode.FILLED) {
-            return new ResolvedCircleColors(color, color);
-        }
+    static int outlineColor(int color, float opacity) {
+        int outlineAlpha = Mth.clamp(Math.round(opacity * 255.0F), 0, 255);
+        return (outlineAlpha << 24) | (color & 0x00FFFFFF);
+    }
 
-        int rgb = color & 0x00FFFFFF;
-        int fillAlpha = (color >>> 24) & 0xFF;
-        int outlineAlpha = Mth.clamp(Math.round(config.outlineOpacity.getValue() * 255.0F), 0, 255);
-        return new ResolvedCircleColors((fillAlpha << 24) | rgb, (outlineAlpha << 24) | rgb);
+    private static BufferBuilder buffer(PrimitiveTopology mode) {
+        return WorldOverlayRenderer.buffer(mode, DefaultVertexFormat.POSITION_COLOR, 1, true);
     }
 
     private static void drawCircleLines(PoseStack matrices, BufferBuilder vertices, float dy, int argb) {
         Matrix4f positionMatrix = matrices.last().pose();
         if ((positionMatrix.properties() & Matrix4f.PROPERTY_TRANSLATION) != 0) {
             float x = positionMatrix.m30(), y = dy + positionMatrix.m31(), z = positionMatrix.m32();
-            for (int i = 0; i < segments; i++) {
-                translatedVertex(vertices, innerXZ, i * 2, x, y, z, argb);
-                translatedVertex(vertices, innerXZ, (i + 1) * 2, x, y, z, argb);
+            float[] points = innerXZ;
+            float ax = points[0] + x, az = points[1] + z;
+            for (int next = 2; next < points.length - 1; next += 2) {
+                float bx = points[next] + x, bz = points[next + 1] + z;
+                vertices.addVertex(ax, y, az).setColor(argb);
+                vertices.addVertex(bx, y, bz).setColor(argb);
+                ax = bx; az = bz;
             }
             return;
         }
@@ -138,14 +157,25 @@ public final class HitRangeCircleRenderer {
         }
     }
 
+    static void drawFilledCircle(PoseStack matrices, BufferBuilder fill, BufferBuilder lines,
+                                 float dy, int argb, int outline) {
+        // Keep each buffer's writes contiguous. Interleaving them was slower on the 100-disc CPU test.
+        if (fill != null) drawCircleTriangles(matrices, fill, dy, argb);
+        if (lines != null) drawCircleLines(matrices, lines, dy + FILLED_OUTLINE_Y_EPSILON, outline);
+    }
+
     private static void drawCircleTriangles(PoseStack matrices, BufferBuilder vertices, float dy, int argb) {
         Matrix4f positionMatrix = matrices.last().pose();
         if ((positionMatrix.properties() & Matrix4f.PROPERTY_TRANSLATION) != 0) {
             float x = positionMatrix.m30(), y = dy + positionMatrix.m31(), z = positionMatrix.m32();
-            for (int i = 0; i < segments; i++) {
+            float[] points = innerXZ;
+            float ax = points[0] + x, az = points[1] + z;
+            for (int next = 2; next < points.length - 1; next += 2) {
+                float bx = points[next] + x, bz = points[next + 1] + z;
                 vertices.addVertex(x, y, z).setColor(argb);
-                translatedVertex(vertices, innerXZ, i * 2, x, y, z, argb);
-                translatedVertex(vertices, innerXZ, (i + 1) * 2, x, y, z, argb);
+                vertices.addVertex(ax, y, az).setColor(argb);
+                vertices.addVertex(bx, y, bz).setColor(argb);
+                ax = bx; az = bz;
             }
             return;
         }
@@ -220,8 +250,5 @@ public final class HitRangeCircleRenderer {
         }
         System.arraycopy(innerXZ, 0, innerXZ, segments * 2, 2);
         System.arraycopy(outerXZ, 0, outerXZ, segments * 2, 2);
-    }
-
-    private record ResolvedCircleColors(int fillArgb, int outlineArgb) {
     }
 }

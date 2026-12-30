@@ -90,7 +90,6 @@ public final class PhazeGfx {
 
     public static void beginFrame() {
         PhazeUniforms.endFrame();
-        vorga.phazeclient.implement.cosmetics.CosmeticsGpuRenderer.endFrame();
         for (int i = 0, size = retired.size(); i < size; i++) retired.get(i).run();
         retired.clear();
         PhazeMeshData.beginFrame();
@@ -137,20 +136,25 @@ public final class PhazeGfx {
         return view;
     }
 
+    /** Release at a render-thread frame boundary, after captures and higher owners are closed. */
     public static void close() {
-        for (int i = 0, size = retired.size(); i < size; i++) retired.get(i).run();
+        RenderSystem.assertOnRenderThread();
+        if (recording != null || PhazeGui.extractingState() != null || PhazeOffscreen.capturing() != null || !ready.isEmpty())
+            throw new IllegalStateException("Cannot close native GUI resources during queued GUI extraction or capture");
+        List<Runnable> releases = new ArrayList<>(retired);
         retired.clear();
-        if (whiteView != null) {
-            whiteView.close();
-            whiteView = null;
-        }
-        if (whiteTexture != null) {
-            whiteTexture.close();
-            whiteTexture = null;
-        }
-        PhazeUniforms.close();
-        PhazeMesh.close();
-        PhazeMeshData.close();
-        PhazeBootstrapShaders.closeCache();
+        GpuTextureView oldView = whiteView;
+        GpuTexture oldTexture = whiteTexture;
+        whiteView = null;
+        whiteTexture = null;
+        Throwable failure = null;
+        for (Runnable release : releases) failure = PhazeRelease.attempt(failure, release);
+        if (oldView != null) failure = PhazeRelease.attempt(failure, oldView::close);
+        if (oldTexture != null) failure = PhazeRelease.attempt(failure, oldTexture::close);
+        failure = PhazeRelease.attempt(failure, PhazeUniforms::close);
+        failure = PhazeRelease.attempt(failure, PhazeMesh::close);
+        failure = PhazeRelease.attempt(failure, PhazeMeshData::close);
+        failure = PhazeRelease.attempt(failure, PhazeBootstrapShaders::closeCache);
+        PhazeRelease.finish(failure);
     }
 }

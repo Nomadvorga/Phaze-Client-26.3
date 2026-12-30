@@ -1,36 +1,32 @@
 package vorga.phazeclient.api.system.itemphysics;
 
-import org.joml.Vector3f;
-import vorga.phazeclient.implement.features.modules.other.ItemPhysics;
-
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.item.ItemEntity;
+import org.joml.Vector3f;
+import vorga.phazeclient.implement.features.modules.graphics.ItemPhysics;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public class ItemPhysicsManager {
     private static final ItemPhysicsManager INSTANCE = new ItemPhysicsManager();
     private static final float BASE_MULTIPLIER = 0.25f;
 
-    private final Int2ObjectOpenHashMap<ItemPhysicsData> itemDataMap = new Int2ObjectOpenHashMap<>();
+    private final Map<Integer, ItemPhysicsData> itemDataMap = new HashMap<>();
 
     public static ItemPhysicsManager getInstance() {
         return INSTANCE;
     }
 
     public void updateRotation(ItemEntity entity, boolean isBlock) {
-        ItemPhysics module = ItemPhysics.getInstance();
-        if (!module.isEnabled()) return;
+        if (!ItemPhysics.getInstance().isEnabled()) return;
 
         Minecraft mc = Minecraft.getInstance();
-        float rotateBy = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true) * BASE_MULTIPLIER * module.getRotationSpeed();
+        float rotateBy = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true) * BASE_MULTIPLIER * ItemPhysics.getInstance().getRotationSpeed();
         if (mc.isPaused()) rotateBy = 0;
 
         int id = entity.getId();
-        ItemPhysicsData data = itemDataMap.get(id);
-        if (data == null) {
-            data = new ItemPhysicsData();
-            itemDataMap.put(id, data);
-        }
+        ItemPhysicsData data = itemDataMap.computeIfAbsent(id, k -> new ItemPhysicsData());
 
         if (entity.onGround()) {
             data.onGround = true;
@@ -41,9 +37,11 @@ public class ItemPhysicsManager {
             } else {
                 target = Math.round(xRot / 180.0f) * 180.0f;
             }
+
             data.xRot = target;
         } else {
             data.onGround = false;
+
             data.xRot += rotateBy * 2.0f;
         }
 

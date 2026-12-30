@@ -15,8 +15,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.implement.features.modules.other.ThreeDSkins;
-import vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper;
+import vorga.phazeclient.implement.features.modules.appearance.ThreeDSkins;
+import vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsHelper;
 
 @Mixin(SkullBlockRenderer.class)
 public abstract class ThreeDSkinsHeadMixin {

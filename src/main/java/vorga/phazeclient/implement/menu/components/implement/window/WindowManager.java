@@ -1,6 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.window;
 
 import lombok.Getter;
+import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.other.ModuleDescriptionComponent;
@@ -16,6 +17,7 @@ import java.util.List;
 public class WindowManager extends AbstractComponent {
     public static final WindowManager INSTANCE = new WindowManager();
     private final List<AbstractWindow> windows = new ArrayList<>();
+    private AbstractWindow interactiveWindow;
 
     public void add(AbstractWindow window) {
         windows.add(window);
@@ -25,6 +27,23 @@ public class WindowManager extends AbstractComponent {
         window.startCloseAnimation();
     }
 
+    public GroupWindow findGroup(GroupSetting setting) {
+        for (AbstractWindow window : windows) {
+            if (window instanceof GroupWindow group && group.getSetting() == setting) return group;
+        }
+        return null;
+    }
+
+    public void closeChildGroups(GroupSetting parent) {
+        for (var child : parent.getSubSettings()) {
+            if (child instanceof GroupSetting group) {
+                closeChildGroups(group);
+                GroupWindow window = findGroup(group);
+                if (window != null) delete(window);
+            }
+        }
+    }
+
     public void closeAll() {
         for (AbstractWindow window : windows) {
             window.startCloseAnimation();
@@ -32,29 +51,55 @@ public class WindowManager extends AbstractComponent {
     }
 
     public void clear() {
+        setInteractiveWindow(null);
         windows.clear();
     }
 
-    public boolean isMouseOverAnyWindow(double mouseX, double mouseY) {
-        for (AbstractWindow window : windows) {
-            if (window.isHovered(mouseX, mouseY)) {
-                return true;
-            }
-        }
-        return false;
+    private void setInteractiveWindow(AbstractWindow window) {
+        if (interactiveWindow == window) return;
+        if (interactiveWindow != null) interactiveWindow.mouseReleased(INACTIVE_MOUSE, INACTIVE_MOUSE, 0);
+        interactiveWindow = window;
     }
 
+    public boolean hasVisibleWindows() {
+        return topVisibleWindow() != null;
+    }
+
+    private AbstractWindow topVisibleWindow() {
+        for (int i = windows.size() - 1; i >= 0; i--) {
+            AbstractWindow window = windows.get(i);
+            if (!window.isCloseAnimationFinished()) return window;
+        }
+        return null;
+    }
+
+    private AbstractWindow windowAt(double x, double y) {
+        for (int i = windows.size() - 1; i >= 0; i--) {
+            AbstractWindow window = windows.get(i);
+            if (!window.isCloseAnimationFinished() && window.isHovered(x, y)) return window;
+        }
+        return null;
+    }
+
+    public boolean isMouseOverAnyWindow(double mouseX, double mouseY) {
+        return windowAt(mouseX, mouseY) != null;
+    }
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         List<AbstractWindow> toRemove = new ArrayList<>();
+        AbstractWindow topWindow = topVisibleWindow();
+        AbstractWindow activeWindow = topWindow != null && !topWindow.isClosing() && mouseX != INACTIVE_MOUSE
+                ? topWindow : null;
+        setInteractiveWindow(activeWindow);
 
         if (!windows.isEmpty()) {
             vorga.phazeclient.api.system.shape.implement.Blur.INSTANCE.captureMenuOverlayFrame();
         }
 
         windows.forEach(window -> {
-            window.render(context, mouseX, mouseY, delta);
+            boolean interactive = window == activeWindow;
+            window.render(context, interactive ? mouseX : INACTIVE_MOUSE, interactive ? mouseY : INACTIVE_MOUSE, delta);
 
             if (window.isCloseAnimationFinished()) {
                 toRemove.add(window);
@@ -64,34 +109,23 @@ public class WindowManager extends AbstractComponent {
 
         renderWindowHoverDescriptions(context, mouseX, mouseY, delta);
     }
-    
+
     private void renderWindowHoverDescriptions(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         MenuScreen menuScreen = MenuScreen.INSTANCE;
         ModuleDescriptionComponent descriptionComponent = menuScreen.getModuleDescriptionComponent();
 
-        if (descriptionComponent != null) {
-            boolean mouseOverWindow = false;
-            for (int i = windows.size() - 1; i >= 0; i--) {
-                AbstractWindow window = windows.get(i);
-                if (window.isHovered(mouseX, mouseY)) {
-                    mouseOverWindow = true;
-                    handleWindowHoverDescriptions(window, descriptionComponent, mouseX, mouseY, context, delta);
-                    break;
-                }
-            }
-
-            if (!mouseOverWindow) {
-                descriptionComponent.hide();
-            }
+        if (descriptionComponent == null) return;
+        AbstractWindow window = topVisibleWindow();
+        if (window != null && !window.isClosing() && window.isHovered(mouseX, mouseY)) {
+            handleWindowHoverDescriptions(window, descriptionComponent, mouseX, mouseY, context, delta);
+        } else {
+            descriptionComponent.hide();
         }
     }
-    
-    private void handleWindowHoverDescriptions(AbstractWindow window, ModuleDescriptionComponent descriptionComponent, 
-                                            int mouseX, int mouseY, PhazeGraphics context, float delta) {
-        if (window instanceof GroupWindow) {
-            GroupWindow groupWindow =
-                (GroupWindow) window;
 
+    private void handleWindowHoverDescriptions(AbstractWindow window, ModuleDescriptionComponent descriptionComponent,
+                                            int mouseX, int mouseY, PhazeGraphics context, float delta) {
+        if (window instanceof GroupWindow groupWindow) {
             for (AbstractSettingComponent settingComponent : groupWindow.getComponents()) {
                 if (settingComponent.isHover(mouseX, mouseY)) {
                     descriptionComponent.setHoveredSetting(settingComponent.getSetting());
@@ -101,10 +135,7 @@ public class WindowManager extends AbstractComponent {
             }
         }
 
-        if (window instanceof ColorWindow) {
-            ColorWindow colorWindow =
-                (ColorWindow) window;
-
+        if (window instanceof ColorWindow colorWindow) {
             for (AbstractComponent component : colorWindow.getComponents()) {
                 if (component.isHover(mouseX, mouseY)) {
                     String componentDescription = getColorComponentDescription(component);
@@ -119,7 +150,7 @@ public class WindowManager extends AbstractComponent {
 
         descriptionComponent.hide();
     }
-    
+
     private String getColorComponentDescription(AbstractComponent component) {
         String className = component.getClass().getSimpleName();
         switch (className) {
@@ -140,79 +171,72 @@ public class WindowManager extends AbstractComponent {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        boolean clickedInsideWindow = false;
-
-        List<AbstractWindow> windowsCopy = new ArrayList<>(windows);
-
-        for (int i = windowsCopy.size() - 1; i >= 0; i--) {
-            AbstractWindow window = windowsCopy.get(i);
-            if (window.isHovered(mouseX, mouseY)) {
-                clickedInsideWindow = true;
-
-                windows.remove(window);
-                windows.add(window);
-
-                window.mouseClicked(mouseX, mouseY, button);
-                break;
-            }
-        }
-
-        if (!clickedInsideWindow) {
-            for (AbstractWindow window : windows) {
-                window.startCloseAnimation();
-
-            }
+        AbstractWindow window = windowAt(mouseX, mouseY);
+        if (window == null) {
+            closeAll();
             return false;
         }
-
+        if (!window.isClosing()) {
+            if (windows.getLast() != window) {
+                windows.remove(window);
+                windows.add(window);
+            }
+            window.mouseClicked(mouseX, mouseY, button);
+        }
         return true;
     }
 
-
     @Override
     public boolean isHover(double mouseX, double mouseY) {
-        windows.forEach(window -> window.isHovered(mouseX, mouseY));
-
-        for (AbstractWindow window : windows) {
-            if (window.isHover(mouseX, mouseY)) {
-                return true;
-            }
-        }
-        return super.isHover(mouseX, mouseY);
-    }
-
-
-    @Override
-    public boolean charTyped(char chr, int modifiers) {
-        windows.forEach(window -> window.charTyped(chr, modifiers));
-        return super.charTyped(chr, modifiers);
+        return isMouseOverAnyWindow(mouseX, mouseY);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
-        for (AbstractWindow window : windows) {
-            if (window.mouseScrolled(mouseX, mouseY, amount)) {
-                return true;
-            }
-        }
-        return super.mouseScrolled(mouseX, mouseY, amount);
+        AbstractWindow window = windowAt(mouseX, mouseY);
+        if (window == null) return false;
+        if (!window.isClosing()) window.mouseScrolled(mouseX, mouseY, amount);
+        return true;
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        windows.forEach(window -> window.keyPressed(keyCode, scanCode, modifiers));
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
-
-    @Override
-    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
-        windows.forEach(window -> window.keyReleased(keyCode, scanCode, modifiers));
-        return super.keyReleased(keyCode, scanCode, modifiers);
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+        AbstractWindow window = topVisibleWindow();
+        if (window == null || window.isClosing()) return false;
+        window.mouseDragged(mouseX, mouseY, button, dx, dy);
+        return true;
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        windows.forEach(window -> window.mouseReleased(mouseX, mouseY, button));
-        return super.mouseReleased(mouseX, mouseY, button);
+        AbstractWindow window = topVisibleWindow();
+        if (window == null || window.isClosing()) return false;
+        window.mouseReleased(mouseX, mouseY, button);
+        return true;
+    }
+
+    // During a fade the popup still shields lower windows from keyboard input.
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        AbstractWindow window = topVisibleWindow();
+        if (window == null) return false;
+        if (!window.isClosing()) window.keyPressed(keyCode, scanCode, modifiers);
+        return true;
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        AbstractWindow window = topVisibleWindow();
+        if (window == null) return false;
+        if (!window.isClosing()) window.keyReleased(keyCode, scanCode, modifiers);
+        return true;
+    }
+
+    @Override
+    public boolean charTyped(int chr, int modifiers) {
+        AbstractWindow window = topVisibleWindow();
+        if (window == null) return false;
+        if (!window.isClosing()) window.charTyped(chr, modifiers);
+        return true;
     }
 }

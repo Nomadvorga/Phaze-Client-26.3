@@ -1,7 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.module;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
@@ -9,9 +9,7 @@ import net.minecraft.resources.Identifier;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
-import vorga.phazeclient.api.feature.module.setting.Setting;
-import vorga.phazeclient.api.feature.module.setting.SettingComponentAdder;
-import vorga.phazeclient.api.feature.module.setting.implement.*;
+import vorga.phazeclient.implement.menu.components.implement.settings.SettingComponents;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -22,52 +20,50 @@ import vorga.phazeclient.api.system.snapshot.CardSnapshotCache;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.base.util.other.StringUtil;
 import vorga.phazeclient.implement.menu.MenuScreen;
+import vorga.phazeclient.implement.menu.MenuLayout;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
 
 @Getter
 public class ModuleComponent extends AbstractComponent {
-    private static final Gson GSON_COMPACT = new Gson();
-    private static final long COPY_PASTE_COOLDOWN_MS = 150;
     private static final float TITLE_TEXT_SIZE = 8.4F;
     private static final float ROW_TEXT_SIZE = 6.45F;
     private static final float BIND_TEXT_SIZE = 5.8F;
     private static final float CARD_INSET = 1.3F;
     private static final float ROW_INSET = CARD_INSET - 1.0F;
-    private static final float STANDALONE_OPTIONS_RADIUS = 5.2F;
     private static final float STATE_ROW_RADIUS = 7.0F;
-    private static final float OPTIONS_ROW_HEIGHT = 18.0F;
-    private static final float ENABLED_ROW_HEIGHT = 18.0F;
-    private static final float BASE_HEIGHT_ENABLED = 86.0F;
-    private static final float BASE_HEIGHT_SIMPLE = 62.0F;
-    private static final float BASE_HEIGHT_OPTIONS_ONLY = BASE_HEIGHT_ENABLED - ENABLED_ROW_HEIGHT;
     private static final Identifier OPTIONS_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/options_settings.png");
     private static final float OPTIONS_ICON_INK_SIZE = 7.6F;
     private static final float ICON_CENTER_Y = 22.5F;
     private static final float ICON_INK_SIZE = 14.5F;
     private static final float ICON_INK_MAX = 17.0F;
     private static final float ICON_FALLBACK_SIZE = 16.0F;
+    // Keep the 52-pixel scoreboard lettering on the pixel grid at the default 2x menu scale.
+    private static final Identifier SCOREBOARD_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/modules/scoreboard_hud.png");
+    private static final float SCOREBOARD_INK_SIZE = 26.0F;
     private String iconSource;
     private String iconTexture;
     private Identifier iconId;
     private float iconQuadHeight;
+    private static final float STANDALONE_OPTIONS_RADIUS = 5.2F;
+    private static final float OPTIONS_ROW_HEIGHT = 18.0F;
+    private static final float ENABLED_ROW_HEIGHT = 18.0F;
+    private static final float BASE_HEIGHT_ENABLED = 86.0F;
+    private static final float BASE_HEIGHT_SIMPLE = 62.0F;
+    private static final float BASE_HEIGHT_OPTIONS_ONLY = BASE_HEIGHT_ENABLED - ENABLED_ROW_HEIGHT;
 
     private final List<AbstractSettingComponent> components = new ArrayList<>();
     private final Module module;
 
     private boolean binding;
     private boolean isHovered = false;
-
-    private long lastCopyTime = 0;
-    private long lastPasteTime = 0;
 
     private final Animation hoverAnimation = new DecelerateAnimation().setMs(200).setValue(1);
     private final Animation optionsHoverAnimation = new DecelerateAnimation().setMs(180).setValue(1);
@@ -80,7 +76,7 @@ public class ModuleComponent extends AbstractComponent {
 
     public ModuleComponent(Module module) {
         this.module = module;
-        new SettingComponentAdder().addSettingComponent(module.settings(), components);
+        SettingComponents.addAll(module.settings(), components);
         this.visualX = this.prevX = 0;
         this.visualY = this.prevY = 0;
         this.lastModuleState = module.isState();
@@ -92,11 +88,13 @@ public class ModuleComponent extends AbstractComponent {
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
+
         visualX = x;
         visualY = y;
         height = getComponentHeight();
 
         boolean inSearchMode = isInSearchMode();
+
         preUpdateAnimations(mouseX, mouseY, inSearchMode);
 
         if (canUseCache()) {
@@ -120,15 +118,18 @@ public class ModuleComponent extends AbstractComponent {
             lastModuleState = currentModuleState;
         }
 
+        float baseHeight = getBaseHeightFloat();
         boolean showStateRow = module.isShowEnable();
+        float optionsY = y + baseHeight - (showStateRow ? (OPTIONS_ROW_HEIGHT + ENABLED_ROW_HEIGHT) : OPTIONS_ROW_HEIGHT);
 
         if (hasSettings()) {
-            boolean rowHovered = isOptionsRowHovered(mouseX, mouseY);
+            boolean rowHovered = isHovered && isOptionsRowHovered(mouseX, mouseY);
             optionsHoverAnimation.setDirection(rowHovered ? Direction.FORWARDS : Direction.BACKWARDS);
         }
 
         if (showStateRow) {
-            boolean stateRowHovered = isStateRowHovered(mouseX, mouseY);
+            float enabledY = optionsY + OPTIONS_ROW_HEIGHT;
+            boolean stateRowHovered = isHovered && isStateRowHovered(mouseX, mouseY);
             stateRowHoverAnimation.setDirection(stateRowHovered ? Direction.FORWARDS : Direction.BACKWARDS);
             if (stateRowHovered && module.isServerLocked()) {
                 vorga.phazeclient.api.system.cursor.CursorManager.requestNotAllowed();
@@ -160,6 +161,7 @@ public class ModuleComponent extends AbstractComponent {
             renderImmediate(context, mouseX, mouseY, delta, inSearchMode);
             return;
         }
+
         int scale = Math.max(1, (int) Math.ceil(mc.getWindow().getGuiScale()));
         int fbW = Math.max(1, Math.round(width * scale));
         int fbH = Math.max(1, Math.round(height * scale));
@@ -171,9 +173,13 @@ public class ModuleComponent extends AbstractComponent {
             CardSnapshotCache.beginCapture(snapshot, width, height);
             try {
                 context.pose().pushPose();
-                context.pose().translate(-x, -y, 0.0F);
-                renderImmediate(context, mouseX, mouseY, delta, inSearchMode);
-                context.pose().popPose();
+
+                try {
+                    context.pose().translate(-x, -y, 0.0F);
+                    renderImmediate(context, mouseX, mouseY, delta, inSearchMode);
+                } finally {
+                    context.pose().popPose();
+                }
                 snapshot.hash = hash;
             } finally {
                 CardSnapshotCache.endCapture();
@@ -222,10 +228,11 @@ public class ModuleComponent extends AbstractComponent {
         float baseHeight = getBaseHeightFloat();
         boolean showOptionsRow = hasSettings();
         boolean showStateRow = module.isShowEnable();
-        float optionsY = getOptionsRowY();
+        float optionsY = y + baseHeight - (showStateRow ? (OPTIONS_ROW_HEIGHT + ENABLED_ROW_HEIGHT) : OPTIONS_ROW_HEIGHT);
 
         context.pose().pushPose();
-        context.pose().translate(offsetX, offsetY, 0);
+
+        context.pose().translate(offsetX, offsetY, 0.0F);
 
         int outlineColor = MenuStyle.mix(MenuStyle.BORDER, MenuStyle.CHIP_ACTIVE, outlineColorAnimation.getOutputFloat() * 0.75f);
         outlineColor = MenuStyle.withAlpha(outlineColor, applyGlobalAlpha(0.96F));
@@ -236,11 +243,15 @@ public class ModuleComponent extends AbstractComponent {
         float iconCenterX = x + width / 2.0F;
         float iconCenterY = y + ICON_CENTER_Y;
         String icon = module.getIcon();
-        if (iconTexture == null || !java.util.Objects.equals(icon, iconSource)) {
+        if (iconTexture == null || !Objects.equals(icon, iconSource)) {
             iconSource = icon;
             iconTexture = icon != null ? "phaze:textures/modules/" + icon : "phaze:textures/modules/hand.png";
             iconId = Identifier.parse(iconTexture);
             iconQuadHeight = cardIconQuadHeight(iconId);
+        }
+        if (SCOREBOARD_ICON.equals(iconId)) {
+            iconCenterX = Math.round(iconCenterX * 2.0F) / 2.0F;
+            iconCenterY = y + 18.0F;
         }
         int iconColor = applyGlobalAlpha(MenuStyle.TEXT_PRIMARY);
         if (!UiMsdfIconAtlas.renderIconInkScaled(context, iconId, iconCenterX, iconCenterY, iconQuadHeight, iconColor)) {
@@ -259,7 +270,7 @@ public class ModuleComponent extends AbstractComponent {
                 moduleName,
                 TITLE_TEXT_SIZE,
                 applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                context.pose().last().pose(),
+                GuiMatrix.mat4(context.pose()),
                 MenuStyle.centerMsdfTextX(MsdfFonts.medium(), moduleName, TITLE_TEXT_SIZE, x, width),
                 MenuStyle.centerMsdfTextY(TITLE_TEXT_SIZE, titleAreaY, titleAreaHeight),
                 0.0F
@@ -270,8 +281,8 @@ public class ModuleComponent extends AbstractComponent {
         }
 
         if (showStateRow) {
-            float enabledY = getStateRowY();
-            boolean stateRowHovered = isStateRowHovered(mouseX, mouseY);
+            float enabledY = optionsY + OPTIONS_ROW_HEIGHT;
+            boolean stateRowHovered = isHover(mouseX, mouseY) && isStateRowHovered(mouseX, mouseY);
             stateRowHoverAnimation.setDirection(stateRowHovered ? Direction.FORWARDS : Direction.BACKWARDS);
             renderStateRow(context, enabledY, stateRowHoverAnimation.getOutputFloat());
         }
@@ -281,8 +292,7 @@ public class ModuleComponent extends AbstractComponent {
         }
 
         rectangle.render(ShapeProperties.create(context.pose(), x, y, width, height)
-                .round(8).softness(1).thickness(3.6F).outlineColor(outlineColor)
-                .color(0x00000000).build());
+                .round(8).softness(1).thickness(3.6F).outlineColor(outlineColor).color(0x00000000).build());
 
         context.pose().popPose();
     }
@@ -296,7 +306,7 @@ public class ModuleComponent extends AbstractComponent {
         float rowX = getRowX(standaloneRow);
         float rowWidth = getRowWidth(standaloneRow);
         float dividerX = rowX + rowWidth - iconSectionWidth;
-        boolean rowHovered = isOptionsRowHovered(mouseX, mouseY);
+        boolean rowHovered = isHover(mouseX, mouseY) && isOptionsRowHovered(mouseX, mouseY);
         optionsHoverAnimation.setDirection(rowHovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float rowHoverProgress = optionsHoverAnimation.getOutputFloat();
         int rowColor = MenuStyle.mix(baseRowColor, MenuStyle.TEXT_PRIMARY, rowHoverProgress * 0.055F);
@@ -317,7 +327,7 @@ public class ModuleComponent extends AbstractComponent {
                 optionsLabel,
                 ROW_TEXT_SIZE,
                 applyGlobalAlpha(hasSettings ? MenuStyle.mix(MenuStyle.TEXT_PRIMARY, 0xFFFFFFFF, rowHoverProgress * 0.10F) : MenuStyle.mix(MenuStyle.TEXT_MUTED, 0xFFFFFFFF, rowHoverProgress * 0.08F)),
-                context.pose().last().pose(),
+                GuiMatrix.mat4(context.pose()),
                 rowX + 11.0F,
                 MenuStyle.centerMsdfTextY(ROW_TEXT_SIZE, optionsY, OPTIONS_ROW_HEIGHT),
                 0.0F
@@ -332,7 +342,8 @@ public class ModuleComponent extends AbstractComponent {
                 image.setTexture("textures/settings.png")
                         .render(ShapeProperties.create(context.pose(), iconCenterX - OPTIONS_ICON_INK_SIZE / 2.0F,
                                         iconCenterY - OPTIONS_ICON_INK_SIZE / 2.0F, OPTIONS_ICON_INK_SIZE, OPTIONS_ICON_INK_SIZE)
-                                .color(iconColor).build());
+                                .color(iconColor)
+                                .build());
             }
         }
     }
@@ -360,7 +371,7 @@ public class ModuleComponent extends AbstractComponent {
                 stateText,
                 ROW_TEXT_SIZE,
                 applyGlobalAlpha(MenuStyle.TEXT_PRIMARY),
-                context.pose().last().pose(),
+                GuiMatrix.mat4(context.pose()),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), stateText, ROW_TEXT_SIZE, x, width),
                 MenuStyle.centerMsdfTextY(ROW_TEXT_SIZE, enabledY, ENABLED_ROW_HEIGHT),
                 0.0F
@@ -369,8 +380,11 @@ public class ModuleComponent extends AbstractComponent {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        float baseHeight = getBaseHeightFloat();
         boolean showOptionsRow = hasSettings();
         boolean showStateRow = module.isShowEnable();
+        float optionsY = y + baseHeight - (showStateRow ? (OPTIONS_ROW_HEIGHT + ENABLED_ROW_HEIGHT) : OPTIONS_ROW_HEIGHT);
+        float enabledY = optionsY + OPTIONS_ROW_HEIGHT;
         boolean optionsHovered = isOptionsRowHovered(mouseX, mouseY);
         boolean settingsClick = button == 0 || button == 1;
 
@@ -421,6 +435,11 @@ public class ModuleComponent extends AbstractComponent {
             return false;
         }
 
+        if (!MenuLayout.containsModuleGridPoint(menuLeft, menuTop, menuScreen.width, menuScreen.height,
+                mouseX, mouseY) || menuScreen.isCategoryTabAt(mouseX, mouseY)) {
+            return false;
+        }
+
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
         if (!hovered) {
             return false;
@@ -439,17 +458,15 @@ public class ModuleComponent extends AbstractComponent {
         UiMsdfIconAtlas.IconInk ink = UiMsdfIconAtlas.ink(icon);
         float inkWidth = Math.max(0.0001F, UiMsdfIconAtlas.resolveAspectRatio(icon) * ink.width());
         float inkHeight = Math.max(0.0001F, ink.height());
+        if (SCOREBOARD_ICON.equals(icon)) {
+            return SCOREBOARD_INK_SIZE / Math.max(inkWidth, inkHeight);
+        }
         float byArea = ICON_INK_SIZE / (float) Math.sqrt(inkWidth * inkHeight);
         return Math.min(byArea, ICON_INK_MAX / Math.max(inkWidth, inkHeight));
     }
 
-    private float getRowX(boolean standaloneRow) {
-        return x + (standaloneRow ? 0.0F : ROW_INSET);
-    }
-
-    private float getRowWidth(boolean standaloneRow) {
-        return width - (standaloneRow ? 0.0F : ROW_INSET * 2.0F);
-    }
+    private float getRowX(boolean standalone) { return x + (standalone ? 0.0F : ROW_INSET); }
+    private float getRowWidth(boolean standalone) { return width - (standalone ? 0.0F : ROW_INSET * 2.0F); }
 
     private float getOptionsRowY() {
         return y + getOptionsRowOffsetY();
@@ -465,27 +482,22 @@ public class ModuleComponent extends AbstractComponent {
     }
 
     private boolean isOptionsRowHovered(double mouseX, double mouseY) {
-        boolean standaloneRow = !module.isShowEnable();
-        return hasSettings() && isRowHovered(mouseX, mouseY, standaloneRow, getOptionsRowY(), OPTIONS_ROW_HEIGHT,
-                standaloneRow ? STANDALONE_OPTIONS_RADIUS : 0.0F);
+        boolean standalone = !module.isShowEnable();
+        return hasSettings() && isRowHovered(mouseX, mouseY, standalone, getOptionsRowY(), OPTIONS_ROW_HEIGHT,
+                standalone ? STANDALONE_OPTIONS_RADIUS : 0.0F);
     }
 
     private boolean isStateRowHovered(double mouseX, double mouseY) {
         return module.isShowEnable() && isRowHovered(mouseX, mouseY, false, getStateRowY(), ENABLED_ROW_HEIGHT, STATE_ROW_RADIUS);
     }
 
-    private boolean isRowHovered(double mouseX, double mouseY, boolean standaloneRow, float rowY, float rowHeight, float bottomRadius) {
-        float rowX = getRowX(standaloneRow);
-        float rowWidth = getRowWidth(standaloneRow);
-        float bottom = rowY + rowHeight;
-        if (!MathUtil.isHovered(mouseX, mouseY, rowX, rowY, rowWidth, rowHeight) || mouseY >= bottom) {
-            return false;
-        }
-        if (bottomRadius > 0.0F && mouseY > bottom - bottomRadius) {
-            double cornerX = Math.max(rowX + bottomRadius, Math.min(mouseX, rowX + rowWidth - bottomRadius));
-            double dx = mouseX - cornerX;
-            double dy = mouseY - (bottom - bottomRadius);
-            return dx * dx + dy * dy <= bottomRadius * bottomRadius;
+    private boolean isRowHovered(double mouseX, double mouseY, boolean standalone, float rowY, float rowHeight, float radius) {
+        float rowX = getRowX(standalone), rowWidth = getRowWidth(standalone), bottom = rowY + rowHeight;
+        if (!MathUtil.isHovered(mouseX, mouseY, rowX, rowY, rowWidth, rowHeight) || mouseY >= bottom) return false;
+        if (radius > 0.0F && mouseY > bottom - radius) {
+            double dx = mouseX - Math.max(rowX + radius, Math.min(mouseX, rowX + rowWidth - radius));
+            double dy = mouseY - (bottom - radius);
+            return dx * dx + dy * dy <= radius * radius;
         }
         return true;
     }
@@ -524,7 +536,7 @@ public class ModuleComponent extends AbstractComponent {
                 name,
                 BIND_TEXT_SIZE,
                 applyGlobalAlpha(MenuStyle.TEXT_MUTED),
-                context.pose().last().pose(),
+                GuiMatrix.mat4(context.pose()),
                 bindX + 4.0F,
                 MenuStyle.centerMsdfTextY(BIND_TEXT_SIZE, bindY, 10.0F),
                 0.0F
@@ -540,255 +552,7 @@ public class ModuleComponent extends AbstractComponent {
             return true;
         }
 
-        if (keyCode == KeyCodes.KEY_C && (modifiers & KeyCodes.MOD_CONTROL) != 0) {
-            if (isHovered) {
-                copyModuleConfig();
-                return true;
-            }
-        }
-
-        if (keyCode == KeyCodes.KEY_V && (modifiers & KeyCodes.MOD_CONTROL) != 0) {
-            pasteModuleConfig();
-        }
-
         return super.keyPressed(keyCode, scanCode, modifiers);
-    }
-
-    private void copyModuleConfig() {
-        long currentTime = System.currentTimeMillis();
-        if (currentTime - lastCopyTime < COPY_PASTE_COOLDOWN_MS) {
-            return;
-        }
-        lastCopyTime = currentTime;
-
-        try {
-            JsonObject rootObject = new JsonObject();
-            JsonObject moduleData = new JsonObject();
-
-            rootObject.addProperty("moduleId", module.getIdentifier());
-            rootObject.addProperty("moduleName", module.getName());
-
-            moduleData.addProperty("enabled", module.isState());
-            moduleData.addProperty("bind", module.getKey());
-
-            for (Setting setting : module.settings()) {
-                saveSetting(setting, moduleData);
-            }
-
-            rootObject.add("config", moduleData);
-
-            String jsonString = GSON_COMPACT.toJson(rootObject);
-
-            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-            if (client == null || client.getWindow() == null) {
-                return;
-            }
-
-            Minecraft.getInstance().keyboardHandler.setClipboard(jsonString);
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void pasteModuleConfig() {
-        long currentTime = System.currentTimeMillis();
-        if (currentTime - lastPasteTime < COPY_PASTE_COOLDOWN_MS) {
-            return;
-        }
-        lastPasteTime = currentTime;
-
-        try {
-            net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-            if (client == null || client.getWindow() == null) {
-                return;
-            }
-
-            String jsonString = Minecraft.getInstance().keyboardHandler.getClipboard();
-
-            if (jsonString == null || jsonString.trim().isEmpty()) {
-                return;
-            }
-
-            JsonObject rootObject = GSON_COMPACT.fromJson(jsonString.trim(), JsonObject.class);
-            if (!rootObject.has("moduleId") || !rootObject.has("config")) {
-                return;
-            }
-
-            String clipboardModuleId = rootObject.get("moduleId").getAsString();
-            if (!clipboardModuleId.equals(module.getIdentifier())) {
-                return;
-            }
-
-            JsonObject moduleData = rootObject.getAsJsonObject("config");
-
-            if (moduleData.has("enabled")) {
-                module.setStateSilent(moduleData.get("enabled").getAsBoolean());
-            }
-
-            if (moduleData.has("bind")) {
-                module.setKey(moduleData.get("bind").getAsInt());
-            }
-
-            for (Setting setting : module.settings()) {
-                try {
-                    loadSetting(setting, moduleData);
-                } catch (Exception ignored) {
-                }
-            }
-
-            if (module.isEnabled()) {
-                module.setStateSilent(true);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void saveSetting(Setting setting, JsonObject moduleData) {
-        if (!setting.isSaveToConfig()) {
-            return;
-        }
-
-        String key = setting.getNameKey();
-
-        switch (setting) {
-            case BooleanSetting booleanSetting -> moduleData.addProperty(key, booleanSetting.isValue());
-            case ValueSetting valueSetting -> moduleData.addProperty(key, valueSetting.getValue());
-            case TextSetting textSetting -> {
-                String value = textSetting.getText();
-                value = value.replace(" ", "%%").replace("/", "++");
-                moduleData.addProperty(key, value);
-            }
-            case BindSetting bindSetting -> moduleData.addProperty(key, bindSetting.getKey());
-            case ColorSetting colorSetting -> moduleData.addProperty(key, colorSetting.getColor());
-            case SelectSetting selectSetting -> moduleData.addProperty(key, selectSetting.getSelected());
-            case MultiSelectSetting multiSelectSetting -> moduleData.addProperty(key, String.join(",", multiSelectSetting.getSelected()));
-            case ItemPickerSetting itemPickerSetting -> {
-                if (itemPickerSetting.isCustomPicker() && !itemPickerSetting.isActive()) {
-                    moduleData.addProperty(key, false);
-                    return;
-                }
-                JsonObject itemObject = new JsonObject();
-                itemObject.addProperty("active", itemPickerSetting.isActive());
-                itemObject.addProperty("enabled", itemPickerSetting.isEnabled());
-                itemObject.addProperty("highlightColor", itemPickerSetting.getHighlightColor());
-                itemObject.addProperty("itemId", itemPickerSetting.getItemId());
-                itemObject.addProperty("displayName", itemPickerSetting.getDisplayName());
-                itemObject.addProperty("matchName", itemPickerSetting.getMatchName());
-                moduleData.add(key, itemObject);
-            }
-            case MultiColorSetting multiColor -> {
-                JsonObject colorObject = new JsonObject();
-                colorObject.addProperty("selectedColorIndex", multiColor.getSelectedColorIndex());
-
-                com.google.gson.JsonArray colorsArray = new com.google.gson.JsonArray();
-                for (ColorSetting color : multiColor.getAllColors()) {
-                    colorsArray.add(color.getColor());
-                }
-                colorObject.add("colors", colorsArray);
-                moduleData.add(key, colorObject);
-            }
-            case GroupSetting group -> {
-                JsonObject groupObject = new JsonObject();
-                groupObject.addProperty("state", group.isValue());
-
-                for (Setting subSetting : group.getSubSettings()) {
-                    saveSetting(subSetting, groupObject);
-                }
-
-                moduleData.add(key, groupObject);
-            }
-            default -> {
-            }
-        }
-    }
-
-    private void loadSetting(Setting setting, JsonObject moduleData) {
-        if (!setting.isSaveToConfig()) {
-            return;
-        }
-
-        String key = setting.getNameKey();
-        if (!moduleData.has(key)) {
-            return;
-        }
-
-        com.google.gson.JsonElement element = moduleData.get(key);
-
-        switch (setting) {
-            case BooleanSetting booleanSetting -> booleanSetting.setValue(element.getAsBoolean());
-            case ValueSetting valueSetting -> valueSetting.setValue(element.getAsFloat());
-            case TextSetting textSetting -> {
-                String value = element.getAsString();
-                value = value.replace("%%", " ").replace("++", "/");
-                textSetting.setSerializedText(value);
-            }
-            case BindSetting bindSetting -> bindSetting.setKey(element.getAsInt());
-            case ColorSetting colorSetting -> colorSetting.setColor(element.getAsInt());
-            case SelectSetting selectSetting -> selectSetting.setSelected(element.getAsString());
-            case MultiSelectSetting multiSelectSetting -> {
-                String value = element.getAsString();
-                List<String> selected = new ArrayList<>(Arrays.asList(value.split(",")));
-                selected.removeIf(s -> !multiSelectSetting.getList().contains(s));
-                multiSelectSetting.setSelected(selected);
-            }
-            case ItemPickerSetting itemPickerSetting -> {
-                if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isBoolean()) {
-                    itemPickerSetting.setEnabled(element.getAsBoolean());
-                    return;
-                }
-                if (!element.isJsonObject()) {
-                    return;
-                }
-                JsonObject itemObject = element.getAsJsonObject();
-                String itemId = itemObject.has("itemId") ? itemObject.get("itemId").getAsString() : "";
-                String displayName = itemObject.has("displayName") ? itemObject.get("displayName").getAsString() : "";
-                String matchName = itemObject.has("matchName") ? itemObject.get("matchName").getAsString() : "";
-                boolean enabled = itemObject.has("enabled")
-                        ? itemObject.get("enabled").getAsBoolean()
-                        : itemPickerSetting.isEnabled();
-                int highlightColor = itemObject.has("highlightColor")
-                        ? itemObject.get("highlightColor").getAsInt()
-                        : itemPickerSetting.getHighlightColor();
-                boolean active = itemObject.has("active")
-                        ? itemObject.get("active").getAsBoolean()
-                        : !itemId.isBlank();
-                itemPickerSetting.setSerializedState(active, itemId, displayName, matchName, enabled, highlightColor);
-            }
-            case MultiColorSetting multiColor -> {
-                if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
-                    int oldColor = element.getAsInt();
-                    if (multiColor.getColor1() != null) {
-                        multiColor.getColor1().setColor(oldColor);
-                    }
-                    return;
-                }
-
-                JsonObject colorObject = element.getAsJsonObject();
-                if (colorObject.has("selectedColorIndex")) {
-                    multiColor.setSelectedColorIndex(colorObject.get("selectedColorIndex").getAsInt());
-                }
-
-                if (colorObject.has("colors")) {
-                    com.google.gson.JsonArray colorsArray = colorObject.getAsJsonArray("colors");
-                    List<ColorSetting> colorSettings = multiColor.getAllColors();
-
-                    for (int i = 0; i < Math.min(colorsArray.size(), colorSettings.size()); i++) {
-                        colorSettings.get(i).setColor(colorsArray.get(i).getAsInt());
-                    }
-                }
-            }
-            case GroupSetting group -> {
-                JsonObject groupObject = element.getAsJsonObject();
-                if (groupObject.has("state")) {
-                    group.setValue(groupObject.get("state").getAsBoolean());
-                }
-
-                for (Setting subSetting : group.getSubSettings()) {
-                    loadSetting(subSetting, groupObject);
-                }
-            }
-            default -> {
-            }
-        }
     }
 
     @Override

@@ -44,6 +44,7 @@ public final class PhazePipelines {
             .addAttribute("Params", GpuFormat.RG32_FLOAT)
             .addAttribute("OutlineColor", GpuFormat.RGBA8_UNORM)
             .addAttribute("Clip", GpuFormat.RGBA16_SINT)
+            .addAttribute("Effects", GpuFormat.RGBA32_FLOAT)
             .build();
 
     public static final int GUI_BATCH_TEXTURES = 8;
@@ -80,10 +81,17 @@ public final class PhazePipelines {
             BlendFactor.ONE_MINUS_DST_COLOR, BlendFactor.ONE_MINUS_SRC_COLOR, BlendFactor.ONE, BlendFactor.ZERO);
 
     public static final Pair ROUND = quad("round", GUI_BLEND);
+    public static final Pair SOLID_PANEL = undepthed(RenderPipeline.builder(
+                    quadSnippet("solid_panel", "solid_panel", new ColorTargetState(GUI_BLEND), 0, false))
+            .withLocation(phaze("pipeline/solid_panel")).build());
     public static final Pair ROUND_INVERTED = quad("round_inverted", BLEND_INVERT);
     public static final Pair ARC = quad("arc", GUI_BLEND);
     public static final Pair ARC_INVERTED = quad("arc_inverted", BLEND_INVERT);
     public static final Pair TEXTURED = texturedQuad("textured", new ColorTargetState(GUI_BLEND));
+    /** Native vertex mesh path, used for a complete rounded photo in one draw. */
+    public static final Pair TEXTURED_MESH = new Pair(
+            worldTextured("textured_mesh", GUI_BLEND, DEPTH_LEQUAL),
+            worldTextured("textured_mesh_no_depth", GUI_BLEND, null));
     public static final Pair SNAPSHOT_SATURATION = quad("snapshot_saturation", "quad_tex", "snapshot_saturation",
             new ColorTargetState(GUI_BLEND), 1);
     public static final Pair TEXTURED_OPAQUE = texturedQuad("textured_opaque", ColorTargetState.DEFAULT);

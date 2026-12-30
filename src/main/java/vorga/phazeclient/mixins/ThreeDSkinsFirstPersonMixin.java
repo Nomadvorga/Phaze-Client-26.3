@@ -9,7 +9,7 @@ import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
-import vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper;
+import vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsHelper;
 
 @Mixin(AvatarRenderer.class)
 public abstract class ThreeDSkinsFirstPersonMixin {

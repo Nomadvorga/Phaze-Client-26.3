@@ -18,14 +18,17 @@ public final class UpdateInstallerChecks {
         try {
             Path mods = Files.createDirectories(directory.resolve("mods"));
             Path staging = Files.createDirectories(mods.resolve(".phaze-update"));
-            Path target = UpdateServiceChecks.jar(mods.resolve("Phaze Client ' v1.3.jar"), "phaze", "1.3", "26.3");
-            Path staged = UpdateServiceChecks.jar(staging.resolve("update ' новая.jar"), "phaze", "1.12", "26.3");
+            Path target = jar(mods.resolve("Phaze Client ' v1.3.jar"), "phaze", "1.3", "26.3");
+            Path staged = jar(staging.resolve("update ' новая.jar"), "phaze", "1.12", "26.3");
             byte[] oldBytes = Files.readAllBytes(target), newBytes = Files.readAllBytes(staged);
             String executable = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "java.exe" : "java";
+            Path gameArguments = directory.resolve("waiting-game.args");
+            Files.writeString(gameArguments, "-classpath \"" + System.getProperty("java.class.path").replace('\\', '/')
+                    + "\"\n" + WaitingGame.class.getName() + "\n", StandardCharsets.UTF_8);
             game = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", executable).toString(),
-                    "-cp", Path.of(WaitingGame.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(), WaitingGame.class.getName())
+                    "@" + gameArguments)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            installer = UpdateService.startInstaller(staged, target, game.pid());
+            installer = UpdateInstaller.start(staged, target, game.pid());
             check(!installer.waitFor(2, TimeUnit.SECONDS), "installer waits while the client process is alive"); checks++;
             check(Arrays.equals(Files.readAllBytes(target), oldBytes) && Files.exists(staged), "running game's JAR stays untouched"); checks++;
             game.destroy();
@@ -39,7 +42,7 @@ public final class UpdateInstallerChecks {
             }
             if (executable.equals("java.exe")) {
                 Files.createDirectories(staging);
-                Path locked = UpdateServiceChecks.jar(staging.resolve("locked update.jar"), "phaze", "1.13", "26.3");
+                Path locked = jar(staging.resolve("locked update.jar"), "phaze", "1.13", "26.3");
                 String lockCode = "$handle = [IO.File]::Open('" + locked.toString().replace("'", "''")
                         + "', [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read); "
                         + "[Console]::WriteLine('ready'); [Console]::ReadLine() | Out-Null; $handle.Dispose()";
@@ -51,11 +54,19 @@ public final class UpdateInstallerChecks {
                         catch (Exception error) { throw new RuntimeException(error); }
                     }).get(10, TimeUnit.SECONDS);
                     check("ready".equals(ready), "sandbox fixture locks the staged JAR"); checks++;
-                    installer = UpdateService.startInstaller(locked, target, game.pid());
+                    installer = UpdateInstaller.start(locked, target, game.pid());
                     check(installer.waitFor(20, TimeUnit.SECONDS) && installer.exitValue() == 3, "failed replacement reports a helper failure"); checks++;
                     check(Arrays.equals(Files.readAllBytes(target), newBytes), "failed replacement restores the previous JAR from backup"); checks++;
                 } finally {
-                    holder.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+                    holder.getOutputStream().write('\n');
+                    holder.getOutputStream().flush();
+                    holder.getOutputStream().close();
+                    if (!holder.waitFor(10, TimeUnit.SECONDS)) {
+                        holder.destroyForcibly();
+                        if (!holder.waitFor(10, TimeUnit.SECONDS)) {
+                            throw new java.io.IOException("Sandbox file-lock fixture did not exit");
+                        }
+                    }
                 }
             }
         } finally {
@@ -66,6 +77,15 @@ public final class UpdateInstallerChecks {
             }
         }
         System.out.println("Update installer checks passed: " + checks + " (actual helper waits for process exit and replaces a sandboxed JAR)");
+    }
+
+    private static Path jar(Path file, String id, String version, String game) throws Exception {
+        try (var output = new java.util.jar.JarOutputStream(Files.newOutputStream(file))) {
+            output.putNextEntry(new java.util.jar.JarEntry("fabric.mod.json"));
+            output.write(("{\"id\":\"%s\",\"version\":\"%s\",\"depends\":{\"minecraft\":\"%s\"}}")
+                    .formatted(id, version, game).getBytes(StandardCharsets.UTF_8));
+        }
+        return file;
     }
 
     public static final class WaitingGame {

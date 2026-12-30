@@ -23,7 +23,7 @@ public abstract class ScreenPanoramaPresetMixin {
         if (client == null || !MainMenuScreen.isCustomMainMenuEnabled()) {
             return;
         }
-        MenuUiSettings.getInstance().getSelectedPanoramaPreset().getRenderer().render(PhazeGraphics.of(graphics), this.width, this.height);
+        MenuUiSettings.getInstance().getSelectedPanoramaPreset().getRenderer().render(PhazeGraphics.of(graphics), this.width, this.height, 1.0F);
         ci.cancel();
     }
 }

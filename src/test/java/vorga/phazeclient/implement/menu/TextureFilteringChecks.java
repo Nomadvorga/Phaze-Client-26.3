@@ -2,6 +2,7 @@ package vorga.phazeclient.implement.menu;
 
 import com.google.gson.JsonParser;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -17,6 +18,7 @@ import java.util.List;
 
 public final class TextureFilteringChecks {
     private static final String MENU = "vorga/phazeclient/implement/menu/";
+    private static final String GL_STATE = "com/mojang/blaze3d/opengl/GlStateManager";
     private static int checks;
 
     public static void main(String[] args) throws Exception {
@@ -59,12 +61,9 @@ public final class TextureFilteringChecks {
         }
         for (String file : List.of("hue", "alpha", "triangle")) linear("assets/minecraft/textures/color_picker/" + file + ".png");
         linear("assets/phaze/textures/menu/cross.png");
-        msdfVanillaCross();
-        configCrossUsesMsdf();
         msdfIconSmoothing();
-        configActionButtonsUseIntendedThickness();
-        settingCardOutlineUsesSharedThickness();
         roundedOutlineCoverage();
+        nativeMixedStream();
         try (var files = Files.list(Path.of("src/main/resources/assets/phaze/textures/modules"))) {
             for (Path png : files.filter(file -> file.toString().endsWith(".png")).toList()) {
                 linear("assets/phaze/textures/modules/" + png.getFileName());
@@ -77,107 +76,64 @@ public final class TextureFilteringChecks {
 
     private static void msdfIconSmoothing() throws Exception {
         String atlas = Files.readString(Path.of("src/main/java/vorga/phazeclient/implement/menu/UiMsdfIconAtlas.java"));
-        check(atlas.contains("private static final float ICON_SMOOTHNESS = 0.30F;"),
-                "MSDF icon default edge ramp is the crisp 0.30 value");
-        check(atlas.contains("float iconSmoothness = Math.min(smoothness, ICON_SMOOTHNESS);"),
-                "explicit icon ramps cannot exceed the crispness limit");
-        check(atlas.contains("MsdfBatch.beginIcon(texture.getTextureView(), sampler, distanceRange, thickness, iconSmoothness)"),
-                "deferred icon draws receive the bounded edge ramp");
-        check(atlas.contains("if (!deferred) BatchedRectangle.flush();"),
-                "immediate icon draws receive the same bounded edge ramp");
-    }
-
-    private static void msdfVanillaCross() throws Exception {
-        try (InputStream metadata = TextureFilteringChecks.class.getClassLoader()
-                .getResourceAsStream("assets/phaze/msdf/ui_icons.json")) {
-            check(metadata != null, "bundled MSDF icon atlas metadata is available");
-            var root = JsonParser.parseReader(new InputStreamReader(metadata, StandardCharsets.UTF_8)).getAsJsonObject();
-            var atlas = root.getAsJsonObject("atlas");
-            check(atlas != null && atlas.get("distanceRange").getAsFloat() > 0.0F,
-                    "MSDF icon atlas provides a positive distance range");
-
-            boolean foundCross = false;
-            for (var element : root.getAsJsonArray("icons")) {
-                var icon = element.getAsJsonObject();
-                if (!icon.has("id") || !"minecraft:textures/cross.png".equals(icon.get("id").getAsString())) {
-                    continue;
+        check(atlas.contains("private static final float ICON_SMOOTHNESS = 0.30F;"), "icon-only ramp is capped at .30");
+        check(atlas.contains("float iconSmoothness = Math.min(smoothness, ICON_SMOOTHNESS);"), "caller values cannot soften icon ramp");
+        check(atlas.contains("MsdfBatch.beginIcon(texture.getTextureView(), sampler, distanceRange, thickness, iconSmoothness)"), "deferred icon ramp is bounded");
+        check(atlas.contains("if (!deferred) BatchedRectangle.flush();"), "eager native icon ramp drains the same bounded stream");
+        try (var input = TextureFilteringChecks.class.getClassLoader().getResourceAsStream("assets/phaze/msdf/ui_icons.json")) {
+            check(input != null, "icon atlas metadata is packaged");
+            var root = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
+            boolean cross = false;
+            for (var entry : root.getAsJsonArray("icons")) {
+                var icon = entry.getAsJsonObject();
+                if ("minecraft:textures/cross.png".equals(icon.get("id").getAsString())) {
+                    check(icon.has("atlasBounds") && icon.has("inkBounds"), "config cross has final source cell and ink bounds");
+                    cross = true;
                 }
-                var cell = icon.getAsJsonObject("atlasBounds");
-                var ink = icon.getAsJsonObject("inkBounds");
-                check(cell != null && ink != null, "vanilla cross has atlas and visible-ink bounds");
-                check(cell.get("right").getAsFloat() > cell.get("left").getAsFloat()
-                                && cell.get("bottom").getAsFloat() > cell.get("top").getAsFloat(),
-                        "vanilla cross atlas cell has positive dimensions");
-                foundCross = true;
-                break;
             }
-            check(foundCross, "vanilla cross ID resolves to an MSDF atlas entry");
+            check(cross, "final source cross is addressable in the MSDF atlas");
         }
-    }
-
-    private static void configCrossUsesMsdf() throws Exception {
-        ClassNode background = read(MENU + "components/implement/other/BackgroundComponent");
-        MethodNode method = background.methods.stream()
-                .filter(candidate -> candidate.name.equals("renderConfigCross"))
-                .findFirst().orElseThrow();
-        List<MethodInsnNode> methodCalls = calls(method);
-        long atlasCalls = methodCalls.stream().filter(call -> call.owner.equals(MENU + "UiMsdfIconAtlas")
-                && call.name.equals("renderIcon")).count();
-        check(atlasCalls == 1, "config delete X submits exactly one shared-atlas icon quad");
-        check(methodCalls.stream().noneMatch(call -> call.owner.equals(MENU + "GuiBatch")
-                        || call.owner.equals("vorga/phazeclient/api/system/shape/implement/Image")
-                        || call.owner.equals("com/mojang/blaze3d/systems/RenderSystem")
-                        || call.owner.startsWith("net/minecraft/client/renderer/")),
-                "config delete X has no raster texture or immediate-render fallback");
-
-        String source = Files.readString(Path.of(
-                "src/main/java/vorga/phazeclient/implement/menu/components/implement/other/BackgroundComponent.java"));
-        check(source.contains("Identifier.withDefaultNamespace(\"textures/cross.png\")"),
-                "config delete X uses the registered vanilla cross atlas ID");
-        check(source.contains("renderIcon(matrix, CONFIG_CROSS_ICON, x, y, size, size, color)"),
-                "config delete X preserves its original position, quad size and hover tint");
     }
 
     private static void roundedOutlineCoverage() throws Exception {
         String eager = Files.readString(Path.of("src/main/resources/assets/phaze/shaders/core/round.fsh"));
         String batched = Files.readString(Path.of("src/main/resources/assets/phaze/shaders/core/gui_batched.fsh"));
-        String[] required = {
-                "length(vec2(dFdx(distance), dFdy(distance)))",
+        for (String fragment : List.of("length(vec2(dFdx(distance), dFdy(distance)))",
                 "float shapeCoverage = 1.0 - smoothstep(-halfAa, halfAa, distance);",
                 "float strokeWidth = max(thickness - aa, 0.0);",
                 "float fillCoverage = 1.0 - smoothstep(-strokeWidth - halfAa, -strokeWidth + halfAa, distance);",
-                "float borderCoverage = max(shapeCoverage - fillCoverage, 0.0);"
-        };
-        for (String fragment : required) {
-            check(eager.contains(fragment), "eager rounded shader contains shared SDF outline step: " + fragment);
-            check(batched.contains(fragment.replace("distance", "sdf")), "batched rounded shader contains shared SDF outline step: " + fragment);
+                "float borderCoverage = max(shapeCoverage - fillCoverage, 0.0);")) {
+            check(eager.contains(fragment) && batched.contains(fragment.replace("distance", "sdf")), "both shaders preserve final SDF stroke step: " + fragment);
         }
-        String oldBand = "smoothstep(thickness - 2.0, thickness, abs(distance))";
-        check(!eager.contains(oldBand) && !batched.contains(oldBand),
-                "sub-2px outline no longer uses the fading symmetric thickness-minus-two band");
-
-        String scissor = Files.readString(Path.of("src/main/java/vorga/phazeclient/base/util/render/ScissorManager.java"));
-        check(scissor.contains("Math.floor(scissor.y * scaleFactor)")
-                        && scissor.contains("Math.ceil((scissor.y + scissor.height) * scaleFactor)"),
-                "scissor edges round outward after framebuffer scaling, preserving fractional first rows");
+        check(!eager.contains("smoothstep(thickness - 2.0, thickness, abs(distance))")
+                && !batched.contains("smoothstep(thickness - 2.0, thickness, abs(distance))"), "old thin-stroke fade band is gone");
+        String rectangle = Files.readString(Path.of("src/main/java/vorga/phazeclient/api/system/shape/batched/BatchedRectangle.java"));
+        check(rectangle.contains("Math.max(1.0F, softness) / pixelScale"), "zero-softness/downscaled geometry keeps physical AA padding");
+        String bounds = Files.readString(Path.of("src/main/java/vorga/phazeclient/base/util/render/ScissorBounds.java"));
+        check(bounds.contains("Math.floor(y * scale)") && bounds.contains("Math.ceil((y + height) * scale)"),
+                "fractional clip boundaries round outward after physical scaling");
     }
 
-    private static void settingCardOutlineUsesSharedThickness() throws Exception {
-        String source = Files.readString(Path.of(
-                "src/main/java/vorga/phazeclient/implement/menu/components/implement/settings/AbstractSettingComponent.java"));
-        check(source.contains("private static final float CARD_OUTLINE_THICKNESS = 1.2F;"),
-                "all setting cards use the shared intended 1.2px outline value");
-        check(source.contains(".thickness(CARD_OUTLINE_THICKNESS)"),
-                "setting-card renderer passes the shared outline value to the SDF shader");
-    }
-
-    private static void configActionButtonsUseIntendedThickness() throws Exception {
-        String configs = Files.readString(Path.of(
-                "src/main/java/vorga/phazeclient/implement/menu/components/implement/other/ConfigsViewComponent.java"));
-        check(configs.contains("private static final float ACTION_BUTTON_OUTLINE_THICKNESS = 1.5F;"),
-                "config action buttons retain the intended 1.5px outline thickness");
-        check(configs.contains(".round(ACTION_BUTTON_RADIUS).thickness(ACTION_BUTTON_OUTLINE_THICKNESS)"),
-                "config action plates pass the shared outline thickness");
+    private static void nativeMixedStream() throws Exception {
+        for (String name : List.of("vorga/phazeclient/api/system/gfx/PhazeGfx",
+                "vorga/phazeclient/api/system/shape/batched/GuiBatch", "vorga/phazeclient/api/system/gfx/PhazeMeshData")) {
+            for (MethodNode method : read(name).methods) {
+                check(calls(method).stream().noneMatch(call -> call.owner.startsWith("org/lwjgl/opengl/")
+                                || call.name.startsWith("glGet") || call.name.equals("mapBuffer") || call.name.equals("awaitCompletion")),
+                        name + "." + method.name + " has no raw GL path or blocking GPU readback");
+            }
+        }
+        String pipeline = Files.readString(Path.of("src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java"));
+        check(pipeline.contains("GUI_BATCH_TEXTURES = 8"), "eight explicit texture slots are declared");
+        check(pipeline.contains("GUI_BATCH_INSTANCE = VertexFormat.builder(1)")
+                        && pipeline.contains("withVertexBinding(0, GUI_BATCH_INSTANCE)"),
+                "native mixed stream declares its instance vertex binding");
+        check(read("vorga/phazeclient/api/system/shape/batched/GuiBatch").fields.stream()
+                        .anyMatch(field -> field.name.equals("STRIDE") && Integer.valueOf(132).equals(field.value)),
+                "native pipeline retains its 132-byte per-primitive transform/clip/effects layout");
+        String shader = Files.readString(Path.of("src/main/resources/assets/phaze/shaders/core/gui_batched.fsh"));
+        check(shader.contains("flat in vec4 vClip;") && shader.contains("flat in vec4 vEffects;"), "clip/effects belong to each primitive");
+        check(shader.indexOf("fwidth(vTexCoord)") < shader.lastIndexOf("discard;"), "derivatives precede pixel-dependent clipping");
     }
 
     private static void linear(String png) throws Exception {

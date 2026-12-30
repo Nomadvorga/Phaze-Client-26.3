@@ -3,34 +3,39 @@ package vorga.phazeclient.base.util;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuSampler;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiBatch;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import vorga.phazeclient.base.util.render.Render2DUtil;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.Identifier;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
+import java.util.function.LongSupplier;
 
 public final class SkinAvatarService {
     private static final Logger LOG = LoggerFactory.getLogger("PhazeMessengerSkins");
@@ -49,44 +54,65 @@ public final class SkinAvatarService {
     public static final float HEAD_CORNER = 0.16F;
     private static final Identifier STEVE_SKIN = Identifier.withDefaultNamespace("textures/entity/player/wide/steve.png");
     private static final Identifier ANONYMOUS_SKIN = Identifier.fromNamespaceAndPath("phaze", "textures/chat/anon_skin.png");
-    private static final Set<String> REQUESTED = ConcurrentHashMap.newKeySet();
-    private static final ConcurrentHashMap<String, Boolean> FAILED = new ConcurrentHashMap<>();
 
     private static final class Holder {
         private static final SkinAvatarService INSTANCE = new SkinAvatarService();
     }
 
-    private final ExecutorService io = Executors.newFixedThreadPool(2, runnable -> {
-        Thread thread = new Thread(runnable, "phaze-skin-avatar");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ThreadPoolExecutor io = new ThreadPoolExecutor(2, 2, 0, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(AtlasCache.MAX_PENDING), Thread.ofVirtual().name("phaze-skin-avatar-", 1).factory());
 
-    private final Map<String, Integer> cells = new HashMap<>();
-    private final Map<String, Integer> lookups = new HashMap<>();
+    // Each resource generation owns its requests, including decoded images waiting on the client queue.
+    private volatile AtlasCache cache = new AtlasCache(System::nanoTime);
+    // Only the render thread reads this map. Cell IDs and temporary misses must never be cached here.
+    private final Map<String, String> normalizedNames = new HashMap<>();
     private DynamicTexture atlas;
     private GpuSampler atlasSampler;
-    private int nextCell = FIRST_USER_CELL;
+    private NativeImage uploadRegion;
 
     public static SkinAvatarService getInstance() {
         return Holder.INSTANCE;
     }
 
+    /** Also used on core rollback before there is a render-resource owner. */
+    public void stopDownloads() {
+        if (io.isShutdown()) return;
+        AtlasCache previous = cache;
+        cache = null;
+        if (previous != null) previous.retire();
+        WorkerShutdown.stop(io);
+    }
+
+    public void release(Minecraft client, boolean stopping) {
+        RenderSystem.assertOnRenderThread();
+        if (stopping) {
+            stopDownloads();
+        } else if (cache != null) {
+            cache.retire();
+            io.getQueue().clear();
+            cache = new AtlasCache(System::nanoTime);
+        }
+        normalizedNames.clear();
+        if (uploadRegion != null) {
+            uploadRegion.close();
+            uploadRegion = null;
+        }
+        if (atlas != null) {
+            atlas = null;
+            client.getTextureManager().release(ATLAS_ID);
+        }
+    }
+
     public int head(String username) {
         if (username == null) return STEVE_CELL;
-        Integer known = lookups.get(username);
-        if (known != null) return known;
-        String name = normalize(username);
-        int cell = STEVE_CELL;
-        if (name != null) {
-            String key = name.toLowerCase(Locale.ROOT);
-            Integer loaded = cells.get(key);
-            if (loaded != null) cell = loaded;
-            else request(name);
+        String key = normalizedNames.get(username);
+        if (key == null) {
+            key = normalize(username);
+            if (key == null) return STEVE_CELL;
+            if (normalizedNames.size() >= CELLS * 4) normalizedNames.clear();
+            normalizedNames.put(username, key);
         }
-        if (lookups.size() > CELLS * 4) lookups.clear();
-        lookups.put(username, cell);
-        return cell;
+        return request(key, true);
     }
 
     public int anonymousHead() {
@@ -95,7 +121,10 @@ public final class SkinAvatarService {
 
     public void preload(Iterable<String> usernames) {
         if (usernames == null) return;
-        for (String username : usernames) request(username);
+        for (String username : usernames) {
+            String key = normalize(username);
+            if (key != null) request(key, false);
+        }
     }
 
     public void draw(Matrix4f matrix, int cell, float x, float y, float size, int color) {
@@ -106,37 +135,38 @@ public final class SkinAvatarService {
         float v1 = v0 + HEAD_SIZE / (float) ATLAS_SIZE;
         if (BatchedRectangle.isBatching()) {
             GuiBatch.texture(atlas.getTextureView(), atlasSampler).quad(matrix, x, y, size, size, 0.0F, u0, v0, u1, v1, color, 0);
-            return;
+        } else {
+            Render2DUtil.drawBlendedQuad(matrix, atlas.getTextureView(), atlasSampler, x, y, size, size, u0, v0, u1, v1, color);
         }
-        Render2DUtil.drawBlendedQuad(matrix, atlas.getTextureView(), atlasSampler, x, y, size, size, u0, v0, u1, v1, color);
     }
 
     private boolean ensureAtlas() {
+        if (cache == null) return false;
         if (atlas != null) return true;
         Minecraft client = Minecraft.getInstance();
+        DynamicTexture texture = null;
         try {
-            NativeImage image = new NativeImage(NativeImage.Format.RGBA, ATLAS_SIZE, ATLAS_SIZE, true);
-            DynamicTexture texture = new DynamicTexture(() -> "Phaze head atlas", image);
+            texture = new DynamicTexture(() -> "Phaze messenger head atlas", new NativeImage(NativeImage.Format.RGBA, ATLAS_SIZE, ATLAS_SIZE, true));
+            atlasSampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR);
+            writeBundled(client, texture.getPixels(), STEVE_SKIN, STEVE_CELL);
+            writeBundled(client, texture.getPixels(), ANONYMOUS_SKIN, ANONYMOUS_CELL);
+            texture.upload();
             client.getTextureManager().register(ATLAS_ID, texture);
             atlas = texture;
-            atlasSampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR);
-            writeBundled(client, STEVE_SKIN, STEVE_CELL);
-            writeBundled(client, ANONYMOUS_SKIN, ANONYMOUS_CELL);
-            atlas.upload();
             return true;
-        } catch (Throwable error) {
+        } catch (RuntimeException error) {
             LOG.debug("Could not create the head atlas", error);
-            atlas = null;
+            if (texture != null) texture.close();
             return false;
         }
     }
 
-    private void writeBundled(Minecraft client, Identifier skin, int cell) {
+    private static void writeBundled(Minecraft client, NativeImage target, Identifier skin, int cell) {
         try (InputStream stream = client.getResourceManager().open(skin);
              NativeImage image = NativeImage.read(stream);
              NativeImage head = composeHead(image)) {
-            writeCell(atlas.getPixels(), cell, head);
-        } catch (Throwable error) {
+            writeCell(target, cell, head);
+        } catch (java.io.IOException | RuntimeException error) {
             LOG.debug("Could not build bundled head {}", skin, error);
         }
     }
@@ -149,6 +179,27 @@ public final class SkinAvatarService {
             for (int x = 0; x < CELL; x++) {
                 int sx = Math.max(0, Math.min(HEAD_SIZE - 1, x - 1));
                 target.setPixel(originX + x, originY + y, head.getPixel(sx, sy));
+            }
+        }
+    }
+
+    private void uploadCell(int cell) {
+        int originX = (cell % COLUMNS) * CELL;
+        int originY = (cell / COLUMNS) * CELL;
+        // RenderPearl uploads the entire source image at mip/layer/destination coordinates.
+        // Keep one cell-sized staging image to avoid uploading the whole atlas for each head.
+        if (uploadRegion == null) uploadRegion = new NativeImage(CELL, CELL, false);
+        copyCell(atlas.getPixels(), cell, uploadRegion);
+        RenderSystem.getDevice().createCommandEncoder().writeToTexture(
+                atlas.getTexture(), uploadRegion, 0, 0, originX, originY);
+    }
+
+    static void copyCell(NativeImage source, int cell, NativeImage region) {
+        int originX = (cell % COLUMNS) * CELL;
+        int originY = (cell / COLUMNS) * CELL;
+        for (int y = 0; y < CELL; y++) {
+            for (int x = 0; x < CELL; x++) {
+                region.setPixel(x, y, source.getPixel(originX + x, originY + y));
             }
         }
     }
@@ -200,45 +251,171 @@ public final class SkinAvatarService {
         return Math.max(0.0F, Math.min(1.0F, 0.5F - outside));
     }
 
-    private void request(String username) {
-        String name = normalize(username);
-        if (name == null) return;
-        String key = name.toLowerCase(Locale.ROOT);
-        if (FAILED.containsKey(key) || !REQUESTED.add(key)) return;
-        io.execute(() -> load(name, key));
+    private int request(String key, boolean visible) {
+        AtlasCache owner = cache;
+        if (owner == null) return STEVE_CELL;
+        int result = owner.lookup(key, visible);
+        if (result != AtlasCache.REQUEST) return result;
+        try {
+            io.execute(() -> load(owner, key));
+        } catch (RejectedExecutionException error) {
+            owner.failed(key);
+            LOG.debug("Could not schedule skin for {}", key, error);
+        }
+        return STEVE_CELL;
     }
 
-    private void load(String username, String key) {
+    private void load(AtlasCache owner, String key) {
         try {
-            String uuid = readProfileUuid(username);
+            if (owner != cache) return;
+            String uuid = readProfileUuid(key);
+            if (owner != cache) return;
             if (uuid == null) throw new IllegalStateException("profile not found");
             String skinUrl = readSkinUrl(uuid);
+            if (owner != cache) return;
             if (skinUrl == null) throw new IllegalStateException("profile has no skin");
             URI uri = URI.create(skinUrl);
             if (!TEXTURE_HOST.equalsIgnoreCase(uri.getHost())) throw new SecurityException("untrusted skin host");
             byte[] bytes = readBytes(uri);
+            if (owner != cache) return;
             Minecraft client = Minecraft.getInstance();
             if (client == null) throw new IllegalStateException("client unavailable");
             NativeImage head;
-            try (NativeImage image = NativeImage.read(bytes)) {
+            try (NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes))) {
                 head = composeHead(image);
             }
-            client.execute(() -> {
-                try (head) {
-                    if (nextCell >= CELLS || !ensureAtlas()) return;
-                    int cell = nextCell++;
-                    writeCell(atlas.getPixels(), cell, head);
-                    atlas.upload();
-                    cells.put(key, cell);
-                    lookups.clear();
-                } catch (Throwable error) {
-                    FAILED.put(key, Boolean.TRUE);
-                    LOG.debug("Could not upload skin for {}", username, error);
-                }
+            if (!owner.stage(key, head)) return;
+            try {
+                client.execute(() -> upload(owner, key));
+            } catch (RuntimeException | Error error) {
+                NativeImage abandoned = owner.take(key);
+                if (abandoned != null) abandoned.close();
+                throw error;
+            }
+        } catch (Exception error) {
+            if (owner != cache) return;
+            owner.failed(key);
+            LOG.debug("Could not load Mojang skin for {}", key, error);
+        }
+    }
+
+    private void upload(AtlasCache owner, String key) {
+        NativeImage head = owner.take(key);
+        if (head == null) return;
+        try (head) {
+            if (owner != cache) return;
+            if (!ensureAtlas()) {
+                owner.failed(key);
+                return;
+            }
+            owner.publish(key, cell -> {
+                writeCell(atlas.getPixels(), cell, head);
+                uploadCell(cell);
             });
-        } catch (Throwable error) {
-            FAILED.put(key, Boolean.TRUE);
-            LOG.debug("Could not load Mojang skin for {}", username, error);
+        } catch (RuntimeException error) {
+            owner.failed(key);
+            LOG.debug("Could not upload skin for {}", key, error);
+        }
+    }
+
+    // Messenger refresh and the render thread share the request budget. Only draws update recency.
+    static final class AtlasCache {
+        static final int REQUEST = -1;
+        static final int MAX_PENDING = 32;
+        static final int MAX_PRELOAD = MAX_PENDING / 2;
+        static final long RETRY_NANOS = TimeUnit.MINUTES.toNanos(1);
+        private final LongSupplier clock;
+        private final LinkedHashMap<String, Integer> loaded = new LinkedHashMap<>(CELLS, 0.75F, true);
+        private final ArrayDeque<Integer> free = new ArrayDeque<>(CELLS);
+        private final Map<String, Boolean> pending = new HashMap<>(); // true once requested by a draw
+        private final LinkedHashMap<String, Long> failures = new LinkedHashMap<>();
+        private final Map<String, NativeImage> decoded = new HashMap<>();
+        private boolean retired;
+
+        AtlasCache(LongSupplier clock) {
+            this.clock = clock;
+            for (int cell = FIRST_USER_CELL; cell < CELLS; cell++) free.addLast(cell);
+        }
+
+        // A queued callback captures the owner and name only. Retiring the owner releases the image
+        // even if the client stops processing callbacks before the upload runs.
+        synchronized boolean stage(String key, NativeImage head) {
+            if (!retired && pending.containsKey(key) && decoded.putIfAbsent(key, head) == null) return true;
+            head.close();
+            return false;
+        }
+
+        synchronized NativeImage take(String key) {
+            return decoded.remove(key);
+        }
+
+        synchronized void retire() {
+            retired = true;
+            pending.clear();
+            loaded.clear();
+            failures.clear();
+            decoded.values().forEach(NativeImage::close);
+            decoded.clear();
+        }
+
+        synchronized int lookup(String key, boolean visible) {
+            if (retired) return STEVE_CELL;
+            if (visible) {
+                Integer cell = loaded.get(key);
+                if (cell != null) return cell;
+            } else if (pending.size() >= MAX_PRELOAD || free.size() <= pending.size() || loaded.containsKey(key)) {
+                // Repeated preloads of a large contact list must never evict visible avatars.
+                return STEVE_CELL;
+            }
+            Boolean inFlight = pending.get(key);
+            if (inFlight != null) {
+                if (visible && !inFlight) pending.put(key, true);
+                return STEVE_CELL;
+            }
+            if (pending.size() >= MAX_PENDING) return STEVE_CELL;
+            Long failedAt = failures.get(key);
+            if (failedAt != null) {
+                if (clock.getAsLong() - failedAt < RETRY_NANOS) return STEVE_CELL;
+                failures.remove(key);
+            }
+            pending.put(key, visible);
+            return REQUEST;
+        }
+
+        synchronized void failed(String key) {
+            if (pending.remove(key) == null) return;
+            failures.put(key, clock.getAsLong());
+            if (failures.size() > CELLS) failures.pollFirstEntry();
+        }
+
+        // Called on the client thread. Never hold the cache lock across GPU work.
+        void publish(String key, IntConsumer upload) {
+            int cell;
+            synchronized (this) {
+                // A visible request may have claimed the last free cell while a preload was in flight.
+                Boolean visible = pending.get(key);
+                if (visible == null) return;
+                if (!visible && free.isEmpty()) {
+                    pending.remove(key);
+                    return;
+                }
+                cell = free.isEmpty() ? loaded.pollFirstEntry().getValue() : free.removeFirst();
+            }
+            boolean uploaded = false;
+            try {
+                upload.accept(cell);
+                uploaded = true;
+            } finally {
+                synchronized (this) {
+                    if (uploaded) {
+                        loaded.put(key, cell);
+                        pending.remove(key);
+                    } else {
+                        free.addFirst(cell);
+                        failed(key);
+                    }
+                }
+            }
         }
     }
 
@@ -295,7 +472,7 @@ public final class SkinAvatarService {
         }
     }
 
-    private static String normalize(String username) {
+    static String normalize(String username) {
         if (username == null) return null;
         String value = username.trim();
         if (value.isEmpty() || value.length() > 16) return null;
@@ -304,6 +481,6 @@ public final class SkinAvatarService {
             boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
             if (!ok) return null;
         }
-        return value;
+        return value.toLowerCase(Locale.ROOT);
     }
 }

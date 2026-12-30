@@ -1,12 +1,18 @@
 package vorga.phazeclient.api.system.hud;
 
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.Minecraft;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
-import vorga.phazeclient.implement.features.modules.other.Animations;
-import vorga.phazeclient.implement.features.modules.other.NoRender;
-import vorga.phazeclient.implement.features.modules.hud.ScoreboardHud;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
+import vorga.phazeclient.implement.features.modules.graphics.NoRender;
 import vorga.phazeclient.implement.features.modules.hud.BossBarHud;
+import vorga.phazeclient.implement.features.modules.hud.ScoreboardHud;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -15,12 +21,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Supplier;
-import net.minecraft.client.Minecraft;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.resources.Identifier;
 
 public final class ExordiumAnimationBridge {
     public static final String HOTBAR = "minecraft:hotbar";
@@ -42,6 +43,7 @@ public final class ExordiumAnimationBridge {
     private static Field instanceBufferField;
     private static Field instancePacingField;
     private static Field instanceCapturingField;
+    private static Field hudCategoryField;
     private static Method registerUpdateListenerMethod;
     private static Method pacingSetCooldownMethod;
     private static Method bufferTextureMethod;
@@ -51,8 +53,11 @@ public final class ExordiumAnimationBridge {
     private static Method exordiumGetTextureCountUniformMethod;
     private static Method exordiumGetModelMethod;
     private static Method exordiumModelDrawMethod;
+    private static Method exordiumTextureCountSetMethod;
+    private static boolean textureCountSetUnavailable;
     private static Object exordiumShaderManager;
-    private static boolean reflectionFailed = true;
+    private static boolean reflectionFailed;
+    private static boolean bufferInstanceIntegrationUnavailable;
 
     private static PhazeGraphics frameContext;
     private static boolean lastHotbarEnabled;
@@ -86,7 +91,7 @@ public final class ExordiumAnimationBridge {
     }
 
     public static void beginHudFrame(PhazeGraphics context) {
-        frameContext = context;
+        if (context != null) frameContext = context;
         DEFERRED.clear();
         hotbarSubmitted = false;
 
@@ -139,13 +144,31 @@ public final class ExordiumAnimationBridge {
         }
     }
 
+    public static boolean shouldRefreshHudBuffer(Object buffer) {
+        if (buffer == null || reflectionFailed) return false;
+        try {
+            if (hudCategoryField == null) {
+                hudCategoryField = buffer.getClass().getDeclaredField("category");
+                hudCategoryField.setAccessible(true);
+            }
+            Object category = hudCategoryField.get(buffer);
+            if (!(category instanceof Enum<?> value) || !"BOSSBAR".equals(value.name())) return false;
+            COMPONENT_BY_BUFFER.put(buffer, BOSS_BAR);
+            boolean requested = FORCE_CAPTURE.remove(BOSS_BAR);
+            return BossBarHud.getInstance().shouldRefreshExordium(System.nanoTime()) || requested;
+        } catch (ReflectiveOperationException ignored) {
+            reflectionFailed = true;
+            return false;
+        }
+    }
+
     public static void beforeBufferRender(Object instance, PhazeGraphics context) {
-        if (instance == null || reflectionFailed) {
+        if (instance == null || reflectionFailed || bufferInstanceIntegrationUnavailable) {
             return;
         }
-        frameContext = context;
+        if (context != null) frameContext = context;
         try {
-            resolveInstanceReflection(instance.getClass());
+            if (!resolveInstanceReflection(instance.getClass())) return;
             String id = readId(instance);
             Object buffer = instanceBufferField.get(instance);
             if (id == null || buffer == null) {
@@ -189,11 +212,11 @@ public final class ExordiumAnimationBridge {
     }
 
     public static void afterBufferRender(Object instance) {
-        if (instance == null || reflectionFailed) {
+        if (instance == null || reflectionFailed || bufferInstanceIntegrationUnavailable) {
             return;
         }
         try {
-            resolveInstanceReflection(instance.getClass());
+            if (!resolveInstanceReflection(instance.getClass())) return;
             if (!instanceCapturingField.getBoolean(instance)) {
                 return;
             }
@@ -201,6 +224,7 @@ public final class ExordiumAnimationBridge {
             if (id == null) {
                 id = readId(instance);
             }
+
             FORCE_CAPTURE.remove(id);
             CAPTURING.set(id);
             if (HOTBAR.equals(id)) {
@@ -251,6 +275,7 @@ public final class ExordiumAnimationBridge {
             return false;
         }
         if (SCOREBOARD.equals(id) && shouldSuppressVanillaScoreboard()) {
+
             return true;
         }
         if (BOSS_BAR.equals(id)) {
@@ -288,9 +313,7 @@ public final class ExordiumAnimationBridge {
         }
 
         try {
-            if (hotbarSubmitted) {
-                renderHotbarSelection(context);
-            }
+            if (hotbarSubmitted) renderHotbarSelection(context);
             for (Map.Entry<Object, String> entry : DEFERRED.entrySet()) {
                 int texture;
                 try {
@@ -315,14 +338,14 @@ public final class ExordiumAnimationBridge {
     }
 
     public static void recordHotbarSelection(
-            PhazeGraphics.Layer layerFactory,
+            PhazeGraphics.Layer pipeline,
             Identifier texture,
             int x,
             int y,
             int width,
             int height
     ) {
-        if (!isCapturingHotbar() || layerFactory == null || texture == null) {
+        if (!isCapturingHotbar() || pipeline == null || texture == null) {
             return;
         }
         Minecraft client = Minecraft.getInstance();
@@ -332,9 +355,16 @@ public final class ExordiumAnimationBridge {
         float screenWidth = client.getWindow().getGuiScaledWidth();
         float screenHeight = client.getWindow().getGuiScaledHeight();
         float hotbarLeft = screenWidth * 0.5F - 91.0F;
+        Rect component = new Rect(
+                Math.max(0.0F, hotbarLeft - 36.0F),
+                Math.max(0.0F, screenHeight - 42.0F),
+                Math.min(screenWidth, hotbarLeft + 182.0F + 36.0F),
+                screenHeight
+        );
         Rect clip = new Rect(hotbarLeft, screenHeight - 22.0F, hotbarLeft + 182.0F, screenHeight);
+
         int baseX = x - Math.round(hotbarTargetSlotX);
-        hotbarSelector = new HotbarSelector(layerFactory, texture, baseX, y, width, height, clip);
+        hotbarSelector = new HotbarSelector(pipeline, texture, baseX, y, width, height, component, clip);
     }
 
     public static void recordTabGeometry(float pivotX, float pivotY) {
@@ -379,20 +409,54 @@ public final class ExordiumAnimationBridge {
 
     private static void renderHotbarSelection(PhazeGraphics context) {
         HotbarSelector selector = hotbarSelector;
-        if (selector == null) {
-            return;
-        }
+        if (selector == null) return;
         int drawX = selector.baseX + Math.round(hotbarCurrentSlotX);
-        HotbarSelectionRenderer.drawClipped(context, selector.layerFactory, selector.texture,
+        HotbarSelectionRenderer.drawClipped(context, selector.pipeline, selector.texture,
                 drawX, selector.y, selector.width, selector.height,
                 Math.round(selector.clipBounds.left), Math.round(selector.clipBounds.top),
                 Math.round(selector.clipBounds.right), Math.round(selector.clipBounds.bottom));
         if (hotbarMirror) {
-            HotbarSelectionRenderer.drawClipped(context, selector.layerFactory, selector.texture,
+            HotbarSelectionRenderer.drawClipped(context, selector.pipeline, selector.texture,
                     drawX + hotbarMirrorOffset, selector.y, selector.width, selector.height,
                     Math.round(selector.clipBounds.left), Math.round(selector.clipBounds.top),
                     Math.round(selector.clipBounds.right), Math.round(selector.clipBounds.bottom));
         }
+    }
+
+    private static void renderHotbar(PhazeGraphics context, int texture) {
+        HotbarSelector selector = hotbarSelector;
+        if (selector == null) {
+            return;
+        }
+        Matrix4f matrix = baseModelViewMatrix(context);
+        drawExordiumTexture(texture, matrix, 1.0F);
+
+        int drawX = selector.baseX + Math.round(hotbarCurrentSlotX);
+        context.enableScissor(
+                Math.round(selector.clipBounds.left),
+                Math.round(selector.clipBounds.top),
+                Math.round(selector.clipBounds.right),
+                Math.round(selector.clipBounds.bottom)
+        );
+        context.blitSprite(
+                selector.pipeline,
+                selector.texture,
+                drawX,
+                selector.y,
+                selector.width,
+                selector.height
+        );
+        if (hotbarMirror) {
+            context.blitSprite(
+                    selector.pipeline,
+                    selector.texture,
+                    drawX + hotbarMirrorOffset,
+                    selector.y,
+                    selector.width,
+                    selector.height
+            );
+        }
+        context.disableScissor();
     }
 
     private static void renderPlayerList(PhazeGraphics context, int texture) {
@@ -414,7 +478,7 @@ public final class ExordiumAnimationBridge {
             matrix.scale(scale, scale, 1.0F);
             matrix.translate(-tabPivotX, -tabPivotY, 0.0F);
         }
-        drawExordiumTexture(texture, matrix, 1.0F);
+        drawExordiumTexture(texture, matrix, animations.currentTabAlpha());
     }
 
     private static void renderChat(PhazeGraphics context, int texture) {
@@ -469,8 +533,12 @@ public final class ExordiumAnimationBridge {
             return false;
         }
 
-        renderPlayerList(context, texture);
-        return true;
+        try {
+            renderPlayerList(context, texture);
+            return true;
+        } finally {
+
+        }
     }
 
     private static boolean shouldSuppressVanillaScoreboard() {
@@ -515,6 +583,7 @@ public final class ExordiumAnimationBridge {
         if (clip == null || clip.isEmpty() || alpha <= 0.001F) {
             return;
         }
+
         context.enableScissor(
                 (int) Math.floor(clip.left),
                 (int) Math.floor(clip.top),
@@ -529,13 +598,44 @@ public final class ExordiumAnimationBridge {
     }
 
     private static void drawExordiumTexture(int texture, Matrix4f matrix, float alpha) {
-        reflectionFailed = true;
+        if (texture <= 0 || matrix == null || alpha <= 0.001F || reflectionFailed) {
+            return;
+        }
+        try {
+            resolveExordiumRendererReflection();
+            Object model = exordiumGetModelMethod.invoke(null);
+            Object shaderObject = exordiumGetMultiTextureShaderMethod.invoke(exordiumShaderManager);
+            Object uniformObject = exordiumGetTextureCountUniformMethod.invoke(exordiumShaderManager);
+            if (model == null || shaderObject == null) {
+                return;
+            }
+
+            setExordiumTextureCount(uniformObject, 1);
+            exordiumModelDrawMethod.invoke(model, matrix);
+        } catch (Throwable ignored) {
+            reflectionFailed = true;
+        }
+    }
+
+    private static void setExordiumTextureCount(Object uniform, int count) {
+        if (uniform == null || textureCountSetUnavailable) {
+            return;
+        }
+        try {
+            if (exordiumTextureCountSetMethod == null) {
+                exordiumTextureCountSetMethod = uniform.getClass().getMethod("set", int.class);
+            }
+            exordiumTextureCountSetMethod.invoke(uniform, count);
+        } catch (Throwable ignored) {
+
+            textureCountSetUnavailable = true;
+        }
     }
 
     private static Matrix4f baseModelViewMatrix(PhazeGraphics context) {
-        Matrix4f matrix = RenderSystem.getModelViewMatrixCopy();
+        Matrix4f matrix = new Matrix4f(RenderSystem.getModelViewMatrixCopy());
         if (context != null) {
-            matrix.mul(context.pose().last().pose());
+            matrix.mul(GuiMatrix.mat4(context.pose()));
         }
         return matrix;
     }
@@ -547,7 +647,7 @@ public final class ExordiumAnimationBridge {
             float x2,
             float y2
     ) {
-        Matrix4f matrix = context.pose().last().pose();
+        Matrix4f matrix = GuiMatrix.mat4(context.pose());
         Vector4f p1 = matrix.transform(new Vector4f(x1, y1, 0.0F, 1.0F));
         Vector4f p2 = matrix.transform(new Vector4f(x2, y1, 0.0F, 1.0F));
         Vector4f p3 = matrix.transform(new Vector4f(x2, y2, 0.0F, 1.0F));
@@ -601,15 +701,21 @@ public final class ExordiumAnimationBridge {
         return value == null ? null : value.toString();
     }
 
-    private static void resolveInstanceReflection(Class<?> type) throws Exception {
+    private static boolean resolveInstanceReflection(Class<?> type) throws Exception {
         if (instanceIdField != null) {
-            return;
+            return true;
         }
-        instanceIdField = accessible(type.getDeclaredField("id"));
-        instanceBufferField = accessible(type.getDeclaredField("buffer"));
-        instancePacingField = accessible(type.getDeclaredField("pacing"));
-        instanceCapturingField = accessible(type.getDeclaredField("isCapturing"));
-        registerUpdateListenerMethod = type.getMethod("registerUpdateListener", Supplier.class);
+        try {
+            instanceIdField = accessible(type.getDeclaredField("id"));
+            instanceBufferField = accessible(type.getDeclaredField("buffer"));
+            instancePacingField = accessible(type.getDeclaredField("pacing"));
+            instanceCapturingField = accessible(type.getDeclaredField("isCapturing"));
+            registerUpdateListenerMethod = type.getMethod("registerUpdateListener", Supplier.class);
+            return true;
+        } catch (NoSuchFieldException | NoSuchMethodException incompatibleApi) {
+            bufferInstanceIntegrationUnavailable = true;
+            return false;
+        }
     }
 
     private static void resolveExordiumRendererReflection() throws Exception {
@@ -660,12 +766,13 @@ public final class ExordiumAnimationBridge {
     }
 
     private record HotbarSelector(
-            PhazeGraphics.Layer layerFactory,
+            PhazeGraphics.Layer pipeline,
             Identifier texture,
             int baseX,
             int y,
             int width,
             int height,
+            Rect componentBounds,
             Rect clipBounds
     ) {
     }

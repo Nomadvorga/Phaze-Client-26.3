@@ -1,6 +1,6 @@
 package vorga.phazeclient.api.system.colorcorrection;
 
-import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
+import vorga.phazeclient.implement.features.modules.graphics.ColorCorrection;
 
 public final class WorldColorCorrectionController {
     private WorldColorCorrectionController() {

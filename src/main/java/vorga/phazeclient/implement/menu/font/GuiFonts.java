@@ -1,7 +1,6 @@
 package vorga.phazeclient.implement.menu.font;
 
 import vorga.phazeclient.api.system.font.Fonts.Type;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -14,23 +13,13 @@ public final class GuiFonts {
             return size() > CACHE_LIMIT;
         }
     };
-
-    private GuiFonts() {
-    }
-
-    public static MsdfGuiFontRenderer getSize(int size) {
-        return getSize(size, Type.INTER_BOLD);
-    }
-
+    private GuiFonts() { }
+    public static MsdfGuiFontRenderer getSize(int size) { return getSize(size, Type.INTER_BOLD); }
     public static MsdfGuiFontRenderer getSize(int size, Type type) {
         if (size <= 0) throw new IllegalArgumentException("GUI font size must be positive");
         return renderer(size / 2.0F, type);
     }
-
-    public static GuiTextRenderer atSize(float size, Type type) {
-        return renderer(size, type);
-    }
-
+    public static GuiTextRenderer atSize(float size, Type type) { return renderer(size, type); }
     private static MsdfGuiFontRenderer renderer(float size, Type type) {
         Objects.requireNonNull(type, "type");
         if (!Float.isFinite(size) || size <= 0) throw new IllegalArgumentException("GUI font size must be finite and positive");
@@ -40,7 +29,5 @@ public final class GuiFonts {
         };
         return CACHE.computeIfAbsent(new Key(size, bold), key -> new MsdfGuiFontRenderer(key.size(), key.bold()));
     }
-
-    private record Key(float size, boolean bold) {
-    }
+    private record Key(float size, boolean bold) { }
 }

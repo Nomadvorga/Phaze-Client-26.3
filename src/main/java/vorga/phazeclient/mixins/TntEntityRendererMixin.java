@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.render.IrisCompat;
-import vorga.phazeclient.implement.features.modules.other.TntCountdown;
+import vorga.phazeclient.implement.features.modules.overlay.TntCountdown;
 
 @Mixin(TntRenderer.class)
 public abstract class TntEntityRendererMixin extends EntityRenderer<PrimedTnt, TntRenderState> {
@@ -24,15 +24,14 @@ public abstract class TntEntityRendererMixin extends EntityRenderer<PrimedTnt, T
     }
 
     @Inject(
-            method = "submit(Lnet/minecraft/client/renderer/entity/state/TntRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
-            at = @At("TAIL")
+            method = "extractRenderState(Lnet/minecraft/world/entity/item/PrimedTnt;Lnet/minecraft/client/renderer/entity/state/TntRenderState;F)V",
+            at = @At("TAIL"), require = 1
     )
-    private void phaze$renderTntCountdown(TntRenderState state, PoseStack matrices, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
+    private void phaze$renderTntCountdown(PrimedTnt entity, TntRenderState state, float partialTick, CallbackInfo ci) {
         TntCountdown module = TntCountdown.getInstance();
         if (module == null || !module.showText.isValue() || IrisCompat.isShadowPass()) {
             return;
         }
-        state.nameTagAttachment = new Vec3(0.0, 1.0, 0.0);
-        TntCountdown.renderTimer(state, matrices, collector, camera.orientation, this.getFont());
+        TntCountdown.captureTimer(state);
     }
 }

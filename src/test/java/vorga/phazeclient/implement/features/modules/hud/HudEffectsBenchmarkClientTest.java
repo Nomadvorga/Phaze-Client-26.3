@@ -1,0 +1,507 @@
+package vorga.phazeclient.implement.features.modules.hud;
+
+import vorga.phazeclient.implement.features.modules.hud.HudNativeTestAccess;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.client.CloudStatus;
+import net.minecraft.client.GraphicsPreset;
+import net.minecraft.client.InactivityFpsLimit;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.OptionInstance;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.Difficulty;
+import org.lwjgl.opengl.GL11C;
+import vorga.phazeclient.api.feature.module.Module;
+import vorga.phazeclient.api.feature.module.setting.Setting;
+import vorga.phazeclient.api.system.hud.BatchedHudBuffer;
+import vorga.phazeclient.core.Main;
+import vorga.phazeclient.fps.HudWorkload;
+import vorga.phazeclient.implement.config.ConfigManager;
+import vorga.phazeclient.testsupport.HudEffectsBenchmarkData.Profile;
+import vorga.phazeclient.testsupport.HudEffectsBenchmarkData;
+import vorga.phazeclient.testsupport.HudEffectsBenchmarkProbe;
+
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import static vorga.phazeclient.testsupport.HudEffectsBenchmarkData.PREFIX;
+import static vorga.phazeclient.testsupport.HudEffectsBenchmarkData.check;
+
+public final class HudEffectsBenchmarkClientTest implements FabricClientGameTest {
+    private static final String SEED = Long.toString(HudWorkload.SEED);
+    private static final String SCENE = "hud-effects-flat-platform-v1";
+    private static final boolean WIDGETS_OFF = Boolean.getBoolean(PREFIX + "widgetsOff");
+
+    @Override
+    public void runTest(ClientGameTestContext context) {
+        check(Boolean.getBoolean(PREFIX + "enabled"), "Dedicated HUD benchmark opt-in property is required");
+        var entrypoints = FabricLoader.getInstance().getEntrypointContainers("fabric-client-gametest", FabricClientGameTest.class);
+        check(entrypoints.size() == 1 && entrypoints.getFirst().getEntrypoint().getClass() == getClass(),
+                "Benchmark requires exactly one gametest entrypoint; fix dedicated resource filtering first");
+        check(!FabricLoader.getInstance().isModLoaded("sodium") && !FabricLoader.getInstance().isModLoaded("iris"),
+                "Reference benchmark requires Fabric Indigo without Sodium/Iris");
+
+        String scenes = System.getProperty(PREFIX + "engineScenes");
+        boolean widgetScan = scenes != null && HudEngineScenes.includesWidgetScan(scenes);
+        long warmup = HudEffectsBenchmarkData.durationNanos("warmupSeconds", widgetScan ? 2 : 20);
+        long sample = HudEffectsBenchmarkData.durationNanos("sampleSeconds", widgetScan ? 7 : 20);
+        long diagnostic = HudEffectsBenchmarkData.durationNanos("diagnosticSeconds", widgetScan ? 1 : 5);
+        int capacity = Integer.parseInt(System.getProperty(PREFIX + "maxFrames", "1000000"));
+        check(capacity > 0 && capacity <= 16000000, "maxFrames must be in 1..16000000 (overflow invalidates a case)");
+        String variant = label(System.getProperty(PREFIX + "variant", "unspecified"));
+        String pair = label(System.getProperty(PREFIX + "pair", "unpaired"));
+        String runId = UUID.randomUUID().toString();
+        Path profilesDirectory = scenes == null ? Path.of(required("profilesDir")) : null;
+        Path manifest = scenes == null ? Path.of(required("manifest")) : null;
+        List<Profile> profiles;
+        try {
+            profiles = scenes == null ? HudEffectsBenchmarkData.select(
+                    HudEffectsBenchmarkData.readProfiles(profilesDirectory, manifest), System.getProperty(PREFIX + "profiles"),
+                    System.getProperty(PREFIX + "orderSeed")) : List.of();
+        } catch (IOException e) {
+            throw new AssertionError("Cannot verify the preserved primary profiles", e);
+        }
+        context.waitFor(client -> client.gui.overlay() == null);
+        try {
+            context.runOnClient(client -> verifyIsolation(client, profilesDirectory));
+        } catch (IOException e) {
+            throw new AssertionError("Cannot verify benchmark sandbox isolation", e);
+        }
+
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("schemaVersion", 1);
+        metadata.put("status", "preparing");
+        metadata.put("variant", variant);
+        metadata.put("pair", pair);
+        metadata.put("runId", runId);
+        metadata.put("startedUtc", Instant.now().toString());
+        metadata.put("scene", SCENE);
+        metadata.put("worldSeed", SEED);
+        metadata.put("caseOrder", scenes == null ? profiles.stream().map(Profile::filename).toList() : HudEngineScenes.parse(scenes));
+        metadata.put("orderSeed", System.getProperty(PREFIX + "orderSeed", "not shuffled"));
+        metadata.put("fullPrimaryMatrix", profiles.size() == 18);
+        metadata.put("measurement", "Consecutive MinecraftClient.render(Z)V TAIL timestamps; normal full client frames");
+        metadata.put("fpsFormula", "1000 / meanFrameMs");
+        metadata.put("fabricGametestTickSynchronization", true);
+        metadata.put("hudWidgetsOffControl", WIDGETS_OFF);
+        metadata.put("networkSynchronizerDisabled", System.getProperty("fabric.client.gametest.disableNetworkSynchronizer") != null);
+        metadata.put("javaVersion", System.getProperty("java.version"));
+        metadata.put("availableProcessors", Runtime.getRuntime().availableProcessors());
+        metadata.put("maxHeapBytes", Runtime.getRuntime().maxMemory());
+        metadata.put("os", System.getProperty("os.name") + " " + System.getProperty("os.arch"));
+        metadata.put("mods", FabricLoader.getInstance().getAllMods().stream()
+                .map(mod -> mod.getMetadata().getId() + "@" + mod.getMetadata().getVersion().getFriendlyString()).sorted().toList());
+        metadata.put("smokeDurations", warmup != 20_000_000_000L || sample != 20_000_000_000L || diagnostic != 5_000_000_000L);
+
+        HudEffectsBenchmarkData.Report report;
+        try {
+            Path output = Files.createDirectories(Path.of(required("outputDir"))).toRealPath();
+            check(profilesDirectory == null || !output.startsWith(profilesDirectory.toRealPath()), "Outputs must be separate from preserved profile inputs");
+            report = new HudEffectsBenchmarkData.Report(output.resolve(variant + "-" + runId), metadata);
+        } catch (IOException e) {
+            throw new AssertionError("Cannot create benchmark output", e);
+        }
+
+        Saved saved = context.computeOnClient(Saved::capture);
+        TestSingleplayerContext world = null;
+        try {
+            context.runOnClient(saved::prepareOptions);
+            context.getInput().resizeWindow(1920, 1080);
+            world = context.worldBuilder().setUseConsistentSettings(true).adjustSettings(creator -> {
+                creator.setName("Phaze HUD effects benchmark");
+                creator.setSeed(SEED);
+                creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
+                creator.setDifficulty(Difficulty.PEACEFUL);
+                creator.setGenerateStructures(false);
+            }).create();
+            prepareWorld(world);
+            context.waitFor(client -> client.player != null && Math.abs(client.player.getY() - 81) < 0.02
+                    && client.player.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET)
+                    && client.player.getInventory().getItem(9).is(Items.DIAMOND)
+                    && client.player.hasEffect(MobEffects.SPEED));
+            world.getConnection().waitForChunksRender();
+            context.runOnClient(client -> {
+                client.gui.setScreen(null);
+                client.gui.toastManager().clear();
+                client.gui.hud.getChat().clearMessages(false);
+                metadata.put("glVendor", GL11C.glGetString(GL11C.GL_VENDOR));
+                metadata.put("glRenderer", GL11C.glGetString(GL11C.GL_RENDERER));
+                metadata.put("glVersion", GL11C.glGetString(GL11C.GL_VERSION));
+                metadata.put("resourcePacks", List.copyOf(client.getResourcePackRepository().getSelectedIds()));
+            });
+            context.waitTicks(40);
+            report.status("running");
+            if (scenes != null) {
+                HudEngineScenes.run(context, report, scenes, warmup, sample, diagnostic, capacity);
+                report.status("complete");
+                return;
+            }
+            for (int index = 0; index < profiles.size(); index++) {
+                Profile profile = profiles.get(index);
+                String scratchName = "hud-effects-bench-" + runId + "-" + index;
+                Map<String, Object> result = context.computeOnClient(client -> loadProfile(client, profile, scratchName));
+                result.put("requestedWarmupSeconds", warmup / 1e9);
+                result.put("requestedSampleSeconds", sample / 1e9);
+                result.put("requestedDiagnosticSeconds", diagnostic / 1e9);
+                result.put("status", "sampling");
+                report.add(result);
+                HudEffectsBenchmarkProbe fps = new HudEffectsBenchmarkProbe(warmup, sample, capacity, false, WIDGETS_OFF, false, false);
+                runWindow(context, fps, profile, scratchName, warmup + sample);
+                result.putAll(fps.frames().statistics());
+                context.runOnClient(client -> assertLoaded(client, profile, scratchName));
+                result.put("status", "sampled_diagnostics_pending");
+                report.flush();
+
+                HudEffectsBenchmarkProbe diagnostics = new HudEffectsBenchmarkProbe(0, diagnostic, 0, true, WIDGETS_OFF, false, false);
+                runWindow(context, diagnostics, profile, scratchName, diagnostic);
+                @SuppressWarnings("unchecked")
+                List<String> widgets = (List<String>) result.get("loadedEnabledWidgets");
+                Map<String, Object> detail = diagnostics.diagnosticResult(widgets, 1920, 1080);
+                result.put("diagnostics", detail);
+                result.put("actualDiagnosticSeconds", detail.get("actualSeconds"));
+                result.put("observedWidgetCount", detail.get("observedWidgetCount"));
+                boolean visible = Boolean.TRUE.equals(detail.get("visibilityVerified"));
+                result.put("status", visible ? "complete" : "invalid_widget_visibility");
+                result.put("validForComparison", visible);
+                report.flush();
+                check(visible, "Source HUD widget missing/offscreen; inspect diagnostic journal, do not relocate or disable it");
+                System.out.printf(Locale.ROOT, "HUD effects [%s] sha256=%s: %.3f ms mean, %.1f FPS, n=%d, %.3f s%n",
+                        profile.filename(), profile.sha256(), result.get("meanFrameMs"), result.get("fps"),
+                        result.get("sampleCount"), result.get("actualSampleSeconds"));
+            }
+            HudEffectsBenchmarkData.readProfiles(profilesDirectory, manifest);
+            report.status("complete");
+        } catch (Exception | AssertionError failure) {
+            try {
+                metadata.put("failureType", failure.getClass().getSimpleName());
+                report.status("failed");
+            } catch (IOException persistenceFailure) {
+                failure.addSuppressed(persistenceFailure);
+            }
+            throw new AssertionError("HUD effects benchmark failed; completed case journals remain available", failure);
+        } finally {
+            context.runOnClient(client -> HudEffectsBenchmarkProbe.stopAll());
+            try {
+                if (world != null) world.close();
+            } finally {
+                try {
+                    context.getInput().resizeWindow(saved.width, saved.height);
+                } finally {
+                    context.runOnClient(saved::restore);
+                }
+            }
+        }
+    }
+
+    private static void runWindow(ClientGameTestContext context, HudEffectsBenchmarkProbe probe, Profile profile,
+                                  String scratchName, long requestedNanos) {
+        long wallStart = System.nanoTime();
+        context.runOnClient(client -> probe.start());
+        try {
+            context.waitFor(client -> {
+                assertScene(client, profile.scale());
+                check(ConfigManager.getInstance().getCurrentConfigName().equals(scratchName), "Active profile changed");
+                check(System.nanoTime() - wallStart < requestedNanos + 60_000_000_000L, "Frame window stalled");
+                return probe.finished();
+            }, ClientGameTestContext.NO_TIMEOUT);
+            context.runOnClient(client -> probe.verify());
+        } finally {
+            context.runOnClient(client -> probe.stop());
+        }
+    }
+
+    private static Map<String, Object> loadProfile(Minecraft client, Profile profile, String scratchName) throws IOException {
+        ConfigManager manager = ConfigManager.getInstance();
+        Path target = manager.getConfigFile(scratchName).toPath();
+        check(target.toAbsolutePath().normalize().startsWith(client.gameDirectory.toPath().toRealPath()), "Unsafe config target");
+        check(!Files.exists(target.resolveSibling(target.getFileName() + ".bak")), "Benchmark must never load a backup");
+        Files.write(target, profile.bytes(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        check(HudEffectsBenchmarkData.sha256(Files.readAllBytes(target)).equals(profile.sha256()), "Scratch profile hash mismatch");
+        manager.loadConfig(scratchName);
+        List<String> disabledNonHud = new ArrayList<>();
+        for (Module module : Main.getInstance().getModuleProvider().getModules()) {
+            if (!isWidget(module) || module instanceof PaperDoll) {
+                if (module.state) disabledNonHud.add(module.getName());
+                module.setStateSilent(false);
+                check(!module.state, "Could not disable non-HUD/PlayerModel/FakeFPS module");
+            }
+        }
+        client.gui.setScreen(null);
+        client.gui.toastManager().clear();
+        client.getFramerateLimitTracker().onInputReceived();
+        BatchedHudBuffer.INSTANCE.invalidate();
+        assertLoaded(client, profile, scratchName, false);
+        if (WIDGETS_OFF) {
+            for (Module module : Main.getInstance().getModuleProvider().getModules())
+                if (isWidget(module)) module.setStateSilent(false);
+            BatchedHudBuffer.INSTANCE.invalidate();
+        }
+        assertLoaded(client, profile, scratchName);
+        List<String> source = sourceWidgets(profile);
+        List<String> loaded = enabledWidgets();
+        List<String> registry = Main.getInstance().getModuleProvider().getModules().stream().map(Module::getName).toList();
+        List<String> absent = source.stream().filter(name -> !registry.contains(name)).toList();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("profileFilename", profile.filename());
+        result.put("profileSha256", profile.sha256());
+        result.put("effect", profile.effect());
+        result.put("hudScale", profile.scale());
+        result.put("sourceEnabledWidgets", source);
+        result.put("sourceEnabledWidgetCount", source.size());
+        result.put("loadedEnabledWidgets", loaded);
+        result.put("loadedEnabledWidgetCount", loaded.size());
+        result.put("sourceWidgetsAbsentFromCurrentRegistry", absent);
+        result.put("profileSettingsVerified", true);
+        result.put("hudWidgetsOffControl", WIDGETS_OFF);
+        result.put("validForComparison", false);
+        result.put("explicitlyDisabledNonHudOrPlayerModel", disabledNonHud);
+        result.put("framebufferWidth", client.getWindow().getWidth());
+        result.put("framebufferHeight", client.getWindow().getHeight());
+        result.put("guiScale", client.options.guiScale().get());
+        boolean legacyGradients = FpsHud.getInstance().backgroundPreset.getList().contains("Gradient");
+        result.put("expectedBatchRefreshHz", WIDGETS_OFF ? 0 : 120);
+        result.put("hudBackgroundModel", legacyGradients ? "legacy-gradient" : "solid");
+        result.put("cornerRadiusMultiplier", legacyGradients ? 1.0 : 0.5);
+        result.put("viewDistance", 2);
+        result.put("simulationDistance", 5);
+        result.put("vsync", false);
+        result.put("unlimitedFpsSentinel", 260);
+        result.put("fov", client.options.fov().get());
+        result.put("graphicsPreset", client.options.graphicsPreset().get().toString());
+        result.put("camera", Map.of("x", 0.5, "y", 81, "z", 0.5, "yaw", 0, "pitch", 0));
+        return result;
+    }
+
+    private static void assertLoaded(Minecraft client, Profile profile, String scratchName) {
+        assertLoaded(client, profile, scratchName, WIDGETS_OFF);
+    }
+
+    private static void assertLoaded(Minecraft client, Profile profile, String scratchName, boolean widgetsOff) {
+        assertScene(client, profile.scale());
+        ConfigManager manager = ConfigManager.getInstance();
+        check(manager.getCurrentConfigName().equals(scratchName), "Exact scratch profile did not load");
+        JsonObject actual = snapshot(manager).getAsJsonObject("modules");
+        JsonObject source = profile.config().getAsJsonObject("modules");
+        for (Module module : Main.getInstance().getModuleProvider().getModules()) {
+            if (!isWidget(module) || module instanceof PaperDoll) {
+                check(!module.state, "Non-HUD/PlayerModel/FakeFPS module was enabled");
+                continue;
+            }
+            JsonObject expected = source.has(module.getName()) ? source.getAsJsonObject(module.getName()) : null;
+            boolean enabled = !widgetsOff
+                    && expected != null && expected.has("enabled") && expected.get("enabled").getAsBoolean();
+            check(module.state == enabled && module.isEnabled() == enabled, "Source widget state mismatch: " + module.getName());
+            if (!enabled) continue;
+            JsonObject loaded = actual.getAsJsonObject(module.getName());
+            check(loaded.get("hud_scale").getAsFloat() == profile.scale(), "HUD scale mismatch: " + module.getName());
+            JsonObject settings = loaded.getAsJsonObject("settings");
+            boolean legacyGradients = module instanceof RectHudModule rect && rect.backgroundPreset.getList().contains("Gradient");
+            JsonObject expectedSettings = expected.getAsJsonObject("settings").deepCopy();
+            if (!legacyGradients && expectedSettings.has("Background Preset")
+                    && "Gradient".equals(expectedSettings.get("Background Preset").getAsString())) {
+                expectedSettings.addProperty("Background Preset", "Custom Color");
+                expectedSettings.add("Custom Background Color", expectedSettings.get("Gradient Start Color"));
+            }
+            for (var setting : expectedSettings.entrySet()) {
+                if (!legacyGradients && setting.getKey().startsWith("Gradient ")) continue;
+                check(settings.has(setting.getKey()) && equalSetting(setting.getValue(), settings.get(setting.getKey())),
+                        "Source HUD setting failed to load: " + module.getName() + " / " + setting.getKey());
+            }
+        }
+    }
+
+    private static boolean equalSetting(JsonElement expected, JsonElement actual) {
+        if (expected.isJsonPrimitive() && actual.isJsonPrimitive() && expected.getAsJsonPrimitive().isNumber()
+                && actual.getAsJsonPrimitive().isNumber()) return Math.abs(expected.getAsDouble() - actual.getAsDouble()) < 0.0001;
+        return expected.equals(actual);
+    }
+
+    private static void assertScene(Minecraft client, int hudScale) {
+        assertWorld(client, false);
+        for (Module module : Main.getInstance().getModuleProvider().getModules()) {
+            if (module.isEnabled() && module instanceof RectHudModule rect)
+                check(rect.getHudScale() == hudScale, "Source HUD scale changed during window");
+        }
+    }
+
+    static void assertWorld(Minecraft client, boolean chat) {
+        assertWorld(client, chat, 0);
+    }
+
+    static void assertWorld(Minecraft client, boolean chat, float yaw) {
+        check(client.level != null && client.player != null && (chat ? client.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen
+                : client.gui.screen() == null) && client.gui.overlay() == null
+                && !client.isPaused() && !client.gui.hud.isHidden(), "Expected a normal unpaused world");
+        check(client.getWindow().getWidth() == 1920 && client.getWindow().getHeight() == 1080
+                && client.options.guiScale().get() == 2, "Expected 1920x1080 framebuffer, GUI scale 2");
+        check(!client.options.enableVsync().get() && client.options.framerateLimit().get() == 260
+                && client.getFramerateLimitTracker().getFramerateLimit() == 260, "Expected VSync off and unlimited ordinary frames");
+        check(client.options.renderDistance().get() == 2 && client.options.simulationDistance().get() == 5,
+                "World distances changed");
+        check(client.level.getOverworldClockTime() == 6000 && !client.level.isRaining() && !client.level.isThundering(),
+                "Fixed world time/weather changed");
+        check(Math.abs(client.player.getX() - 0.5) < 0.02 && Math.abs(client.player.getY() - 81) < 0.02
+                && Math.abs(client.player.getZ() - 0.5) < 0.02 && Math.abs(client.player.getYRot() - yaw) < 0.02
+                && Math.abs(client.player.getXRot()) < 0.02, "Fixed camera/player position changed");
+    }
+
+    private static List<String> sourceWidgets(Profile profile) {
+        return profile.config().getAsJsonObject("modules").entrySet().stream()
+                .filter(e -> e.getKey().endsWith("_hud") && e.getValue().getAsJsonObject().has("enabled")
+                        && e.getValue().getAsJsonObject().get("enabled").getAsBoolean())
+                .map(Map.Entry::getKey).toList();
+    }
+
+    private static List<String> enabledWidgets() {
+        return Main.getInstance().getModuleProvider().getModules().stream()
+                .filter(module -> isWidget(module) && module.isEnabled()).map(Module::getName).toList();
+    }
+
+    private static boolean isWidget(Module module) { return module instanceof RectHudModule; }
+
+    private static void prepareWorld(TestSingleplayerContext world) {
+        world.getServer().runOnServer(HudWorkload::prepareWorld);
+    }
+
+    private static void verifyIsolation(Minecraft client, Path source) throws IOException {
+        check(System.getProperty("fabric.client.gametest") != null && client.level == null, "Requires isolated gametest startup");
+        Path sandbox = Path.of(required("sandbox")).toRealPath();
+        check(sandbox.getFileName().toString().startsWith("hud-effects-bench"), "Use a dedicated hud-effects-bench* sandbox");
+        check(client.gameDirectory.toPath().toRealPath().equals(sandbox)
+                && Path.of(System.getProperty("user.home")).toRealPath().equals(sandbox)
+                && System.getenv("APPDATA") != null && Path.of(System.getenv("APPDATA")).toRealPath().equals(sandbox),
+                "runDirectory, APPDATA, user.home and explicit sandbox must be the same isolated directory");
+        check(!sandbox.toString().toLowerCase(Locale.ROOT).contains("prismlauncher")
+                && !sandbox.toString().toLowerCase(Locale.ROOT).contains(".minecraft"), "Original launcher storage is forbidden");
+        check(source == null || !source.toRealPath().startsWith(sandbox), "Preserved profile inputs must be outside the writable sandbox");
+        check(ConfigManager.getInstance().getConfigsDir().toPath().toRealPath().startsWith(sandbox), "Unsafe ConfigManager directory");
+    }
+
+    private static String required(String property) {
+        String value = System.getProperty(PREFIX + property);
+        check(value != null && !value.isBlank(), "Required benchmark property missing: " + property);
+        return value;
+    }
+
+    private static String label(String value) {
+        check(value.matches("[A-Za-z0-9._-]{1,80}"), "Run labels must use 1..80 ASCII letters/digits/dot/underscore/hyphen");
+        return value;
+    }
+
+    private static JsonObject snapshot(ConfigManager manager) {
+        try {
+            Method method = ConfigManager.class.getDeclaredMethod("buildCurrentConfigJson");
+            method.setAccessible(true);
+            return (JsonObject) method.invoke(manager);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Cannot verify loaded HUD settings", e);
+        }
+    }
+
+    private static Field field(Class<?> owner, String name) {
+        try {
+            Field field = owner.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Cannot preserve fixture state", e);
+        }
+    }
+
+    private static final class Saved {
+        private final List<Runnable> optionRestores = new ArrayList<>();
+        private final String configName;
+        private final boolean autosave;
+        private final Consumer<Setting> settingsListener;
+        private final Consumer<Module> modulesListener;
+        private final int width, height;
+        private final boolean hidden, pause;
+        private final CameraType perspective;
+
+        @SuppressWarnings("unchecked")
+        private Saved(Minecraft client) throws IllegalAccessException {
+            ConfigManager manager = ConfigManager.getInstance();
+            configName = manager.getCurrentConfigName();
+            autosave = field(ConfigManager.class, "autoSaveEnabled").getBoolean(manager);
+            settingsListener = (Consumer<Setting>) field(Setting.class, "globalChangeListener").get(null);
+            modulesListener = (Consumer<Module>) field(Module.class, "globalStateChangeListener").get(null);
+            width = client.getWindow().getWidth(); height = client.getWindow().getHeight();
+            hidden = client.gui.hud.isHidden(); pause = client.options.pauseOnLostFocus;
+            perspective = client.options.getCameraType();
+        }
+
+        static Saved capture(Minecraft client) {
+            try { return new Saved(client); }
+            catch (IllegalAccessException e) { throw new AssertionError("Cannot suspend fixture autosave", e); }
+        }
+
+        private <T> void option(OptionInstance<T> option, T value) {
+            T previous = option.get();
+            optionRestores.add(() -> option.set(previous));
+            option.set(value);
+        }
+
+        void prepareOptions(Minecraft client) {
+            ConfigManager manager = ConfigManager.getInstance();
+            manager.flushNow();
+            manager.saveConfig(configName);
+            try {
+                field(ConfigManager.class, "autoSaveEnabled").setBoolean(manager, false);
+                field(ConfigManager.class, "dirtyAt").setLong(manager, 0);
+            } catch (IllegalAccessException e) {
+                throw new AssertionError("Cannot suspend fixture autosave", e);
+            }
+            Setting.setGlobalChangeListener(null);
+            Module.setGlobalStateChangeListener(null);
+            HudNativeTestAccess.setHudHidden(client, false);
+            client.options.pauseOnLostFocus = false;
+            option(client.options.graphicsPreset(), GraphicsPreset.FANCY);
+            option(client.options.guiScale(), 2);
+            option(client.options.renderDistance(), 2);
+            option(client.options.simulationDistance(), 5);
+            option(client.options.enableVsync(), false);
+            option(client.options.framerateLimit(), 260);
+            option(client.options.inactivityFpsLimit(), InactivityFpsLimit.MINIMIZED);
+            option(client.options.fov(), 70);
+            option(client.options.bobView(), false);
+            option(client.options.cloudStatus(), CloudStatus.OFF);
+            client.options.setCameraType(CameraType.FIRST_PERSON);
+        }
+
+        void restore(Minecraft client) {
+            ConfigManager manager = ConfigManager.getInstance();
+            try {
+                manager.loadConfig(configName);
+                optionRestores.forEach(Runnable::run);
+                HudNativeTestAccess.setHudHidden(client, hidden);
+                client.options.pauseOnLostFocus = pause;
+                client.options.setCameraType(perspective);
+            } finally {
+                Setting.setGlobalChangeListener(settingsListener);
+                Module.setGlobalStateChangeListener(modulesListener);
+                try { field(ConfigManager.class, "autoSaveEnabled").setBoolean(manager, autosave); }
+                catch (IllegalAccessException e) { throw new AssertionError("Cannot restore autosave", e); }
+            }
+        }
+    }
+}

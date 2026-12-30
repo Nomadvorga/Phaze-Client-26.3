@@ -20,7 +20,7 @@ import org.joml.Vector3fc;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.itemphysics.ItemPhysicsManager;
 import vorga.phazeclient.api.system.itemphysics.ItemPhysicsStateAccess;
-import vorga.phazeclient.implement.features.modules.other.ItemPhysics;
+import vorga.phazeclient.implement.features.modules.graphics.ItemPhysics;
 
 @Mixin(ItemEntityRenderer.class)
 public class ItemEntityRendererPhysicsMixin {

@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.chunkanimator.SodiumSectionAnimBuffer;
-import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
+import vorga.phazeclient.implement.features.modules.world.ChunkAnimator;
 
 import java.util.Iterator;
 

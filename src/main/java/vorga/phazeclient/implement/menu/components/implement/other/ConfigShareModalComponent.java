@@ -1,5 +1,11 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
+import net.minecraft.client.Minecraft;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import com.mojang.blaze3d.vertex.PoseStack;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -13,13 +19,14 @@ import vorga.phazeclient.implement.config.ConfigManager;
 import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-import com.mojang.blaze3d.vertex.PoseStack;
-import java.io.File;
+
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.client.Minecraft;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 public class ConfigShareModalComponent extends AbstractComponent {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ConfigShareModalComponent.class);
 
     public enum Mode { SHARE, RENAME, IMPORT }
 
@@ -57,16 +64,26 @@ public class ConfigShareModalComponent extends AbstractComponent {
 
     private String statusMessage = "";
     private boolean statusError = false;
-    private long actionToken = 0L;
+    private long actionToken;
+    private boolean pending;
 
     private Runnable onRenamed = null;
 
+    private final Executor clientThread;
+
     public ConfigShareModalComponent() {
+        this(task -> Minecraft.getInstance().execute(task));
+    }
+
+    ConfigShareModalComponent(Executor clientThread) {
+        this.clientThread = clientThread;
         size(MODAL_W, MODAL_H);
+
         openAnimation.setDirectionAndFinish(Direction.BACKWARDS);
     }
 
     public void openShare(String configName) {
+        invalidateAction();
         this.open = true;
         this.openAnimation.setDirection(Direction.FORWARDS);
         this.mode = Mode.SHARE;
@@ -80,6 +97,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
     }
 
     public void openRename(String configName, Runnable onRenamed) {
+        invalidateAction();
         this.open = true;
         this.openAnimation.setDirection(Direction.FORWARDS);
         this.mode = Mode.RENAME;
@@ -97,6 +115,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
     }
 
     public void openImport(Runnable onImported, String code) {
+        invalidateAction();
         this.open = true;
         this.openAnimation.setDirection(Direction.FORWARDS);
         this.mode = Mode.IMPORT;
@@ -110,6 +129,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
     }
 
     public void close() {
+        invalidateAction();
         this.open = false;
         this.openAnimation.setDirection(Direction.BACKWARDS);
         this.inputFocused = false;
@@ -123,13 +143,18 @@ public class ConfigShareModalComponent extends AbstractComponent {
         return open || openAnimation.getOutputFloat() > 0.001F;
     }
 
-
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (!shouldRender()) {
             return;
         }
+        if (!open) {
+            mouseX = INACTIVE_MOUSE;
+            mouseY = INACTIVE_MOUSE;
+        }
+
         Theme.getInstance().syncLanguage();
+
         float fadeAlpha = openAnimation.getOutputFloat() * globalAlpha;
 
         float canvasW = this.width;
@@ -153,11 +178,13 @@ public class ConfigShareModalComponent extends AbstractComponent {
                 .round(MODAL_RADIUS)
                 .color(MenuStyle.withAlpha(panelOpaqueBase, fadeAlpha))
                 .build());
+
         rectangle.render(ShapeProperties.create(
                 context.pose(), modalX, modalY, MODAL_W, MODAL_H)
                 .round(MODAL_RADIUS)
                 .color(MenuStyle.withAlpha(panelOpaqueMid, fadeAlpha))
                 .build());
+
         rectangle.render(ShapeProperties.create(
                 context.pose(), modalX, modalY, MODAL_W, MODAL_H)
                 .round(MODAL_RADIUS)
@@ -186,6 +213,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         if (mode == Mode.IMPORT) {
             return Lang.t("modal.import.subtitle");
         }
+
         String name = configName == null ? ConfigManager.getInstance().getCurrentConfigName() : configName;
         return Lang.t("modal.share.subtitle.prefix") + " " + name + "  •  " + authorLabel;
     }
@@ -216,13 +244,13 @@ public class ConfigShareModalComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), title, TITLE_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, fadeAlpha),
-                matrix.last().pose(),
+                GuiMatrix.mat4(matrix),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), title, TITLE_SIZE, modalX, MODAL_W),
                 modalY + PAD_Y, 0.0F);
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), sub, SUB_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, fadeAlpha * 0.85F),
-                matrix.last().pose(),
+                GuiMatrix.mat4(matrix),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), sub, SUB_SIZE, modalX, MODAL_W),
                 modalY + PAD_Y + TITLE_SIZE + 3.0F, 0.0F);
     }
@@ -264,12 +292,13 @@ public class ConfigShareModalComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), visible, INPUT_TEXT_SIZE,
                 MenuStyle.withAlpha(textColor, fadeAlpha),
-                matrix.last().pose(),
+                GuiMatrix.mat4(matrix),
                 ix + 9.0F,
                 MenuStyle.centerMsdfTextY(INPUT_TEXT_SIZE, iy, INPUT_HEIGHT),
                 0.0F);
         if (inputFocused && !placeholder
                 && (System.currentTimeMillis() / 530L) % 2L == 0L) {
+
             float thicknessPerChar = 0.025F * INPUT_TEXT_SIZE;
             float caretX = ix + 9.0F - 0.75F
                     + MsdfFonts.bold().getWidth(inputText, INPUT_TEXT_SIZE)
@@ -308,7 +337,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), primaryLabel, BUTTON_TEXT_SIZE,
                 MenuStyle.withAlpha(primaryTextColor, fadeAlpha),
-                matrix.last().pose(),
+                GuiMatrix.mat4(matrix),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), primaryLabel, BUTTON_TEXT_SIZE, primaryX, primaryW),
                 MenuStyle.centerMsdfTextY(BUTTON_TEXT_SIZE, by, BUTTON_HEIGHT),
                 0.0F);
@@ -328,7 +357,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), cancelLabel, BUTTON_TEXT_SIZE,
                 MenuStyle.withAlpha(cancelText, fadeAlpha),
-                matrix.last().pose(),
+                GuiMatrix.mat4(matrix),
                 labelX, labelY, 0.0F);
     }
 
@@ -338,11 +367,10 @@ public class ConfigShareModalComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), statusMessage, STATUS_TEXT_SIZE,
                 MenuStyle.withAlpha(color, fadeAlpha),
-                context.pose().last().pose(),
+                GuiMatrix.mat4(context.pose()),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), statusMessage, STATUS_TEXT_SIZE, modalX, MODAL_W),
                 statusY(modalY), 0.0F);
     }
-
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -356,6 +384,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
             close();
             return true;
         }
+
         float ix = modalX + PAD_X;
         float iy = inputY(modalY);
         float iw = MODAL_W - PAD_X * 2.0F;
@@ -365,6 +394,7 @@ public class ConfigShareModalComponent extends AbstractComponent {
         } else {
             inputFocused = false;
         }
+
         float by = buttonsY(modalY);
         float primaryW = mode == Mode.RENAME ? PRIMARY_W : SECONDARY_W;
         float groupW = primaryW + BUTTON_GAP + SECONDARY_W;
@@ -391,25 +421,29 @@ public class ConfigShareModalComponent extends AbstractComponent {
             close();
             return true;
         }
+        if (pending) return true;
         if (keyCode == KeyCodes.KEY_ENTER || keyCode == KeyCodes.KEY_KP_ENTER) {
             triggerPrimary();
             return true;
         }
         if (!inputFocused) return false;
         if (keyCode == KeyCodes.KEY_BACKSPACE && !inputText.isEmpty()) {
-            inputText = inputText.substring(0, inputText.length() - 1);
+            inputText = inputText.substring(0, inputText.offsetByCodePoints(inputText.length(), -1));
             return true;
         }
-        boolean ctrl = (modifiers & KeyCodes.MOD_CONTROL) != 0;
+
+        boolean ctrl = new vorga.phazeclient.implement.menu.MenuKey(keyCode, scanCode, modifiers).hasCtrlOrCmd();
         boolean shift = (modifiers & KeyCodes.MOD_SHIFT) != 0;
         boolean isPasteCombo = (ctrl && keyCode == KeyCodes.KEY_V)
                 || (shift && keyCode == KeyCodes.KEY_INSERT);
         if (isPasteCombo) {
             String pasted = readClipboard();
             if (pasted == null || pasted.isEmpty()) return true;
+
             if (pasted.length() > 256) pasted = pasted.substring(0, 256);
             for (int i = 0; i < pasted.length(); i++) {
                 char c = pasted.charAt(i);
+
                 charTyped(c, modifiers);
             }
             return true;
@@ -418,195 +452,194 @@ public class ConfigShareModalComponent extends AbstractComponent {
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(int chr, int modifiers) {
         if (!open || !inputFocused) return false;
+        if (pending) return true;
+
         if (mode == Mode.SHARE) {
             if (chr < '0' || chr > '9') return true;
             if (inputText.length() >= 15) return true;
-            if (inputText.isEmpty() && chr == '0') return true;
         } else if (mode == Mode.IMPORT) {
-            char lc = Character.toLowerCase(chr);
+
+            int lc = Character.toLowerCase(chr);
             if (!((lc >= 'a' && lc <= 'z') || (lc >= '0' && lc <= '9') || lc == '-' || lc == '_')) {
                 return true;
             }
-            if (inputText.length() >= 32) return true;
-            inputText = inputText + lc;
+            if (inputText.length() + Character.charCount(chr) > 32) return true;
+            inputText = inputText + Character.toString(lc);
             return true;
         } else {
+
             if (chr < 0x20 || chr == 0x7F) return false;
             if (chr == '/' || chr == '\\' || chr == ':' || chr == '*'
                     || chr == '?' || chr == '"' || chr == '<' || chr == '>' || chr == '|') {
                 return true;
             }
-            if (inputText.length() >= 32) return true;
+            if (inputText.length() + Character.charCount(chr) > 32) return true;
         }
-        inputText = inputText + chr;
+        inputText = inputText + Character.toString(chr);
         return true;
     }
 
+    private void invalidateAction() {
+        actionToken++;
+        pending = false;
+    }
 
     private void triggerPrimary() {
-        if (mode == Mode.SHARE) {
-            triggerShare();
-        } else if (mode == Mode.IMPORT) {
-            triggerImport();
-        } else {
-            triggerRename();
+        if (!open || pending) return;
+        try {
+            switch (mode) {
+                case SHARE -> triggerShare();
+                case IMPORT -> triggerImport();
+                case RENAME -> triggerRename();
+            }
+        } catch (RuntimeException failure) {
+            failedAction(failure);
         }
+    }
+
+    private boolean beginAction() {
+        if (ConfigManager.getInstance().isProfileBusy()) {
+            fail("status.profile_busy");
+            return false;
+        }
+        statusMessage = Lang.t("status.loading");
+        statusError = false;
+        pending = true;
+        actionToken++;
+        return true;
+    }
+
+    private void fail(String key) {
+        statusMessage = Lang.t(key);
+        statusError = true;
+        pending = false;
+    }
+
+    private void failedAction(Throwable failure) {
+        LOG.warn("Config {} failed ({})", mode, failure.getClass().getSimpleName());
+        fail(switch (mode) {
+            case SHARE -> "status.copy_failed";
+            case IMPORT -> "status.import_failed";
+            case RENAME -> "status.rename_failed";
+        });
+    }
+
+    // Every continuation touching the modal or starting a profile operation runs on the client.
+    // Closing the dialog cannot undo an upload or a filesystem operation already in flight.
+    private <T> void await(CompletableFuture<T> future, Consumer<T> continuation) {
+        long token = actionToken;
+        future.whenCompleteAsync((value, failure) -> {
+            if (token != actionToken || !open) return;
+            if (failure != null) {
+                failedAction(failure);
+                return;
+            }
+            try {
+                continuation.accept(value);
+            } catch (RuntimeException error) {
+                failedAction(error);
+            }
+        }, clientThread);
+    }
+
+    <T> void awaitCloud(CompletableFuture<ConfigShareApi.Result<T>> request, Consumer<T> success) {
+        await(request, result -> {
+            if (result.error() == null) {
+                success.accept(result.value());
+                return;
+            }
+            statusMessage = result.error().localized();
+            statusError = true;
+            pending = false;
+        });
+    }
+
+    static Integer parseMaxUses(String text) {
+        if (text.isEmpty()) return null;
+        int value = Integer.parseInt(text);
+        if (value < 1) throw new NumberFormatException("Positive use count required");
+        return value;
     }
 
     private void triggerShare() {
-        statusMessage = Lang.t("status.loading");
-        statusError = false;
-        long token = ++actionToken;
-        String share;
+        final Integer maxUses;
         try {
-            share = ConfigManager.getInstance().exportCurrentToString();
-        } catch (Throwable t) {
-            share = null;
-        }
-        if (share == null) {
-            statusMessage = Lang.t("status.copy_failed");
-            statusError = true;
+            maxUses = parseMaxUses(inputText);
+        } catch (NumberFormatException invalid) {
+            fail("status.invalid_max_uses");
             return;
         }
-        final String captured = share;
-        final String authorCaptured = authorLabel == null || authorLabel.isEmpty() ? null : authorLabel;
-        Integer maxUsesParsed;
-        try {
-            maxUsesParsed = inputText.isEmpty() ? null : Integer.valueOf(inputText);
-        } catch (NumberFormatException nfe) {
-            maxUsesParsed = null;
-        }
-        final Integer maxUsesCaptured = maxUsesParsed;
-        final String nameToShare = configName != null && !configName.isEmpty()
-                ? configName
-                : ConfigManager.getInstance().getCurrentConfigName();
-        CompletableFuture
-                .supplyAsync(() -> ConfigShareApi.upload(captured, authorCaptured, maxUsesCaptured, nameToShare))
-                .thenAccept(id -> {
-                    if (token != actionToken) return;
-                    if (id == null) {
-                        String detail = ConfigShareApi.getLastError();
-                        if (Lang.t("status.cloud_disabled_detail").equals(detail)) {
-                            statusMessage = detail;
-                            statusError = true;
-                            return;
-                        }
-                        statusMessage = detail == null
-                                ? Lang.t("status.server_unreachable")
-                                : Lang.t("status.error_prefix") + ": " + (detail.length() > 60 ? detail.substring(0, 60) + "..." : detail);
-                        statusError = true;
-                        return;
-                    }
-                    writeClipboard(id);
-                    statusMessage = Lang.t("status.copied_prefix") + " " + id + " " + Lang.t("status.copied_suffix");
-                    statusError = false;
-                });
+        if (!beginAction()) return;
+        ConfigManager manager = ConfigManager.getInstance();
+        String name = configName == null || configName.isEmpty() ? manager.getCurrentConfigName() : configName;
+        await(manager.exportConfigToStringAsync(name), share -> {
+            if (share == null) {
+                fail("status.copy_failed");
+                return;
+            }
+            awaitCloud(ConfigShareApi.upload(share, authorLabel, maxUses, name), id -> {
+                if (!writeClipboard(id)) {
+                    fail("status.copy_failed");
+                    return;
+                }
+                statusMessage = Lang.t("status.copied_prefix") + " " + id + " " + Lang.t("status.copied_suffix");
+                pending = false;
+            });
+        });
     }
 
     private void triggerImport() {
-        String code = inputText.trim().toLowerCase();
-        if (code.isEmpty()) {
-            statusMessage = Lang.t("status.enter_code");
-            statusError = true;
+        String code = inputText.trim().toLowerCase(Locale.ROOT);
+        if (!ConfigShareApi.validCode(code)) {
+            fail(code.isEmpty() ? "status.enter_code" : "status.invalid_code_format");
             return;
         }
-        if (!code.matches("^[a-z0-9_]{1,5}-[a-z0-9]{4}-[a-z0-9]{4}$")) {
-            statusMessage = Lang.t("status.invalid_code_format");
-            statusError = true;
-            return;
-        }
-        statusMessage = Lang.t("status.loading");
-        statusError = false;
-        long token = ++actionToken;
-        CompletableFuture
-                .supplyAsync(() -> ConfigShareApi.downloadFull(code))
-                .thenAccept(result -> {
-                    if (token != actionToken) return;
-                    if (result == null) {
-                        String detail = ConfigShareApi.getLastError();
-                        if (Lang.t("status.cloud_disabled_detail").equals(detail)) {
-                            statusMessage = detail;
-                            statusError = true;
-                            return;
-                        }
-                        statusMessage = detail == null
-                                ? Lang.t("status.key_not_found")
-                                : Lang.t("status.error_prefix") + ": " + (detail.length() > 60 ? detail.substring(0, 60) + "..." : detail);
-                        statusError = true;
-                        return;
-                    }
-                    Minecraft mc = Minecraft.getInstance();
-                    Runnable importTask = () -> {
-                        String name = ConfigManager.getInstance().importFromString(result.payload, result.name);
-                        if (name == null) {
-                            statusMessage = Lang.t("status.import_failed");
-                            statusError = true;
-                            return;
-                        }
-                        statusMessage = Lang.t("status.imported_prefix") + " " + name;
-                        statusError = false;
-                        if (onRenamed != null) onRenamed.run();
-                    };
-                    if (mc != null) {
-                        mc.execute(importTask);
-                    } else {
-                        importTask.run();
-                    }
-                });
+        if (!beginAction()) return;
+        awaitCloud(ConfigShareApi.download(code), result -> {
+            ConfigManager manager = ConfigManager.getInstance();
+            if (manager.isProfileBusy()) {
+                fail("status.profile_busy");
+                return;
+            }
+            await(manager.importFromStringAsync(result.payload(), result.name()), name -> {
+                if (name == null) {
+                    fail("status.import_failed");
+                    return;
+                }
+                pending = false;
+                statusMessage = Lang.t("status.imported_prefix") + " " + name;
+                if (onRenamed != null) onRenamed.run();
+            });
+        });
     }
 
     private void triggerRename() {
         if (configName == null) {
-            statusMessage = Lang.t("status.config_name_missing");
-            statusError = true;
+            fail("status.config_name_missing");
             return;
         }
         String newName = inputText.trim();
         if (newName.isEmpty()) {
-            statusMessage = Lang.t("status.enter_new_name");
-            statusError = true;
+            fail("status.enter_new_name");
             return;
         }
         if (newName.equalsIgnoreCase(configName)) {
             close();
             return;
         }
-        ConfigManager mgr = ConfigManager.getInstance();
-        if (mgr.getConfigFile(newName).exists()) {
-            statusMessage = Lang.t("status.name_taken");
-            statusError = true;
-            return;
-        }
-        try {
-            try {
-                java.lang.reflect.Method renameMethod =
-                        mgr.getClass().getMethod("renameConfig", String.class, String.class);
-                renameMethod.invoke(mgr, configName, newName);
-            } catch (NoSuchMethodException ignored) {
-                File from = mgr.getConfigFile(configName);
-                File to = mgr.getConfigFile(newName);
-                if (from.exists() && !to.exists()) {
-                    if (!from.renameTo(to)) {
-                        statusMessage = Lang.t("status.rename_failed");
-                        statusError = true;
-                        return;
-                    }
-                    if (configName.equalsIgnoreCase(mgr.getCurrentConfigName())) {
-                        mgr.loadConfig(newName);
-                    }
-                }
+        if (!beginAction()) return;
+        ConfigManager manager = ConfigManager.getInstance();
+        await(manager.renameConfigAsync(configName, newName), renamed -> {
+            if (!Boolean.TRUE.equals(renamed)) {
+                fail(manager.isConfigNameCached(newName) ? "status.name_taken" : "status.rename_failed");
+                return;
             }
-        } catch (Throwable t) {
-            statusMessage = Lang.t("status.rename_error");
-            statusError = true;
-            return;
-        }
-        if (onRenamed != null) onRenamed.run();
-        close();
+            if (onRenamed != null) onRenamed.run();
+            close();
+        });
     }
-
 
     private static int forceOpaque(int color) {
         return (color & 0x00FFFFFF) | 0xFF000000;
@@ -619,7 +652,9 @@ public class ConfigShareModalComponent extends AbstractComponent {
                 String s = mc.keyboardHandler.getClipboard();
                 return s == null ? "" : s;
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException ex) {
+            LOG.debug("Could not read clipboard", ex);
+        }
         return "";
     }
 
@@ -629,14 +664,21 @@ public class ConfigShareModalComponent extends AbstractComponent {
             if (mc != null && mc.getUser() != null && mc.getUser().getName() != null) {
                 return mc.getUser().getName();
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException ex) {
+            LOG.debug("Could not resolve config author", ex);
+        }
         return "PHAZE";
     }
 
-    private static void writeClipboard(String value) {
+    private static boolean writeClipboard(String value) {
         try {
             Minecraft mc = Minecraft.getInstance();
-            if (mc != null && mc.keyboardHandler != null) mc.keyboardHandler.setClipboard(value);
-        } catch (Throwable ignored) {}
+            if (mc == null || mc.keyboardHandler == null) return false;
+            mc.keyboardHandler.setClipboard(value);
+            return true;
+        } catch (RuntimeException ex) {
+            LOG.warn("Could not copy config code", ex);
+            return false;
+        }
     }
 }

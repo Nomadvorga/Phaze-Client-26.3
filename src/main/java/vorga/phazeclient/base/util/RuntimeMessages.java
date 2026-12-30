@@ -10,10 +10,9 @@ import net.minecraft.ChatFormatting;
 public final class RuntimeMessages {
     private RuntimeMessages() { }
 
-    public static MutableComponent armor(ItemStack stack, EquipmentSlot slot, boolean broken) {
-        if (stack != null && stack.isEmpty()) stack = null;
-        String agreement = armorAgreement(stack, slot);
-        Component item = stack != null ? Lang.itemName(stack) : Component.literal(Lang.t(switch (slot) {
+    public static MutableComponent armor(ClientItemNames.Name name, EquipmentSlot slot, boolean broken) {
+        String agreement = armorAgreement(name, slot);
+        Component item = name != null ? name.text() : Component.literal(Lang.t(switch (slot) {
             case HEAD -> "alert.armor.helmet";
             case CHEST -> "alert.armor.chestplate";
             case LEGS -> "alert.armor.leggings";
@@ -27,26 +26,26 @@ public final class RuntimeMessages {
 
     public static MutableComponent pickaxeLow(ItemStack stack, int remaining) {
         return Component.empty().withStyle(ChatFormatting.RED)
-                .append(Lang.itemName(stack))
+                .append(ClientItemNames.displayName(stack))
                 .append(Component.literal(Lang.t("alert.pickaxe.low")))
                 .append(Component.literal(Lang.t("alert.pickaxe.remaining").replace("%d", Integer.toString(remaining)))
                         .withStyle(ChatFormatting.GOLD));
     }
 
-    private static String armorAgreement(ItemStack stack, EquipmentSlot slot) {
-        if (slot == EquipmentSlot.LEGS || slot == EquipmentSlot.FEET || stack != null && stack.is(Items.ELYTRA)) {
+    private static String armorAgreement(ClientItemNames.Name name, EquipmentSlot slot) {
+        if (slot == EquipmentSlot.LEGS || slot == EquipmentSlot.FEET || name != null && name.isOf(Items.ELYTRA)) {
             return "_plural";
         }
-        if (stack != null && (stack.is(Items.LEATHER_CHESTPLATE) || stack.is(Items.CHAINMAIL_CHESTPLATE))
+        if (name != null && (name.isOf(Items.LEATHER_CHESTPLATE) || name.isOf(Items.CHAINMAIL_CHESTPLATE))
                 || slot != EquipmentSlot.HEAD && slot != EquipmentSlot.CHEST) {
             return "_feminine";
         }
         return "";
     }
 
-    public static MutableComponent pickup(ItemStack stack, int amount) {
+    public static MutableComponent pickup(ClientItemNames.Name name, int amount) {
         return Component.literal(Lang.t("alert.pickup")).withStyle(ChatFormatting.GRAY)
-                .append(Lang.itemName(stack))
+                .append(name.text())
                 .append(Component.literal(" x" + amount).withStyle(ChatFormatting.GRAY));
     }
 }

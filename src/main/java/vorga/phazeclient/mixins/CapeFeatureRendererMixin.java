@@ -20,8 +20,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState;
-import vorga.phazeclient.implement.features.modules.other.WaveCapes;
-import vorga.phazeclient.implement.features.modules.other.WavyCapeRenderer;
+import vorga.phazeclient.implement.features.modules.appearance.WaveCapes;
+import vorga.phazeclient.implement.features.modules.appearance.WavyCapeRenderer;
 
 @Mixin(CapeLayer.class)
 public abstract class CapeFeatureRendererMixin
@@ -36,7 +36,7 @@ public abstract class CapeFeatureRendererMixin
         super(context);
     }
 
-    @Inject(method = "submit", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/AvatarRenderState;FF)V", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$renderCape(
             PoseStack matrices,
             SubmitNodeCollector collector,

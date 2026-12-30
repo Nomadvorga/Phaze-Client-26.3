@@ -5,7 +5,8 @@ import vorga.phazeclient.api.system.font.glyph.FontGlyphMetrics;
 import vorga.phazeclient.api.system.font.glyph.GlyphMap;
 
 public final class FontRendererChecks {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws ReflectiveOperationException {
+        com.mojang.blaze3d.systems.RenderSystem.initRenderThread();
         FontRenderer renderer = new FontRenderer(new Font(Font.DIALOG, Font.PLAIN, 12), 9);
         FontGlyphMetrics metrics = new FontGlyphMetrics(renderer.getFont());
         float width = metrics.get('A').width() / 2f;
@@ -21,7 +22,9 @@ public final class FontRendererChecks {
                 || renderer.getStringHeight("§r⏏123⏏") != 0) {
             throw new AssertionError("Formatting affected line metrics");
         }
-        GlyphMap last = FontRenderer.pageFor(Character.MAX_VALUE, metrics, null);
+        var generate = FontRenderer.class.getDeclaredMethod("generateMap", int.class, int.class);
+        generate.setAccessible(true);
+        GlyphMap last = (GlyphMap) generate.invoke(renderer, 0xFF80, 0x10000);
         if (last.contains('\uff7f') || !last.contains('\uff80') || !last.contains(Character.MAX_VALUE)) {
             throw new AssertionError("Incorrect final glyph page bounds");
         }

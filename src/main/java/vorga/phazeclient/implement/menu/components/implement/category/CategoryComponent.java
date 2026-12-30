@@ -1,5 +1,9 @@
 package vorga.phazeclient.implement.menu.components.implement.category;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
 import lombok.Getter;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.util.Mth;
@@ -26,7 +30,7 @@ import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.module.ModuleComponent;
 import vorga.phazeclient.implement.menu.components.implement.other.ModuleDescriptionComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
-import com.mojang.blaze3d.vertex.PoseStack;
+
 import java.util.*;
 
 public class CategoryComponent extends AbstractComponent {
@@ -34,9 +38,6 @@ public class CategoryComponent extends AbstractComponent {
     private static final int COLUMN_COUNT = 3;
     private static final int COLUMN_GAP = (int) MenuLayout.GRID_COLUMN_GAP;
     private static final int ROW_GAP = (int) MenuLayout.GRID_ROW_GAP;
-    private static final float SIDEBAR_WIDTH = MenuLayout.SIDEBAR_WIDTH;
-    private static final float GRID_TOP = 55f;
-    private static final float GRID_BOTTOM_PADDING = 6f;
 
     private final List<ModuleComponent> moduleComponents = new ArrayList<>();
 
@@ -48,6 +49,7 @@ public class CategoryComponent extends AbstractComponent {
 
     private final Map<ModuleComponent, Integer> assignedColumns = new HashMap<>();
     private final List<ModuleComponent> visibleComponents = new ArrayList<>();
+
     private final int[] cachedColumnHeights = new int[COLUMN_COUNT];
     private int cachedMaxColumnHeight = 0;
     private ModuleCategory lastCategory = null;
@@ -56,7 +58,9 @@ public class CategoryComponent extends AbstractComponent {
     private boolean isInitialized = false;
     private static final long VISIBLE_REFRESH_INTERVAL_NS = 200_000_000L;
     private long lastVisibleRefreshNs;
+    private String lastLanguage = "";
     private final List<ModuleComponent> scratchVisible = new ArrayList<>();
+    private final int[] renderOffsets = new int[COLUMN_COUNT];
 
     private int mouseX = 0;
     private int mouseY = 0;
@@ -70,9 +74,13 @@ public class CategoryComponent extends AbstractComponent {
         return category.getReadableName();
     }
 
-    private void initialize() {
-        List<Module> modules = vorga.phazeclient.api.system.cache.ModuleOrderCache.sorted(Main.getInstance().getModuleProvider().getModules());
+    public boolean isTabHover(double mouseX, double mouseY) {
+        return MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
+    }
 
+    private void initialize() {
+        List<Module> modules = vorga.phazeclient.api.system.cache.ModuleOrderCache.sorted(
+                Main.getInstance().getModuleProvider().getModules());
 
         for (Module module : modules) {
             moduleComponents.add(new ModuleComponent(module));
@@ -93,15 +101,17 @@ public class CategoryComponent extends AbstractComponent {
             return;
         }
 
-        String currentSearchText = menuScreen.getSearchComponent().getText().toLowerCase();
+        String currentSearchText = menuScreen.getSearchComponent().getText().toLowerCase(Locale.ROOT);
+        String language = vorga.phazeclient.base.util.Lang.getActive();
         long now = System.nanoTime();
-        if (!isInitialized || !currentCategory.equals(lastCategory) || !currentSearchText.equals(lastSearchText)
-                || now - lastVisibleRefreshNs >= VISIBLE_REFRESH_INTERVAL_NS) {
+        if (!isInitialized || currentCategory != lastCategory || !currentSearchText.equals(lastSearchText)
+                || !Objects.equals(language, lastLanguage) || now - lastVisibleRefreshNs >= VISIBLE_REFRESH_INTERVAL_NS) {
             refreshVisibleCache(currentCategory, currentSearchText);
             lastVisibleRefreshNs = now;
+            lastLanguage = language;
         }
 
-        if (!isInitialized && currentCategory == category) {
+        if (!isInitialized) {
             isInitialized = true;
             lastCategory = currentCategory;
             lastSearchText = currentSearchText;
@@ -113,20 +123,20 @@ public class CategoryComponent extends AbstractComponent {
         }
         visibleCacheDirty = false;
 
-        float gridX = menuScreen.x + SIDEBAR_WIDTH + MenuLayout.CONTENT_INSET;
-        float gridY = menuScreen.y + GRID_TOP;
-        float gridWidth = menuScreen.width - SIDEBAR_WIDTH - MenuLayout.CONTENT_INSET * 2.0F;
-        float gridHeight = menuScreen.height - GRID_TOP - GRID_BOTTOM_PADDING;
+        float gridX = MenuLayout.moduleGridX(menuScreen.x);
+        float gridY = MenuLayout.moduleGridY(menuScreen.y);
+        float gridWidth = MenuLayout.moduleGridWidth(menuScreen.width);
+        float gridHeight = MenuLayout.moduleGridHeight(menuScreen.height);
         float columnWidth = (gridWidth - COLUMN_GAP * (COLUMN_COUNT - 1)) / COLUMN_COUNT;
 
-        Matrix4f positionMatrix = context.pose().last().pose();
+        Matrix4f positionMatrix = GuiMatrix.mat4(context.pose());
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
         scissorManager.push(positionMatrix, gridX, gridY, gridWidth, gridHeight);
         boolean overGrid = inViewport(mouseX, mouseY, gridX, gridY, gridWidth, gridHeight);
         int cardMouseX = overGrid ? mouseX : INACTIVE_MOUSE;
         int cardMouseY = overGrid ? mouseY : INACTIVE_MOUSE;
 
-        int[] offsets = new int[COLUMN_COUNT];
+        int[] offsets = renderOffsets;
         System.arraycopy(cachedColumnHeights, 0, offsets, 0, COLUMN_COUNT);
         float gridBottom = gridY + gridHeight;
         for (int i = visibleComponents.size() - 1; i >= 0; i--) {
@@ -137,6 +147,7 @@ public class CategoryComponent extends AbstractComponent {
             component.x = gridX + (column * (columnWidth + COLUMN_GAP));
             component.y = (float) (gridY + ROW_GAP + offsets[column] - componentHeight + smoothedScroll);
             component.width = columnWidth;
+
             component.height = component.getComponentHeight();
 
             float cardTop = component.y;
@@ -161,7 +172,7 @@ public class CategoryComponent extends AbstractComponent {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         MenuScreen menuScreen = MenuScreen.INSTANCE;
 
-        if (isCategoryTabHover(mouseX, mouseY) && button == 0) {
+        if (button == 0 && isTabHover(mouseX, mouseY)) {
             playButtonClickSound();
             menuScreen.closeModuleDetail();
             MenuScreen.INSTANCE.setCategory(category);
@@ -173,11 +184,9 @@ public class CategoryComponent extends AbstractComponent {
             return false;
         }
 
-        float gridX = menuScreen.x + SIDEBAR_WIDTH + MenuLayout.CONTENT_INSET;
-        float gridY = menuScreen.y + GRID_TOP;
-        float gridWidth = menuScreen.width - SIDEBAR_WIDTH - MenuLayout.CONTENT_INSET * 2.0F;
-        float gridHeight = menuScreen.height - GRID_TOP - GRID_BOTTOM_PADDING;
-        if (MathUtil.isHovered(mouseX, mouseY, gridX, gridY, gridWidth, gridHeight)) {
+        if (MenuLayout.containsModuleGridPoint(menuScreen.x, menuScreen.y, menuScreen.width, menuScreen.height,
+                mouseX, mouseY)) {
+
             boolean anyHovered = false;
             for (ModuleComponent moduleComponent : visibleComponents) {
                 if (moduleComponent.isHover(mouseX, mouseY)) {
@@ -195,21 +204,9 @@ public class CategoryComponent extends AbstractComponent {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    public boolean isCategoryTabHover(double mouseX, double mouseY) {
-        return MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
-    }
-
     @Override
     public boolean isHover(double mouseX, double mouseY) {
-        if (isCategoryTabHover(mouseX, mouseY)) return true;
-        return isModuleHover(mouseX, mouseY);
-    }
 
-    public boolean isModuleHover(double mouseX, double mouseY) {
-        MenuScreen menu = MenuScreen.INSTANCE;
-        if (!shouldRenderContentForCurrentCategory(menu.getCategory()) || !MathUtil.isHovered(mouseX, mouseY,
-                menu.x + SIDEBAR_WIDTH + MenuLayout.CONTENT_INSET, menu.y + GRID_TOP,
-                menu.width - SIDEBAR_WIDTH - MenuLayout.CONTENT_INSET * 2, menu.height - GRID_TOP - GRID_BOTTOM_PADDING)) return false;
         for (ModuleComponent moduleComponent : visibleComponents) {
             if (moduleComponent.isHover(mouseX, mouseY)) {
                 return true;
@@ -227,12 +224,9 @@ public class CategoryComponent extends AbstractComponent {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
         MenuScreen menuScreen = MenuScreen.INSTANCE;
-        float gridX = menuScreen.x + SIDEBAR_WIDTH + 6f;
-        float gridY = menuScreen.y + GRID_TOP;
-        float gridWidth = menuScreen.width - SIDEBAR_WIDTH - 12f;
-        float gridHeight = menuScreen.height - GRID_TOP - GRID_BOTTOM_PADDING;
 
-        if (MathUtil.isHovered(mouseX, mouseY, gridX, gridY, gridWidth, gridHeight)) {
+        if (MenuLayout.containsModuleGridPoint(menuScreen.x, menuScreen.y, menuScreen.width, menuScreen.height,
+                mouseX, mouseY)) {
             scroll += amount * 20;
         }
 
@@ -242,21 +236,38 @@ public class CategoryComponent extends AbstractComponent {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        visibleComponents.forEach(moduleComponent -> moduleComponent.keyPressed(keyCode, scanCode, modifiers));
+        for (ModuleComponent card : visibleComponents) {
+            if (card.isBinding() && card.keyPressed(keyCode, scanCode, modifiers)) return true;
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(int chr, int modifiers) {
         visibleComponents.forEach(moduleComponent -> moduleComponent.charTyped(chr, modifiers));
         return super.charTyped(chr, modifiers);
+    }
+
+    public Module hoveredModule() {
+        for (ModuleComponent card : visibleComponents) {
+            if (card.isHover(mouseX, mouseY) && card.getModule().isVisible()) return card.getModule();
+        }
+        return null;
+    }
+
+    public Module moduleById(String id) {
+        Module module = Main.getInstance().getModuleProvider().get(id);
+        if (module == null) return null;
+        MenuScreen menu = MenuScreen.INSTANCE;
+        return matchesFilter(module, menu.getCategory(), menu.getSearchComponent().getText().toLowerCase(Locale.ROOT))
+                ? module : null;
     }
 
     private void drawCategoryTab(PhazeGraphics context, PoseStack matrix, int mouseX, int mouseY) {
         boolean isSelected = MenuScreen.INSTANCE.getCategory() == category;
         selectionAnimation.setDirection(isSelected ? Direction.FORWARDS : Direction.BACKWARDS);
 
-        boolean isHovered = isCategoryTabHover(mouseX, mouseY);
+        boolean isHovered = isTabHover(mouseX, mouseY);
         hoverAnimation.setDirection(isHovered ? Direction.FORWARDS : Direction.BACKWARDS);
 
         if (isHovered) {
@@ -285,15 +296,16 @@ public class CategoryComponent extends AbstractComponent {
                 label,
                 CHIP_TEXT_SIZE,
                 applyGlobalAlpha(textColor),
-                matrix.last().pose(),
+                GuiMatrix.mat4(matrix),
                 MenuStyle.centerMsdfTextX(MsdfFonts.bold(), label, CHIP_TEXT_SIZE, x, width),
                 MenuStyle.centerMsdfTextY(CHIP_TEXT_SIZE, y, height),
                 0.0F
         );
     }
 
-    private boolean shouldRenderContentForCurrentCategory(ModuleCategory currentCategory) {
+    public boolean shouldRenderContentForCurrentCategory(ModuleCategory currentCategory) {
         if (currentCategory == ModuleCategory.SEARCH) {
+
             return category == ModuleCategory.ALL;
         }
         return category == currentCategory;
@@ -330,16 +342,16 @@ public class CategoryComponent extends AbstractComponent {
 
     private int calculateMaxScrollHeight() {
         MenuScreen menuScreen = MenuScreen.INSTANCE;
-        int visibleHeight = Math.round(menuScreen.height - GRID_TOP - GRID_BOTTOM_PADDING);
+        int visibleHeight = Math.round(MenuLayout.moduleGridHeight(menuScreen.height));
         int maxScroll = cachedMaxColumnHeight - visibleHeight;
         return Math.max(0, maxScroll);
     }
 
-    private boolean shouldRenderComponent(ModuleComponent component, ModuleCategory currentCategory, String searchText) {
-        ModuleCategory moduleCategory = component.getModule().getCategory();
-        ModuleCategory secondaryCategory = component.getModule().getSecondaryCategory();
+    private boolean matchesFilter(Module module, ModuleCategory currentCategory, String searchText) {
+        ModuleCategory moduleCategory = module.getCategory();
+        ModuleCategory secondaryCategory = module.getSecondaryCategory();
 
-        if (!component.getModule().isVisible()) {
+        if (!module.isVisible()) {
             return false;
         }
 
@@ -348,12 +360,12 @@ public class CategoryComponent extends AbstractComponent {
                 return false;
             }
 
-            String moduleName = component.getModule().getLocalizedName().toLowerCase();
+            String moduleName = module.getLocalizedName().toLowerCase(Locale.ROOT);
             if (moduleName.contains(searchText)) {
                 return true;
             }
 
-            return component.getModule().settings().stream().anyMatch(setting ->
+            return module.settings().stream().anyMatch(setting ->
                     searchInSetting(setting, searchText)
             );
         }
@@ -370,7 +382,7 @@ public class CategoryComponent extends AbstractComponent {
         List<ModuleComponent> nextVisible = scratchVisible;
         nextVisible.clear();
         for (ModuleComponent moduleComponent : moduleComponents) {
-            if (shouldRenderComponent(moduleComponent, currentCategory, currentSearchText)) {
+            if (matchesFilter(moduleComponent.getModule(), currentCategory, currentSearchText)) {
                 nextVisible.add(moduleComponent);
             }
         }
@@ -386,20 +398,24 @@ public class CategoryComponent extends AbstractComponent {
     }
 
     private boolean searchInSetting(Setting setting, String searchText) {
-        if (setting.getLocalizedName().toLowerCase().contains(searchText)) {
+        if (setting.getLocalizedName().toLowerCase(Locale.ROOT).contains(searchText)) {
             return true;
         }
 
-        if (setting.getLocalizedDescription() != null && setting.getLocalizedDescription().toLowerCase().contains(searchText)) {
+        if (setting.getLocalizedDescription() != null && setting.getLocalizedDescription().toLowerCase(Locale.ROOT).contains(searchText)) {
             return true;
         }
 
-        if (setting instanceof SelectSetting selectSetting && selectSetting.getList() != null) {
-            return selectSetting.getList().stream().anyMatch(option -> option.toLowerCase().contains(searchText));
-        }
-
-        if (setting instanceof MultiSelectSetting multiSelectSetting && multiSelectSetting.getList() != null) {
-            return multiSelectSetting.getList().stream().anyMatch(option -> option.toLowerCase().contains(searchText));
+        List<String> options = switch (setting) {
+            case SelectSetting select -> select.getList();
+            case MultiSelectSetting multi -> multi.getList();
+            default -> null;
+        };
+        if (options != null) {
+            for (String option : options) {
+                if (option.toLowerCase(Locale.ROOT).contains(searchText)
+                        || setting.getOptionLabel(option).toLowerCase(Locale.ROOT).contains(searchText)) return true;
+            }
         }
 
         if (setting instanceof GroupSetting groupSetting) {
@@ -416,18 +432,6 @@ public class CategoryComponent extends AbstractComponent {
         if (descriptionComponent != null) {
             descriptionComponent.hide();
         }
-    }
-
-    private int countAllSettings(Module module) {
-        int count = 0;
-        for (Setting setting : module.settings()) {
-            count++;
-
-            if (setting instanceof GroupSetting groupSetting) {
-                count += countSettingsInGroup(groupSetting);
-            }
-        }
-        return count;
     }
 
     private int countSettingsInGroup(GroupSetting group) {

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.implement.features.modules.other.HitColor;
+import vorga.phazeclient.implement.features.modules.overlay.HitColor;
 import vorga.phazeclient.implement.hitcolor.OverlayReloadListener;
 
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -64,13 +64,17 @@ public class OverlayTextureMixin implements OverlayReloadListener {
             return;
         }
 
-        for (int i = 0; i < 8; ++i) {
-            for (int j = 0; j < 16; ++j) {
-                nativeImage.setPixel(j, i, argb);
-            }
-        }
+        phaze$writeHurtPixels(nativeImage, argb);
         this.texture.upload();
 
         this.phaze$appliedArgb = argb;
+    }
+    @Unique
+    private static void phaze$writeHurtPixels(NativeImage image, int argb) {
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 16; x++) {
+                image.setPixel(x, y, argb);
+            }
+        }
     }
 }

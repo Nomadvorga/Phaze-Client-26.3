@@ -8,6 +8,13 @@ public final class MsdfFonts {
     private MsdfFonts() {
     }
 
+    public static void onResourcesReloaded() {
+        if (medium != null) medium.onResourcesReloaded();
+        if (bold != null) bold.onResourcesReloaded();
+        if (hud != null) hud.onResourcesReloaded();
+        MsdfRenderer.onResourcesReloaded();
+    }
+
     public static MsdfFont medium() {
         if (medium == null) {
             medium = MsdfFont.builder().atlas("medium").data("medium").build();
@@ -27,12 +34,5 @@ public final class MsdfFonts {
             hud = MsdfFont.builder().atlas("minecraft-ascii-ttf-msdf").data("minecraft-ascii-ttf-msdf").build();
         }
         return hud;
-    }
-
-    public static void onResourcesReloaded() {
-        MsdfRenderer.onResourcesReloaded();
-        if (medium != null) medium.onResourcesReloaded();
-        if (bold != null) bold.onResourcesReloaded();
-        if (hud != null) hud.onResourcesReloaded();
     }
 }

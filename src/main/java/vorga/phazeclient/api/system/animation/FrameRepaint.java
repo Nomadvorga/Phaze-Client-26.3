@@ -20,7 +20,7 @@ public final class FrameRepaint {
         at(blinkDeadline(periodMs, System.currentTimeMillis(), System.nanoTime()));
     }
 
-    public static long blinkDeadline(long periodMs, long millis, long nanos) {
+    static long blinkDeadline(long periodMs, long millis, long nanos) {
         if (periodMs <= 0 || periodMs > Long.MAX_VALUE / 1_000_000L)
             throw new IllegalArgumentException("Caret period must be positive and fit in nanoseconds");
         return nanos + (periodMs - Math.floorMod(millis, periodMs)) * 1_000_000L;

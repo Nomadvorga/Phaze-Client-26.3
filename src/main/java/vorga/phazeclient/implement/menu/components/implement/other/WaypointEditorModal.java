@@ -1,5 +1,11 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import net.minecraft.client.Minecraft;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.base.util.render.GuiMatrix;
+import net.minecraft.resources.Identifier;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.animation.Animation;
@@ -13,17 +19,18 @@ import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.features.modules.client.Theme;
-import vorga.phazeclient.implement.features.modules.other.Waypoints;
+import vorga.phazeclient.implement.features.modules.world.Waypoints;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
+import vorga.phazeclient.implement.menu.components.implement.window.WindowManager;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.SettingColorPickerWindow;
 import vorga.phazeclient.implement.messenger.ChatWorld;
 import vorga.phazeclient.implement.waypoints.Waypoint;
 import vorga.phazeclient.implement.waypoints.WaypointStore;
-import com.mojang.blaze3d.vertex.PoseStack;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -33,9 +40,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import net.minecraft.resources.Identifier;
 
 public class WaypointEditorModal extends AbstractComponent {
     private static final float W = 310.0F;
@@ -55,17 +59,18 @@ public class WaypointEditorModal extends AbstractComponent {
     private static final long CONFIRM_MS = 3000L;
     private static final int DANGER = 0xFFE05050;
     private static final float ARROW_HIT = 14.0F;
-    private static final float ARROW_SIZE = 7.0F;
+    private static final float ARROW_SIZE = 5.5F;
     private static final float DIMENSION_TEXT = 6.1F;
+    private static final float DIMENSION_ICON_GAP = 4.0F;
     private static final float DIMENSION_SLIDE = 6.0F;
     private static final int DIMENSION_SLIDE_MS = 180;
 
     private static final Identifier CLOSE_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/cross.png");
     private static final Identifier CHECK_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/check.png");
     private static final Identifier NAME_ICON = Identifier.withDefaultNamespace("textures/edit.png");
-    private static final Identifier COORDS_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/modules/coordinates_hud.png");
-    private static final Identifier PIN_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/modules/death_coords.png");
-    private static final Identifier DIMENSION_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/cube.png");
+    private static final Identifier COORDS_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/coordinates.png");
+    private static final Identifier PIN_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/location_filled.png");
+    private static final Identifier DIMENSION_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/globe_filled.png");
     private static final Identifier DISPLAY_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/modules/block_overlay.png");
     private static final Identifier BRUSH_ICON = Identifier.fromNamespaceAndPath("phaze", "textures/menu/paintbrush.png");
     private static final Identifier TRASH_ICON = Identifier.withDefaultNamespace("textures/trash.png");
@@ -102,6 +107,8 @@ public class WaypointEditorModal extends AbstractComponent {
     private CardSubmit onSubmit;
     private Runnable onDelete;
     private boolean sending;
+    private boolean editingCard;
+    private boolean cardDeletable;
 
     @FunctionalInterface
     public interface CardSubmit {
@@ -151,15 +158,17 @@ public class WaypointEditorModal extends AbstractComponent {
         nameField.setFocused(false);
         onSubmit = onSave;
         onDelete = onRemove;
+        editingCard = true;
+        cardDeletable = onRemove != null;
         sending = false;
     }
 
     private boolean chatCard() {
-        return onSubmit != null && !sending;
+        return editingCard;
     }
 
     private boolean deletable() {
-        return id != 0L || onDelete != null;
+        return id != 0L || cardDeletable;
     }
 
     public void open(String worldKey, Waypoint waypoint, boolean existing, String serverLabel) {
@@ -168,6 +177,8 @@ public class WaypointEditorModal extends AbstractComponent {
         this.onSubmit = null;
         this.onDelete = null;
         this.sending = false;
+        this.editingCard = false;
+        this.cardDeletable = false;
         this.realm = null;
         this.serverLabel = serverLabel;
         this.worldKey = worldKey;
@@ -210,6 +221,10 @@ public class WaypointEditorModal extends AbstractComponent {
         return open;
     }
 
+    public boolean shouldRender() {
+        return open || openAnimation.getOutputFloat() > 0.001F;
+    }
+
     private float modalX() {
         return x + (width - W) / 2.0F;
     }
@@ -221,7 +236,7 @@ public class WaypointEditorModal extends AbstractComponent {
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
-        if (!open && openAnimation.getOutputFloat() <= 0.001F) return;
+        if (!shouldRender()) return;
         Theme.getInstance().syncLanguage();
         float progress = openAnimation.getOutputFloat();
         alpha = progress * globalAlpha;
@@ -327,34 +342,41 @@ public class WaypointEditorModal extends AbstractComponent {
                 .round(4.0F).thickness(1.5F)
                 .outlineColor(MenuStyle.withAlpha(MenuStyle.BORDER, alpha))
                 .color(MenuStyle.withAlpha(MenuStyle.CARD_INNER, alpha)).build());
-        float arrowY = MenuStyle.centerMsdfTextY(ARROW_SIZE, box[1], box[3]);
         float left = hover("dim:prev", inside(mouseX, mouseY, previousArrow(box)));
         float right = hover("dim:next", inside(mouseX, mouseY, nextArrow(box)));
-        text(context, MsdfFonts.bold(), "<", ARROW_SIZE, box[0] + 5.0F, arrowY,
-                MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, 0.7F + 0.3F * left));
-        text(context, MsdfFonts.bold(), ">", ARROW_SIZE, box[0] + box[2] - 5.0F - MsdfFonts.bold().getWidth(">", ARROW_SIZE),
-                arrowY, MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, 0.7F + 0.3F * right));
+        UiMsdfIconAtlas.renderSelectorArrows(context, box[0] + ARROW_HIT / 2, box[0] + box[2] - ARROW_HIT / 2,
+                box[1] + box[3] / 2, ARROW_SIZE,
+                MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, alpha * (0.7F + 0.3F * left)),
+                MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, alpha * (0.7F + 0.3F * right)));
 
         float areaX = box[0] + ARROW_HIT;
-        float areaW = box[2] - ARROW_HIT * 2.0F;
+        float areaW = box[2] - 2 * ARROW_HIT;
+        float iconY = box[1] + (box[3] - WaypointDimensionIcon.SIZE) / 2.0F;
         float textY = MenuStyle.centerMsdfTextY(DIMENSION_TEXT, box[1], box[3]);
         float progress = dimensionSlide.getOutputFloat();
         if (previousDimension != null && progress < 1.0F) {
-            dimensionLabelAt(context, previousDimension, areaX, areaW, textY,
+            dimensionLabelAt(context, previousDimension, areaX, areaW, iconY, textY,
                     progress * DIMENSION_SLIDE * slideDirection, 1.0F - progress);
-            dimensionLabelAt(context, dimension, areaX, areaW, textY,
+            dimensionLabelAt(context, dimension, areaX, areaW, iconY, textY,
                     (1.0F - progress) * DIMENSION_SLIDE * -slideDirection, progress);
         } else {
             previousDimension = null;
-            dimensionLabelAt(context, dimension, areaX, areaW, textY, 0.0F, 1.0F);
+            dimensionLabelAt(context, dimension, areaX, areaW, iconY, textY, 0.0F, 1.0F);
         }
     }
 
-    private void dimensionLabelAt(PhazeGraphics context, String value, float areaX, float areaW, float textY,
+    private void dimensionLabelAt(PhazeGraphics context, String value, float areaX, float areaW, float iconY,
+                                  float textY,
                                   float slide, float opacity) {
-        String label = fitBold(dimensionLabel(value), areaW, DIMENSION_TEXT);
-        float labelX = areaX + (areaW - MsdfFonts.bold().getWidth(label, DIMENSION_TEXT)) / 2.0F + slide;
-        text(context, MsdfFonts.bold(), label, DIMENSION_TEXT, labelX, textY,
+        if (opacity <= 0.0F) return;
+        MsdfFont font = MsdfFonts.bold();
+        String label = fitBold(dimensionLabel(value),
+                areaW - WaypointDimensionIcon.SIZE - DIMENSION_ICON_GAP - 8.0F, DIMENSION_TEXT);
+        float contentW = WaypointDimensionIcon.SIZE + DIMENSION_ICON_GAP + font.getInkWidth(label, DIMENSION_TEXT);
+        float iconX = areaX + (areaW - contentW) / 2.0F + slide;
+        WaypointDimensionIcon.draw(context, value, iconX, iconY, alpha * opacity);
+        float labelX = iconX + WaypointDimensionIcon.SIZE + DIMENSION_ICON_GAP - font.getInkLeft(label, DIMENSION_TEXT);
+        text(context, font, label, DIMENSION_TEXT, labelX, textY,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, opacity));
     }
 
@@ -492,7 +514,7 @@ public class WaypointEditorModal extends AbstractComponent {
 
     private void text(PhazeGraphics context, MsdfFont font, String value, float size, float textX, float textY, int color) {
         MsdfRenderer.renderText(font, value, size, MenuStyle.withAlpha(color, alpha),
-                context.pose().last().pose(), textX, textY, 0.0F);
+                GuiMatrix.mat4(context.pose()), textX, textY, 0.0F);
     }
 
     private static String fit(String value, float maxWidth, float size) {
@@ -505,9 +527,9 @@ public class WaypointEditorModal extends AbstractComponent {
 
     private static String fitBold(String value, float maxWidth, float size) {
         if (value == null) return "";
-        if (MsdfFonts.bold().getWidth(value, size) <= maxWidth) return value;
+        if (MsdfFonts.bold().getInkWidth(value, size) <= maxWidth) return value;
         String cut = value;
-        while (cut.length() > 1 && MsdfFonts.bold().getWidth(cut + "...", size) > maxWidth) cut = cut.substring(0, cut.length() - 1);
+        while (cut.length() > 1 && MsdfFonts.bold().getInkWidth(cut + "...", size) > maxWidth) cut = cut.substring(0, cut.length() - 1);
         return cut + "...";
     }
 
@@ -580,9 +602,12 @@ public class WaypointEditorModal extends AbstractComponent {
 
         if (inside(mouseX, mouseY, currentButton(mx, my))) {
             setToCurrent();
-        } else if (inside(mouseX, mouseY, dimensionBox(mx, my))) {
+        } else if (inside(mouseX, mouseY, previousArrow(dimensionBox(mx, my)))) {
             playButtonClickSound();
-            cycleDimension(inside(mouseX, mouseY, previousArrow(dimensionBox(mx, my))) ? -1 : 1);
+            cycleDimension(-1);
+        } else if (inside(mouseX, mouseY, nextArrow(dimensionBox(mx, my)))) {
+            playButtonClickSound();
+            cycleDimension(1);
         } else if (inside(mouseX, mouseY, swatch(mx, my)) || inside(mouseX, mouseY, changeButton(mx, my))) {
             playButtonClickSound();
             toggleColorPicker(swatch(mx, my));
@@ -629,7 +654,7 @@ public class WaypointEditorModal extends AbstractComponent {
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(int chr, int modifiers) {
         if (!open) return false;
         MessengerTextField focused = focusedField();
         if (focused != null) {
@@ -688,9 +713,9 @@ public class WaypointEditorModal extends AbstractComponent {
     }
 
     private void toggleColorPicker(float[] anchor) {
-        for (AbstractWindow window : windowManager.getWindows()) {
+        for (AbstractWindow window : WindowManager.INSTANCE.getWindows()) {
             if (window instanceof SettingColorPickerWindow picker && picker.getSetting() == colorSetting) {
-                windowManager.delete(window);
+                WindowManager.INSTANCE.delete(window);
                 colorSetting = null;
                 return;
             }
@@ -701,7 +726,7 @@ public class WaypointEditorModal extends AbstractComponent {
         int windowH = Math.round(SettingColorPickerWindow.getWindowHeight(colorSetting));
         int windowX = MenuScreen.INSTANCE.clampOverlayX(anchor[0] + anchor[2] + 70.0F, windowW);
         int windowY = MenuScreen.INSTANCE.clampOverlayY(anchor[1] + anchor[3] / 2.0F - windowH / 2.0F, windowH);
-        windowManager.add(new SettingColorPickerWindow(colorSetting)
+        WindowManager.INSTANCE.add(new SettingColorPickerWindow(colorSetting)
                 .position(windowX, windowY)
                 .size(windowW, windowH)
                 .draggable(false));
@@ -709,9 +734,9 @@ public class WaypointEditorModal extends AbstractComponent {
 
     private void closeColorPicker() {
         if (colorSetting == null) return;
-        for (AbstractWindow window : windowManager.getWindows()) {
+        for (AbstractWindow window : WindowManager.INSTANCE.getWindows()) {
             if (window instanceof SettingColorPickerWindow picker && picker.getSetting() == colorSetting) {
-                windowManager.delete(window);
+                WindowManager.INSTANCE.delete(window);
             }
         }
         colorSetting = null;
@@ -739,24 +764,22 @@ public class WaypointEditorModal extends AbstractComponent {
             }
             Waypoint shared = WaypointStore.sanitize(new Waypoint(0L, name, dimension, px, py, pz, color,
                     showText, highlight, showBeam, showDistance, 0L, messageId));
+            if (shared == null) {
+                error = Lang.t("waypoints.invalid");
+                return;
+            }
             CardSubmit submit = onSubmit;
             String key = worldKey;
             String cardRealm = realm;
             close();
-            if (shared != null) submit.accept(key, cardRealm, shared);
+            submit.accept(key, cardRealm, shared);
             return;
         }
         WaypointStore store = WaypointStore.get();
-        boolean moved = id != 0L && originalWorldKey != null && !originalWorldKey.equals(worldKey);
-        long targetId = moved ? 0L : id;
-        Waypoint saved = store.put(worldKey, new Waypoint(targetId, name, dimension, px, py, pz, color,
+        WaypointStore.Result result = store.edit(originalWorldKey, worldKey, new Waypoint(id, name, dimension, px, py, pz, color,
                 showText, highlight, showBeam, showDistance,
                 createdAt == 0L ? System.currentTimeMillis() : createdAt, messageId));
-        if (saved == null) {
-            error = Lang.t("waypoints.limit");
-            return;
-        }
-        if (moved) store.remove(originalWorldKey, id);
+        if (!accepted(result)) return;
         Waypoints module = Waypoints.getInstance();
         if (!module.isEnabled()) module.setState(true);
         close();
@@ -769,20 +792,39 @@ public class WaypointEditorModal extends AbstractComponent {
             return;
         }
         Runnable remove = onDelete;
-        if (remove == null) WaypointStore.get().remove(originalWorldKey != null ? originalWorldKey : worldKey, id);
+        if (remove == null && !accepted(WaypointStore.get().delete(originalWorldKey != null ? originalWorldKey : worldKey, id))) return;
         close();
         if (remove != null) remove.run();
     }
 
+    private boolean accepted(WaypointStore.Result result) {
+        if (result == WaypointStore.Result.OK) return true;
+        deleteArmedUntil = 0L;
+        error = Lang.t(switch (result) {
+            case READ_ONLY -> "waypoints.read_only";
+            case INVALID_WORLD -> "waypoints.no_world";
+            case INVALID_POINT -> "waypoints.invalid";
+            case MISSING -> "waypoints.missing";
+            case WORLD_LIMIT -> "waypoints.world_limit";
+            case POINT_LIMIT -> "waypoints.limit";
+            case OK -> throw new IllegalStateException("Unexpected success");
+        });
+        return false;
+    }
+
     private static Double parse(MessengerTextField field, double limit) {
-        String raw = field.value().trim().replace(',', '.');
+        Double value = parseCoordinate(field.value(), limit);
+        field.setInvalid(value == null);
+        return value;
+    }
+
+    static Double parseCoordinate(String raw, double limit) {
         try {
-            double value = Double.parseDouble(raw);
-            if (Double.isFinite(value) && Math.abs(value) <= limit) return value;
-        } catch (NumberFormatException ignored) {
+            double value = Double.parseDouble(raw.trim().replace(',', '.'));
+            return Double.isFinite(value) && Math.abs(value) <= limit ? value : null;
+        } catch (NumberFormatException invalid) {
+            return null;
         }
-        field.setInvalid(true);
-        return null;
     }
 
 

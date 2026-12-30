@@ -1,14 +1,14 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import org.joml.Vector2f;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.joml.Vector3f;
 import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
-import net.minecraft.resources.Identifier;
 
 public final class BossBarProbe {
     public static final Identifier FOREIGN_TEXTURE = Identifier.withDefaultNamespace("hud/hotbar");
@@ -18,6 +18,7 @@ public final class BossBarProbe {
     public static int renders, passes, textDraws, widthReads, images, uploads, registrations;
     public static int bufferCalls, captures, cachedDraws, suppressedDraws;
     public static long renderNanos;
+    public static Identifier sprite;
     public static final List<Quad> quads = new ArrayList<>();
     public static final List<Component> names = new ArrayList<>();
     private static int renderDepth;
@@ -42,6 +43,7 @@ public final class BossBarProbe {
         recording = timing = false;
         samplingLayoutWidths = false;
         renderDepth = 0;
+        sprite = null;
     }
 
     public static void startWidths() {
@@ -88,13 +90,17 @@ public final class BossBarProbe {
         if (recording && (renderDepth > 0 || samplingLayoutWidths)) widthReads++;
     }
 
-    public static void quad(GuiGraphicsExtractor context, Identifier sprite, int x1, int x2, int y1, int y2, int color) {
-        if (!recording || sprite == null) return;
-        var matrix = context.pose();
-        Vector2f first = matrix.transformPosition(new Vector2f(x1, y1));
-        Vector2f second = matrix.transformPosition(new Vector2f(x2, y2));
-        quads.add(new Quad(sprite, Math.min(first.x, second.x), Math.min(first.y, second.y),
-                Math.max(first.x, second.x), Math.max(first.y, second.y), color, renderDepth > 0));
+    public static void quad(PhazeGraphics context,int x1,int x2,int y1,int y2,int color) {
+        if (sprite!=null) quad(context.vanilla(),sprite,x1,x2,y1,y2,color);
+    }
+    public static void quad(net.minecraft.client.gui.GuiGraphicsExtractor context,Identifier texture,
+                            int x1,int x2,int y1,int y2,int color) {
+        if(!recording)return;
+        var matrix=context.pose();
+        var first=matrix.transformPosition(x1,y1,new org.joml.Vector2f());
+        var second=matrix.transformPosition(x2,y2,new org.joml.Vector2f());
+        quads.add(new Quad(texture,Math.min(first.x,second.x),Math.min(first.y,second.y),
+                Math.max(first.x,second.x),Math.max(first.y,second.y),color,renderDepth>0));
     }
 
     public static boolean insideRender() {
@@ -114,6 +120,16 @@ public final class BossBarProbe {
                 || !ExordiumAnimationBridge.BOSS_BAR.equals(map.get(buffer))) return;
         if (suppressed) suppressedDraws++;
         else cachedDraws++;
+    }
+
+    public static void hudBuffer(Object buffer, Object session) {
+        if (!recording || !"BOSSBAR".equals(String.valueOf(field(buffer.getClass(), "category", buffer)))) return;
+        bufferCalls++;
+        try {
+            if ((boolean) session.getClass().getMethod("shouldCapture").invoke(session)) captures++;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Could not inspect the real Exordium capture session", e);
+        }
     }
 
     private static boolean isBossBuffer(Object instance) {

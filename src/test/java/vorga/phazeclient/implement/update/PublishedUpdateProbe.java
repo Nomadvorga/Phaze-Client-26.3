@@ -1,30 +1,24 @@
 package vorga.phazeclient.implement.update;
 
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.util.Comparator;
 import java.util.HexFormat;
-import java.util.jar.JarFile;
-import com.google.gson.JsonParser;
-import java.nio.charset.StandardCharsets;
 
 public final class PublishedUpdateProbe {
     public static void main(String[] args) throws Exception {
-        Path artifact = Path.of(System.getProperty("phaze.updateProbe.jar")).toAbsolutePath();
-        String minecraft = "26.3", installedVersion = "1.1";
-        String artifactVersion;
-        try (JarFile jar = new JarFile(artifact.toFile()); var input = jar.getInputStream(jar.getJarEntry("fabric.mod.json"))) {
-            artifactVersion = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8))
-                    .getAsJsonObject().get("version").getAsString();
-        }
-        Path sandbox = Files.createTempDirectory("phaze-published-update-");
-        try (URLClassLoader loader = new URLClassLoader(new URL[]{artifact.toUri().toURL()}, PublishedUpdateProbe.class.getClassLoader()) {
+        Path installedJar = Path.of(System.getProperty("phaze.updateProbe.installedJar"));
+        Path publishedJar = Path.of(System.getProperty("phaze.updateProbe.publishedJar"));
+        String expectedVersion = System.getProperty("phaze.updateProbe.version");
+        String minecraftVersion = System.getProperty("phaze.updateProbe.minecraftVersion");
+        String installedVersion = validateJars(installedJar, publishedJar, minecraftVersion, expectedVersion);
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{installedJar.toUri().toURL()},
+                PublishedUpdateProbe.class.getClassLoader()) {
             @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
                 if (!name.startsWith("vorga.phazeclient.implement.update.")) return super.loadClass(name, resolve);
                 synchronized (getClassLoadingLock(name)) {
@@ -36,53 +30,81 @@ public final class PublishedUpdateProbe {
             }
         }) {
             Class<?> service = loader.loadClass("vorga.phazeclient.implement.update.UpdateService");
-            Method modrinth = method(service, "findModrinth", String.class, String.class);
-            Method github = method(service, "findGitHub", String.class, String.class);
-            Object mr = modrinth.invoke(null, minecraft, installedVersion);
-            Object gh = github.invoke(null, minecraft, installedVersion);
-            Object currentMr = modrinth.invoke(null, minecraft, artifactVersion);
-            Object currentGh = github.invoke(null, minecraft, artifactVersion);
-            System.out.println("Current packaged client " + artifactVersion + ": Modrinth=" + currentMr + ", GitHub=" + currentGh);
-            System.out.println("Published Modrinth candidate: " + mr);
-            System.out.println("Published GitHub candidate: " + gh);
-            Object candidate = mr != null ? mr : gh;
-            if (candidate == null) throw new AssertionError("No published update is available to exercise the download path");
-            Class<?> candidateType = candidate.getClass();
-            if (!minecraft.equals(candidateType.getMethod("minecraftVersion").invoke(candidate))) {
-                throw new AssertionError("Wrong Minecraft release selected: " + candidate);
+            Object candidate = findPreferred(service, minecraftVersion, installedVersion);
+            if (candidate == null) throw new AssertionError("No release found for Minecraft " + minecraftVersion);
+            Class<?> type = candidate.getClass();
+            if (!expectedVersion.equals(type.getMethod("version").invoke(candidate))
+                    || !minecraftVersion.equals(type.getMethod("minecraftVersion").invoke(candidate))) {
+                throw new AssertionError("Expected " + expectedVersion + " on " + minecraftVersion + ", found " + candidate);
             }
-            String selectedVersion = (String) candidateType.getMethod("version").invoke(candidate);
-            if (modrinth.invoke(null, minecraft, selectedVersion) != null) throw new AssertionError("Installed Modrinth release offered again");
-            if (github.invoke(null, minecraft, "999.0") != null) throw new AssertionError("GitHub offered a downgrade");
-            if (modrinth.invoke(null, "1.20.1", installedVersion) != null || github.invoke(null, "1.20.1", installedVersion) != null) {
-                throw new AssertionError("An unsupported Minecraft release was selected");
+            Object next = findPreferred(service, minecraftVersion, expectedVersion);
+            if (next != null && UpdateService.compareVersions((String) type.getMethod("version").invoke(next), expectedVersion) <= 0) {
+                throw new AssertionError("An installed or older release was offered again: " + next);
             }
-            Path target = Files.copy(artifact, sandbox.resolve("installed-client.jar"));
-            byte[] before = Files.readAllBytes(target);
-            Class<?> factoryType = loader.loadClass("vorga.phazeclient.implement.update.UpdateService$ConnectionFactory");
-            Method open = method(service, "open", String.class);
-            Object factory = Proxy.newProxyInstance(loader, new Class<?>[]{factoryType}, (proxy, method, params) -> {
-                try { return open.invoke(null, params[0]); }
-                catch (InvocationTargetException error) { throw error.getCause(); }
-            });
-            Path downloaded = (Path) method(service, "stage", candidateType, Path.class, factoryType)
-                    .invoke(null, candidate, target, factory);
-            if (!java.util.Arrays.equals(before, Files.readAllBytes(target))) throw new AssertionError("Staging modified installed mod");
-            String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(downloaded)));
-            System.out.println("Packaged updater live probe passed: Minecraft " + minecraft + ", installed " + installedVersion
-                    + ", selected " + selectedVersion + ", " + Files.size(downloaded) + " bytes, SHA-256=" + hash);
-            System.out.println("Real HTTPS download, SHA-512, Fabric metadata and isolated staging verified; no installer launched.");
-            System.out.println("Historical nonmonotonic release labels are covered by verifyUpdates.");
-        } finally {
-            try (var paths = Files.walk(sandbox)) {
-                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+            Path directory = Path.of("build", "release-probe").toAbsolutePath();
+            Files.createDirectories(directory);
+            Path downloaded = Files.createTempFile(directory, "published-", ".jar");
+            try {
+                method(service, "download", String.class, Path.class).invoke(null,
+                        type.getMethod("downloadUrl").invoke(candidate), downloaded);
+                method(service, "verifyJar", Path.class, type).invoke(null, downloaded, candidate);
+                String sha256 = hash(downloaded);
+                if (!sha256.equals(hash(publishedJar))) {
+                    throw new AssertionError("Published download differs from the locally verified release JAR");
+                }
+                System.out.println("Packaged updater probe passed (installed " + installedVersion + "): " + candidate);
+                System.out.println("Download accepted by the updater. SHA-256=" + sha256);
+            } finally {
+                Files.deleteIfExists(downloaded);
             }
         }
     }
 
-    private static Method method(Class<?> type, String name, Class<?>... parameters) throws Exception {
-        Method method = type.getDeclaredMethod(name, parameters);
+    static String validateJars(Path installedJar, Path publishedJar, String game, String expected) throws IOException {
+        if (!UpdateService.isInstallableJar(installedJar)) throw new IOException("Invalid installed JAR: " + installedJar);
+        if (!UpdateService.isInstallableJar(publishedJar)) throw new IOException("Invalid release JAR: " + publishedJar);
+        String installed = UpdateService.readJarVersion(installedJar, game);
+        String published = UpdateService.readJarVersion(publishedJar, game);
+        if (!published.equals(expected)) {
+            throw new IOException("Expected version " + expected + ", found " + published + " in " + publishedJar);
+        }
+        if (UpdateService.compareVersions(installed, published) >= 0) {
+            throw new IOException("Installed version " + installed + " must be older than " + published);
+        }
+        return installed;
+    }
+
+    static Object findPreferred(Class<?> service, String game, String installed) throws ReflectiveOperationException {
+        Method lookup;
+        try {
+            lookup = method(service, "findPreferred", String.class, String.class);
+        } catch (NoSuchMethodException legacy) {
+            // Earlier JARs inlined the source selection in the async startup check.
+            try {
+                Object primary = method(service, "findModrinth", String.class, String.class).invoke(null, game, installed);
+                if (primary != null) return primary;
+            } catch (InvocationTargetException failure) {
+                if (!(failure.getCause() instanceof Exception)) throw failure;
+                System.err.println("Modrinth lookup failed in installed JAR: " + failure.getCause());
+            }
+            lookup = method(service, "findGitHub", String.class, String.class);
+        }
+        return lookup.invoke(null, game, installed);
+    }
+
+    private static Method method(Class<?> owner, String name, Class<?>... parameters) throws NoSuchMethodException {
+        Method method = owner.getDeclaredMethod(name, parameters);
         method.setAccessible(true);
         return method;
+    }
+
+    private static String hash(Path path) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (var input = Files.newInputStream(path)) {
+            byte[] buffer = new byte[65536];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        return HexFormat.of().formatHex(digest.digest());
     }
 }

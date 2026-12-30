@@ -58,14 +58,14 @@ public final class PhazeUniforms {
     }
 
     public static void close() {
-        if (storage != null) {
-            storage.close();
-            storage = null;
-        }
-        if (largeStorage != null) {
-            largeStorage.close();
-            largeStorage = null;
-        }
+        var oldStorage = storage;
+        var oldLargeStorage = largeStorage;
+        storage = null;
+        largeStorage = null;
+        Throwable failure = null;
+        if (oldStorage != null) failure = PhazeRelease.attempt(failure, oldStorage::close);
+        if (oldLargeStorage != null) failure = PhazeRelease.attempt(failure, oldLargeStorage::close);
+        PhazeRelease.finish(failure);
     }
 
     private static final class Block implements DynamicGpuDataStorage.DynamicGpuData {

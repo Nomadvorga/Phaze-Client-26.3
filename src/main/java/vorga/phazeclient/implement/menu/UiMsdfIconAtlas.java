@@ -29,6 +29,8 @@ public final class UiMsdfIconAtlas {
     private static final Identifier ATLAS_TEXTURE_ID = Identifier.fromNamespaceAndPath("phaze", "msdf/ui_icons.png");
     private static final Identifier ATLAS_DATA_ID = Identifier.fromNamespaceAndPath("phaze", "msdf/ui_icons.json");
     public static final Identifier BACK_ARROW_ICON_ID = Identifier.withDefaultNamespace("textures/back_arrow.png");
+    private static final Identifier FORWARD_ARROW_ICON_ID = Identifier.fromNamespaceAndPath("phaze", "textures/menu/forward_arrow.png");
+    private static final Identifier PLUS_ICON_ID = Identifier.fromNamespaceAndPath("phaze", "textures/menu/plus.png");
     private static final float BACK_ARROW_INK_HEIGHT = 14.7972F / 24.0F;
     private static final float DEFAULT_DISTANCE_RANGE = 12.0F;
     private static final float ICON_SMOOTHNESS = 0.30F;
@@ -44,6 +46,92 @@ public final class UiMsdfIconAtlas {
     private static float distanceRange = DEFAULT_DISTANCE_RANGE;
     private static boolean atlasLoaded;
     private static boolean globalFailed;
+
+    static void prewarmMenu() {
+        registerTexture("phaze:textures/menu/options_settings.png");
+        registerTexture("textures/settings.png");
+        registerTexture("textures/cross.png");
+        registerTexture("textures/trash.png");
+        registerTexture("textures/back_arrow.png");
+        registerTexture("textures/search.png");
+        registerTexture("textures/edit.png");
+        registerTexture("textures/share.png");
+        registerTexture("textures/file.png");
+        registerTexture("textures/file_import.png");
+        registerTexture("textures/size.png");
+        registerTexture("textures/cloud.png");
+        registerTexture("textures/clock.png");
+        registerTexture("textures/reset.png");
+        registerTexture("phaze:textures/cosmetics/category_all.png");
+        registerTexture("phaze:textures/cosmetics/category_wings.png");
+        registerTexture("phaze:textures/cosmetics/category_capes.png");
+        registerTexture("phaze:textures/cosmetics/category_hats.png");
+        registerTexture("phaze:textures/cosmetics/category_pets.png");
+
+        vorga.phazeclient.core.Main main = vorga.phazeclient.core.Main.getInstance();
+        if (main != null && main.getModuleProvider() != null) {
+            for (vorga.phazeclient.api.feature.module.Module module : main.getModuleProvider().getModules()) {
+                String texture = module.getIcon() != null
+                        ? "phaze:textures/modules/" + module.getIcon()
+                        : "phaze:textures/modules/hand.png";
+                registerTexture(texture);
+            }
+        }
+
+        warmup();
+    }
+
+    public static void renderPlus(PhazeGraphics context, float x, float y, float size, int color) {
+        renderIconInkFitted(context, PLUS_ICON_ID, x, y, size, size, color);
+    }
+
+    public static void renderSelectorArrows(PhazeGraphics context, float leftCenter, float rightCenter, float centerY,
+                                            float height, int leftColor, int rightColor) {
+        renderIconInkFitted(context, BACK_ARROW_ICON_ID, leftCenter, centerY, height, height, leftColor);
+        renderIconInkFitted(context, FORWARD_ARROW_ICON_ID, rightCenter, centerY, height, height, rightColor);
+    }
+
+    public static boolean renderIconClippedVertical(
+            PhazeGraphics context,
+            Identifier icon,
+            float x,
+            float y,
+            float width,
+            float height,
+            float clipTop,
+            float clipBottom,
+            int color
+    ) {
+        AtlasIcon atlasIcon = ensureIconReady(icon);
+        if (atlasIcon == null) {
+            return false;
+        }
+
+        FittedRect fittedRect = fitRect(x, y, Math.max(1.0F, width), Math.max(1.0F, height), atlasIcon.aspectRatio);
+        float visibleTop = Math.max(fittedRect.top, clipTop);
+        float visibleBottom = Math.min(fittedRect.bottom, clipBottom);
+        if (visibleBottom <= visibleTop) {
+            return true;
+        }
+
+        float fittedHeight = Math.max(1.0F, fittedRect.bottom - fittedRect.top);
+        float topFraction = (visibleTop - fittedRect.top) / fittedHeight;
+        float bottomFraction = (visibleBottom - fittedRect.top) / fittedHeight;
+        float minV = atlasIcon.minV + (atlasIcon.maxV - atlasIcon.minV) * topFraction;
+        float maxV = atlasIcon.minV + (atlasIcon.maxV - atlasIcon.minV) * bottomFraction;
+        AtlasIcon clippedIcon = new AtlasIcon(atlasIcon.minU, minV, atlasIcon.maxU, maxV, atlasIcon.aspectRatio, atlasIcon.ink);
+
+        return renderQuad(
+                context.pose().last().pose(),
+                clippedIcon,
+                fittedRect.left,
+                visibleTop,
+                fittedRect.right,
+                visibleBottom,
+                color,
+                false, THICKNESS, ICON_SMOOTHNESS
+        );
+    }
 
     private UiMsdfIconAtlas() {
     }

@@ -2,13 +2,14 @@ package vorga.phazeclient.implement.menu.components.implement.other;
 
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
-import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuLayout;
+import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.category.CategoryComponent;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,6 +28,7 @@ public class CategoryContainerComponent extends AbstractComponent {
     );
 
     private final List<CategoryComponent> categoryComponents = new ArrayList<>();
+
     private float cachedTotalWidth = -1.0F;
 
     public void ensureCategoryComponentsInitialized() {
@@ -37,6 +39,7 @@ public class CategoryContainerComponent extends AbstractComponent {
     }
 
     public void initializeCategoryComponents() {
+
         vorga.phazeclient.api.system.snapshot.CardSnapshotCache.clearAll();
         categoryComponents.clear();
         CHIP_CATEGORIES.stream().map(CategoryComponent::new).forEach(categoryComponents::add);
@@ -59,7 +62,6 @@ public class CategoryContainerComponent extends AbstractComponent {
         return total;
     }
 
-
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         float offset = 0f;
@@ -73,8 +75,10 @@ public class CategoryContainerComponent extends AbstractComponent {
             component.height = CHIP_HEIGHT;
             component.globalAlpha = globalAlpha;
 
-            component.render(context, mouseX, mouseY, delta);
             offset += chipWidth + CHIP_GAP;
+        }
+        for (CategoryComponent component : categoryComponents) {
+            component.render(context, mouseX, mouseY, delta);
         }
     }
 
@@ -84,7 +88,6 @@ public class CategoryContainerComponent extends AbstractComponent {
         super.tick();
     }
 
-
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         return categoryComponents.stream()
@@ -92,13 +95,11 @@ public class CategoryContainerComponent extends AbstractComponent {
                 || super.mouseClicked(mouseX, mouseY, button);
     }
 
-
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         categoryComponents.forEach(categoryComponent -> categoryComponent.mouseReleased(mouseX, mouseY, button));
         return super.mouseReleased(mouseX, mouseY, button);
     }
-
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
@@ -106,30 +107,40 @@ public class CategoryContainerComponent extends AbstractComponent {
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
     }
 
-
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
-        categoryComponents.forEach(categoryComponent -> categoryComponent.mouseScrolled(mouseX, mouseY, amount));
-        return super.mouseScrolled(mouseX, mouseY, amount);
+        CategoryComponent active = activeCategory();
+        return active != null && active.mouseScrolled(mouseX, mouseY, amount);
     }
-
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        categoryComponents.forEach(categoryComponent -> categoryComponent.keyPressed(keyCode, scanCode, modifiers));
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        CategoryComponent active = activeCategory();
+        return active != null && active.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    public CategoryComponent activeCategory() {
+        ModuleCategory current = MenuScreen.INSTANCE.getCategory();
+        for (CategoryComponent component : categoryComponents) {
+            if (component.shouldRenderContentForCurrentCategory(current)) return component;
+        }
+        return null;
+    }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
-        categoryComponents.forEach(categoryComponent -> categoryComponent.charTyped(chr, modifiers));
-        return super.charTyped(chr, modifiers);
+    public boolean charTyped(int chr, int modifiers) {
+        CategoryComponent active = activeCategory();
+        return active != null && active.charTyped(chr, modifiers);
     }
 
     public boolean isInteractiveHover(double mouseX, double mouseY) {
-        for (CategoryComponent component : categoryComponents) {
-            if (component.isCategoryTabHover(mouseX, mouseY) || component.isModuleHover(mouseX, mouseY)) return true;
+        return isCategoryTabHover(mouseX, mouseY)
+                || categoryComponents.stream().anyMatch(categoryComponent -> categoryComponent.isHover(mouseX, mouseY));
+    }
+
+    public boolean isCategoryTabHover(double mouseX, double mouseY) {
+        for (CategoryComponent categoryComponent : categoryComponents) {
+            if (categoryComponent.isTabHover(mouseX, mouseY)) return true;
         }
         return false;
     }

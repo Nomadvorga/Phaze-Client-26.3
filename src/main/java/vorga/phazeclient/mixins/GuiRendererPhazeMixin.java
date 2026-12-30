@@ -1,5 +1,6 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.ProjectionType;
@@ -51,12 +52,12 @@ public abstract class GuiRendererPhazeMixin {
     @Unique
     private int phaze$scissorShift;
 
-    @Inject(method = "addElementToMesh", at = @At("HEAD"))
+    @Inject(method = "addElementToMesh", at = @At("HEAD"), require = 1)
     private void phaze$ownDraw(GuiElementRenderState elementState, CallbackInfo ci) {
         if (elementState instanceof PhazeSegmentState || elementState instanceof PhazeCaptureMarker) this.previousDraw = null;
     }
 
-    @Inject(method = "addElementToMesh", at = @At("TAIL"))
+    @Inject(method = "addElementToMesh", at = @At("TAIL"), require = 1)
     private void phaze$indexMark(GuiElementRenderState elementState, CallbackInfo ci) {
         if (elementState instanceof PhazeSegmentState || elementState instanceof PhazeCaptureMarker) {
             int index = this.draws.size() - 1;
@@ -74,7 +75,7 @@ public abstract class GuiRendererPhazeMixin {
     }
 
     @WrapOperation(method = "draw", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/gui/render/GuiRenderer;executeDrawRange(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/pipeline/RenderTarget;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;II)V"))
+            "Lnet/minecraft/client/gui/render/GuiRenderer;executeDrawRange(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/pipeline/RenderTarget;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;II)V"), require = 1)
     private void phaze$replaySegments(GuiRenderer self, Supplier<String> label, RenderTarget main, GpuBufferSlice dynamicTransforms,
                                       int startIndex, int endIndex, Operation<Void> original) {
         if (this.phaze$marks.isEmpty()) {
@@ -131,7 +132,7 @@ public abstract class GuiRendererPhazeMixin {
         original.call(self, label, target, dynamicTransforms, from, to);
     }
 
-    @Inject(method = "executeDraw", at = @At("HEAD"))
+    @Inject(method = "executeDraw", at = @At("HEAD"), require = 1)
     private void phaze$drawInlineSegment(GuiRenderer.Draw draw, RenderPass renderPass, CallbackInfo ci) {
         if (this.phaze$inline.isEmpty()) return;
         PhazeSegmentState segment = this.phaze$inline.get(draw);
@@ -171,7 +172,7 @@ public abstract class GuiRendererPhazeMixin {
     }
 
     @WrapOperation(method = "enableScissor", at = @At(value = "INVOKE",
-            target = "Lcom/mojang/renderpearl/api/commands/RenderPass;enableScissor(IIII)V"))
+            target = "Lcom/mojang/renderpearl/api/commands/RenderPass;enableScissor(IIII)V"), require = 1)
     private void phaze$captureScissor(RenderPass pass, int x, int y, int width, int height, Operation<Void> original) {
         int shifted = y + this.phaze$scissorShift;
         if (shifted < 0) {
@@ -181,10 +182,14 @@ public abstract class GuiRendererPhazeMixin {
         original.call(pass, x, shifted, width, height);
     }
 
-    @Inject(method = "render", at = @At("TAIL"))
-    private void phaze$endFrame(CallbackInfo ci) {
-        this.phaze$marks.clear();
-        this.phaze$inline.clear();
-        this.phaze$scissorShift = 0;
+    @WrapMethod(method = "render", require = 1)
+    private void phaze$endFrame(Operation<Void> original) {
+        try {
+            original.call();
+        } finally {
+            this.phaze$marks.clear();
+            this.phaze$inline.clear();
+            this.phaze$scissorShift = 0;
+        }
     }
 }

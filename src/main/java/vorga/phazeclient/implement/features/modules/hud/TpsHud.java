@@ -1,27 +1,35 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
+import vorga.phazeclient.api.feature.module.ConnectionScoped;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
-public final class TpsHud extends RectHudModule {
+public final class TpsHud extends RectHudModule implements ConnectionScoped {
     private static final TpsHud INSTANCE = new TpsHud();
 
     public static final int SAMPLE_WINDOW = 60;
 
-    public final SectionSetting generalSection = new SectionSetting("General");
+    public final SectionSetting generalSection = new SectionSetting("TPS");
     public final BooleanSetting colorByTps = new BooleanSetting(
             "Color By TPS",
             "Tint the TPS reading green / yellow / red based on tier"
     ).setValue(true);
 
-    private final java.util.ArrayDeque<Double> samples = new java.util.ArrayDeque<>(SAMPLE_WINDOW);
-    private long lastSampleNanos = 0L;
-    private long lastWorldTime = 0L;
+    private final double[] samples = new double[SAMPLE_WINDOW];
+    private int nextSample;
+    private int sampleCount;
+    private double sampleSum;
+    private boolean hasBaseline;
+    private long lastSampleNanos;
+    private long lastWorldTime;
 
     private TpsHud() {
         super("tps_hud", "TPS", 22.0F, 22.0F, 1.0F);
-        colorByTps.setFullWidth(true);
-        setup(generalSection, colorByTps);
+        setupTextPanel();
+        removeSetting(textColor);
+        textColor.visible(() -> !colorByTps.isValue());
+        setup(generalSection, colorByTps, textColor);
+        pair(colorByTps, textColor);
     }
 
     public static TpsHud getInstance() {
@@ -44,36 +52,35 @@ public final class TpsHud extends RectHudModule {
     }
 
     public void recordSample(long currentWorldTime) {
-        long now = System.nanoTime();
-        if (lastSampleNanos == 0L) {
-            lastSampleNanos = now;
-            lastWorldTime = currentWorldTime;
-            return;
-        }
-        double deltaSeconds = (now - lastSampleNanos) / 1_000_000_000.0;
-        if (deltaSeconds < 0.2) return;
+        recordSample(currentWorldTime, System.nanoTime());
+    }
 
-        long deltaTicks = currentWorldTime - lastWorldTime;
-        if (deltaTicks < 0) {
-            lastSampleNanos = now;
-            lastWorldTime = currentWorldTime;
-            return;
+    public void resetSamples() {
+        nextSample = sampleCount = 0;
+        sampleSum = 0;
+        hasBaseline = false;
+    }
+
+    void recordSample(long currentWorldTime, long now) {
+        if (hasBaseline && currentWorldTime < lastWorldTime) resetSamples();
+        if (hasBaseline) {
+            long elapsedNanos = now - lastSampleNanos;
+            if (elapsedNanos < 200_000_000L) return;
+            double tps = (currentWorldTime - lastWorldTime) / (elapsedNanos / 1_000_000_000.0);
+            if (tps > 20.5) tps = 20.0;
+            if (sampleCount == SAMPLE_WINDOW) sampleSum -= samples[nextSample];
+            else sampleCount++;
+            samples[nextSample] = tps;
+            sampleSum += tps;
+            nextSample = (nextSample + 1) % SAMPLE_WINDOW;
         }
-        double tps = deltaTicks / deltaSeconds;
-        if (tps > 20.5) tps = 20.0;
-        samples.addFirst(tps);
-        while (samples.size() > SAMPLE_WINDOW) {
-            samples.removeLast();
-        }
+        hasBaseline = true;
         lastSampleNanos = now;
         lastWorldTime = currentWorldTime;
     }
 
     public double getSmoothedTps() {
-        if (samples.isEmpty()) return 20.0;
-        double sum = 0;
-        for (Double s : samples) sum += s;
-        return sum / samples.size();
+        return sampleCount == 0 ? 20.0 : sampleSum / sampleCount;
     }
 
     public String getFormattedText() {
@@ -86,5 +93,10 @@ public final class TpsHud extends RectHudModule {
         if (tps >= 18.0) return 0xFF55FF55;
         if (tps >= 15.0) return 0xFFFFFF55;
         return 0xFFFF5555;
+    }
+
+    @Override
+    public void resetConnectionState() {
+        resetSamples();
     }
 }

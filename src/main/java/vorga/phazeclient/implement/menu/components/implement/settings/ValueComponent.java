@@ -1,21 +1,23 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
 import lombok.Getter;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
-import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
-import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.menu.MenuStyle;
-import vorga.phazeclient.implement.menu.MenuUiSettings;
-import com.mojang.blaze3d.vertex.PoseStack;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import net.minecraft.util.Mth;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
@@ -49,12 +51,6 @@ public class ValueComponent extends AbstractSettingComponent {
     public ValueComponent(ValueSetting setting) {
         super(setting);
         this.setting = setting;
-        if (isGuiScaleSetting()) {
-            setting.range(0.90F, MenuUiSettings.MAX_GUI_SCALE).step(0.1F);
-            if (setting.getValue() < 0.90F) {
-                setting.setValue(0.90F);
-            }
-        }
         this.previousValue = setting.getValue();
         this.animation = (setting.getValue() - setting.getMin()) / (setting.getMax() - setting.getMin()) * SLIDER_FIXED_WIDTH;
         boolean isModified = setting.isModified();
@@ -68,8 +64,10 @@ public class ValueComponent extends AbstractSettingComponent {
     }
 
     private void computeSliderGeometry() {
-        cachedSliderWidth = Math.min(SLIDER_FIXED_WIDTH, width * 0.35F);
-        cachedSliderEndX = x + width - SLIDER_MARGIN - RESET_AREA;
+        float previousWidth = cachedSliderWidth > 0 ? cachedSliderWidth : SLIDER_FIXED_WIDTH;
+        cachedSliderWidth = Math.min(SLIDER_FIXED_WIDTH, width * (halfHudRow ? 0.29F : 0.35F));
+        if (previousWidth != cachedSliderWidth) animation *= cachedSliderWidth / previousWidth;
+        cachedSliderEndX = x + width - (halfHudRow ? 12.0F : SLIDER_MARGIN + RESET_AREA);
         cachedSliderStartX = cachedSliderEndX - cachedSliderWidth;
         cachedSliderY = y + height / 2.0F;
     }
@@ -98,15 +96,16 @@ public class ValueComponent extends AbstractSettingComponent {
 
         isSliderHovered = MathUtil.isHovered(mouseX, mouseY, cachedSliderStartX - 4, centerY - 6, cachedSliderWidth + 8, 12);
         if (dragging) {
-            CursorManager.beginDrag(CursorManager.SHAPE_HRESIZE);
+            vorga.phazeclient.api.system.cursor.CursorManager.beginDrag(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_HRESIZE);
         } else if (isSliderHovered) {
-            CursorManager.requestHand();
+            vorga.phazeclient.api.system.cursor.CursorManager.requestHand();
         }
 
         renderSettingCard(context, 0.0f, hoverProgress);
 
+
         float rawValue = setting.getValue();
-        float stepSize = setting.getStep();
+        float stepSize = setting.getInput().getStep();
         String value;
         if (stepSize >= 1.0F && Math.abs(rawValue - Math.round(rawValue)) < 0.0001F) {
             value = String.valueOf(Math.round(rawValue));
@@ -116,15 +115,14 @@ public class ValueComponent extends AbstractSettingComponent {
         float valueWidth = MsdfFonts.bold().getWidth(value, VALUE_TEXT_SIZE);
         float valueX = cachedSliderStartX - valueWidth - 6;
         label.renderMsdf(matrices, setting.getLocalizedName(), LABEL_TEXT_SIZE,
-                x + 10 + animatedTextOffset, centerY - LABEL_TEXT_SIZE / 2.0F + 1.1F,
-                valueX - 8.0F, y, height, primaryText());
+                x + 10 + animatedTextOffset, centerY - LABEL_TEXT_SIZE / 2 + 1.1F, valueX - 8, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
         MsdfRenderer.renderText(
                 MsdfFonts.bold(),
                 value,
                 VALUE_TEXT_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, currentAlpha),
-                matrices.last().pose(),
+                GuiMatrix.mat4(matrices),
                 valueX,
                 centerY - VALUE_TEXT_SIZE / 2 + 0.5F,
                 0.0F
@@ -133,9 +131,27 @@ public class ValueComponent extends AbstractSettingComponent {
         float difference = renderSlider(mouseX, matrices, cachedSliderStartX, centerY, cachedSliderWidth);
         if (mouseX != INACTIVE_MOUSE) changeValue(difference);
 
-        resetIcon.position(x, y, height).alpha(currentAlpha * resetIconAlpha).modified(isModified).render(matrices);
-        if (isModified && resetIcon.isHovered(mouseX, mouseY)) {
-            CursorManager.requestHand();
+        resetIcon.position(x, y, height).alpha(currentAlpha * resetIconAlpha).modified(isModified).render(context);
+    }
+
+    private void renderLabelText(PoseStack matrices, String wrapped, float textX, int color) {
+        String[] lines = wrapped.split("\n");
+        float lineHeight = LABEL_TEXT_SIZE + 1.5F;
+        float totalHeight = lines.length == 0 ? LABEL_TEXT_SIZE : lines.length * lineHeight - 1.5F;
+        float startY = y + (height - totalHeight) / 2.0F + 0.6F + 0.5F;
+
+        for (String line : lines) {
+            MsdfRenderer.renderText(
+                    MsdfFonts.bold(),
+                    line,
+                    LABEL_TEXT_SIZE,
+                    color,
+                    GuiMatrix.mat4(matrices),
+                    textX,
+                    startY,
+                    0.0F
+            );
+            startY += lineHeight;
         }
     }
 
@@ -161,27 +177,20 @@ public class ValueComponent extends AbstractSettingComponent {
         if (wasClicked) {
             playButtonClickSound();
             dragging = true;
-            CursorManager.beginDrag(CursorManager.SHAPE_HRESIZE);
-            if (isGuiScaleSetting()) {
-                Theme.getInstance().beginGuiScaleAdjustment();
-            }
+            vorga.phazeclient.api.system.cursor.CursorManager.beginDrag(vorga.phazeclient.api.system.cursor.CursorManager.SHAPE_HRESIZE);
+            setting.getInput().beginAdjustment();
             return true;
         }
         dragging = false;
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         boolean wasDragging = dragging;
-        if (wasDragging) {
-            CursorManager.endDrag();
-        }
+        if (wasDragging) vorga.phazeclient.api.system.cursor.CursorManager.endDrag();
         dragging = false;
-        if (wasDragging && isGuiScaleSetting()) {
-            Theme.getInstance().endGuiScaleAdjustment();
-        }
+        if (wasDragging) setting.getInput().endAdjustment();
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
@@ -210,6 +219,7 @@ public class ValueComponent extends AbstractSettingComponent {
         }
 
         float thumbX = Mth.clamp((float) (sliderStartX + animation), sliderStartX, sliderStartX + sliderWidth);
+
         float thumbBorder = (THUMB_OUTER - THUMB_INNER) * 0.5F;
         rectangle.render(ShapeProperties.create(matrix, thumbX - THUMB_OUTER / 2, sliderY - THUMB_OUTER / 2, THUMB_OUTER, THUMB_OUTER)
                 .round(THUMB_OUTER / 2)
@@ -220,7 +230,6 @@ public class ValueComponent extends AbstractSettingComponent {
 
         return difference;
     }
-
 
     private void changeValue(float difference) {
         if (!dragging) {
@@ -233,17 +242,17 @@ public class ValueComponent extends AbstractSettingComponent {
                 ? rangeMin
                 : (difference / cachedSliderWidth) * (rangeMax - rangeMin) + rangeMin;
 
-        float snapped2 = setting.applySnap(rawValue);
-        boolean magnetHolding = snapped2 != rawValue;
-        if (magnetHolding) {
+        float snapped2 = setting.getInput().applySnap(rawValue);
+        if (snapped2 != rawValue) {
             rawValue = snapped2;
-            setting.setValue(setting.isInteger() ? (int) rawValue : rawValue);
+            setting.setValue(setting.getInput().isInteger() ? (int) rawValue : rawValue);
             previousValue = rawValue;
             return;
         }
 
-        float step = setting.getStep();
+        float step = setting.getInput().getStep();
         if (step <= 0.0F) step = 0.01F;
+
         float steps = Math.round((rawValue - rangeMin) / step + 1e-6F);
         float snapped = rangeMin + steps * step;
         if (snapped < rangeMin) snapped = rangeMin;
@@ -251,16 +260,13 @@ public class ValueComponent extends AbstractSettingComponent {
 
         BigDecimal bd = BigDecimal.valueOf(snapped).setScale(2, RoundingMode.HALF_UP);
         float newValue = bd.floatValue();
-        if (setting.isInteger()) newValue = (int) newValue;
+        if (setting.getInput().isInteger()) newValue = (int) newValue;
+
 
         if (newValue != previousValue) {
             previousValue = newValue;
         }
 
         setting.setValue(newValue);
-    }
-
-    private boolean isGuiScaleSetting() {
-        return setting == Theme.getInstance().guiScale;
     }
 }

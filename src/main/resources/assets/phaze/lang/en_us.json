@@ -1,5 +1,6 @@
 {
-  "key.category.phaze.general": "Phaze",
+  "category.phaze": "Phaze",
+  "key.category.phaze.phaze": "Phaze",
   "key.phaze.open_menu": "Phaze Bind",
   "key.phaze.group_ping": "Ping for group"
 }

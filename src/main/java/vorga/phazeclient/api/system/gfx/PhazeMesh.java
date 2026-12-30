@@ -34,12 +34,12 @@ public final class PhazeMesh {
 
     public static void close() {
         beginFrame();
-        STREAM.close();
-        if (data != 0L) {
-            MemoryUtil.nmemFree(data);
-            data = 0L;
-            capacity = 0;
-        }
+        long oldData = data;
+        data = 0L;
+        capacity = 0;
+        Throwable failure = PhazeRelease.attempt(null, STREAM::close);
+        if (oldData != 0L) failure = PhazeRelease.attempt(failure, () -> MemoryUtil.nmemFree(oldData));
+        PhazeRelease.finish(failure);
     }
 
     private static void put(float x, float y, float z, int color) {

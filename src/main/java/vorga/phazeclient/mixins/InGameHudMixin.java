@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.hud.PotionHud;
 import vorga.phazeclient.implement.features.modules.hud.TabEditor;
 import vorga.phazeclient.implement.features.modules.hud.ScoreboardHud;
-import vorga.phazeclient.implement.features.modules.other.Crosshair;
-import vorga.phazeclient.implement.features.modules.other.NickHider;
-import vorga.phazeclient.implement.features.modules.other.NoRender;
+import vorga.phazeclient.implement.features.modules.overlay.Crosshair;
+import vorga.phazeclient.implement.features.modules.chat.NickHider;
+import vorga.phazeclient.implement.features.modules.graphics.NoRender;
 import vorga.phazeclient.implement.hud.CustomHudRenderer;
 import vorga.phazeclient.implement.hud.vanilla.HotbarTweaks;
 import vorga.phazeclient.implement.hud.vanilla.SaturationOverlay;
@@ -41,7 +41,7 @@ public class InGameHudMixin {
     @Shadow @Final private Minecraft minecraft;
     @Shadow @Final private PlayerTabOverlay tabList;
 
-    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    @Inject(method = "extractRenderState", at = @At("HEAD"), require = 1)
     private void beginHudFrame(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
         CustomHudRenderer.beginFrame(this.minecraft, PhazeGraphics.of(context));
     }
@@ -60,7 +60,7 @@ public class InGameHudMixin {
         return TabEditor.isListKeyDown(this.minecraft);
     }
 
-    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    @Inject(method = "extractRenderState", at = @At("TAIL"), require = 1)
     private void renderCustomHudFallback(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
         CustomHudRenderer.renderFrame(PhazeGraphics.of(context));
     }
@@ -75,29 +75,8 @@ public class InGameHudMixin {
         vorga.phazeclient.implement.messenger.MessengerToasts.render(PhazeGraphics.of(context));
     }
 
-    @Inject(method = "extractEffects", at = @At("HEAD"), cancellable = true)
-    private void phaze$suppressVanillaStatusEffectOverlay(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
-        if (PotionHud.getInstance().isEnabled()) {
-            ci.cancel();
-        }
-    }
 
-    @Inject(method = "displayScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/world/scores/Objective;)V", at = @At("HEAD"), cancellable = true)
-    private void phaze$suppressVanillaScoreboardSidebar(GuiGraphicsExtractor context, Objective objective, CallbackInfo ci) {
-        NoRender noRender = NoRender.getInstance();
-        boolean hideByNoRender = noRender != null && noRender.isEnabled() && noRender.scoreboard.isValue();
-        if (ScoreboardHud.getInstance().isEnabled() || hideByNoRender) {
-            ci.cancel();
-        }
-    }
 
-    @Inject(method = "extractBossOverlay", at = @At("HEAD"), cancellable = true, require = 1)
-    private void phaze$suppressVanillaBossBar(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
-        NoRender noRender = NoRender.getInstance();
-        if (noRender != null && noRender.isEnabled() && noRender.bossBar.isValue()) {
-            ci.cancel();
-        }
-    }
 
     @Inject(method = "extractPlayerHealth", at = @At("TAIL"))
     private void phaze$onSaturationRenderStatusBars(GuiGraphicsExtractor context, CallbackInfo ci) {
@@ -147,31 +126,5 @@ public class InGameHudMixin {
         HotbarTweaks.flush(PhazeGraphics.of(context));
     }
 
-    @ModifyArg(
-            method = "displayScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/world/scores/Objective;)V",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V")
-    )
-    private Component phaze$hideOwnNickInSidebar(Component original) {
-        NickHider hider = NickHider.getInstance();
-        if (hider == null || !hider.isEnabled()) return original;
-        return hider.rewrite(original);
-    }
 
-    @Redirect(
-            method = "extractCrosshair",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/client/CameraType;isFirstPerson()Z")
-    )
-    private boolean phaze$forceFirstPersonForCrosshair(CameraType perspective) {
-        Crosshair module = Crosshair.getInstance();
-        if (module != null && module.isEnabled() && module.showInThirdPerson.isValue()) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc != null && mc.options != null && mc.gui.hud.isHidden()) {
-                return perspective.isFirstPerson();
-            }
-            return true;
-        }
-        return perspective.isFirstPerson();
-    }
 }

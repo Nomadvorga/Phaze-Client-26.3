@@ -17,6 +17,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -30,7 +31,7 @@ final class CosmeticCape implements AutoCloseable {
     private final List<DecodedCapeFrame> decoded;
     private List<CapeFrame> frames = List.of();
 
-    CosmeticCape(Path file) throws Exception {
+    CosmeticCape(Path file) throws IOException {
         this.file = file;
         stamp = Files.getLastModifiedTime(file).toMillis();
         decoded = isGif(file) ? readGifFrames(file) : readStaticCapeFrame(file);
@@ -98,7 +99,7 @@ final class CosmeticCape implements AutoCloseable {
         }
     }
 
-    private static List<DecodedCapeFrame> readStaticCapeFrame(Path file) throws Exception {
+    private static List<DecodedCapeFrame> readStaticCapeFrame(Path file) throws IOException {
         try (InputStream input = Files.newInputStream(file)) {
             List<DecodedCapeFrame> frames = new ArrayList<>(1);
             frames.add(new DecodedCapeFrame(NativeImage.read(input), 0L));
@@ -106,7 +107,7 @@ final class CosmeticCape implements AutoCloseable {
         }
     }
 
-    private static List<DecodedCapeFrame> readGifFrames(Path file) throws Exception {
+    private static List<DecodedCapeFrame> readGifFrames(Path file) throws IOException {
         try (ImageInputStream stream = ImageIO.createImageInputStream(file.toFile())) {
             Iterator<ImageReader> readers = ImageIO.getImageReadersByFormatName("gif");
             if (!readers.hasNext()) throw new IllegalStateException("GIF reader is unavailable");
@@ -238,7 +239,7 @@ final class CosmeticCape implements AutoCloseable {
         return copy;
     }
 
-    private static NativeImage toNativeCapeImage(BufferedImage source) throws Exception {
+    private static NativeImage toNativeCapeImage(BufferedImage source) throws IOException {
 
         BufferedImage cape = new BufferedImage(256, 128, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = cape.createGraphics();

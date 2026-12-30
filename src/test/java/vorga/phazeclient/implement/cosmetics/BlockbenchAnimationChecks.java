@@ -29,7 +29,7 @@ public final class BlockbenchAnimationChecks {
     private static void bundledModels() throws Exception {
         int models = 0, animated = 0, clips = 0, keyframes = 0;
         float[] value = new float[9];
-        try (var paths = CosmeticsCatalog.entries().stream().map(entry -> MODELS.resolve(entry.fileName()))) {
+        try (var paths = Files.list(MODELS)) {
             for (Path path : paths.filter(file -> file.toString().endsWith(".bbmodel")).toList()) {
                 models++;
                 JsonObject source = JsonParser.parseString(Files.readString(path)).getAsJsonObject();

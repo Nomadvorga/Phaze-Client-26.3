@@ -30,6 +30,7 @@ public final class MenuStyle {
     private static MenuPalette targetPalette = MenuPalettes.BLUE;
     private static final Animation themeAnimation = new DecelerateAnimation().setMs(TRANSITION_MS).setValue(1);
     private static String appliedPaletteName = currentPalette.name();
+
     private static boolean paletteStable = false;
 
     private MenuStyle() {
@@ -128,6 +129,7 @@ public final class MenuStyle {
             CHIP_ACTIVE = targetPalette.chipActive();
             CHIP_NEW = targetPalette.chipNew();
             ACCENT_GREEN = targetPalette.accentGreen();
+
             paletteStable = true;
         }
     }
@@ -210,9 +212,5 @@ public final class MenuStyle {
 
     public static float centerMsdfTextY(float size, float boxY, float boxHeight, float opticalOffset) {
         return centerMsdfTextY(size, boxY, boxHeight) + opticalOffset;
-    }
-
-    public static float alignIconToMsdfTextY(float textY, float textSize, float iconSize) {
-        return textY + (textSize - iconSize) / 2.0F;
     }
 }

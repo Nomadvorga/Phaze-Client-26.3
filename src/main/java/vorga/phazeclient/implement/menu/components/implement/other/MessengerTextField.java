@@ -1,5 +1,9 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import vorga.phazeclient.implement.menu.TextInput;
+
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -8,10 +12,10 @@ import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.QuickImports;
+import vorga.phazeclient.base.util.render.GuiMatrix;
 import vorga.phazeclient.implement.menu.MenuStyle;
-import com.mojang.blaze3d.vertex.PoseStack;
+
 import java.util.function.Predicate;
-import net.minecraft.client.Minecraft;
 
 final class MessengerTextField implements QuickImports {
     static final float HEIGHT = 18.0F;
@@ -36,9 +40,7 @@ final class MessengerTextField implements QuickImports {
         focusAnimation.setDirectionAndFinish(Direction.BACKWARDS);
     }
 
-    String value() {
-        return value;
-    }
+    String value() { return value; }
 
     void setValue(String next) {
         value = next == null ? "" : next;
@@ -46,18 +48,14 @@ final class MessengerTextField implements QuickImports {
         allSelected = false;
     }
 
-    boolean focused() {
-        return focused;
-    }
+    boolean focused() { return focused; }
 
     void setFocused(boolean next) {
         focused = next;
         if (!next) allSelected = false;
     }
 
-    void setInvalid(boolean next) {
-        invalid = next;
-    }
+    void setInvalid(boolean next) { invalid = next; }
 
     void render(PoseStack matrices, float x, float y, float w, String placeholder, float alpha) {
         render(matrices, x, y, w, placeholder, null, alpha);
@@ -76,33 +74,34 @@ final class MessengerTextField implements QuickImports {
                 .outlineColor(MenuStyle.withAlpha(border, alpha))
                 .color(MenuStyle.withAlpha(MenuStyle.CARD_INNER, alpha)).build());
 
+        var matrix = GuiMatrix.mat4(matrices);
         float textY = MenuStyle.centerMsdfTextY(TEXT_SIZE, y, HEIGHT);
         float textX = x + PAD;
         if (prefix != null && !prefix.isEmpty()) {
             MsdfRenderer.renderText(MsdfFonts.medium(), prefix, TEXT_SIZE,
-                    MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, alpha), matrices.last().pose(),
-                    textX, textY, 0.0F);
+                    MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, alpha), matrix, textX, textY, 0.0F);
             textX += width(prefix) + 3.0F;
         }
-        float available = x + w - PAD - textX;
+        float available = Math.max(0.0F, x + w - PAD - textX);
         if (value.isEmpty()) {
             if (!focused && placeholder != null) {
                 MsdfRenderer.renderText(MsdfFonts.medium(), placeholder, TEXT_SIZE,
-                        MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, alpha), matrices.last().pose(),
-                        textX, textY, 0.0F);
+                        MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, alpha), matrix, textX, textY, 0.0F);
             }
         } else {
             int start = visibleStart(available);
             String visible = value.substring(start);
-            while (!visible.isEmpty() && width(visible) > available) visible = visible.substring(0, visible.length() - 1);
+            while (!visible.isEmpty() && width(visible) > available) {
+                visible = visible.substring(0, visible.offsetByCodePoints(visible.length(), -1));
+            }
             if (allSelected && focused) {
                 rectangle.render(ShapeProperties.create(matrices, textX, textY - 1.0F, width(visible), TEXT_SIZE + 2.0F)
                         .color(MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.CHIP_ACTIVE, MenuStyle.TEXT_PRIMARY, 0.35F), alpha)).build());
             }
             MsdfRenderer.renderText(MsdfFonts.medium(), visible, TEXT_SIZE,
-                    MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, alpha), matrices.last().pose(),
-                    textX, textY, 0.0F);
+                    MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, alpha), matrix, textX, textY, 0.0F);
         }
+        if (focused) vorga.phazeclient.api.system.animation.FrameRepaint.blink(500L);
         if (focused && (System.currentTimeMillis() / 500L) % 2L == 0L) {
             int start = value.isEmpty() ? 0 : visibleStart(available);
             float caretX = textX + width(value.substring(start, Math.max(start, cursor)));
@@ -132,18 +131,18 @@ final class MessengerTextField implements QuickImports {
 
     boolean keyPressed(int keyCode, int modifiers) {
         if (!focused) return false;
-        boolean control = (modifiers & KeyCodes.MOD_CONTROL) != 0;
+        boolean control = new vorga.phazeclient.implement.menu.MenuKey(keyCode, 0, modifiers).hasCtrlOrCmd();
         if (control && keyCode == KeyCodes.KEY_A) {
             allSelected = !value.isEmpty();
             cursor = value.length();
             return true;
         }
         if (control && keyCode == KeyCodes.KEY_C) {
-            if (allSelected) Minecraft.getInstance().keyboardHandler.setClipboard(value);
+            if (allSelected) MessengerKeyboard.copy(value);
             return true;
         }
         if (control && keyCode == KeyCodes.KEY_V) {
-            String clipboard = Minecraft.getInstance().keyboardHandler.getClipboard();
+            String clipboard = MessengerKeyboard.paste();
             if (clipboard != null) insert(clipboard.replace('\r', ' ').replace('\n', ' '));
             return true;
         }
@@ -176,43 +175,39 @@ final class MessengerTextField implements QuickImports {
                 if (cursor < value.length()) cursor = value.offsetByCodePoints(cursor, 1);
                 return true;
             }
-            case KeyCodes.KEY_HOME -> {
-                allSelected = false;
-                cursor = 0;
-                return true;
-            }
-            case KeyCodes.KEY_END -> {
-                allSelected = false;
-                cursor = value.length();
-                return true;
-            }
-            default -> {
-                return false;
-            }
+            case KeyCodes.KEY_HOME -> { allSelected = false; cursor = 0; return true; }
+            case KeyCodes.KEY_END -> { allSelected = false; cursor = value.length(); return true; }
+            default -> { return false; }
         }
     }
 
-    boolean charTyped(char chr) {
-        if (!focused || Character.isISOControl(chr) || !accepts.test((int) chr)) return false;
-        insert(String.valueOf(chr));
+    boolean charTyped(int codePoint) {
+        if (!focused || !acceptsInputCodePoint(codePoint)) return false;
+        insert(new String(Character.toChars(codePoint)));
         return true;
     }
 
-    private void clear() {
-        value = "";
-        cursor = 0;
-        allSelected = false;
-    }
+    private void clear() { value = ""; cursor = 0; allSelected = false; }
 
     private void insert(String text) {
-        invalid = false;
-        if (allSelected) clear();
+        int available = maxCodePoints - (allSelected ? 0 : value.codePointCount(0, value.length()));
         StringBuilder filtered = new StringBuilder();
-        text.codePoints().filter(accepts::test).forEach(filtered::appendCodePoint);
-        String candidate = value.substring(0, cursor) + filtered + value.substring(cursor);
-        if (candidate.codePointCount(0, candidate.length()) > maxCodePoints) return;
-        value = candidate;
+        for (int i = 0; i < text.length();) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (!acceptsInputCodePoint(cp)) continue;
+            if (--available < 0) return;
+            filtered.appendCodePoint(cp);
+        }
+        if (filtered.isEmpty()) return;
+        if (allSelected) clear();
+        value = value.substring(0, cursor) + filtered + value.substring(cursor);
         cursor += filtered.length();
+        invalid = false;
+    }
+
+    private boolean acceptsInputCodePoint(int codePoint) {
+        return TextInput.printable(codePoint) && accepts.test(codePoint);
     }
 
     private static float width(String text) {

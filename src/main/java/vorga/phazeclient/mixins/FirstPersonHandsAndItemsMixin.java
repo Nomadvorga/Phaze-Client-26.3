@@ -8,12 +8,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.implement.features.modules.other.OldAnimations;
+import vorga.phazeclient.implement.features.modules.graphics.OldAnimations;
 
 @Mixin(FirstPersonHandsAndItems.class)
 public abstract class FirstPersonHandsAndItemsMixin {
 
-    @Inject(method = "shouldInstantlyReplaceVisibleItem", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "shouldInstantlyReplaceVisibleItem", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$noReEquipOnSwap(ItemStack from, ItemStack to, LocalPlayer player, CallbackInfoReturnable<Boolean> cir) {
         OldAnimations mod = OldAnimations.getInstance();
         if (mod != null && mod.isEnabled() && mod.noReEquip.isValue()) {
@@ -29,7 +29,7 @@ public abstract class FirstPersonHandsAndItemsMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/player/LocalPlayer;getItemSwapScale(F)F"
             )
-    )
+    , require = 1)
     private float phaze$noReEquipOnAttackCooldown(LocalPlayer player, float baseTime) {
         OldAnimations mod = OldAnimations.getInstance();
         if (mod != null && mod.isEnabled() && mod.noReEquip.isValue()) {

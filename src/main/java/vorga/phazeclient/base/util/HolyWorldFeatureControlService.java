@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
@@ -12,6 +11,8 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.menu.MenuScreen;
@@ -35,6 +36,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class HolyWorldFeatureControlService {
+    private static final Logger LOG = LoggerFactory.getLogger(HolyWorldFeatureControlService.class);
+    private static final AtomicBoolean MENU_FAILURE_REPORTED = new AtomicBoolean();
+    private static final AtomicBoolean PAYLOAD_FAILURE_REPORTED = new AtomicBoolean();
     private static final String REQUEST_METHOD_NAME = "checkFeatures";
     private static final String HOLYWORLD_SEGMENT = "holyworld";
     private static final long REQUEST_COOLDOWN_MS = 10_000L;
@@ -58,6 +62,8 @@ public final class HolyWorldFeatureControlService {
     });
     private ScheduledFuture<?> retryFuture = null;
     private int retryGeneration = 0;
+    private volatile long connection;
+    private boolean receiverInstalled;
 
     private HolyWorldFeatureControlService() {
     }
@@ -71,34 +77,49 @@ public final class HolyWorldFeatureControlService {
     }
 
     public void init() {
-        if (!initialized.compareAndSet(false, true)) {
+        if (scheduler.isShutdown() || !initialized.compareAndSet(false, true)) {
             return;
         }
 
         PayloadTypeRegistry.serverboundPlay().register(HolyWorldPayload.ID, HolyWorldPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(HolyWorldPayload.ID, HolyWorldPayload.CODEC);
-        ClientPlayNetworking.registerGlobalReceiver(HolyWorldPayload.ID, (payload, context) -> {
+        receiverInstalled = ClientPlayNetworking.registerGlobalReceiver(HolyWorldPayload.ID, (payload, context) -> {
+            long expected = connection;
             String json = payload.json();
-            context.client().execute(() -> handlePayload(json));
-        });
-
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-            resetCache();
-            client.execute(() -> {
-                if (isHolyWorldServer()) {
-                    requestServerRules("");
-                    startRetryTask();
-                    enforceServerLocks();
-                }
+            context.client().execute(() -> {
+                if (expected == connection && !scheduler.isShutdown()) handlePayload(json);
             });
-        });
-
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            resetCache();
         });
     }
 
+    public void onJoin(Minecraft client) {
+        if (scheduler.isShutdown()) return;
+        resetCache();
+        long expected = connection;
+        client.execute(() -> {
+            if (expected == connection && !scheduler.isShutdown() && isHolyWorldServer()) {
+                requestServerRules("");
+                startRetryTask();
+                enforceServerLocks();
+            }
+        });
+    }
+
+    public void stop() {
+        synchronized (this) {
+            if (scheduler.isShutdown()) return;
+            resetCache();
+            scheduler.shutdownNow();
+        }
+        try {
+            if (receiverInstalled) ClientPlayNetworking.unregisterGlobalReceiver(HolyWorldPayload.ID.id());
+        } finally {
+            WorkerShutdown.await(scheduler);
+        }
+    }
+
     public synchronized void resetCache() {
+        connection++;
         stopRetryTask();
         disabledFeatures.clear();
         receivedInitialResponse.set(false);
@@ -107,6 +128,7 @@ public final class HolyWorldFeatureControlService {
     }
 
     public void onHostChange() {
+        if (scheduler.isShutdown()) return;
         if (isHolyWorldServer()) {
             if (!receivedInitialResponse.get() && pendingRequestId.get() == null) {
                 requestServerRules("");
@@ -122,52 +144,47 @@ public final class HolyWorldFeatureControlService {
         stopRetryTask();
         retryCount.set(0);
 
-        long now = System.currentTimeMillis();
-        long elapsed = now - lastRequestAt.get();
-        long initialDelay;
-        if (elapsed < REQUEST_COOLDOWN_MS) {
-            initialDelay = (REQUEST_COOLDOWN_MS - elapsed) + 100L;
-        } else {
-            initialDelay = RETRY_INTERVAL_MS;
-        }
-
-        scheduleRetry(initialDelay, retryGeneration);
+        scheduleRetry(initialRetryDelayMs(System.currentTimeMillis(), lastRequestAt.get()), retryGeneration);
     }
 
     private synchronized void scheduleRetry(long delayMs, int generation) {
-        retryFuture = scheduler.schedule(() -> retry(generation), delayMs, TimeUnit.MILLISECONDS);
+        if (scheduler.isShutdown()) return;
+        Minecraft client = Minecraft.getInstance();
+        if (client != null) retryFuture = scheduler.schedule(
+                () -> client.execute(() -> retry(generation)), delayMs, TimeUnit.MILLISECONDS);
     }
 
-    private void retry(int generation) {
-        try {
-            synchronized (this) {
-                if (generation != retryGeneration) {
-                    return;
-                }
-            }
-            if (!isHolyWorldServer() || receivedInitialResponse.get()) {
-                stopRetryTask();
-                return;
-            }
-            int attempt = retryCount.incrementAndGet();
-            Minecraft mc = Minecraft.getInstance();
-            if (mc != null) {
-                mc.execute(() -> {
-                    if (isHolyWorldServer() && !receivedInitialResponse.get()) {
-                        requestServerRules("");
-                    }
-                });
-            }
-            long next = attempt < FAST_RETRIES
-                    ? RETRY_INTERVAL_MS
-                    : Math.min(RETRY_MAX_INTERVAL_MS, RETRY_INTERVAL_MS << Math.min(3, attempt - FAST_RETRIES + 1));
-            synchronized (this) {
-                if (generation == retryGeneration) {
-                    scheduleRetry(next, generation);
-                }
-            }
-        } catch (Throwable ignored) {
+    // Only the client thread may read the current server or send the request.
+    private synchronized void retry(int generation) {
+        if (generation != retryGeneration || scheduler.isShutdown()) return;
+        if (!isHolyWorldServer() || receivedInitialResponse.get()) {
+            stopRetryTask();
+            return;
         }
+        try {
+            retryCount.incrementAndGet();
+            requestServerRules("");
+        } catch (RuntimeException failure) {
+            LOG.debug("Feature check retry dispatch failed ({})", failure.getClass().getSimpleName());
+        } finally {
+            if (generation == retryGeneration) scheduleRetry(nextRetryDelayMs(retryCount.get()), generation);
+        }
+    }
+
+    static long initialRetryDelayMs(long now, long previousRequestAt) {
+        long elapsed = now - previousRequestAt;
+        if (elapsed < REQUEST_COOLDOWN_MS) {
+            return REQUEST_COOLDOWN_MS - elapsed + 100L;
+        }
+        return RETRY_INTERVAL_MS;
+    }
+
+    static long nextRetryDelayMs(int attempt) {
+        if (attempt < FAST_RETRIES) {
+            return RETRY_INTERVAL_MS;
+        }
+        return Math.min(RETRY_MAX_INTERVAL_MS,
+                RETRY_INTERVAL_MS << Math.min(3, attempt - FAST_RETRIES + 1));
     }
 
     private synchronized void stopRetryTask() {
@@ -197,13 +214,13 @@ public final class HolyWorldFeatureControlService {
     }
 
     private boolean requestServerRules(String featureName) {
-        if (!isHolyWorldServer()) {
+        if (scheduler.isShutdown() || !isHolyWorldServer()) {
             return false;
         }
 
         long now = System.currentTimeMillis();
         long previous = lastRequestAt.get();
-        if (now - previous < REQUEST_COOLDOWN_MS) {
+        if (isRequestCooldownActive(now, previous)) {
             return false;
         }
         if (!lastRequestAt.compareAndSet(previous, now)) {
@@ -225,9 +242,14 @@ public final class HolyWorldFeatureControlService {
         try {
             ClientPlayNetworking.send(new HolyWorldPayload(request.toString()));
             return true;
-        } catch (Throwable ignored) {
+        } catch (RuntimeException failure) {
+            LOG.debug("Feature check send failed ({})", failure.getClass().getSimpleName());
             return false;
         }
+    }
+
+    static boolean isRequestCooldownActive(long now, long previousRequestAt) {
+        return now - previousRequestAt < REQUEST_COOLDOWN_MS;
     }
 
     private void handlePayload(String json) {
@@ -271,7 +293,10 @@ public final class HolyWorldFeatureControlService {
                 stopRetryTask();
                 enforceServerLocks();
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException failure) {
+            if (LOG.isDebugEnabled() && PAYLOAD_FAILURE_REPORTED.compareAndSet(false, true)) {
+                LOG.debug("Feature update handling failed ({})", failure.getClass().getSimpleName());
+            }
         }
     }
 
@@ -325,11 +350,15 @@ public final class HolyWorldFeatureControlService {
             MenuScreen menuScreen = MenuScreen.INSTANCE;
             if (menuScreen != null && menuScreen.getModuleDetailComponent() != null) {
                 ModuleDetailComponent detail = menuScreen.getModuleDetailComponent();
-                if (detail.isOpen() && detail.getModule() != null && detail.getModule().isServerLocked()) {
+                if (detail.getModule() != null && detail.getModule().isServerLocked()) {
                     menuScreen.closeModuleDetail();
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException failure) {
+            // This method also runs every client tick. Report at most once.
+            if (LOG.isDebugEnabled() && MENU_FAILURE_REPORTED.compareAndSet(false, true)) {
+                LOG.debug("Could not update restricted module detail view ({})", failure.getClass().getSimpleName());
+            }
         }
     }
 

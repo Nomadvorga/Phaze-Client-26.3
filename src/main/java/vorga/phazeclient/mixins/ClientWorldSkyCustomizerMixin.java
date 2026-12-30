@@ -8,7 +8,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
+import vorga.phazeclient.implement.features.modules.world.SkyCustomizer;
 
 @Mixin(value = EnvironmentAttributeProbe.class, priority = 1300)
 public abstract class ClientWorldSkyCustomizerMixin {

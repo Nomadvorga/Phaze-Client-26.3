@@ -2,16 +2,17 @@ package vorga.phazeclient.implement.menu;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.DeltaTracker;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Screenshot;
 import org.lwjgl.opengl.GL11C;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiDrawStats;
 import vorga.phazeclient.implement.features.modules.client.Theme;
-import com.mojang.blaze3d.platform.NativeImage;
+
 import java.io.File;
 import java.util.Arrays;
 import java.util.Locale;
@@ -52,7 +53,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
             context.runOnClient(client -> bench(client, "main menu"));
         } finally {
             context.runOnClient(client -> {
-                BatchedRectangle.setEnabled(true);
+                setBatching(true);
                 MenuScreen.INSTANCE.closeModuleDetail();
                 client.gui.setScreen(saved);
             });
@@ -86,11 +87,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
 
     private static NativeImage capture(Minecraft client, boolean batched) {
         for (int i = 0; i < 10; i++) frame(client, batched);
-        CompletableFuture<NativeImage> result = new CompletableFuture<>();
-        Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), result::complete);
-        for (int i = 0; !result.isDone() && i < 60; i++) frame(client, batched);
-        if (!result.isDone()) throw new AssertionError("Screenshot readback timed out");
-        return result.join();
+        return vorga.phazeclient.testsupport.ClientGpu.screenshot(client.gameRenderer.mainRenderTarget());
     }
 
     private static int[] diff(NativeImage a, NativeImage b, NativeImage stable) {
@@ -146,7 +143,7 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
                 total[variant][round] = totalNanos / (double) FRAMES_PER_ROUND / 1_000_000.0;
             }
         }
-        BatchedRectangle.setEnabled(true);
+        setBatching(true);
         double legacyTotal = median(total[0]), batchedTotal = median(total[1]);
         System.out.printf(Locale.ROOT,
                 "GUI bench [%s] %dx%d %s%n"
@@ -161,13 +158,17 @@ public final class GuiRenderBenchmarkClientTest implements FabricClientGameTest 
     }
 
     private static long[] frame(Minecraft client, boolean batched) {
-        BatchedRectangle.setEnabled(batched);
+        setBatching(batched);
         GL11C.glFinish();
         long start = System.nanoTime();
         client.renderFrame(true);
         long submitted = System.nanoTime();
         GL11C.glFinish();
         return new long[]{submitted - start, System.nanoTime() - start};
+    }
+
+    private static void setBatching(boolean batched) {
+        BatchedRectangle.setEnabled(batched);
     }
 
     private static double median(double[] values) {

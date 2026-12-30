@@ -7,12 +7,12 @@ import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionController;
-import vorga.phazeclient.implement.features.modules.other.SkyCustomizer;
+import vorga.phazeclient.implement.features.modules.world.SkyCustomizer;
 
 @Mixin(targets = "net.irisshaders.iris.uniforms.CommonUniforms", remap = false)
 public abstract class IrisSkyColorUniformMixin {
 
-    @ModifyReturnValue(method = "getSkyColor", at = @At("RETURN"), remap = false)
+    @ModifyReturnValue(method = "getSkyColor", at = @At("RETURN"), remap = false, require = 1)
     private static Vector3d phaze$tintIrisSkyColor(Vector3d vanilla) {
         if (vanilla == null) {
             return vanilla;

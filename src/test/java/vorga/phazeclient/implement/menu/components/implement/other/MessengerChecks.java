@@ -5,7 +5,14 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import vorga.phazeclient.base.util.Lang;
+import vorga.phazeclient.implement.messenger.model.Attachment;
+import vorga.phazeclient.implement.messenger.model.Friend;
+import vorga.phazeclient.implement.messenger.model.Group;
+import vorga.phazeclient.implement.messenger.model.Message;
 import vorga.phazeclient.base.util.MessengerService;
+import vorga.phazeclient.implement.messenger.ChatWorld;
+import vorga.phazeclient.implement.messenger.MessageStore;
+import vorga.phazeclient.implement.messenger.MessengerPayloads;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -13,6 +20,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -49,6 +57,13 @@ public final class MessengerChecks {
         server.start();
         System.setProperty("phaze.rules.api", "http://127.0.0.1:" + server.getAddress().getPort());
         try {
+            composer();
+            textLayout();
+            timeline();
+            mentions();
+            actionOwnership();
+            historyMerge();
+            sendFailures();
             friendRequests();
             errorLines();
             serverModeration();
@@ -66,6 +81,239 @@ public final class MessengerChecks {
         System.exit(0);
     }
 
+    private static void textLayout() {
+        AtomicInteger probes = new AtomicInteger();
+        MessengerTextLayout layout = new MessengerTextLayout((text, size) -> {
+            probes.incrementAndGet();
+            return text.codePointCount(0, text.length()) * size;
+        });
+        Object font = new Object();
+        String face = "😀";
+        String input = face.repeat(255);
+        MessengerTextLayout.Range tail = layout.visible(input, input.length(), 10, 1, font);
+        check(tail.start() == 490 && tail.end() == 510 && tail.text().equals(face.repeat(10)),
+                "long composed text keeps the end of the draft without splitting surrogate pairs");
+        check(probes.getAndSet(0) <= 10, "a long draft uses logarithmic width probes");
+        check(layout.visible(input, input.length(), 10, 1, font) == tail && probes.get() == 0,
+                "redrawing an unchanged draft reuses the visible slice without measuring it");
+        check(layout.visible(input, input.length(), 10, 1, new Object()) != tail && probes.get() > 0,
+                "a font replacement invalidates the input measurements");
+        MessengerTextLayout.Range middle = layout.visible(input, 240, 10, 1, font);
+        check(middle.start() == 230 && middle.end() == 250, "a caret in the middle retains 55 percent left context");
+        check(layout.nearest(middle, -1, 1) == 230 && layout.nearest(middle, 1.5F, 1) == 232
+                        && layout.nearest(middle, 1.6F, 1) == 234 && layout.nearest(middle, 100, 1) == 250,
+                "clicks choose a whole glyph boundary inside the drawn slice");
+        check(layout.visible(input, 240, 0, 1, font).text().isEmpty(), "a collapsed field has an empty visible slice");
+        probes.set(0);
+        check(layout.fitSingleLine(input, 5, 1, "...").equals(face.repeat(2) + "...") && probes.get() <= 10,
+                "an overflowing preview reserves the suffix in logarithmic width probes");
+        check(layout.fitSingleLine(input, 2, 1, "...").isEmpty() && layout.fitSingleLine(input, 3, 1, "...").equals("..."),
+                "even very narrow previews stay inside the available width");
+        check(layout.fitSingleLine("a\nb", 3, 1, "...").equals("a b"), "short text keeps its full normalized line");
+    }
+
+    private static void composer() {
+        MessageComposer editor = new MessageComposer();
+        editor.replaceSelection(" \t\u2003");
+        check(!editor.canSend(1L) && editor.idle(1L), "whitespace cannot start a text send or lock attachments");
+        editor.selectAll();
+        editor.replaceSelection("a😀b");
+        editor.moveBy(-1, false);
+        editor.moveBy(-1, true);
+        check(editor.selectedText().equals("😀"), "selection keeps a supplementary character intact");
+        editor.delete(true);
+        check(editor.text().equals("ab") && editor.cursor() == 1, "backspace removes the selection");
+        editor.delete(false);
+        check(editor.text().equals("a"), "delete removes the following character");
+        editor.selectAll();
+        editor.replaceSelection("😀".repeat(255));
+        editor.replaceSelection("x");
+        check(editor.text().equals("😀".repeat(255)), "the 255 character limit counts code points");
+        editor.selectAll();
+        editor.replaceSelection("@te now");
+        editor.moveTo(3, false);
+        check(editor.applyMention(0, "Tester") && editor.text().equals("@Tester now") && editor.cursor() == 8,
+                "mention completion reuses an existing space");
+        var previous = editor.beginSend();
+        editor.reset();
+        editor.replaceSelection("other chat");
+        var current = editor.beginSend();
+        previous.accept(true);
+        editor.delete(true);
+        check(editor.applyResult(1L) == null && editor.pending() && editor.text().equals("other chat"),
+                "a late completion cannot affect another chat's pending draft");
+        current.accept(false);
+        check(editor.applyResult(2L) == MessageComposer.Result.FAILED && editor.canSend(2L),
+                "failed sends keep the draft editable without a cooldown");
+        editor.beginSend().uploadFailed();
+        check(editor.applyResult(3L) == MessageComposer.Result.UPLOAD_FAILED && editor.canSend(3L),
+                "failed uploads unlock the draft");
+        editor.beginSend().accept(true);
+        check(editor.applyResult(4L) == MessageComposer.Result.SENT && editor.text().isEmpty()
+                        && !editor.idle(5_003L) && editor.idle(5_004L), "success clears and starts the five-second cooldown");
+    }
+
+    private static void mentions() {
+        MessageComposer editor = new MessageComposer();
+        AtomicInteger scans = new AtomicInteger();
+        MessengerMentions menu = new MessengerMentions(candidates -> {
+            scans.incrementAndGet();
+            candidates.offer("me", "Self");
+            candidates.offer("one", "Alice");
+            candidates.offer("duplicate", "ALICE");
+            for (String name : List.of("Bob", "Bobby", "Carl", "Dan", "Eva")) {
+                if (candidates.offer(name, name)) break;
+            }
+        }, "me"::equals);
+        editor.replaceSelection("mail@bob");
+        check(!menu.update(editor, "first") && scans.get() == 0, "embedded @ does not scan the roster");
+        editor.reset();
+        editor.replaceSelection("@");
+        check(menu.update(editor, "first") && menu.size() == 5 && menu.get(0).username().equals("Alice")
+                        && menu.get(1).username().equals("Bob") && menu.get(4).username().equals("Dan"),
+                "mention list excludes self, folds duplicates and keeps the first five matches");
+        menu.select(-1);
+        check(menu.update(editor, "first") && scans.get() == 1 && menu.index() == 4,
+                "an unchanged frame preserves the selection without scanning candidates");
+        menu.dismiss();
+        check(!menu.update(editor, "first") && scans.get() == 1, "Escape dismisses the current menu");
+        check(menu.update(editor, "second"), "the same @ offset in another chat is not dismissed");
+        menu.dismiss();
+        editor.reset();
+        editor.replaceSelection("@b");
+        check(menu.update(editor, "second") && menu.size() == 2, "a new mention at the same offset reopens the menu");
+        editor.selectAll();
+        check(!menu.apply(editor, 0) && !menu.update(editor, "second"), "select all hides completions without moving the cursor");
+        editor.moveTo(editor.cursor(), false);
+        check(menu.update(editor, "second") && !menu.update(editor, null) && menu.update(editor, "second"),
+                "unchanged text can regain focus");
+        editor.replaceSelection("obb");
+        check(!menu.apply(editor, 0) && !editor.applyMention(0, "Bob") && editor.text().equals("@bobb"),
+                "a stale completion cannot erase keys typed since the previous frame");
+        check(menu.update(editor, "second") && menu.size() == 1 && menu.apply(editor, 0)
+                        && editor.text().equals("@Bobby "), "completion uses the new prefix");
+        editor.reset();
+        editor.replaceSelection("@bob");
+        editor.beginSend();
+        check(!menu.update(editor, "second") && !editor.applyMention(0, "Bob"), "pending sends reject completions");
+        editor.reset();
+        editor.replaceSelection("@" + "a".repeat(17));
+        check(editor.mentionStart() == -1, "mention scanning stops after sixteen name characters");
+    }
+
+    private static void actionOwnership() {
+        String[] status = {"old"};
+        MessengerActions ui = new MessengerActions(() -> status[0]);
+        check(!ui.confirm("kick", "team", "first", 10L) && !ui.confirm("kick", "team", "second", 12L)
+                        && !ui.confirm("kick", "other", "second", 15L), "confirmation is bound to the group and member");
+        check(ui.confirm("kick", "other", "second", 20L) && !ui.confirm("kick", "other", "second", 21L)
+                        && !ui.confirm("kick", "other", "second", 3_021L), "confirmation expires and can only be consumed once");
+        ui.detachAll();
+        check(!ui.armed("kick", "other", "second", 3_022L), "closing a screen cancels confirmation");
+        StringBuilder events = new StringBuilder();
+        var first = ui.form.<String>begin((id, detail) -> events.append("obsolete"));
+        ui.form.detach();
+        var second = ui.form.<String>begin((id, detail) -> events.append(id).append(detail));
+        first.accept("previous");
+        ui.drain();
+        check(events.isEmpty() && ui.form.pending(), "an old response cannot dismiss the replacement form");
+        second.accept("new");
+        status[0] = "changed";
+        check(events.isEmpty() && ui.form.pending(), "workers only publish to their own attempt");
+        ui.drain();
+        ui.drain();
+        check(events.toString().equals("newold") && !ui.form.pending(), "the UI consumes one result with its original status");
+        events.setLength(0);
+        var oldChat = ui.navigation.<String>begin((id, detail) -> events.append(id));
+        oldChat.accept("old");
+        ui.navigation.<String>begin((id, detail) -> events.append(id)).accept("current");
+        var oldProfile = ui.profile.<Boolean>begin((ok, detail) -> events.append("clear"));
+        ui.profile.detach();
+        oldProfile.accept(true);
+        ui.drain();
+        check(events.toString().equals("current"), "changing profile or conversation also drops already queued results");
+        events.setLength(0);
+        var batch = ui.inviteBatch(Set.of("a", "b", "c"), (retry, error) -> {
+            check(retry.equals(Set.of("b")), "only unsuccessful invitees remain selected");
+            events.append(error);
+        });
+        status[0] = "invite failed";
+        batch.accept("b", false);
+        batch.accept("b", true);
+        batch.accept("a", true);
+        ui.drain();
+        check(ui.form.pending() && events.isEmpty(), "duplicates cannot finish an incomplete invitation batch");
+        status[0] = "Online";
+        batch.accept("c", true);
+        ui.drain();
+        check(!ui.form.pending() && events.toString().equals("invite failed"), "later successes keep the first invitation error");
+        var nick = ui.nick.<Boolean>begin((ok, detail) -> events.append("clear"));
+        ui.detachAll();
+        nick.accept(true);
+        ui.drain();
+        check(!ui.nick.pending() && events.toString().equals("invite failed"), "closing the view detaches old nick callbacks");
+    }
+
+    private static Message row(long id, String text) {
+        return new Message(id, id, "bob", "Bob", text, null, id);
+    }
+
+    private static void historyMerge() {
+        MessageStore store = new MessageStore();
+        String global = MessengerService.GLOBAL_CONVERSATION_ID;
+        try (var refresh = store.beginRefresh()) {
+            store.append("chat", row(4, "live"));
+            store.append(global, row(8, "live"));
+            List<Message> before = store.get("chat");
+            check(!store.hasHistory("chat"), "a live event is not a complete history");
+            store.edit("chat", row(2, "newer"));
+            store.delete("chat", 3L);
+            store.edit("chat", row(4, "updated"));
+            store.removeConversation("gone");
+            refresh.install("gone", List.of(row(1, "stale")));
+            refresh.install("chat", List.of(row(3, "deleted"), row(2, "old"), row(1, "first"), row(1, "first")));
+            refresh.install(global, List.of(row(7, "history")));
+            check(before.equals(List.of(row(4, "live"))), "published snapshots never change under readers");
+            check(store.hasHistory("chat") && store.get("chat").equals(List.of(row(1, "first"), row(2, "newer"), row(4, "updated"))),
+                    "history merges concurrent adds, edits and deletes in ID order");
+            check(store.get(global).equals(List.of(row(7, "history"), row(8, "live"))), "global events survive a history request");
+            check(!store.hasHistory("gone") && store.get("gone").isEmpty(), "history cannot restore a removed group");
+            store.append("new", row(5, "live"));
+            refresh.retainConversations(java.util.Set.of("chat"));
+            check(!store.get("new").isEmpty(), "bootstrap preserves a chat discovered by the stream");
+        }
+        int version = store.version();
+        check(!store.append("chat", row(4, "echo")) && store.version() == version
+                        && store.get("chat").getLast().text().equals("updated"), "an HTTP/SSE echo cannot undo an edit");
+        for (int i = 5; i < 120; i++) store.append("chat", row(i, "live"));
+        check(store.get("chat").size() == 100 && store.get("chat").getFirst().id() == 20,
+                "only the most recent 100 messages are retained");
+    }
+
+    private static void sendFailures() throws Exception {
+        MessengerService service = isolatedService();
+        List<Boolean> results = new CopyOnWriteArrayList<>();
+        int before = calls.size();
+        try {
+            service.sendGlobal(" \t ", results::add);
+            service.send("chat", "\u2003", results::add);
+            service.send(null, "x", results::add);
+            service.sendWithAttachment("chat", null, new JsonObject(), results::add);
+            service.editPoint("chat", 1L, " ", new JsonObject(), results::add);
+            service.deletePoint("chat", 0L, results::add);
+            check(results.equals(java.util.Collections.nCopies(6, false)) && calls.size() == before,
+                    "every invalid send completes once without opening a session");
+            CompletableFuture<Boolean> result = new CompletableFuture<>();
+            service.sendGlobal("malformed acknowledgement", result::complete);
+            check(!result.get(10, TimeUnit.SECONDS) && service.getGlobalMessages().isEmpty(),
+                    "an incomplete HTTP success response fails the send and unlocks the input");
+        } finally {
+            service.stop();
+        }
+        service.sendGlobal("after shutdown", results::add);
+        check(results.equals(java.util.Collections.nCopies(7, false)), "a rejected task also completes once");
+    }
+
     private static void friendRequests() throws Exception {
         MessengerService service = MessengerService.getInstance();
 
@@ -73,7 +321,7 @@ public final class MessengerChecks {
         check(calls.contains("POST /api/chat/friends/requests bob"), "the request is sent by user id, without a nickname lookup");
         check(calls.stream().noneMatch(call -> call.contains("/users/lookup")), "no nickname lookup is needed");
         check("Friend request sent".equals(service.getStatus()), "status reports the sent request");
-        check(MessengerViewComponent.inputErrorFor(service.getStatus(), service.getStatusChangedAt(),
+        check(MessengerFeedback.inputErrorFor(service.getStatus(), service.getStatusChangedAt(),
                 System.currentTimeMillis()) == null, "a sent request is not shown as a send error");
 
         check(service.hasSentFriendRequest("bob"), "the sent request is remembered");
@@ -81,7 +329,7 @@ public final class MessengerChecks {
         check(send(service, "bob"), "a repeated request is not a failure");
         check(calls.size() == before, "a repeated request is answered locally, without traffic");
         check("Friend request pending".equals(service.getStatus()), "a repeated request reports the pending one");
-        check(MessengerViewComponent.friendRequestNotice(service.getStatus(), 0L).text()
+        check(MessengerFeedback.friendRequestNotice(service.getStatus(), 0L).text()
                 .equals(Lang.t("messenger.friend_request_already_sent")), "the player is told the request was already sent");
 
         check(send(service, "dave"), "a request the server already holds is not a failure");
@@ -89,14 +337,14 @@ public final class MessengerChecks {
         check(service.hasSentFriendRequest("dave"), "the server's pending answer is remembered too");
 
         check(!send(service, "spam"), "a rate-limited request fails");
-        check(MessengerViewComponent.actionErrorFor(service.getStatus())
+        check(MessengerFeedback.actionErrorFor(service.getStatus())
                 .equals(Lang.t("messenger.error_friend_slowdown")), "the rate limit has its own message");
 
         check(send(service, "friend"), "a request to an existing friend is not a failure");
         check("Friend added".equals(service.getStatus()), "an existing friendship is reported as added");
 
         check(!send(service, "ghost"), "a request to an unavailable player fails");
-        check(MessengerViewComponent.actionErrorFor(service.getStatus())
+        check(MessengerFeedback.actionErrorFor(service.getStatus())
                 .equals(Lang.t("messenger.error_friend_unavailable")), "an unavailable player gets a specific error");
 
         service.refreshRequestsAsync();
@@ -113,10 +361,10 @@ public final class MessengerChecks {
         check(service.isSelf("me"), "the local player is recognised");
         check(!send(service, "me"), "a request to yourself is refused");
         check(calls.isEmpty(), "a request to yourself never reaches the server");
-        MessengerViewComponent.ActionMessage self = MessengerViewComponent.friendRequestFailure(service.getStatus(), 0L);
+        MessengerFeedback.ActionMessage self = MessengerFeedback.friendRequestFailure(service.getStatus(), 0L);
         check(self.text().equals(Lang.t("messenger.friend_request_self")), "the player is told they can't add themselves");
         check(self.color() == 0xFFE8C468, "the self request notice is amber");
-        check(MessengerViewComponent.inputErrorFor(service.getStatus(), System.currentTimeMillis(),
+        check(MessengerFeedback.inputErrorFor(service.getStatus(), System.currentTimeMillis(),
                 System.currentTimeMillis()) == null, "a refused friend request is not a send error");
     }
 
@@ -128,21 +376,21 @@ public final class MessengerChecks {
         check(!result.get(10, TimeUnit.SECONDS), "the server's refusal fails the send");
         check(calls.contains("POST /api/chat/global/messages"), "the client no longer filters: the server decides");
         long now = System.currentTimeMillis();
-        check(Lang.t("messenger.mod_abuse").equals(MessengerViewComponent.inputErrorFor(service.getStatus(),
+        check(Lang.t("messenger.mod_abuse").equals(MessengerFeedback.inputErrorFor(service.getStatus(),
                 service.getStatusChangedAt(), now)), "the player is told why");
-        check(MessengerViewComponent.isModerationStatus(service.getStatus()), "a moderation refusal is shown in amber");
-        check(MessengerViewComponent.inputErrorFor(service.getStatus(), service.getStatusChangedAt(),
+        check(MessengerFeedback.isModerationStatus(service.getStatus()), "a moderation refusal is shown in amber");
+        check(MessengerFeedback.inputErrorFor(service.getStatus(), service.getStatusChangedAt(),
                 service.getStatusChangedAt() + 5_000L) == null, "the moderation notice disappears after 5 seconds");
         for (String[] reason : new String[][] {{"hate", "messenger.mod_hate"}, {"politics", "messenger.mod_politics"},
                 {"advertising", "messenger.mod_ads"}, {"spam", "messenger.mod_spam"}, {"repeated_flood", "messenger.mod_flood"}}) {
-            check(Lang.t(reason[1]).equals(MessengerViewComponent.moderationText(reason[0])), "server reason " + reason[0]);
+            check(Lang.t(reason[1]).equals(MessengerFeedback.moderationText(reason[0])), "server reason " + reason[0]);
         }
     }
 
     private static final String GROUP_ID = "abcdef0123456789abcdef0123456789";
     private static final String JOINED_ID = "fedcba9876543210fedcba9876543210";
 
-    private static void mentionsAndSharedPoints(MessengerService service, MessengerService.Message card) throws Exception {
+    private static void mentionsAndSharedPoints(MessengerService service, Message card) throws Exception {
         check(service.mentionsMe("@Tester глянь") && service.mentionsMe("эй, @tester!") && service.mentionsMe("(@TESTER)"),
                 "a mention matches the nick case-insensitively at word bounds");
         check(!service.mentionsMe("@Tester2 нет") && !service.mentionsMe("mail@Tester") && !service.mentionsMe("Tester")
@@ -165,7 +413,7 @@ public final class MessengerChecks {
                 + "\"attachment\":{\"type\":\"waypoint\",\"serverKey\":\"" + "a".repeat(64) + "\","
                 + "\"dimension\":\"minecraft:overworld\",\"x\":99,\"y\":64,\"z\":-5,\"color\":1193046,\"display\":5}}}";
         handle.invoke(service, "message_update", moved);
-        MessengerService.Message updated = service.getMessages(JOINED_ID).stream()
+        Message updated = service.getMessages(JOINED_ID).stream()
                 .filter(message -> message.id() == id).findFirst().orElseThrow();
         check(updated.text().equals("Шахта") && updated.attachment().x() == 99 && updated.attachment().color() == 1193046
                 && service.messagesVersion() > version, "an edit from its author replaces the card in place");
@@ -180,24 +428,73 @@ public final class MessengerChecks {
                 "a deleted card leaves the chat and the world");
     }
 
-    private static void pointCardServerNames() throws Exception {
-        java.lang.reflect.Method parse = MessengerService.class.getDeclaredMethod("attachmentOf", com.google.gson.JsonElement.class);
-        parse.setAccessible(true);
+    private static void timeline() {
+        AtomicInteger measurements = new AtomicInteger();
+        MessageTimeline layout = new MessageTimeline((text, size) -> {
+            measurements.incrementAndGet();
+            return text.codePointCount(0, text.length()) * 5.0F;
+        });
+        var first = new Message(1, 1, "a", "A", "one", null, 1);
+        var second = new Message(2, 2, "b", "B", "two", null, 2);
+        var third = new Message(3, 3, "b", "B", "three", null, 3);
+        var fourth = new Message(4, 4, "a", "A", "four", null, 4);
+        var rows = List.of(first, second, third);
+        List<Friend> visible = List.of();
+        layout.layout("chat", rows, visible, 100, "hidden", 0, 22);
+        check(layout.size() == 3 && layout.top() == -44, "new chat begins at the last row");
+        layout.scrollBy(1);
+        int measured = measurements.get();
+        layout.layout("chat", rows, visible, 100, "hidden", 0, 22);
+        check(layout.top() == -22 && measurements.get() == measured, "scroll reuses wrapping and row heights");
+        var tail = layout.row(2);
+        var next = List.of(second, third, fourth);
+        check(!layout.matches("chat", next, visible, 100, "hidden"), "a changed history cannot receive a stale click");
+        layout.layout("chat", next, visible, 100, "hidden", 0, 22);
+        check(layout.top() == 0 && layout.row(1) == tail && measurements.get() == measured + 1,
+                "evicting an old row preserves the reader position and measures only the new row");
+        var blocked = List.of(new Friend("b", "B", 0));
+        layout.layout("chat", next, blocked, 100, "hidden", 0, 22);
+        check(layout.row(0).hidden && layout.row(0).lines.equals(List.of("hidden")), "muting refreshes cached text");
+        layout.layout("chat", next, blocked, 100, "скрыто", 0, 22);
+        check(layout.row(0).lines.equals(List.of("скрыто")), "language changes refresh hidden messages");
+        layout.layout("other", next, visible, 100, "hidden", 0, 22);
+        check(layout.top() == -44 && !layout.row(0).hidden, "a different chat starts with its own scroll and block state");
+        layout.reset();
+        check(layout.size() == 0 && !layout.matches("other", next, visible, 100, "hidden"), "closed chat clears hits");
+        check(MessengerAttachments.itemAt(12, 45, 0, 100) == -1 && MessengerAttachments.itemAt(1, 48, 0, 100) == -1,
+                "attachment popup padding cannot send a waypoint");
+        check(MessengerAttachments.itemAt(9, 46, 0, 100) == 0 && MessengerAttachments.itemAt(9, 62, 0, 100) == 1
+                        && MessengerAttachments.itemAt(9, 78, 0, 100) == 2 && MessengerAttachments.itemAt(9, 94, 0, 100) == -1,
+                "attachment item bounds match all three rendered rows");
+    }
+
+    private static void pointCardServerNames() {
         String host = "mc.example.net";
-        String key = vorga.phazeclient.implement.messenger.ChatWorld.keyOf(host);
+        String key = ChatWorld.keyOf(host);
+        var death = new ChatWorld.Point(key, "A", "minecraft:the_nether", 1, 2, 3);
+        check(death.matchesWorld(key, "A") && !death.matchesWorld(key, "B") && !death.matchesWorld(key, null)
+                        && !death.matchesWorld("another", "A"),
+                "a death from a different realm or server must not be offered in this world");
+        var plain = new ChatWorld.Point(key, null, "minecraft:overworld", 1, 2, 3);
+        check(plain.matchesWorld(key, null) && !plain.matchesWorld(key, "A"), "servers without realms still match");
         String base = "{\"type\":\"waypoint\",\"dimension\":\"minecraft:overworld\",\"x\":1,\"y\":2,\"z\":3,";
-        MessengerService.Attachment named = (MessengerService.Attachment) parse.invoke(null, com.google.gson.JsonParser.parseString(
+        for (String coordinate : List.of("-2147483648", "4294967297", "1.5")) {
+            String invalid = base.replace("\"x\":1", "\"x\":" + coordinate) + "\"serverKey\":\"" + key + "\"}";
+            check(MessengerPayloads.attachmentOf(JsonParser.parseString(invalid)) == null,
+                    "waypoints cannot wrap, overflow or truncate coordinates: " + coordinate);
+        }
+        Attachment named = MessengerPayloads.attachmentOf(JsonParser.parseString(
                 base + "\"serverKey\":\"" + key + "\",\"server\":\"" + host + "\",\"color\":9366475,\"display\":5}"));
         check(named != null && host.equals(named.server()) && named.color() == 9366475 && named.display() == 5,
                 "a named, styled card keeps its server, colour and switches");
-        MessengerService.Attachment spoofed = (MessengerService.Attachment) parse.invoke(null, com.google.gson.JsonParser.parseString(
+        Attachment spoofed = MessengerPayloads.attachmentOf(JsonParser.parseString(
                 base + "\"serverKey\":\"" + "a".repeat(64) + "\",\"server\":\"" + host + "\",\"color\":99999999,\"display\":40}"));
         check(spoofed != null && spoofed.server() == null && spoofed.color() == -1 && spoofed.display() == -1,
                 "a server name that is not the card's server, and out-of-range styles, are dropped");
-        MessengerService.Attachment malformed = (MessengerService.Attachment) parse.invoke(null, com.google.gson.JsonParser.parseString(
+        Attachment malformed = MessengerPayloads.attachmentOf(JsonParser.parseString(
                 base + "\"serverKey\":\"" + key + "\",\"server\":{\"x\":1}}"));
         check(malformed != null && malformed.server() == null, "a non-text server name is ignored");
-        MessengerService.Attachment missing = (MessengerService.Attachment) parse.invoke(null, com.google.gson.JsonParser.parseString(
+        Attachment missing = MessengerPayloads.attachmentOf(JsonParser.parseString(
                 "{\"type\":\"waypoint\",\"serverKey\":\"" + key + "\"}"));
         check(missing == null, "a card without coordinates is dropped instead of throwing");
     }
@@ -218,14 +515,14 @@ public final class MessengerChecks {
         service.createGroup("  Squad ", List.of("carol"), created::complete);
         check(GROUP_ID.equals(created.get(10, TimeUnit.SECONDS)), "a created group reports its id");
         check(lastBody.contains("\"name\":\"Squad\"") && lastBody.contains("carol"), "the name is trimmed, invites ride along");
-        MessengerService.Group group = service.getGroup(GROUP_ID);
+        Group group = service.getGroup(GROUP_ID);
         check(group != null && group.member("me").isOwner(), "the creator is the owner");
 
         CompletableFuture<String> joined = new CompletableFuture<>();
         service.acceptGroupInvite(4L, joined::complete);
         check(JOINED_ID.equals(joined.get(10, TimeUnit.SECONDS)), "accepting an invite joins its group");
         waitFor(() -> !service.getMessages(JOINED_ID).isEmpty(), "the joined group's history loads");
-        MessengerService.Message card = service.getMessages(JOINED_ID).get(0);
+        Message card = service.getMessages(JOINED_ID).get(0);
         check(card.attachment() != null && card.attachment().isPoint() && card.attachment().x() == 10,
                 "a waypoint card is parsed");
         check(card.attachment().server() == null && card.attachment().color() == -1 && card.attachment().display() == -1,
@@ -257,13 +554,13 @@ public final class MessengerChecks {
         long now = 1_000_000L;
         for (String ok : List.of("Online", "Offline", "Messenger reconnecting", "Friend request sent",
                 "Friend request pending", "Friend added", "Friend removed", "Friend request declined", "User unblocked")) {
-            check(MessengerViewComponent.inputErrorFor(ok, now, now) == null, "not an error: " + ok);
+            check(MessengerFeedback.inputErrorFor(ok, now, now) == null, "not an error: " + ok);
         }
-        check(Lang.t("messenger.error_send").equals(MessengerViewComponent.inputErrorFor("Send failed", now, now)),
+        check(Lang.t("messenger.error_send").equals(MessengerFeedback.inputErrorFor("Send failed", now, now)),
                 "a failed send is shown");
-        check(MessengerViewComponent.inputErrorFor("Send failed", now, now + 4_999L) != null, "an error stays for 5 seconds");
-        check(MessengerViewComponent.inputErrorFor("Send failed", now, now + 5_000L) == null, "an error disappears after 5 seconds");
-        check(MessengerViewComponent.inputErrorFor("chat_slow_down", now, now + 1_000L)
+        check(MessengerFeedback.inputErrorFor("Send failed", now, now + 4_999L) != null, "an error stays for 5 seconds");
+        check(MessengerFeedback.inputErrorFor("Send failed", now, now + 5_000L) == null, "an error disappears after 5 seconds");
+        check(MessengerFeedback.inputErrorFor("chat_slow_down", now, now + 1_000L)
                 .equals(Lang.t("messenger.error_slowmode")), "slowmode keeps its own message");
     }
 
@@ -290,6 +587,9 @@ public final class MessengerChecks {
             check(healthy.getMessages(SAVED_GROUP_ID).size() == 1, "bootstrap restores group history");
             check(calls.stream().filter(call -> call.equals("GET /api/chat/bootstrap")).count() == 1,
                     "a healthy launch needs only one snapshot");
+            check(calls.contains("GET /api/chat/events")
+                            && calls.indexOf("GET /api/chat/events") < calls.indexOf("GET /api/chat/bootstrap"),
+                    "subscribe before bootstrap to receive updates during the first history load");
         } finally {
             healthy.stop();
         }
@@ -475,7 +775,9 @@ public final class MessengerChecks {
                 }
             }
             case "POST /api/chat/global/messages" -> {
-                if (json.has("text") && "network retry safety".equals(json.get("text").getAsString())
+                if (json.has("text") && "malformed acknowledgement".equals(json.get("text").getAsString())) {
+                    reply(exchange, 201, "{}");
+                } else if (json.has("text") && "network retry safety".equals(json.get("text").getAsString())
                         && transientMessageFailures.getAndUpdate(value -> Math.max(0, value - 1)) > 0) {
                     reply(exchange, 503, "{\"error\":\"temporarily_unavailable\"}");
                 } else {

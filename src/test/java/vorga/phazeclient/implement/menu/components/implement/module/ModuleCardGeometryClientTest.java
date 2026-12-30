@@ -1,18 +1,17 @@
 package vorga.phazeclient.implement.menu.components.implement.module;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import net.minecraft.client.gui.screens.Screen;
+import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
+import vorga.phazeclient.implement.menu.MenuLayout;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
@@ -51,7 +50,27 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
                 }
             }
             context.runOnClient(client -> {
-                for (Card card : fixture.cards) verifyGeometryAndInput(card);
+                // Screenshots use framebuffer-local coordinates. Hover also checks the
+                // live menu clip, whose origin depends on the preceding screen.
+                MenuScreen menu = MenuScreen.INSTANCE;
+                int width = menu.width, height = menu.height;
+                try {
+                    menu.width = (int) (MenuLayout.SIDEBAR_WIDTH + 2 * MenuLayout.CONTENT_INSET) + 376;
+                    menu.height = (int) (MenuLayout.MODULE_GRID_TOP + MenuLayout.MODULE_GRID_BOTTOM_PADDING) + 206;
+                    for (Card card : fixture.cards) {
+                        ModuleComponent row = card.component;
+                        float x = row.x, y = row.y;
+                        try {
+                            row.position(MenuLayout.moduleGridX(menu.x) + x, MenuLayout.moduleGridY(menu.y) + y);
+                            verifyGeometryAndInput(card);
+                        } finally {
+                            row.position(x, y);
+                        }
+                    }
+                } finally {
+                    menu.width = width;
+                    menu.height = height;
+                }
             });
             System.out.println("Module card geometry/pixel/input checks PASSED");
         } catch (IOException e) {
@@ -260,13 +279,12 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
         private FixtureScreen() { super(Component.literal("Module card geometry fixture")); }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-            PhazeGraphics context = PhazeGraphics.of(graphics);
+        public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor nativeGraphics, int mouseX, int mouseY, float delta) {
+            PhazeGraphics context = PhazeGraphics.of(nativeGraphics);
             context.fill(0, 0, width, height, 0xFF000000);
-            float[] shaderColor = PhazeGfx.getShaderColor().clone();
+            vorga.phazeclient.api.system.shape.batched.GuiBatch.flush();
             context.pose().pushPose();
             try {
-                PhazeGfx.setShaderColor(1, 1, 1, 1);
                 float scale = (float) (PIXEL_SCALE / minecraft.getWindow().getGuiScale());
                 context.pose().scale(scale, scale, 1);
                 if (batched) {
@@ -287,7 +305,6 @@ public final class ModuleCardGeometryClientTest implements FabricClientGameTest 
                 }
             } finally {
                 context.pose().popPose();
-                PhazeGfx.setShaderColor(shaderColor[0], shaderColor[1], shaderColor[2], shaderColor[3]);
             }
         }
     }

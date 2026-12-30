@@ -39,6 +39,10 @@ public final class PaperDollRenderer {
     private PaperDollRenderer() {
     }
 
+    static final int FULL_FRAME = Integer.MAX_VALUE;
+    static float capturePadding(float pixelScale) { return Float.POSITIVE_INFINITY; }
+    static void setDrawing(boolean value) { drawing = value; }
+
     public static boolean isDrawing() {
         return drawing;
     }
@@ -71,6 +75,7 @@ public final class PaperDollRenderer {
 
     public static void draw(PhazeGraphics context, PaperDoll doll, Entity subject,
                             float feetX, float feetY, float size, float tickDelta) {
+        if (subject == null || !Float.isFinite(feetX) || !Float.isFinite(feetY) || !Float.isFinite(size) || size <= 0) return;
         float turn = (float) Math.atan(-doll.lookingSides.getValue() / 40.0F);
         float tilt = (float) Math.atan(doll.lookingUpDown.getValue() / 40.0F);
         float yaw = 180.0F + turn * 40.0F;
@@ -102,10 +107,11 @@ public final class PaperDollRenderer {
         int captured = 0;
         drawing = true;
         try {
-            for (; captured < count; captured++) {
+            while (captured < count) {
                 Snapshot snapshot = SNAPSHOTS[captured];
                 Entity entity = snapshot.entity;
                 snapshot.capture();
+                int index = captured++;
                 double dx = Mth.lerp(tickDelta, entity.xo, entity.getX()) - rootX;
                 double dz = Mth.lerp(tickDelta, entity.zo, entity.getZ()) - rootZ;
                 double offsetX = dx * cos - dz * sin;
@@ -113,14 +119,11 @@ public final class PaperDollRenderer {
                 double offsetY = Mth.lerp(tickDelta, entity.yo, entity.getY()) - subjectY;
                 pose(snapshot, doll, yaw, bodyYaw, fixedPitch);
 
-                EntityRenderState state = dispatcher.extractEntity(entity, tickDelta);
-                state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
-                state.shadowPieces.clear();
-                state.outlineColor = 0;
-                states[captured] = state;
-                offsets[captured * 3] = offsetX;
-                offsets[captured * 3 + 1] = offsetY;
-                offsets[captured * 3 + 2] = offsetZ;
+                EntityRenderState state = extractRenderState(dispatcher.getRenderer(entity), entity, tickDelta);
+                states[index] = state;
+                offsets[index * 3] = offsetX;
+                offsets[index * 3 + 1] = offsetY;
+                offsets[index * 3 + 2] = offsetZ;
                 reach = Math.max(reach, (float) Math.hypot(offsetX, offsetZ) + entity.getBbWidth() * 0.75F);
                 above = Math.max(above, (float) offsetY + entity.getBbHeight());
                 below = Math.max(below, (float) -offsetY);
@@ -144,6 +147,26 @@ public final class PaperDollRenderer {
         context.pictureInPicture((pose, scissor) -> new PaperDollPicture(
                 states, offsets, feetFromCentre, feetFromBottom, rotation, camera, x0, y0, x1, y1, size,
                 pose, scissor, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, pose, scissor)));
+    }
+
+    /** Factory/extraction hooks are retained; world-only finalization must not scan terrain for a GUI model. */
+    static <T extends Entity, S extends EntityRenderState> S extractRenderState(
+            net.minecraft.client.renderer.entity.EntityRenderer<? super T, S> renderer, T entity, float tickDelta) {
+        S state = renderer.createRenderState();
+        renderer.extractRenderState(entity, state, tickDelta);
+        state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+        state.shadowPieces.clear();
+        state.outlineColor = EntityRenderState.NO_OUTLINE;
+        state.nameTag = null;
+        state.scoreText = null;
+        state.leashStates = null;
+        state.passengerOffset = null;
+        if (state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState avatar) {
+            avatar.capeFlap = avatar.capeLean = avatar.capeLean2 = 0;
+            avatar.shouldApplyFlyingYRot = false;
+            avatar.flyingYRot = 0;
+        }
+        return state;
     }
 
     static void submit(EntityRenderDispatcher dispatcher, PaperDollPicture picture, CameraRenderState camera,

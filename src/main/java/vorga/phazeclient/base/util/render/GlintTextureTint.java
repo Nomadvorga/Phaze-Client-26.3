@@ -9,7 +9,7 @@ import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.ReloadableTexture;
 import net.minecraft.client.renderer.texture.TextureContents;
 import net.minecraft.resources.Identifier;
-import vorga.phazeclient.implement.features.modules.other.GlintColorizer;
+import vorga.phazeclient.implement.features.modules.graphics.GlintColorizer;
 import org.lwjgl.system.MemoryUtil;
 
 public final class GlintTextureTint {

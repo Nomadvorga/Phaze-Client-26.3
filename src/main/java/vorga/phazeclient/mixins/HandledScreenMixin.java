@@ -10,11 +10,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.base.util.ServerUtil;
-import vorga.phazeclient.implement.features.modules.other.HealingHelper;
-import vorga.phazeclient.implement.features.modules.other.ItemHighlighter;
-import vorga.phazeclient.implement.features.modules.other.ItemScroller;
-import vorga.phazeclient.implement.features.modules.other.MaceIndicator;
-import vorga.phazeclient.implement.features.modules.other.ShulkerPreview;
+import vorga.phazeclient.implement.features.modules.feedback.HealingHelper;
+import vorga.phazeclient.implement.features.modules.overlay.ItemHighlighter;
+import vorga.phazeclient.implement.features.modules.inventory.ItemScroller;
+import vorga.phazeclient.implement.features.modules.overlay.MaceIndicator;
+import vorga.phazeclient.implement.features.modules.inventory.ShulkerPreview;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -127,24 +127,8 @@ public abstract class HandledScreenMixin {
         if (container == null) {
             return;
         }
-        ci.cancel();
-    }
-
-    @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void phaze$drawShulkerPreview(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        ShulkerPreview module = ShulkerPreview.getInstance();
-        if (module == null || !module.isEnabled() || !module.shouldShow()) {
-            return;
-        }
-        if (hoveredSlot == null) {
-            return;
-        }
-        ItemStack stack = hoveredSlot.getItem();
-        ItemContainerContents container = module.extractContainer(stack);
-        if (container == null) {
-            return;
-        }
         module.renderPreview(PhazeGraphics.of(context), mouseX, mouseY, container, stack);
+        ci.cancel();
     }
 
 

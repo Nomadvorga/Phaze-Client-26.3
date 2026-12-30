@@ -1,5 +1,9 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.MultiColorSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
@@ -8,12 +12,10 @@ import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
+import vorga.phazeclient.implement.menu.components.implement.window.WindowManager;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.SettingColorPickerWindow;
 
-import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
-
-import com.mojang.blaze3d.vertex.PoseStack;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import static vorga.phazeclient.api.system.font.Fonts.Type.*;
 
 public class MultiColorComponent extends AbstractSettingComponent {
     private final MultiColorSetting setting;
@@ -41,7 +43,7 @@ public class MultiColorComponent extends AbstractSettingComponent {
         height = ROW_HEIGHT;
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(matrix);
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
         renderSettingCard(context, 0.0f, hoverProgress);
 
         float textX = x + 10 + textOffset;
@@ -98,7 +100,7 @@ public class MultiColorComponent extends AbstractSettingComponent {
                     if (selectedColor != null) {
                         AbstractWindow existingWindow = null;
 
-                        for (AbstractWindow window : windowManager.getWindows()) {
+                        for (AbstractWindow window : WindowManager.INSTANCE.getWindows()) {
                             if (window instanceof SettingColorPickerWindow) {
                                 existingWindow = window;
                                 break;
@@ -106,7 +108,7 @@ public class MultiColorComponent extends AbstractSettingComponent {
                         }
 
                         if (existingWindow != null) {
-                            windowManager.delete(existingWindow);
+                            WindowManager.INSTANCE.delete(existingWindow);
                         } else {
 
                             int windowWidth = Math.round(SettingColorPickerWindow.WINDOW_WIDTH);
@@ -123,7 +125,7 @@ public class MultiColorComponent extends AbstractSettingComponent {
                                     .size(windowWidth, windowHeight)
                                     .draggable(false);
 
-                            windowManager.add(colorWindow);
+                            WindowManager.INSTANCE.add(colorWindow);
                         }
                     }
                     return true;

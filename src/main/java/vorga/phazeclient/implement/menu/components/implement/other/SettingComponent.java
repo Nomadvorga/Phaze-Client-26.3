@@ -1,6 +1,7 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import com.mojang.math.Axis;
+import com.mojang.blaze3d.vertex.PoseStack;
+
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
@@ -39,27 +40,28 @@ public class SettingComponent extends AbstractComponent {
         float centerX = x + buttonSize / 2f;
         float centerY = y + buttonSize / 2f;
 
-        rectangle.render(ShapeProperties.create(context.pose(), x, y, buttonSize, buttonSize)
+        PoseStack matrices = context.pose();
+
+        rectangle.render(ShapeProperties.create(matrices, x, y, buttonSize, buttonSize)
                 .round(2)
                 .thickness(1.0F)
                 .outlineColor(MenuStyle.BORDER)
                 .color(MenuStyle.PANEL_CHIP)
                 .build());
 
-        context.pose().pushPose();
-        context.pose().translate(centerX, centerY, 0);
-        context.pose().rotate(Axis.ZP.rotationDegrees(rotationAngle));
-        context.pose().translate(-centerX, -centerY, 0);
+        matrices.pushPose();
+        matrices.translate(centerX, centerY, 0);
+        matrices.rotate(new org.joml.Quaternionf().rotationZ((float) Math.toRadians(rotationAngle)));
+        matrices.translate(-centerX, -centerY, 0);
 
         image.setTexture("textures/settings.png").render(
-            ShapeProperties.create(context.pose(), x + 2, y + 2, 7, 7)
+            ShapeProperties.create(matrices, x + 2, y + 2, 7, 7)
                 .color(MenuStyle.TEXT_MUTED)
                 .build()
         );
 
-        context.pose().popPose();
+        matrices.popPose();
     }
-
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {

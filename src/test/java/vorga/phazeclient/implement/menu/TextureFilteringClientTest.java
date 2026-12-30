@@ -5,7 +5,13 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import vorga.phazeclient.api.system.gfx.PhazeCommand;
 import vorga.phazeclient.api.system.gfx.PhazeGfx;
+import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
+import vorga.phazeclient.api.system.gfx.PhazeTarget;
+import vorga.phazeclient.api.system.gfx.PhazeUniforms;
+import vorga.phazeclient.testsupport.ClientGpu;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
+import vorga.phazeclient.api.system.shape.batched.GuiBatch;
+import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -50,9 +56,18 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
     }
 
     private void verifyDraws(Minecraft client) {
+        BatchedRectangle.flush();
+        var previousContext = GuiBatch.currentContext();
+        boolean clipped = GuiClipState.isEnabled();
+        int clipX = GuiClipState.boxX(), clipY = GuiClipState.boxY(), clipWidth = GuiClipState.boxWidth(), clipHeight = GuiClipState.boxHeight();
+        float previousHeight = BatchedRectangle.getRenderTargetFbHeight();
+        PhazeOffscreen target = ClientGpu.framebuffer("texture-filtering-check", 128, 128, false);
         var commands = new ArrayList<PhazeCommand>();
         var previous = PhazeGfx.record(commands);
         try {
+            GuiBatch.use(ClientGpu.context(client));
+            GuiClipState.onDisable();
+            BatchedRectangle.setRenderTargetFbHeight(target.height());
             var textures = client.getTextureManager();
             var atlas = textures.getTexture(TextureAtlas.LOCATION_BLOCKS);
             var worldSampler = atlas.getSampler();
@@ -69,6 +84,7 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
                         draw.action.run();
                         BatchedRectangle.flush();
                         check(commands.size() > start, draw.name + " records a draw");
+                        executeAndRead(target, commands, draw.name);
                         check(atlas.getSampler() == worldSampler && atlas.getTextureView() == worldView
                                 && !worldView.isClosed(), draw.name + " preserves the live block atlas");
                         check(cache.getClampToEdge(FilterMode.NEAREST, mipmaps) == hud
@@ -87,6 +103,7 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
                 int start = commands.size();
                 BootstrapLoadingRenderer.render(64, 64, 0.5F, 1);
                 check(commands.size() > start && atlas.getSampler() == worldSampler, "loading preserves world sampler");
+                executeAndRead(target, commands, "bootstrap loading");
                 Object renderer = field(BootstrapLoadingRenderer.class, "instance", null);
                 Object font = field(renderer.getClass(), "medium", renderer);
                 var owned = ((AbstractTexture) field(font.getClass(), "texture", font)).getTextureView();
@@ -96,9 +113,27 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
                 check(owned.isClosed(), "bootstrap disposal releases its owned atlas");
             }
         } finally {
+            BatchedRectangle.discardPending();
+            GuiClipState.onBox(clipX, clipY, clipWidth, clipHeight);
+            if (clipped) GuiClipState.onEnable(); else GuiClipState.onDisable();
+            BatchedRectangle.setRenderTargetFbHeight(previousHeight);
+            GuiBatch.use(previousContext);
             PhazeGfx.record(previous);
             BootstrapLoadingRenderer.close();
+            target.close();
         }
+    }
+
+    private void executeAndRead(PhazeOffscreen target, List<PhazeCommand> commands, String label) {
+        ClientGpu.clear(target, 0);
+        PhazeGfx.run(commands, new PhazeTarget(target.colorView(), null,
+                RenderSystem.getDynamicUniforms().writeTransform(new org.joml.Matrix4f()),
+                PhazeUniforms.write(ClientGpu.orthoYDown(64, 64).get(new float[16]))));
+        commands.clear();
+        byte[] pixels = ClientGpu.readRgba(target);
+        boolean visible = false;
+        for (int i = 3; i < pixels.length; i += 4) if ((pixels[i] & 255) > 2) { visible = true; break; }
+        check(visible, label + " executes and produces real GPU pixels");
     }
 
     private List<Draw> draws(PoseStack matrices) {
@@ -106,7 +141,9 @@ public final class TextureFilteringClientTest implements FabricClientGameTest {
         Image raw = new Image().setTexture("textures/color_picker/alpha.png");
         Image msdf = new Image().setTexture("textures/settings.png");
         var shape = ShapeProperties.create(matrices, 2, 2, 12, 12).build();
-        result.add(new Draw("Image raster fallback", () -> raw.render(shape)));
+        // The 46:1 alpha strip needs a whole-pixel interior after aspect fitting and rotation.
+        result.add(new Draw("Image raster fallback", () ->
+                raw.render(ShapeProperties.create(matrices, 2, 2, 46, 46).build())));
         result.add(new Draw("Image MSDF icon", () -> msdf.render(shape)));
         for (Class<?> type : List.of(AlphaComponent.class, SaturationComponent.class)) {
             Method strip = method(type, "renderVerticalGradientStrip", PoseStack.class, String.class,

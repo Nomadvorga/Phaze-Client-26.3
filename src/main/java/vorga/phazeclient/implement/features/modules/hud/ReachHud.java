@@ -1,26 +1,40 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
-import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
-
-import java.util.Locale;
-import net.minecraft.util.Mth;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
+
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 
 public final class ReachHud extends RectHudModule {
+
     private static final long RESET_TIMEOUT_MS = 5_000L;
 
     private static final ReachHud INSTANCE = new ReachHud();
 
-    private float lastReach = 0.0f;
+    private final DecimalFormat distance = new DecimalFormat("0.##", DecimalFormatSymbols.getInstance(Locale.ROOT));
+    private String lastReach = "0";
 
     private long lastHitTimeMillis = 0L;
 
 
     public final BooleanSetting reverseOrder = new BooleanSetting("Reverse Order", "Add \"Reach:\" prefix instead of just \"X blocks\"").setValue(false);
+
+    public final BooleanSetting hideZero = new BooleanSetting("Hide Zero", "Hide the panel between recorded hits").setValue(false);
+    public final BooleanSetting highlightAttackablePlayers = new BooleanSetting("Highlight Attackable Players",
+            "Tint the player under your crosshair within attack range").setValue(false);
+    public final ColorSetting highlightColor = new ColorSetting("Highlight Color", "Tint and intensity for the targeted player")
+            .value(0x4D00FF00).visible(highlightAttackablePlayers::isValue);
 
     public static ReachHud getInstance() {
         return INSTANCE;
@@ -28,8 +42,11 @@ public final class ReachHud extends RectHudModule {
 
     private ReachHud() {
         super("reach_hud", "Reach HUD");
-        reverseOrder.setFullWidth(true);
-        setup(reverseOrder);
+        setupTextPanel(40, 65, 72);
+        setup(new SectionSetting("Reach Display"), reverseOrder, hideZero,
+                new SectionSetting("Highlight"), highlightAttackablePlayers, highlightColor);
+        pair(reverseOrder, hideZero);
+        pair(highlightAttackablePlayers, highlightColor);
     }
 
     @Override
@@ -61,29 +78,47 @@ public final class ReachHud extends RectHudModule {
         double dx = eyePos.x - closestX;
         double dy = eyePos.y - closestY;
         double dz = eyePos.z - closestZ;
-        this.lastReach = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        this.lastReach = formatDistance(Math.sqrt(dx * dx + dy * dy + dz * dz));
         this.lastHitTimeMillis = System.currentTimeMillis();
     }
 
     public void notifyAirSwing() {
-        this.lastReach = 0.0f;
+        this.lastReach = "0";
         this.lastHitTimeMillis = 0L;
     }
 
     public String getFormattedReach() {
+        return getFormattedReach(false);
+    }
+
+    public String getFormattedReach(boolean preview) {
+
         if (lastHitTimeMillis > 0L
                 && System.currentTimeMillis() - lastHitTimeMillis > RESET_TIMEOUT_MS) {
-            lastReach = 0.0f;
-            lastHitTimeMillis = 0L;
+            notifyAirSwing();
         }
 
-        float rounded = Math.round(lastReach);
-        String value;
-        if (Math.abs(lastReach - rounded) < 0.005f) {
-            value = (int) rounded + " blocks";
-        } else {
-            value = String.format(Locale.US, "%.2f blocks", lastReach);
-        }
-        return reverseOrder.isValue() ? "Reach: " + value : value;
+        if (!preview && hideZero.isValue() && lastReach.equals("0")) return "";
+        return reverseOrder.isValue() ? "Reach: " + lastReach : lastReach + " blocks";
+    }
+
+    public String formatDistance(double blocks) {
+        return distance.format(blocks);
+    }
+
+    public int playerTint(Minecraft client, int id, int original) {
+        if (!isEnabled() || !highlightAttackablePlayers.isValue()
+                || !(client.hitResult instanceof EntityHitResult hit)
+                || !(hit.getEntity() instanceof Player target) || target.getId() != id) return original;
+        Player viewer = client.player;
+        if (viewer == null || viewer == target || viewer.isSpectator() || target.isSpectator()
+                || !target.isAlive() || !target.isAttackable() || target.isInvisibleTo(viewer)
+                || !viewer.canHarmPlayer(target) || !viewer.isWithinAttackRange(viewer.getMainHandItem(), target.getBoundingBox(), 0)) return original;
+        return tint(original, highlightColor.getColor());
+    }
+
+    public static int tint(int original, int highlight) {
+        return ARGB.srgbLerp(ARGB.alphaFloat(highlight), original,
+                ARGB.color(ARGB.alpha(original), highlight));
     }
 }

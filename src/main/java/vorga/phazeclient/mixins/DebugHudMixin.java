@@ -1,10 +1,10 @@
 package vorga.phazeclient.mixins;
 
 import org.spongepowered.asm.mixin.Mixin;
-import vorga.phazeclient.implement.features.modules.other.BetterF3;
-import vorga.phazeclient.implement.features.modules.other.BetterF3Renderer;
-import vorga.phazeclient.implement.features.modules.other.FakeFps;
-import vorga.phazeclient.implement.features.modules.other.StreamerMode;
+import vorga.phazeclient.implement.features.modules.overlay.BetterF3;
+import vorga.phazeclient.implement.features.modules.overlay.BetterF3Renderer;
+import vorga.phazeclient.implement.features.modules.overlay.FakeFps;
+import vorga.phazeclient.implement.features.modules.chat.StreamerMode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +28,7 @@ public abstract class DebugHudMixin {
 
     private static final Pattern PHAZE_FPS_PREFIX = Pattern.compile("^\\d+\\s*fps");
 
-    @WrapMethod(method = "extractLines")
+    @WrapMethod(method = "extractLines", require = 1)
     private void phaze$debugText(GuiGraphicsExtractor context, List<String> lines, boolean alignLeft, int scaledScreenWidth,
                                  Operation<Void> original) {
         BetterF3 module = BetterF3.getInstance();

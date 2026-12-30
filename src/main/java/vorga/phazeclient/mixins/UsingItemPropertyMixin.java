@@ -11,12 +11,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.implement.features.modules.other.OldAnimations;
+import vorga.phazeclient.implement.features.modules.graphics.OldAnimations;
 
 @Mixin(IsUsingItem.class)
 public abstract class UsingItemPropertyMixin {
 
-    @Inject(method = "get", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "get", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$suppressShieldBlockModel(
             ItemStack stack,
             ClientLevel world,

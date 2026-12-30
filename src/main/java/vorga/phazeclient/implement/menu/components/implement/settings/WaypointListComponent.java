@@ -1,5 +1,11 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import net.minecraft.client.Minecraft;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import vorga.phazeclient.base.util.render.GuiMatrix;
+import net.minecraft.resources.Identifier;
 import vorga.phazeclient.api.feature.module.setting.implement.WaypointListSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -17,13 +23,10 @@ import vorga.phazeclient.implement.menu.components.implement.other.WaypointEdito
 import vorga.phazeclient.implement.messenger.ChatWorld;
 import vorga.phazeclient.implement.waypoints.Waypoint;
 import vorga.phazeclient.implement.waypoints.WaypointStore;
-import com.mojang.blaze3d.vertex.PoseStack;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import net.minecraft.resources.Identifier;
 
 public class WaypointListComponent extends AbstractSettingComponent {
     private static final float HEADER_H = 24.0F;
@@ -83,10 +86,7 @@ public class WaypointListComponent extends AbstractSettingComponent {
                 .color(MenuStyle.withAlpha(fill, currentAlpha)).build());
         int addText = canAdd ? MenuStyle.mix(MenuStyle.TEXT_PRIMARY, 0xFFFFFFFF, hover * 0.2F) : MenuStyle.TEXT_MUTED;
         float plusX = add[0] + 7.5F, plusY = add[1] + add[3] / 2.0F;
-        rectangle.render(ShapeProperties.create(matrices, plusX - 2.75F, plusY - 0.55F, 5.5F, 1.1F)
-                .round(0.5F).color(MenuStyle.withAlpha(addText, currentAlpha)).build());
-        rectangle.render(ShapeProperties.create(matrices, plusX - 0.55F, plusY - 2.75F, 1.1F, 5.5F)
-                .round(0.5F).color(MenuStyle.withAlpha(addText, currentAlpha)).build());
+        UiMsdfIconAtlas.renderPlus(context, plusX, plusY, 5.5F, MenuStyle.withAlpha(addText, currentAlpha));
         text(matrices, MsdfFonts.bold(), Lang.t("waypoints.add"), 5.6F, add[0] + 13.0F,
                 MenuStyle.centerMsdfTextY(5.6F, add[1], add[3]), MenuStyle.withAlpha(addText, currentAlpha));
 
@@ -194,7 +194,7 @@ public class WaypointListComponent extends AbstractSettingComponent {
 
     private void text(PoseStack matrices, vorga.phazeclient.api.system.font.msdf.MsdfFont font, String value,
                       float size, float textX, float textY, int color) {
-        MsdfRenderer.renderText(font, value, size, color, matrices.last().pose(), textX, textY, 0.0F);
+        MsdfRenderer.renderText(font, value, size, color, GuiMatrix.mat4(matrices), textX, textY, 0.0F);
     }
 
     private static String fit(String value, float maxWidth, float size) {

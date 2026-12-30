@@ -29,6 +29,8 @@ public final class PhazeOffscreen {
     private @Nullable List<PhazeCommand> outerRecording;
     private @Nullable PhazeOffscreen outerCapturing;
     private float @Nullable [] projection;
+    private boolean clearContents = true;
+    private @Nullable GpuBufferSlice standaloneProjection;
     private @Nullable Matrix4f modelView;
     private @Nullable Embedded embedded;
     private PhazeGraphics.@Nullable SuspendedScissors outerScissors;
@@ -44,6 +46,16 @@ public final class PhazeOffscreen {
 
     public static @Nullable PhazeOffscreen capturing() {
         return capturing;
+    }
+
+    /** Adopts an already open nested capture without losing or replaying any recorded commands. */
+    static @Nullable List<PhazeCommand> attachStandaloneRecording(List<PhazeCommand> pending) {
+        PhazeOffscreen outer = capturing;
+        if (outer == null) throw new IllegalStateException("No native capture to adopt");
+        while (outer.outerCapturing != null) outer = outer.outerCapturing;
+        List<PhazeCommand> previous = outer.outerRecording;
+        outer.outerRecording = pending;
+        return previous;
     }
 
     public boolean resize(int width, int height) {
@@ -82,6 +94,12 @@ public final class PhazeOffscreen {
         beginCapture(projection, modelView, false);
     }
 
+    /** Records into an externally owned target without erasing existing pixels. */
+    public void beginCapturePreservingContents() {
+        beginCapture(null, null, false);
+        clearContents = false;
+    }
+
     public void beginWindowCapture() {
         beginCapture(null, null, true);
     }
@@ -89,6 +107,9 @@ public final class PhazeOffscreen {
     private void beginCapture(@Nullable Matrix4f projection, @Nullable Matrix4f modelView, boolean windowLayer) {
         if (captured != null) throw new IllegalStateException("Capture of " + label + " already open");
         if (target == null) throw new IllegalStateException("Capture of " + label + " without a texture");
+        PhazeGui.beginStandaloneIfRegistered();
+        standaloneProjection = null;
+        clearContents = true;
         this.projection = projection != null ? projection.get(new float[16]) : null;
         this.modelView = modelView != null ? new Matrix4f(modelView) : null;
         captured = new ArrayList<>();
@@ -105,7 +126,8 @@ public final class PhazeOffscreen {
         TextureTarget current = target;
         if (commands == null || current == null) return false;
         if (embedded == null) {
-            embedded = new Embedded(current, projection, modelView);
+            snapshotStandaloneMatrices();
+            embedded = new Embedded(current, projection, modelView, clearContents, standaloneProjection);
             PhazeGui.addMarker(state, embedded, true);
         }
         PhazeGui.flush(state, commands);
@@ -129,10 +151,19 @@ public final class PhazeOffscreen {
             placed.committed = commit && current != null;
             PhazeGui.endCapture(placed, commands);
         } else if (commit && current != null) {
-            PhazeGfx.submit(new Render(current, commands, projection, modelView));
+            snapshotStandaloneMatrices();
+            PhazeGfx.submit(new Render(current, commands, projection, modelView, clearContents, standaloneProjection));
         }
         projection = null;
         modelView = null;
+        standaloneProjection = null;
+        PhazeGui.drainStandalone();
+    }
+
+    private void snapshotStandaloneMatrices() {
+        if (!PhazeGui.isStandaloneActive()) return;
+        if (projection == null && standaloneProjection == null) standaloneProjection = RenderSystem.getProjectionMatrixBuffer();
+        if (modelView == null) modelView = RenderSystem.getModelViewMatrixCopy();
     }
 
     public void blit(GpuSampler sampler) {
@@ -162,12 +193,14 @@ public final class PhazeOffscreen {
     }
 
     private static PhazeTarget cleared(TextureTarget target, float @Nullable [] projection, @Nullable Matrix4f modelView,
-                                       GpuBufferSlice outerTransforms, @Nullable GpuBufferSlice outerProjection) {
+                                       GpuBufferSlice outerTransforms, @Nullable GpuBufferSlice outerProjection, boolean clearContents) {
+        if (clearContents) {
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
         if (target.getDepthTexture() != null) {
             encoder.clearColorAndDepthTextures(target.getColorTexture(), TRANSPARENT, target.getDepthTexture(), 0.0);
         } else {
             encoder.clearColorTexture(target.getColorTexture(), TRANSPARENT);
+        }
         }
         GpuBufferSlice projectionBlock = projection != null ? PhazeUniforms.write(projection) : outerProjection;
         GpuBufferSlice transforms = modelView != null
@@ -176,11 +209,11 @@ public final class PhazeOffscreen {
     }
 
     private record Render(TextureTarget target, List<PhazeCommand> commands, float @Nullable [] projection,
-                          @Nullable Matrix4f modelView) implements PhazeCommand {
+                          @Nullable Matrix4f modelView, boolean clearContents, @Nullable GpuBufferSlice standaloneProjection) implements PhazeCommand {
         @Override
         public void execute(PhazeTarget outer) {
             if (target.getColorTexture() == null) return;
-            PhazeGfx.run(commands, cleared(target, projection, modelView, outer.dynamicTransforms(), outer.projection()));
+            PhazeGfx.run(commands, cleared(target, projection, modelView, outer.dynamicTransforms(), standaloneProjection != null ? standaloneProjection : outer.projection(), clearContents));
         }
     }
 
@@ -189,8 +222,12 @@ public final class PhazeOffscreen {
         private final float @Nullable [] projection;
         private final @Nullable Matrix4f modelView;
         private boolean committed;
+        private final boolean clearContents;
+        private final @Nullable GpuBufferSlice standaloneProjection;
 
-        private Embedded(TextureTarget target, float @Nullable [] projection, @Nullable Matrix4f modelView) {
+        private Embedded(TextureTarget target, float @Nullable [] projection, @Nullable Matrix4f modelView, boolean clearContents, @Nullable GpuBufferSlice standaloneProjection) {
+            this.standaloneProjection = standaloneProjection;
+            this.clearContents = clearContents;
             this.target = target;
             this.projection = projection;
             this.modelView = modelView;
@@ -205,7 +242,7 @@ public final class PhazeOffscreen {
         }
 
         public PhazeTarget open(GpuBufferSlice outerTransforms, @Nullable GpuBufferSlice outerProjection) {
-            return cleared(target, projection, modelView, outerTransforms, outerProjection);
+            return cleared(target, projection, modelView, outerTransforms, standaloneProjection != null ? standaloneProjection : outerProjection, clearContents);
         }
     }
 

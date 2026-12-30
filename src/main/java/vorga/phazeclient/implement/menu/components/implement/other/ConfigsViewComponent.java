@@ -1,5 +1,11 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.resources.Identifier;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -10,20 +16,19 @@ import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.config.ConfigManager;
+import vorga.phazeclient.implement.config.ConfigMetadata;
+import vorga.phazeclient.implement.config.ProfileCatalog;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-import com.mojang.blaze3d.vertex.PoseStack;
-import java.io.File;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import net.minecraft.resources.Identifier;
 
 public class ConfigsViewComponent extends AbstractComponent {
 
@@ -40,6 +45,7 @@ public class ConfigsViewComponent extends AbstractComponent {
     private static final Identifier ICON_FILE_IMPORT = Identifier.fromNamespaceAndPath("phaze", "textures/configs/file_import.png");
     private static final Identifier ICON_SIZE = Identifier.fromNamespaceAndPath("phaze", "textures/configs/size.png");
     private static final Identifier ICON_CLOUD = Identifier.fromNamespaceAndPath("phaze", "textures/configs/cloud.png");
+
     private static final float ACTION_BUTTON_SIZE = 14.0F;
     private static final float ACTION_BUTTON_GAP = 3.0F;
     private static final float ACTION_BUTTON_RADIUS = 3.5F;
@@ -47,6 +53,7 @@ public class ConfigsViewComponent extends AbstractComponent {
     private static final float ACTION_ICON_SIZE = 8.5F;
     private static final float ACTIONS_TRAIL_PAD = 6.0F;
     private static final float ACTIONS_BOTTOM_PAD = 6.0F;
+
     private static final float META_ICON_SIZE = 8.0F;
     private static final float META_ICON_SMOOTHNESS = 0.30F;
     private static final float META_ICON_GAP = 3.0F;
@@ -57,8 +64,11 @@ public class ConfigsViewComponent extends AbstractComponent {
     private static final float SIDE_MARGIN = 12.0F;
 
     private final Animation openAnim = new DecelerateAnimation().setMs(1).setValue(1);
+    private final PoseStack cardIconMatrices = new PoseStack();
     private final Map<String, Animation> rowHoverAnims = new HashMap<>();
+
     private final Map<String, Animation> actionHoverAnims = new HashMap<>();
+
     private final Map<String, Animation> activeAnims = new HashMap<>();
 
     private KebabPopup popup = null;
@@ -71,6 +81,11 @@ public class ConfigsViewComponent extends AbstractComponent {
     private final Map<String, Boolean> importedCache = new LinkedHashMap<>();
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.ROOT);
     private long nextRelativeRefreshMs = 0L;
+    private String relativeLocale;
+    private ProfileCatalog.Snapshot cards;
+    private String failedProfile;
+    private String unsupportedProfile;
+    private String recoveryProfile;
 
     private float scrollOffset = 0.0F;
     private float smoothScrollOffset = 0.0F;
@@ -96,13 +111,9 @@ public class ConfigsViewComponent extends AbstractComponent {
         return open || openAnim.getOutputFloat() > 0.001F;
     }
 
-    public boolean isActive() {
-        return open;
-    }
+    public boolean isActive() { return open; }
 
-    public boolean shouldRender() {
-        return open || openAnim.getOutputFloat() > 0.001F;
-    }
+    public boolean shouldRender() { return isOpen(); }
 
     private void refreshMetadataCaches() {
         sizeCache.clear();
@@ -110,27 +121,31 @@ public class ConfigsViewComponent extends AbstractComponent {
         relativeModifiedCache.clear();
         importedCache.clear();
         ConfigManager mgr = ConfigManager.getInstance();
+        cards = mgr.catalog();
+        failedProfile = mgr.getFailedProfile();
+        unsupportedProfile = mgr.getUnsupportedProfile();
+        recoveryProfile = mgr.getRecoveryProfile();
         long now = System.currentTimeMillis();
-        for (String name : mgr.getConfigList()) {
-            File file = mgr.getConfigFile(name);
-            boolean exists = file.exists();
-            long mtime = exists ? file.lastModified() : 0L;
-            sizeCache.put(name, exists ? humanReadableSize(file.length()) : "—");
-            modifiedTimeCache.put(name, mtime);
-            relativeModifiedCache.put(name, humanReadableModified(now, mtime));
-            importedCache.put(name, mgr.isImportedConfig(name));
+        for (String name : cards.names()) {
+            ConfigMetadata info = cards.metadata().get(name);
+            sizeCache.put(name, info.exists() ? humanReadableSize(info.size()) : "—");
+            modifiedTimeCache.put(name, info.modified());
+            relativeModifiedCache.put(name, humanReadableModified(now, info.modified()));
+            importedCache.put(name, info.imported());
         }
+        relativeLocale = Lang.getActive();
         nextRelativeRefreshMs = now + 1000L;
     }
 
     private void refreshRelativeModifiedCache() {
         long now = System.currentTimeMillis();
-        if (now < nextRelativeRefreshMs) {
+        if (now < nextRelativeRefreshMs && Lang.getActive().equals(relativeLocale)) {
             return;
         }
         for (Map.Entry<String, Long> entry : modifiedTimeCache.entrySet()) {
             relativeModifiedCache.put(entry.getKey(), humanReadableModified(now, entry.getValue()));
         }
+        relativeLocale = Lang.getActive();
         nextRelativeRefreshMs = now + 1000L;
     }
 
@@ -138,11 +153,12 @@ public class ConfigsViewComponent extends AbstractComponent {
         refreshMetadataCaches();
     }
 
-
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         if (!open && openAnim.getOutputFloat() <= 0.001F) return;
+
         float fadeAlpha = openAnim.getOutputFloat() * globalAlpha;
+        if (ConfigManager.getInstance().catalog() != cards) refreshMetadataCaches();
         refreshRelativeModifiedCache();
 
         float listX = x + SIDE_MARGIN;
@@ -164,11 +180,11 @@ public class ConfigsViewComponent extends AbstractComponent {
                             float listX, float listY, float listW, float listBottom,
                             float fadeAlpha) {
         PoseStack matrix = context.pose();
-        ConfigManager mgr = ConfigManager.getInstance();
-        String[] names = mgr.getConfigList();
+        cardIconMatrices.last().pose().set(GuiMatrix.mat4(matrix));
+        var names = cards.names();
 
         float listH = listBottom - listY;
-        int rowCount = (names.length + CARD_COLUMNS - 1) / CARD_COLUMNS;
+        int rowCount = (names.size() + CARD_COLUMNS - 1) / CARD_COLUMNS;
         float contentH = rowCount * (CARD_HEIGHT + CARD_GAP) - CARD_GAP;
         maxScrollOffset = Math.max(0.0F, contentH - listH);
         if (scrollOffset < 0.0F) scrollOffset = 0.0F;
@@ -181,24 +197,29 @@ public class ConfigsViewComponent extends AbstractComponent {
         BatchedRectangle.flushIfBatching();
         context.enableScissor((int) listX, (int) listY,
                 (int) (listX + listW), (int) listBottom);
-
-        if (!inViewport(mouseX, mouseY, (int) listX, (int) listY,
-                (int) (listX + listW) - (int) listX, (int) listBottom - (int) listY)) {
-            mouseX = mouseY = INACTIVE_MOUSE;
-        }
-        float cardW = (listW - CARD_GAP * (CARD_COLUMNS - 1)) / CARD_COLUMNS;
-        for (int i = 0; i < names.length; i++) {
-            int column = i % CARD_COLUMNS;
-            int row = i / CARD_COLUMNS;
-            float cardX = listX + column * (cardW + CARD_GAP);
-            float cardY = listY + row * (CARD_HEIGHT + CARD_GAP) - smoothScrollOffset;
-            if (cardY + CARD_HEIGHT > listY && cardY < listBottom) {
-                renderCard(matrix, mouseX, mouseY, cardX, cardY, cardW, names[i], fadeAlpha);
+        vorga.phazeclient.base.util.render.ScissorManager scissorManager =
+                vorga.phazeclient.core.Main.getInstance().getScissorManager();
+        scissorManager.push(GuiMatrix.mat4(matrix), listX, listY, listW, listBottom - listY);
+        try {
+            float cardW = (listW - CARD_GAP * (CARD_COLUMNS - 1)) / CARD_COLUMNS;
+            boolean withinViewport = inViewport(mouseX, mouseY, (int) listX, (int) listY,
+                    (int) (listX + listW) - (int) listX, (int) listBottom - (int) listY);
+            for (int i = 0; i < names.size(); i++) {
+                int column = i % CARD_COLUMNS;
+                int row = i / CARD_COLUMNS;
+                float cardX = listX + column * (cardW + CARD_GAP);
+                float cardY = listY + row * (CARD_HEIGHT + CARD_GAP) - smoothScrollOffset;
+                if (cardY + CARD_HEIGHT > listY && cardY < listBottom) {
+                    renderCard(matrix, withinViewport ? mouseX : Integer.MIN_VALUE,
+                            withinViewport ? mouseY : Integer.MIN_VALUE,
+                            cardX, cardY, cardW, names.get(i), fadeAlpha);
+                }
             }
+        } finally {
+            BatchedRectangle.flushIfBatching();
+            context.disableScissor();
+            scissorManager.pop();
         }
-
-        BatchedRectangle.flushIfBatching();
-        context.disableScissor();
     }
 
     private void renderCard(PoseStack matrix, int mouseX, int mouseY,
@@ -218,7 +239,6 @@ public class ConfigsViewComponent extends AbstractComponent {
                 k -> new DecelerateAnimation().setMs(300).setValue(1));
         activeAnim.setDirection(isActive ? Direction.FORWARDS : Direction.BACKWARDS);
         float activeT = activeAnim.getOutputFloat();
-
         int selectedBorder = MenuStyle.mix(MenuStyle.BORDER_LIGHT, MenuStyle.CHIP_ACTIVE, 0.72F);
         int outline = MenuStyle.mix(MenuStyle.BORDER, selectedBorder, activeT);
         outline = MenuStyle.mix(outline, MenuStyle.BORDER_LIGHT, h * 0.55F);
@@ -230,7 +250,7 @@ public class ConfigsViewComponent extends AbstractComponent {
                 .build());
 
         boolean imported = importedCache.getOrDefault(name, Boolean.FALSE);
-        UiMsdfIconAtlas.renderIcon(matrix, imported ? ICON_FILE_IMPORT : ICON_FILE,
+        UiMsdfIconAtlas.renderIcon(cardIconMatrices, imported ? ICON_FILE_IMPORT : ICON_FILE,
                 cardX + CARD_PAD, cardY + CARD_PAD, CARD_ICON_SIZE, CARD_ICON_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, fadeAlpha * 0.85F));
 
@@ -241,13 +261,12 @@ public class ConfigsViewComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), fitLabel(name, nameMaxW), NAME_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, fadeAlpha),
-                matrix.last().pose(),
+                GuiMatrix.mat4(matrix),
                 textX,
                 nameY,
                 0.0F
         );
         renderRowMeta(matrix, cardX, textX, metaCenterY, cardW, name, imported, fadeAlpha);
-
         renderActionButtons(matrix, mouseX, mouseY, cardX, cardY, cardW, name, fadeAlpha);
     }
 
@@ -267,18 +286,17 @@ public class ConfigsViewComponent extends AbstractComponent {
                                float cardW, String configName, boolean imported, float fadeAlpha) {
         int metaColor = MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, fadeAlpha * 0.95F);
         String sizeLabel = sizeCache.getOrDefault(configName, "—");
-        String modifiedLabel = imported
-                ? Lang.translate("Cloud")
-                : relativeModifiedCache.getOrDefault(configName, "—");
+        String modifiedLabel;
+        if (configName.equals(unsupportedProfile)) modifiedLabel = Lang.t("config.unsupported_version");
+        else if (configName.equals(failedProfile)) modifiedLabel = Lang.t("config.load_failed");
+        else if (configName.equals(recoveryProfile)) modifiedLabel = Lang.t("config.recovered");
+        else if (imported) modifiedLabel = Lang.t("setting.cloud");
+        else modifiedLabel = relativeModifiedCache.getOrDefault(configName, "—");
         Identifier modifiedIcon = imported ? ICON_CLOUD : ICON_TIME;
-
         float startX = textX;
         float available = cardX + cardW - CARD_PAD - startX;
         float total = metaChipWidth(sizeLabel) + META_GROUP_GAP + metaChipWidth(modifiedLabel);
-        if (total > available) {
-            startX = cardX + CARD_PAD;
-        }
-
+        if (total > available) startX = cardX + CARD_PAD;
         float cursorX = renderMetaChip(matrix, startX, metaCenterY,
                 ICON_SIZE, sizeLabel, metaColor, META_ICON_SIZE);
         cursorX += META_GROUP_GAP;
@@ -287,14 +305,12 @@ public class ConfigsViewComponent extends AbstractComponent {
     }
 
     private static float metaChipWidth(String label) {
-        return META_ICON_SIZE + META_ICON_GAP
-                + MsdfFonts.bold().getWidth(label, META_SIZE);
+        return META_ICON_SIZE + META_ICON_GAP + MsdfFonts.bold().getWidth(label, META_SIZE);
     }
 
-    private static float renderMetaChip(PoseStack matrix, float startX, float centerY,
-                                        Identifier icon, String label,
-                                        int color, float iconSize) {
-        UiMsdfIconAtlas.renderIconInkFitted(matrix, icon,
+    private float renderMetaChip(PoseStack matrix, float startX, float centerY,
+                                        Identifier icon, String label, int color, float iconSize) {
+        UiMsdfIconAtlas.renderIconInkFitted(cardIconMatrices, icon,
                 startX + iconSize * 0.5F, centerY,
                 iconSize, iconSize, color, 0.0F, META_ICON_SMOOTHNESS);
         float labelX = startX + iconSize + META_ICON_GAP;
@@ -302,7 +318,7 @@ public class ConfigsViewComponent extends AbstractComponent {
         MsdfRenderer.renderText(
                 MsdfFonts.bold(), label, META_SIZE,
                 color,
-                matrix.last().pose(),
+                GuiMatrix.mat4(matrix),
                 labelX, labelY, 0.0F
         );
         return labelX + MsdfFonts.bold().getWidth(label, META_SIZE);
@@ -322,61 +338,29 @@ public class ConfigsViewComponent extends AbstractComponent {
         long delta = now - modifiedAt;
         if (delta < 0L) delta = 0L;
         long sec = delta / 1000L;
-        if (sec < 60L) return Lang.translate("just now");
+        if (sec < 60L) return Lang.t("setting.just_now");
         long min = sec / 60L;
-        if (min < 60L) return formatRelativeAgo(min, "minute");
+        if (min < 60L) return Lang.count("config.modified.minute", min);
         java.util.Calendar modified = java.util.Calendar.getInstance();
         modified.setTimeInMillis(modifiedAt);
         java.util.Calendar day = java.util.Calendar.getInstance();
         day.setTimeInMillis(now);
-        boolean russian = Lang.RU.equals(Lang.getActive());
         String clock = timeFormat.format(new Date(modifiedAt));
-        if (sameDay(modified, day)) {
-            return (russian ? "Сегодня, " : "Today, ") + clock;
-        }
+        if (sameDay(modified, day)) return Lang.t("config.modified.today").replace("%s", clock);
         day.add(java.util.Calendar.DAY_OF_YEAR, -1);
-        if (sameDay(modified, day)) {
-            return (russian ? "Вчера, " : "Yesterday, ") + clock;
-        }
+        if (sameDay(modified, day)) return Lang.t("config.modified.yesterday").replace("%s", clock);
         long hr = min / 60L;
         long dayCount = hr / 24L;
-        if (dayCount < 30L) return formatRelativeAgo(dayCount, "day");
+        if (dayCount < 30L) return Lang.count("config.modified.day", dayCount);
         long mon = dayCount / 30L;
-        if (mon < 12L) return formatRelativeAgo(mon, "month");
+        if (mon < 12L) return Lang.count("config.modified.month", mon);
         long yr = mon / 12L;
-        return formatRelativeAgo(yr, "year");
+        return Lang.count("config.modified.year", yr);
     }
 
     private static boolean sameDay(java.util.Calendar a, java.util.Calendar b) {
         return a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR)
                 && a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR);
-    }
-
-    private String formatRelativeAgo(long value, String unit) {
-        if (!Lang.RU.equals(Lang.getActive())) {
-            return value + " " + unit + (value == 1L ? " ago" : "s ago");
-        }
-        return switch (unit) {
-            case "minute" -> formatRelativeAgoRu(value, "минуту", "минуты", "минут");
-            case "hour" -> formatRelativeAgoRu(value, "час", "часа", "часов");
-            case "day" -> formatRelativeAgoRu(value, "день", "дня", "дней");
-            case "month" -> formatRelativeAgoRu(value, "месяц", "месяца", "месяцев");
-            case "year" -> formatRelativeAgoRu(value, "год", "года", "лет");
-            default -> value + " " + unit;
-        };
-    }
-
-    private String formatRelativeAgoRu(long value, String singular, String paucal, String plural) {
-        return value + " " + russianPlural(value, singular, paucal, plural) + " назад";
-    }
-
-    private String russianPlural(long value, String singular, String paucal, String plural) {
-        long mod100 = value % 100L;
-        long mod10 = value % 10L;
-        if (mod100 >= 11L && mod100 <= 14L) return plural;
-        if (mod10 == 1L) return singular;
-        if (mod10 >= 2L && mod10 <= 4L) return paucal;
-        return plural;
     }
 
     private enum ActionKind {
@@ -430,7 +414,6 @@ public class ConfigsViewComponent extends AbstractComponent {
                 .outlineColor(MenuStyle.withAlpha(plateOutline, fadeAlpha))
                 .color(MenuStyle.withAlpha(plateFill, fadeAlpha))
                 .build());
-
         int color = delete
                 ? MenuStyle.mix(0xFFB55F73, 0xFFFF9BAA, 0.30F + h * 0.55F)
                 : MenuStyle.mix(MenuStyle.TEXT_MUTED, MenuStyle.TEXT_PRIMARY, 0.30F + h * 0.55F);
@@ -442,7 +425,6 @@ public class ConfigsViewComponent extends AbstractComponent {
                         .build());
     }
 
-
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!open) return false;
@@ -453,6 +435,7 @@ public class ConfigsViewComponent extends AbstractComponent {
                 popup.close();
                 return true;
             }
+
             popup.close();
         }
 
@@ -464,13 +447,14 @@ public class ConfigsViewComponent extends AbstractComponent {
         if (mouseX < listX || mouseX > listX + listW) return false;
 
         ConfigManager mgr = ConfigManager.getInstance();
-        String[] names = mgr.getConfigList();
+        if (mgr.isProfileBusy()) return true;
+        var names = cards.names();
         float cardW = (listW - CARD_GAP * (CARD_COLUMNS - 1)) / CARD_COLUMNS;
         ActionKind[] kinds = ActionKind.values();
         float actionsTotalW = kinds.length * ACTION_BUTTON_SIZE
                 + (kinds.length - 1) * ACTION_BUTTON_GAP;
-        for (int i = 0; i < names.length; i++) {
-            String name = names[i];
+        for (int i = 0; i < names.size(); i++) {
+            String name = names.get(i);
             int column = i % CARD_COLUMNS;
             int row = i / CARD_COLUMNS;
             float cardX = listX + column * (cardW + CARD_GAP);
@@ -478,6 +462,7 @@ public class ConfigsViewComponent extends AbstractComponent {
             if (cardY + CARD_HEIGHT > listTop && cardY < listBottom) {
                 float actionsStartX = cardX + cardW - actionsTotalW - ACTIONS_TRAIL_PAD;
                 float btnY = cardY + CARD_HEIGHT - ACTION_BUTTON_SIZE - ACTIONS_BOTTOM_PAD;
+
                 ActionKind hit = null;
                 for (int k = 0; k < kinds.length; k++) {
                     float btnX = actionsStartX + k * (ACTION_BUTTON_SIZE + ACTION_BUTTON_GAP);
@@ -494,8 +479,7 @@ public class ConfigsViewComponent extends AbstractComponent {
 
                 if (MathUtil.isHovered(mouseX, mouseY, cardX, cardY, cardW, CARD_HEIGHT)) {
                     playButtonClickSound();
-                    mgr.loadConfig(name);
-                    refreshMetadataCaches();
+                    mgr.loadConfigAsync(name).thenRun(this::refreshMetadataCaches);
                     return true;
                 }
             }
@@ -508,8 +492,7 @@ public class ConfigsViewComponent extends AbstractComponent {
             case RENAME -> MenuScreen.INSTANCE.openConfigRenameModal(configName, this::refreshMetadataCaches);
             case SHARE -> MenuScreen.INSTANCE.openConfigShareModal(configName);
             case DELETE -> {
-                ConfigManager.getInstance().deleteConfig(configName);
-                refreshMetadataCaches();
+                ConfigManager.getInstance().deleteConfigAsync(configName).thenRun(this::refreshMetadataCaches);
             }
         }
     }
@@ -526,38 +509,6 @@ public class ConfigsViewComponent extends AbstractComponent {
         if (scrollOffset > maxScrollOffset) scrollOffset = maxScrollOffset;
         return true;
     }
-
-
-    private static String nextRename(String base) {
-        for (int i = 2; i < 100; i++) {
-            String candidate = base + "_" + i;
-            if (!ConfigManager.getInstance().getConfigFile(candidate).exists()) {
-                return candidate;
-            }
-        }
-        return base + "_" + System.currentTimeMillis();
-    }
-
-    private static void renameConfig(String oldName, String newName) {
-        ConfigManager mgr = ConfigManager.getInstance();
-        try {
-            java.lang.reflect.Method renameMethod =
-                    mgr.getClass().getMethod("renameConfig", String.class, String.class);
-            renameMethod.invoke(mgr, oldName, newName);
-            return;
-        } catch (Throwable ignored) {}
-        try {
-            File from = mgr.getConfigFile(oldName);
-            File to = mgr.getConfigFile(newName);
-            if (from.exists() && !to.exists()) {
-                from.renameTo(to);
-                if (oldName.equalsIgnoreCase(mgr.getCurrentConfigName())) {
-                    mgr.loadConfig(newName);
-                }
-            }
-        } catch (Throwable ignored) {}
-    }
-
 
     private static final class KebabPopup {
         private static final float ITEM_H = 16.0F;
@@ -628,6 +579,7 @@ public class ConfigsViewComponent extends AbstractComponent {
 
             for (int i = 0; i < ITEMS.length; i++) {
                 float iy = popupY + i * ITEM_H;
+
                 boolean hover = !closing
                         && MathUtil.isHovered(mouseX, mouseY, popupX, iy, WIDTH, ITEM_H);
                 itemHover[i].setDirection(hover ? Direction.FORWARDS : Direction.BACKWARDS);
@@ -647,7 +599,7 @@ public class ConfigsViewComponent extends AbstractComponent {
                 MsdfRenderer.renderText(
                         MsdfFonts.bold(), Lang.t(ITEMS[i]), TEXT_SIZE,
                         MenuStyle.withAlpha(textColor, a),
-                        matrix.last().pose(),
+                        GuiMatrix.mat4(matrix),
                         popupX + 10.0F,
                         MenuStyle.centerMsdfTextY(TEXT_SIZE, iy, ITEM_H),
                         0.0F
@@ -673,8 +625,8 @@ public class ConfigsViewComponent extends AbstractComponent {
                 case 1 -> MenuScreen.INSTANCE.openConfigRenameModal(configName, owner::refreshMetadataCaches);
                 case 2 -> {
                     ConfigManager mgr = ConfigManager.getInstance();
-                    mgr.deleteConfig(configName);
-                    owner.refreshMetadataCaches();
+
+                    mgr.deleteConfigAsync(configName).thenRun(owner::refreshMetadataCaches);
                 }
             }
             return true;

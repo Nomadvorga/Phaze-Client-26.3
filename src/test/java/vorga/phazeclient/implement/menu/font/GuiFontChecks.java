@@ -8,6 +8,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.regex.Pattern;
 
 public final class GuiFontChecks {
@@ -92,6 +93,15 @@ public final class GuiFontChecks {
         check(GuiTextLayout.create("A§k§n§o§mB", 7, false).glyphs.size() == 2, "legacy nonprinting style controls stay nonprinting");
         near(GuiTextLayout.create("AB§", 7, false).width, GuiTextLayout.create("AB", 7, false).width, "dangling format marker is harmless");
         check(GuiTextLayout.create("⏏bad⏏A", 7, false).glyphs.getFirst().rgb() == -1, "invalid decimal marker is harmless");
+        for (String invalid : List.of("", "+", "-", "1x", "2147483648", "-2147483649", "9".repeat(1024))) {
+            var label = GuiTextLayout.create("§c⏏" + invalid + "⏏A", 7, false);
+            check(label.glyphs.size() == 1 && label.glyphs.getFirst().rgb() == 0xFF5555,
+                    "malformed decimal color leaves the previous color intact");
+        }
+        check(GuiTextLayout.create("⏏-2147483648⏏A", 7, false).glyphs.getFirst().rgb() == 0,
+                "minimum signed ARGB extracts black");
+        check(GuiTextLayout.create("⏏+2147483647⏏A", 7, false).glyphs.getFirst().rgb() == 0xFFFFFF,
+                "maximum signed ARGB extracts white");
     }
 
     private static void multilineAndEmpty() {
@@ -137,6 +147,11 @@ public final class GuiFontChecks {
         String fonts = Files.readString(menu.resolve("font/GuiFonts.java"));
         check(fonts.contains("GuiTextRenderer atSize(float size") && fonts.contains("renderer(size / 2.0F, type)"),
                 "new screen-space API and legacy doubled sizes share the same renderer cache");
+        String label = Files.readString(menu.resolve("components/implement/settings/SettingLabel.java"));
+        check(label.contains("PoseStack") && label.contains("GuiMatrix.mat4(matrices)"),
+                "setting labels bridge the native PoseStack to the MSDF backend");
+        check(!label.contains("getEntityVertexConsumers") && !label.contains("flushFallback"),
+                "the synchronous 1.21.11 font fallback must not drain unrelated entity rendering");
     }
 
     private static void fallbackSizing() {

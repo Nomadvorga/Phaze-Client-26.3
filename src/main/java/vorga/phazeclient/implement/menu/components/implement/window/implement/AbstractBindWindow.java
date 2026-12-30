@@ -1,6 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+
+
 import lombok.RequiredArgsConstructor;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.base.util.input.KeyCodes;
@@ -83,7 +85,6 @@ public abstract class AbstractBindWindow extends AbstractWindow {
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
-
 
     private void drawKeyButton(PoseStack matrix) {
         float stringWidth = GuiFonts.getSize(14).getStringWidth(StringUtil.getBindName(getKey()));

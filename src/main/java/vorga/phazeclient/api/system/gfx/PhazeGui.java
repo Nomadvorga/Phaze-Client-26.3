@@ -17,6 +17,73 @@ public final class PhazeGui {
     private static @Nullable GuiRenderState extracting;
     private static @Nullable List<PhazeCommand> outerRecording;
     private static boolean closing;
+    private static @Nullable Standalone standalone;
+    private static boolean standaloneActive;
+
+    /** Independent native queue. A renderer and its atlas live only during each synchronous drain. */
+    public static Standalone registerStandalone(GuiRenderState state,
+            java.util.function.Supplier<net.minecraft.client.gui.render.GuiRenderer> renderer) {
+        if (standaloneActive) throw new IllegalStateException("Standalone GUI capture still open");
+        if (standalone != null) standalone.close();
+        Standalone scope = new Standalone(java.util.Objects.requireNonNull(state), java.util.Objects.requireNonNull(renderer));
+        standalone = scope;
+        if (PhazeOffscreen.capturing() != null) beginStandaloneIfRegistered();
+        return scope;
+    }
+
+    public static final class Standalone implements AutoCloseable {
+        private final GuiRenderState state;
+        private final java.util.function.Supplier<net.minecraft.client.gui.render.GuiRenderer> renderer;
+        private boolean closed;
+        private Throwable failure;
+        private Standalone(GuiRenderState state, java.util.function.Supplier<net.minecraft.client.gui.render.GuiRenderer> renderer) {
+            this.state = state; this.renderer = renderer;
+        }
+        @Override public void close() {
+            if (closed) return;
+            if (standalone == this && standaloneActive) throw new IllegalStateException("Close the capture before its GUI scope");
+            closed = true;
+            if (standalone == this) standalone = null;
+        }
+    }
+
+    static void beginStandaloneIfRegistered() {
+        Standalone scope = standalone;
+        if (extracting != null || scope == null) return;
+        if (scope.failure != null) throw new IllegalStateException("Previous native GUI drain failed", scope.failure);
+        if (!pending.isEmpty()) throw new IllegalStateException("Unfinished native GUI segment");
+        extracting = scope.state;
+        outerRecording = PhazeOffscreen.capturing() == null ? PhazeGfx.record(pending)
+                : PhazeOffscreen.attachStandaloneRecording(pending);
+        standaloneActive = true;
+    }
+
+    static boolean isStandaloneActive() { return standaloneActive; }
+
+    static void drainStandalone() {
+        Standalone scope = standalone;
+        if (!standaloneActive || scope == null || PhazeOffscreen.capturing() != null) return;
+        standaloneActive = false;
+        try (vorga.phazeclient.api.system.hud.Render2DState ignored = vorga.phazeclient.api.system.hud.Render2DState.capture()) {
+            endExtract(scope.state);
+            // Native atlas/PIP preparation owns its projection and reads the GLOBAL model-view
+            // through RenderType.prepare. The capture's GUI -11000 translation is already
+            // snapshotted in its markers; leaking it here clips atlas models at near/far +/-1000.
+            // GuiRenderer.draw supplies its own GUI translation independently of this stack.
+            com.mojang.blaze3d.systems.RenderSystem.getModelViewStack().identity();
+            try (var renderer = scope.renderer.get()) {
+                renderer.render(); // actual preparation, staging, item atlas, draw and natural state reset
+            }
+        } catch (RuntimeException | Error failure) {
+            scope.failure = failure; // never silently reuse a partially consumed vanilla queue
+            throw failure;
+        }
+    }
+
+    public static void flushStandalone() {
+        if (extracting != null) closeSegment(extracting);
+        drainStandalone();
+    }
     private static @Nullable ScreenRectangle screen;
 
     private PhazeGui() {
@@ -42,6 +109,8 @@ public final class PhazeGui {
             outerRecording = null;
         }
     }
+
+    public static @Nullable GuiRenderState extractingState() { return extracting; }
 
     public static boolean isExtracting() {
         return extracting != null;

@@ -1,11 +1,11 @@
 package vorga.phazeclient.api.feature.module.setting.implement;
 
 import lombok.Getter;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 
 import java.util.Arrays;
@@ -58,11 +58,14 @@ public class ItemPickerSetting extends Setting {
     private boolean clearable = true;
     private boolean defaultClearable = true;
 
-    private String rowLabel = "";
     private int[] colorPresets = DEFAULT_COLOR_PRESETS.clone();
 
-    public ItemPickerSetting(String name, String description, int defaultColor) {
-        super(name, description);
+    public ItemPickerSetting(String configId, String description, int defaultColor) {
+        this(configId, configId, description, defaultColor);
+    }
+
+    public ItemPickerSetting(String configId, String label, String description, int defaultColor) {
+        super(configId, label, description);
         this.highlightColor = defaultColor;
         this.defaultHighlightColor = defaultColor;
     }
@@ -73,7 +76,11 @@ public class ItemPickerSetting extends Setting {
     }
 
     public ItemPickerSetting rowLabel(String rowLabel) {
-        this.rowLabel = rowLabel == null ? "" : rowLabel;
+        return rowLabel(null, rowLabel);
+    }
+
+    public ItemPickerSetting rowLabel(String key, String rowLabel) {
+        setCaption(key, rowLabel);
         return this;
     }
 
@@ -118,12 +125,26 @@ public class ItemPickerSetting extends Setting {
         return itemId == null ? "" : itemId;
     }
 
+    /** An unnamed item uses its ID for display only. */
+    public String getSerializedDisplayName() {
+        return displayName;
+    }
+
+    public String getRowLabel() {
+        return presentation().getCaption();
+    }
+
+    public String getRowLabelKey() {
+        return presentation().getCaptionKey();
+    }
+
     public String getRowTitle() {
         if (pickerEnabled && hasSelection() && displayName != null && !displayName.isBlank()) {
             return displayName;
         }
-        if (rowLabel != null && !rowLabel.isBlank()) {
-            return vorga.phazeclient.base.util.Lang.translate(rowLabel);
+        if (!getRowLabel().isBlank()) {
+            if (getRowLabelKey() == null && getConfigId().equals(getRowLabel())) return getName();
+            return presentation().localizedCaption();
         }
         if (hasSelection()) {
             return getDisplayName();
@@ -197,6 +218,11 @@ public class ItemPickerSetting extends Setting {
         if (legacyMatchName != null && legacyMatchName.equals(matchName) && defaultItemId.equals(itemId)) {
             matchName = defaultMatchName;
         }
+        restoreState(active, itemId, displayName, matchName, enabled, highlightColor);
+    }
+
+    /** Current documents preserve even a user-supplied name matching the old preset. */
+    public void restoreState(boolean active, String itemId, String displayName, String matchName, boolean enabled, int highlightColor) {
         boolean changed = this.enabled != enabled || this.highlightColor != highlightColor;
         this.enabled = enabled;
         this.highlightColor = highlightColor;
@@ -299,6 +325,10 @@ public class ItemPickerSetting extends Setting {
     private void applySelection(boolean active, String itemId, String displayName, String matchName, boolean partialMatch, boolean notify) {
         String safeItemId = itemId == null ? "" : itemId;
         String safeDisplayName = displayName == null ? "" : displayName;
+        // Older profiles stored the display fallback (the item ID) for unnamed built-in rows.
+        if (!pickerEnabled && defaultDisplayName.isEmpty() && defaultItemId.equals(safeItemId) && safeItemId.equals(safeDisplayName)) {
+            safeDisplayName = defaultDisplayName;
+        }
         String safeMatchName = matchName == null ? "" : matchName;
 
         boolean changed = this.active != active

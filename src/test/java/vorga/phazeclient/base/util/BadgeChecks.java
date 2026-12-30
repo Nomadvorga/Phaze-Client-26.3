@@ -1,12 +1,13 @@
 package vorga.phazeclient.base.util;
 
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.util.FormattedCharSequence;
 
 public final class BadgeChecks {
     private static int checks;
@@ -45,11 +46,11 @@ public final class BadgeChecks {
         expect(rank > slot && styles.get(rank).getColor() != null
                 && styles.get(rank).getColor().getValue() == 0xFF5555, "server styling is kept");
         expect(PhazeBadgeUtil.withChatBadge(badged, "nick", true) == badged, "a badged message is not badged twice");
-
         Component dev = PhazeBadgeUtil.withChatBadge(Component.literal("Nick: hi"), "nick", true);
         expect(dev.getString().equals("\uE001Nick: hi"), "developer slot at the start");
         Component tab = PhazeBadgeUtil.withBadge(Component.literal("[A] Nick"), false, 1);
         expect(tab.getString().equals("\uE000 [A] Nick"), "TAB slot ahead of the prefix, extra space after it");
+        expect(message.getString().equals("\n[VIP] Nick: hi"), "original message is untouched");
     }
 
     private static void detection() {
@@ -63,6 +64,9 @@ public final class BadgeChecks {
         expect(PhazeBadgeUtil.badgeAt(FormattedCharSequence.forward("\uE000x", Style.EMPTY))
                 == PhazeBadgeUtil.NO_BADGE, "the mark counts only in the badge font");
         expect(!PhazeBadgeUtil.hasBadge(Component.literal("  Nick")), "spaces are not a badge");
+        expect(PhazeBadgeUtil.badgeAt(FormattedCharSequence.forward("continued message", Style.EMPTY))
+                == PhazeBadgeUtil.NO_BADGE, "wrapped continuation carries no badge");
+        expect(PhazeBadgeUtil.badgeAt(null) == PhazeBadgeUtil.NO_BADGE, "null line resets detection");
     }
 
     private static void expect(boolean condition, String message) {

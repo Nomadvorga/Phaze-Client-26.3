@@ -4,15 +4,27 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
 
-final class HudBlit {
+public final class HudBlit {
     private HudBlit() {}
 
-    static boolean draw(PhazeOffscreen source, GpuSampler sampler) {
+    public static boolean draw(PhazeOffscreen source, GpuSampler sampler) {
         Minecraft mc = Minecraft.getInstance();
         if (source == null || !source.exists() || mc == null || mc.getWindow() == null) return false;
         int width = mc.getWindow().getWidth(), height = mc.getWindow().getHeight();
         if (width <= 0 || height <= 0) return false;
         source.blit(sampler);
+        return true;
+    }
+
+    public static boolean drawRegions(PhazeOffscreen source, GpuSampler sampler, java.util.List<HudBlurPlanner.Rect> regions) {
+        if (regions == null) return draw(source, sampler);
+        if (source == null || !source.exists()) return false;
+        for (var r : regions) {
+            float right = r.x() + r.width(), bottom = r.y() + r.height();
+            source.blit(sampler, r.x(), r.y(), right, bottom,
+                    r.x() / (float) source.width(), 1 - r.y() / (float) source.height(),
+                    right / source.width(), 1 - bottom / source.height());
+        }
         return true;
     }
 

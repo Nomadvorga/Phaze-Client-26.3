@@ -1,13 +1,19 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
 import lombok.Getter;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import org.joml.Matrix4f;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
+import vorga.phazeclient.api.feature.module.setting.SettingLayout;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
-import vorga.phazeclient.api.feature.module.setting.SettingComponentAdder;
+import vorga.phazeclient.implement.menu.components.implement.settings.SettingComponents;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -19,14 +25,14 @@ import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.base.util.render.ScissorManager;
 import vorga.phazeclient.core.Main;
-import vorga.phazeclient.implement.features.modules.client.Settings;
+import vorga.phazeclient.implement.features.modules.client.Theme;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.AbstractSettingComponent;
 import vorga.phazeclient.implement.menu.components.implement.settings.TextComponent;
-import com.mojang.blaze3d.vertex.PoseStack;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -57,7 +63,7 @@ public class ModuleDetailComponent extends AbstractComponent {
         clearTextFocus();
         if (this.module != module) {
             settingComponents.clear();
-            new SettingComponentAdder().addSettingComponent(module.settings(), settingComponents);
+            SettingComponents.addAll(module.settings(), settingComponents);
         }
 
         this.module = module;
@@ -76,18 +82,18 @@ public class ModuleDetailComponent extends AbstractComponent {
         smoothedScroll = 0.0;
     }
 
-    private void clearTextFocus() {
-        for (AbstractSettingComponent component : settingComponents) {
-            if (component instanceof TextComponent text) text.clearFocus();
-        }
-    }
-
     public boolean isOpen() {
         if (module != null && module.isServerLocked()) {
             MenuScreen.INSTANCE.closeModuleDetail();
             return false;
         }
         return module != null;
+    }
+
+    public void clearTextFocus() {
+        for (AbstractSettingComponent component : settingComponents) {
+            if (component instanceof TextComponent text) text.clearFocus();
+        }
     }
 
     public float contentX() {
@@ -119,7 +125,7 @@ public class ModuleDetailComponent extends AbstractComponent {
     }
 
     private boolean hasBackButton() {
-        return module != Settings.getInstance();
+        return module != Theme.getInstance();
     }
 
     private float headerTextX() {
@@ -172,9 +178,16 @@ public class ModuleDetailComponent extends AbstractComponent {
                     .outlineColor(MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.PANEL_BG, backBorder, anim), 0.96F * anim))
                     .color(MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.PANEL_BG, backBg, anim), 0.92F * anim))
                     .build());
-            UiMsdfIconAtlas.renderBackArrow(context,
-                    backButtonX() + BACK_BUTTON_SIZE / 2.0F, backButtonY() + BACK_BUTTON_SIZE / 2.0F, 7.5F,
-                    MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.TEXT_PRIMARY, 0xFFFFFFFF, backHover * 0.18F), anim));
+            float backIconSize = 7.5F;
+            float backIconX = backButtonX() + (BACK_BUTTON_SIZE - backIconSize) / 2.0F;
+            float backIconY = backButtonY() + (BACK_BUTTON_SIZE - backIconSize) / 2.0F;
+            int backColor = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.TEXT_PRIMARY, 0xFFFFFFFF, backHover * 0.18F), anim);
+            if (!UiMsdfIconAtlas.renderBackArrow(context, backButtonX() + BACK_BUTTON_SIZE / 2.0F,
+                    backButtonY() + BACK_BUTTON_SIZE / 2.0F, backIconSize, backColor)) {
+                image.setTexture("textures/back_arrow.png")
+                        .render(ShapeProperties.create(matrices, backIconX, backIconY, backIconSize, backIconSize)
+                                .color(backColor).build());
+            }
         } else {
             backHoverAnimation.setDirection(Direction.BACKWARDS);
         }
@@ -183,31 +196,30 @@ public class ModuleDetailComponent extends AbstractComponent {
         float titleX = headerTextX();
         float titleY;
         titleY = MenuStyle.centerMsdfTextY(8.2F, backButtonY(), BACK_BUTTON_SIZE);
-        MsdfRenderer.renderText(MsdfFonts.bold(), title, 8.2F, MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, anim), matrices.last().pose(), titleX, titleY, 0.0F);
+        MsdfRenderer.renderText(MsdfFonts.bold(), title, 8.2F, MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, anim), GuiMatrix.mat4(matrices), titleX, titleY, 0.0F);
     }
 
     private void renderDescription(PhazeGraphics context, float anim) {
         PoseStack matrices = context.pose();
         String description = module.getDisplayDescription();
         if (description == null || description.isEmpty()) {
-            description = "Custom themes for GUI";
+            description = Lang.t("module.no_description");
         }
-        description = Lang.translate(description);
 
         float descX = headerTextX();
         float descY = backButtonY() + DESCRIPTION_TOP_OFFSET;
         float lineHeight = DESCRIPTION_TEXT_SIZE + 1.6F;
         MsdfFont descFont = MsdfFonts.medium();
+
         float descriptionWidth = contentWidth() - PANEL_PADDING * 2.0F
                 - (hasBackButton() ? 32.0F : 0.0F);
-
         for (String line : wrap(description, descFont, DESCRIPTION_TEXT_SIZE, descriptionWidth)) {
             MsdfRenderer.renderText(
                     descFont,
                     line,
                     DESCRIPTION_TEXT_SIZE,
                     MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, anim),
-                    matrices.last().pose(),
+                    GuiMatrix.mat4(matrices),
                     descX,
                     descY,
                     0.0F
@@ -230,7 +242,9 @@ public class ModuleDetailComponent extends AbstractComponent {
         float innerY = panelY + 2.0F;
         float innerWidth = panelWidth - 4.0F;
         float innerHeight = panelHeight - 4.0F;
-        boolean singleColumnLayout = settingComponents.size() <= 2;
+
+        boolean pairedHud = module.settingLayout().usesPairedRows();
+        boolean singleColumnLayout = !pairedHud && settingComponents.size() <= 2;
         float columnWidth = singleColumnLayout ? innerWidth : (innerWidth - COLUMN_GAP) / 2.0F;
         float scissorTopLift = 6.0F;
         float scissorX = innerX;
@@ -238,24 +252,44 @@ public class ModuleDetailComponent extends AbstractComponent {
         float scissorWidth = innerWidth;
         float scissorHeight = innerHeight + scissorTopLift;
 
-        Matrix4f positionMatrix = matrices.last().pose();
+        Matrix4f positionMatrix = GuiMatrix.mat4(matrices);
         ScissorManager scissorManager = Main.getInstance().getScissorManager();
         scissorManager.push(positionMatrix, scissorX, scissorY, scissorWidth, scissorHeight);
 
-        if (!inViewport(mouseX, mouseY, scissorX, scissorY, scissorWidth, scissorHeight)) {
-            mouseX = mouseY = INACTIVE_MOUSE;
-        }
+        context.enableScissor(
+                (int) Math.floor(scissorX),
+                (int) Math.floor(scissorY),
+                (int) Math.ceil(scissorX + scissorWidth),
+                (int) Math.ceil(scissorY + scissorHeight)
+        );
 
         float[] columnOffsets = new float[]{0.0F, 0.0F};
+
         float visibleTop = scissorY;
         float visibleBottom = scissorY + scissorHeight;
         for (int index = 0; index < settingComponents.size(); index++) {
             AbstractSettingComponent component = settingComponents.get(index);
             if (!shouldRenderSetting(component.getSetting())
-                    || (component.getSetting() instanceof SectionSetting && !hasVisibleRows(index))) {
+                    || (component.getSetting() instanceof SectionSetting && !hasVisibleRows(settingComponents, index))) {
                 continue;
             }
 
+            if (pairedHud) {
+                int partnerIndex = hudRowPartner(module.settingLayout(), settingComponents, index);
+                float componentY = (float) (innerY + columnOffsets[0] - smoothedScroll);
+                component.setHudRowWidth(partnerIndex < 0 ? innerWidth : columnWidth, partnerIndex >= 0);
+                float rowHeight = renderHudControl(component, context, mouseX, mouseY, delta, panelAlpha,
+                        innerX, componentY, visibleTop, visibleBottom);
+                if (partnerIndex >= 0) {
+                    index = partnerIndex;
+                    AbstractSettingComponent partner = settingComponents.get(index);
+                    partner.setHudRowWidth(columnWidth, true);
+                    rowHeight = Math.max(rowHeight, renderHudControl(partner, context, mouseX, mouseY,
+                            delta, panelAlpha, innerX + columnWidth + COLUMN_GAP, componentY, visibleTop, visibleBottom));
+                }
+                columnOffsets[0] += rowHeight + ROW_GAP;
+                continue;
+            }
             boolean fullWidthSetting = singleColumnLayout || component.getSetting().isFullWidth();
             if (fullWidthSetting) {
                 float rowOffset = Math.max(columnOffsets[0], columnOffsets[1]);
@@ -293,6 +327,7 @@ public class ModuleDetailComponent extends AbstractComponent {
             }
         }
 
+        context.disableScissor();
         scissorManager.pop();
 
         lastMeasuredHeight = Math.max(columnOffsets[0], columnOffsets[1]);
@@ -301,7 +336,30 @@ public class ModuleDetailComponent extends AbstractComponent {
         smoothedScroll = MathUtil.interpolateSmooth(2, smoothedScroll, scroll);
     }
 
-    private boolean hasVisibleRows(int headerIndex) {
+    static int hudRowPartner(SettingLayout layout, List<AbstractSettingComponent> settingComponents, int index) {
+        Setting left = settingComponents.get(index).getSetting();
+        if (left instanceof SectionSetting) return -1;
+        for (int i = index + 1; i < settingComponents.size(); i++) {
+            Setting next = settingComponents.get(i).getSetting();
+            if (next instanceof SectionSetting) break;
+            if (shouldRenderSetting(next)) return layout.shareRow(left, next) ? i : -1;
+        }
+        return -1;
+    }
+
+    private float renderHudControl(AbstractSettingComponent component, PhazeGraphics context, int mouseX, int mouseY,
+                                   float delta, float alpha, float x, float y, float top, float bottom) {
+        component.x = x;
+        component.y = y;
+        if (y + component.getExpandedHeight() >= top && y <= bottom) {
+            component.setExternalAlpha(alpha);
+            component.render(context, mouseX, mouseY, delta);
+            component.setExternalAlpha(1.0F);
+        }
+        return component.getExpandedHeight();
+    }
+
+    static boolean hasVisibleRows(List<AbstractSettingComponent> settingComponents, int headerIndex) {
         for (int i = headerIndex + 1; i < settingComponents.size(); i++) {
             Setting row = settingComponents.get(i).getSetting();
             if (row instanceof SectionSetting) break;
@@ -310,14 +368,14 @@ public class ModuleDetailComponent extends AbstractComponent {
         return false;
     }
 
-    private boolean shouldRenderSetting(Setting setting) {
+    private static boolean shouldRenderSetting(Setting setting) {
         return setting != null && setting.isVisible();
     }
 
-    private boolean isComponentVisible(AbstractSettingComponent component, double mouseX, double mouseY) {
-        if (!inViewport(mouseX, mouseY, settingsPanelX() + 2, settingsPanelY() - 4,
-                settingsPanelWidth() - 4, settingsPanelHeight() + 2)) return false;
-        return isComponentVisible(component);
+    private boolean isComponentVisible(AbstractSettingComponent component, double x, double y) {
+        return x >= settingsPanelX() + 2 && x < settingsPanelX() + settingsPanelWidth() - 2
+                && y >= settingsPanelY() - 4 && y < settingsPanelY() + settingsPanelHeight() - 2
+                && isComponentVisible(component);
     }
 
     private boolean isComponentVisible(AbstractSettingComponent component) {
@@ -382,15 +440,15 @@ public class ModuleDetailComponent extends AbstractComponent {
             return false;
         }
 
-        for (AbstractSettingComponent component : settingComponents) {
-            if (component instanceof TextComponent text) text.clearFocusIfOutside(mouseX, mouseY);
-        }
-
         if (button == 0 && hasBackButton()
                 && MathUtil.isHovered(mouseX, mouseY, backButtonX(), backButtonY(), BACK_BUTTON_SIZE, BACK_BUTTON_SIZE)) {
             playButtonClickSound();
             closeDetail();
             return true;
+        }
+
+        for (AbstractSettingComponent component : settingComponents) {
+            if (component instanceof TextComponent text) text.clearFocusIfOutside(mouseX, mouseY);
         }
 
         for (AbstractSettingComponent component : settingComponents) {
@@ -457,19 +515,23 @@ public class ModuleDetailComponent extends AbstractComponent {
 
         if (keyCode == KeyCodes.KEY_ESCAPE) {
             for (AbstractSettingComponent component : settingComponents) {
-                if (component instanceof TextComponent text && shouldRenderSetting(text.getSetting())
-                        && text.keyPressed(keyCode, scanCode, modifiers)) return true;
+                if (component instanceof TextComponent && shouldRenderSetting(component.getSetting())
+                        && component.keyPressed(keyCode, scanCode, modifiers)) return true;
             }
             return false;
         }
 
+        keyPressedOnSetting(keyCode, scanCode, modifiers);
+        return true;
+    }
+
+    public boolean keyPressedOnSetting(int keyCode, int scanCode, int modifiers) {
         for (AbstractSettingComponent component : settingComponents) {
             if (shouldRenderSetting(component.getSetting()) && component.keyPressed(keyCode, scanCode, modifiers)) {
                 return true;
             }
         }
-
-        return true;
+        return false;
     }
 
     @Override
@@ -487,7 +549,7 @@ public class ModuleDetailComponent extends AbstractComponent {
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(int chr, int modifiers) {
         if (!isOpen()) {
             return false;
         }

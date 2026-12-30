@@ -5,7 +5,7 @@ import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.feature.module.setting.Setting;
-import vorga.phazeclient.api.feature.module.setting.SettingComponentAdder;
+import vorga.phazeclient.implement.menu.components.implement.settings.SettingComponents;
 import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -39,7 +39,7 @@ public final class WorldColorGroupWindow extends AbstractWindow {
 
     public WorldColorGroupWindow(GroupSetting setting) {
         this.setting = setting;
-        new SettingComponentAdder().addSettingComponent(setting.getSubSettings(), components);
+        SettingComponents.addAll(setting.getSubSettings(), components);
         getScaleAnimation().setMs(200);
     }
 
@@ -187,7 +187,7 @@ public final class WorldColorGroupWindow extends AbstractWindow {
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(int chr, int modifiers) {
         components.forEach(component -> component.charTyped(chr, modifiers));
         return super.charTyped(chr, modifiers);
     }

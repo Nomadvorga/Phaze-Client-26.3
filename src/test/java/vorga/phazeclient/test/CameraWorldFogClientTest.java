@@ -9,9 +9,9 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.level.material.FogType;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorCorrectionController;
 import vorga.phazeclient.api.system.colorcorrection.WorldColorShaderHelper;
-import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
-import vorga.phazeclient.implement.features.modules.other.CustomFog;
-import vorga.phazeclient.implement.features.modules.other.Zoom;
+import vorga.phazeclient.implement.features.modules.graphics.ColorCorrection;
+import vorga.phazeclient.implement.features.modules.world.CustomFog;
+import vorga.phazeclient.implement.features.modules.camera.Zoom;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

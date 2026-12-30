@@ -16,8 +16,12 @@ public class BindSetting extends Setting {
     private Integer defaultKey;
     private int type = 1;
 
-    public BindSetting(String name, String description) {
-        super(name, description);
+    public BindSetting(String configId, String description) {
+        this(configId, configId, description);
+    }
+
+    public BindSetting(String configId, String label, String description) {
+        super(configId, label, description);
     }
 
     public BindSetting visible(Supplier<Boolean> visible) {
@@ -29,9 +33,15 @@ public class BindSetting extends Setting {
         if (defaultKey == null) {
             defaultKey = key;
         }
+        if (this.key == key) return this;
         this.key = key;
         notifyChange();
         return this;
+    }
+
+    @Override
+    public void captureDefault() {
+        if (defaultKey == null) defaultKey = key;
     }
 
     @Override
@@ -45,6 +55,7 @@ public class BindSetting extends Setting {
     @Override
     public void reset() {
         if (defaultKey != null) {
+
             setKey(defaultKey);
         }
     }

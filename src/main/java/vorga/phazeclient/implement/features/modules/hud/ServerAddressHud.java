@@ -1,17 +1,26 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
-import com.mojang.blaze3d.platform.NativeImage;
-import java.io.ByteArrayInputStream;
-import java.util.Arrays;
+import java.util.Locale;
+
+import net.minecraft.client.renderer.RenderPipelines;
+
 import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.gui.screens.FaviconTexture;
 import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.resources.Identifier;
+import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
-public final class ServerAddressHud extends RectHudModule {
+import vorga.phazeclient.api.feature.module.ConnectionScoped;
+import vorga.phazeclient.api.system.logging.FailureNotice;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.Arrays;
+
+public final class ServerAddressHud extends RectHudModule implements ConnectionScoped {
     private static final ServerAddressHud INSTANCE = new ServerAddressHud();
 
     public static ServerAddressHud getInstance() {
@@ -24,13 +33,15 @@ public final class ServerAddressHud extends RectHudModule {
             Identifier.withDefaultNamespace("textures/misc/unknown_server.png");
 
     private FaviconTexture currentIcon;
+
     private String currentIconServerAddress;
-    private byte[] currentIconFaviconBytes;
+
+    private byte[] lastFavicon;
 
     private ServerAddressHud() {
         super("server_address_hud", "Server Address", 100.0f, 50.0f, 1.0f);
-        displayServerIcon.setFullWidth(true);
-        setup(displayServerIcon);
+        setupTextPanel(0, 0);
+        setup(new SectionSetting("Server"), displayServerIcon);
     }
 
     public String getServerAddress() {
@@ -38,6 +49,7 @@ public final class ServerAddressHud extends RectHudModule {
         if (client == null || client.getConnection() == null) {
             return "Local";
         }
+
         if (client.hasSingleplayerServer()) {
             return "Local";
         }
@@ -56,7 +68,7 @@ public final class ServerAddressHud extends RectHudModule {
         if (isNumericAddress(address)) {
             return "Unknown";
         }
-        
+
         return address;
     }
 
@@ -82,7 +94,7 @@ public final class ServerAddressHud extends RectHudModule {
     }
 
     private boolean isNumericAddress(String address) {
-        String normalized = address.trim().toLowerCase();
+        String normalized = address.trim().toLowerCase(Locale.ROOT);
         return normalized.matches("\\d{1,3}(\\.\\d{1,3}){3}") || normalized.matches("[0-9a-f:]+") && normalized.contains(":");
     }
 
@@ -96,6 +108,7 @@ public final class ServerAddressHud extends RectHudModule {
 
     public void renderServerIcon(PhazeGraphics context, float rectX, float rectY, float rectHeight, float inverseGuiScale) {
         if (!displayServerIcon.isValue()) {
+            releaseIcon();
             return;
         }
         Minecraft client = Minecraft.getInstance();
@@ -104,89 +117,82 @@ public final class ServerAddressHud extends RectHudModule {
         }
         ServerData serverInfo = getServerInfo();
         if (serverInfo == null) {
+
             releaseIcon();
             return;
         }
         updateIcon(client, serverInfo);
 
-        Identifier textureId = (currentIcon != null && currentIconFaviconBytes != null)
+        Identifier textureId = currentIcon != null
                 ? currentIcon.textureLocation()
                 : UNKNOWN_SERVER_TEXTURE;
 
         int iconSize = Math.max(1, Math.round(rectHeight));
-        int iconX = Math.round(rectX - rectHeight);
+        int iconX = Math.round(rectX);
         int iconY = Math.round(rectY);
 
         context.pose().pushPose();
-        context.pose().scale(inverseGuiScale, inverseGuiScale, 1.0f);
-        context.blit(
-                PhazeGraphics.Layer.TEXTURED,
-                textureId,
-                iconX, iconY,
-                0.0F, 0.0F,
-                iconSize, iconSize,
-                iconSize, iconSize
-        );
-        context.pose().popPose();
+        try {
+            context.pose().scale(inverseGuiScale, inverseGuiScale, 1);
+            context.blit(PhazeGraphics.Layer.TEXTURED, textureId, iconX, iconY,
+                    0.0F, 0.0F, iconSize, iconSize, iconSize, iconSize);
+        } finally {
+            context.pose().popPose();
+        }
     }
 
     private void updateIcon(Minecraft client, ServerData info) {
-        String address = info.ip;
-        if (address == null || address.isEmpty()) {
-            releaseIcon();
-            return;
-        }
-        if (currentIcon == null || !address.equals(currentIconServerAddress)) {
-            releaseIcon();
-            currentIcon = FaviconTexture.forServer(client.getTextureManager(), address);
-            currentIconServerAddress = address;
-            currentIconFaviconBytes = null;
-        }
-
         byte[] favicon = info.getIconBytes();
-        if (favicon == null || favicon.length == 0) {
-            return;
-        }
-        if (Arrays.equals(favicon, currentIconFaviconBytes)) {
-            return;
-        }
-        NativeImage image = null;
+        if (!beginIconUpdate(info.ip, favicon)) return;
         try {
-            image = NativeImage.read(new ByteArrayInputStream(favicon));
-            currentIcon.upload(image);
-            image = null;
-            currentIconFaviconBytes = favicon;
-        } catch (Exception ignored) {
-            currentIconFaviconBytes = null;
-            if (image != null) {
-                try {
-                    image.close();
-                } catch (Exception swallowed) {
-                }
-            }
+            currentIcon = FaviconTexture.forServer(client.getTextureManager(), info.ip);
+            // In 1.21.11 WorldIcon.load takes ownership, including its failure path.
+            currentIcon.upload(NativeImage.read(new ByteArrayInputStream(favicon)));
+        } catch (IOException | RuntimeException failure) {
+            closeTexture();
+            FailureNotice.SERVER_ICON_LOAD.warnOnce(failure);
+        }
+    }
+
+    /** Remember failed decodes, too. Retry only when the input changes or resources reset. */
+    boolean beginIconUpdate(String address, byte[] favicon) {
+        if (address == null || address.isEmpty() || favicon == null || favicon.length == 0) {
+            releaseIcon();
+            return false;
+        }
+        if (address.equals(currentIconServerAddress) && Arrays.equals(favicon, lastFavicon)) return false;
+        closeTexture();
+        currentIconServerAddress = address;
+        lastFavicon = favicon;
+        return true;
+    }
+
+    private void closeTexture() {
+        FaviconTexture icon = currentIcon;
+        currentIcon = null;
+        if (icon == null) return;
+        try {
+            icon.close();
+        } catch (RuntimeException failure) {
+            FailureNotice.SERVER_ICON_CLOSE.warnOnce(failure);
         }
     }
 
     private void releaseIcon() {
-        if (currentIcon != null) {
-            try {
-                currentIcon.close();
-            } catch (Exception ignored) {
-            }
-            currentIcon = null;
-        }
+        closeTexture();
         currentIconServerAddress = null;
-        currentIconFaviconBytes = null;
+        lastFavicon = null;
     }
 
     @Override
-    public void activate() {
-        super.activate();
+    public void resetConnectionState() {
+        releaseIcon();
     }
 
     @Override
     public void deactivate() {
         super.deactivate();
+
         releaseIcon();
     }
 

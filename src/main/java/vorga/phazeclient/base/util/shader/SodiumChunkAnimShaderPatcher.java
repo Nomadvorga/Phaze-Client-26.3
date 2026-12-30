@@ -38,7 +38,7 @@ public final class SodiumChunkAnimShaderPatcher {
                 } else if (phazeAnimMode == 3 && phazeAnim > 0.0) {
                     _vert_position = mix(vec3(8.0), _vert_position, 1.0 - phazeAnim);
                 }
-                v_PhazeChunkAnimFade = phazeAnimMode >= 2 ? 1.0 - phazeAnim : 1.0;
+                v_PhazeChunkAnimFade = phazeAnimMode == 2 ? 1.0 - phazeAnim : 1.0;
             """;
 
     private static final String FRAGMENT_FUNCTION = """

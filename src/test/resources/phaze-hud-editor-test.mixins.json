@@ -8,7 +8,9 @@
     "HudEditorTestMixins$Items",
     "HudEditorTestMixins$Models",
     "HudEditorTestMixins$Masks",
-    "HudEditorTestMixins$Chat"
+    "HudEditorTestMixins$Chat",
+    "HudEditorTestMixins$TextContext",
+    "HudEditorTestMixins$TextQueue"
   ],
   "injectors": { "defaultRequire": 1 }
 }

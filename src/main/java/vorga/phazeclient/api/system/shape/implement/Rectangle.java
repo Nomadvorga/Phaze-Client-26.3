@@ -27,7 +27,7 @@ public class Rectangle implements Shape, QuickImports {
         if (window() == null) return;
 
         float scale = (float) window().getGuiScale();
-        float alpha = PhazeGfx.getShaderColor()[3];
+        float alpha = (PhazeGfx.getShaderColor()[3] * vorga.phazeclient.api.system.draw.PhazeAlpha.get());
 
         Matrix4f matrix4f = shape.getMatrix().last().pose();
         Vector3f pos = matrix4f.transformPosition(shape.getX(), shape.getY(), 0, scratchPosition).mul(scale);

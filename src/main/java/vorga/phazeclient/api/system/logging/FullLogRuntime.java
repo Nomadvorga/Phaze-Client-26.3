@@ -24,9 +24,7 @@ public final class FullLogRuntime {
     private static final Map<Setting, String> SETTING_VALUES = new IdentityHashMap<>();
     private static boolean active;
     private static Object lastWorld;
-    private static long tick;
-    private static long nextPlayerSample;
-    private static long nextCrosshairSample;
+    private static long tick, nextPlayerSample, nextCrosshairSample;
 
     private FullLogRuntime() {}
 
@@ -35,6 +33,7 @@ public final class FullLogRuntime {
             FullLog.stopAsync();
             FullLogConsole.detach();
             active = false;
+            lastWorld = null;
             SETTING_VALUES.clear();
             return;
         }
@@ -84,13 +83,12 @@ public final class FullLogRuntime {
         if (!FullLog.isEnabled()) return;
         String value = settingValue(setting);
         String previous = SETTING_VALUES.put(setting, value);
-        FullLog.event("SETTING", "setting:" + setting.getModuleContext() + '/' + setting.getRawName(), "module=" + setting.getModuleContext() + " name=" + setting.getRawName()
+        FullLog.event("SETTING", "setting:" + setting.getModuleContext() + '/' + setting.getConfigId(), "module=" + setting.getModuleContext() + " name=" + setting.getConfigId()
                 + " old=" + previous + " new=" + value);
     }
 
     private static synchronized void snapshotSetting(Setting setting) {
-        String value = settingValue(setting);
-        SETTING_VALUES.put(setting, value);
+        SETTING_VALUES.put(setting, settingValue(setting));
         if (setting instanceof GroupSetting group) {
             for (Setting child : group.getSubSettings()) snapshotSetting(child);
         } else if (setting instanceof MultiColorSetting colors) {
@@ -108,18 +106,13 @@ public final class FullLogRuntime {
             case ColorSetting value -> String.format(java.util.Locale.ROOT, "#%08X", value.getColor());
             case MultiColorSetting value -> java.util.Arrays.toString(value.getColorValues());
             case ItemPickerSetting value -> "active=" + value.isActive() + ",enabled=" + value.isEnabled()
-                    + ",item=" + value.getItemId() + ",partialMatch=" + value.isPartialMatch()
+                    + ",item=" + value.getItemId() + ",displayName=" + value.getDisplayName()
+                    + ",matchName=" + value.getMatchName() + ",partialMatch=" + value.isPartialMatch()
                     + ",color=" + String.format(java.util.Locale.ROOT, "#%08X", value.getHighlightColor());
             case BindSetting value -> Integer.toString(value.getKey());
-            case TextSetting value -> "[redacted]";
+            case TextSetting value -> value.getText();
             default -> setting.getClass().getSimpleName();
         };
-    }
-
-    public static boolean isGameplayInput(long window) {
-        Minecraft client = Minecraft.getInstance();
-        return client.player != null && client.getWindow().handle() == window && client.isWindowActive()
-                && client.gui.screen() == null && client.gui.overlay() == null;
     }
 
     public static void tick(Minecraft client) {
@@ -147,9 +140,7 @@ public final class FullLogRuntime {
                     + " selectedSlot=" + player.getInventory().getSelectedSlot()
                     + " mainHand=" + item(player.getMainHandItem()) + " offHand=" + item(player.getOffhandItem()));
             crosshair(client);
-        } catch (RuntimeException error) {
-            FullLog.error("PLAYER_DIAGNOSTICS", error);
-        }
+        } catch (RuntimeException error) { FullLog.error("PLAYER_DIAGNOSTICS", error); }
     }
 
     public static void crosshair(Minecraft client) {
@@ -162,10 +153,8 @@ public final class FullLogRuntime {
 
     public static String target(HitResult hit) {
         if (hit == null) return "target=null";
-        if (hit instanceof BlockHitResult block) {
-            return "target=BLOCK " + block(block.getBlockPos()) + " side=" + block.getDirection()
-                    + " hit=" + block.getLocation() + " inside=" + block.isInside();
-        }
+        if (hit instanceof BlockHitResult block) return "target=BLOCK " + block(block.getBlockPos()) + " side=" + block.getDirection()
+                + " hit=" + block.getLocation() + " inside=" + block.isInside();
         if (hit instanceof EntityHitResult entity) return "target=ENTITY " + entity(entity.getEntity()) + " hit=" + hit.getLocation();
         return "target=" + hit.getType() + " hit=" + hit.getLocation();
     }

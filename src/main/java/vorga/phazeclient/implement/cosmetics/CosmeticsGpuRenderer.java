@@ -55,7 +55,14 @@ public final class CosmeticsGpuRenderer {
                 && !IrisCompat.isShaderPackInUse() && !IrisCompat.isShadowPass();
     }
 
+    private static final java.util.Set<Mesh> SHARED_MESHES=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    static Mesh acquire(List<BlockbenchWingModel.GeometryBatch> batches){
+        for(Mesh mesh:SHARED_MESHES)if(BlockbenchGeometry.sameGeometry(mesh.batches,batches)){mesh.references++;return mesh;}
+        Mesh mesh=new Mesh(batches);SHARED_MESHES.add(mesh);return mesh;
+    }
+
     static final class Mesh {
+        private int references=1;
         private final List<BlockbenchWingModel.GeometryBatch> batches;
         private GpuBuffer vertices;
         private int indices;
@@ -85,6 +92,8 @@ public final class CosmeticsGpuRenderer {
         }
 
         void close() {
+            if(--references!=0)return;
+            SHARED_MESHES.remove(this);
             if (vertices != null) vertices.close();
             vertices = null;
         }

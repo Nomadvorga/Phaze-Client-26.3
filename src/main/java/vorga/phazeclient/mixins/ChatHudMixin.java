@@ -1,5 +1,9 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.Final;
@@ -16,11 +20,11 @@ import vorga.phazeclient.base.util.animation.Interpolation;
 import vorga.phazeclient.api.system.hud.ChatAnimationFrameAccess;
 import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
 import vorga.phazeclient.helpers.ChatScrollState;
-import vorga.phazeclient.implement.features.modules.other.Animations;
-import vorga.phazeclient.implement.features.modules.other.ChatHelper;
-import vorga.phazeclient.implement.features.modules.other.MentionHighlight;
-import vorga.phazeclient.implement.features.modules.other.NickHider;
-import vorga.phazeclient.implement.features.modules.other.Translator;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
+import vorga.phazeclient.implement.features.modules.chat.ChatHelper;
+import vorga.phazeclient.implement.features.modules.chat.MentionHighlight;
+import vorga.phazeclient.implement.features.modules.chat.NickHider;
+import vorga.phazeclient.implement.features.modules.chat.Translator;
 
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -69,9 +73,6 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     @Unique private float phaze$frameDy = 0.0F;
     @Unique private boolean phaze$frameActive = false;
     @Unique private ChatComponent.ChatGraphicsAccess phaze$surface;
-    @Unique private boolean phaze$lineShifted;
-
-
     @ModifyVariable(
             method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
             at = @At("HEAD"),
@@ -98,43 +99,25 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     }
 
 
-    @Inject(
-            method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
-            at = @At("HEAD"),
-            cancellable = true
-    )
-    private void phaze$collapseRepeats(Component message, MessageSignature signature, GuiMessageSource source,
-                                       GuiMessageTag indicator, CallbackInfo ci) {
-        ChatHelper helper = ChatHelper.getInstance();
-        if (helper == null || !helper.isEnabled() || helper.isBypassActive()) {
-            return;
-        }
-
-        ChatComponent hud = (ChatComponent) (Object) this;
-        Component replacement = helper.tryCollapse(hud, message);
-        if (replacement == null) {
-            return;
-        }
-
-        ci.cancel();
-        GuiMessageTag tag = this.minecraft.hasSingleplayerServer() ? GuiMessageTag.systemSinglePlayer() : GuiMessageTag.system();
-        helper.runWithBypass(() -> this.addMessage(replacement, null, source, tag));
+    @Inject(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
+            at = @At("HEAD"), cancellable = true, require = 1)
+    private void phaze$filterIncoming(Component message, MessageSignature signature, GuiMessageSource source,
+                                      GuiMessageTag tag, CallbackInfo ci) {
+        if (ChatHelper.getInstance().discard(message)) ci.cancel();
     }
 
+    @org.spongepowered.asm.mixin.injection.ModifyArg(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/chat/GuiMessage;<init>(ILnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V"), index = 1, require = 1)
+    private Component phaze$formatIncoming(Component text) {
+        return ChatHelper.getInstance().formatMessage((ChatComponent) (Object) this, text);
+    }
 
-    @Inject(
-            method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
-            at = @At("HEAD")
-    )
+    @Inject(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/multiplayer/chat/GuiMessageSource;Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;)V",
+            at = @At("TAIL"), require = 1)
     private void phaze$translateIncoming(Component message, MessageSignature signature, GuiMessageSource source,
-                                         GuiMessageTag indicator, CallbackInfo ci) {
-        Translator translator = Translator.getInstance();
-        if (translator == null || !translator.isEnabled() || translator.isBypassActive()) {
-            return;
-        }
-        translator.onIncomingChat(message, signature);
+                                         GuiMessageTag tag, CallbackInfo ci, @Local GuiMessage line) {
+        Translator.getInstance().onIncomingChat(message, line);
     }
-
 
     @ModifyExpressionValue(
             method = {
@@ -170,6 +153,19 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     private void phaze$prepareFrame(GuiGraphicsExtractor context, Font font, int currentTick, int mouseX, int mouseY,
                                     ChatComponent.DisplayMode displayMode, boolean changeCursorOnInsertions, CallbackInfo ci) {
         phaze$tickAnimationFrame();
+    }
+
+    @Override public boolean phaze$shouldShiftChatLine(GuiMessage.Line line) { return phaze$shouldShift(line); }
+    @Override public boolean phaze$isLatestChatLine(GuiMessage.Line line) { return line != null && line.addedTime() == phaze$latestAddedTick; }
+    @Override public float phaze$getChatFrameDx() { return phaze$frameDx; }
+    @Override public float phaze$getChatFrameDy() { return phaze$frameDy; }
+    @Override public boolean phaze$shouldDrawChatBadge(GuiMessage.Line line) { return line != null && PhazeBadgeUtil.badgeAt(line.content()) != PhazeBadgeUtil.NO_BADGE; }
+    @Override public boolean phaze$isCodeBadge(GuiMessage.Line line) { return line != null && PhazeBadgeUtil.badgeAt(line.content()) == PhazeBadgeUtil.CODE_BADGE; }
+
+    @Inject(method = "clearMessages", at = @At("HEAD"), require = 1)
+    private void phaze$clearStacks(boolean history, CallbackInfo ci) {
+        ChatHelper.getInstance().clearStacks();
+        Translator.getInstance().deactivate();
     }
 
     @Override
@@ -232,38 +228,30 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     private static final String PHAZE_LINE_ACCEPT =
             "Lnet/minecraft/client/gui/components/ChatComponent$LineConsumer;accept(Lnet/minecraft/client/multiplayer/chat/GuiMessage$Line;IF)V";
 
-    @Inject(method = PHAZE_EXTRACT_LINES, at = @At("HEAD"))
-    private void phaze$beginLines(ChatComponent.ChatGraphicsAccess graphics, int screenHeight, int ticks,
-                                  ChatComponent.DisplayMode displayMode, CallbackInfo ci) {
+    @WrapMethod(method = PHAZE_EXTRACT_LINES, require = 1)
+    private void phaze$withLineSurface(ChatComponent.ChatGraphicsAccess graphics, int screenHeight, int ticks,
+                                       ChatComponent.DisplayMode displayMode, Operation<Void> original) {
+        ChatComponent.ChatGraphicsAccess previous = phaze$surface;
         phaze$surface = graphics;
-    }
-
-    @Inject(method = PHAZE_EXTRACT_LINES, at = @At("RETURN"))
-    private void phaze$endLines(CallbackInfo ci) {
-        phaze$surface = null;
-    }
-
-    @Inject(method = "forEachLine", at = @At(value = "INVOKE", target = PHAZE_LINE_ACCEPT))
-    private void phaze$shiftLine(CallbackInfoReturnable<Integer> cir, @Local GuiMessage.Line line) {
-        if (phaze$surface == null || !phaze$shouldShift(line)) {
-            return;
+        try {
+            original.call(graphics, screenHeight, ticks, displayMode);
+        } finally {
+            phaze$surface = previous;
         }
+    }
+
+    @WrapOperation(method = "forEachLine", at = @At(value = "INVOKE", target = PHAZE_LINE_ACCEPT), require = 1)
+    private void phaze$shiftLine(@org.spongepowered.asm.mixin.injection.Coerce Object consumer, GuiMessage.Line line, int index, float opacity,
+                                  Operation<Void> original) {
+        ChatComponent.ChatGraphicsAccess surface = phaze$surface;
+        boolean shifted = surface != null && phaze$shouldShift(line);
         int dx = Math.round(phaze$frameDx);
         int dy = Math.round(phaze$frameDy);
-        phaze$surface.updatePose(pose -> pose.translate(dx, dy));
-        phaze$lineShifted = true;
-    }
-
-    @Inject(method = "forEachLine", at = @At(value = "INVOKE", target = PHAZE_LINE_ACCEPT, shift = At.Shift.AFTER))
-    private void phaze$unshiftLine(CallbackInfoReturnable<Integer> cir) {
-        if (!phaze$lineShifted) {
-            return;
-        }
-        phaze$lineShifted = false;
-        if (phaze$surface != null) {
-            int dx = Math.round(phaze$frameDx);
-            int dy = Math.round(phaze$frameDy);
-            phaze$surface.updatePose(pose -> pose.translate(-dx, -dy));
+        if (shifted) surface.updatePose(pose -> pose.translate(dx, dy));
+        try {
+            original.call(consumer, line, index, opacity);
+        } finally {
+            if (shifted) surface.updatePose(pose -> pose.translate(-dx, -dy));
         }
     }
 }

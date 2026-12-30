@@ -1,8 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color;
 
 import lombok.Getter;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component.*;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.color.ColorUtil;
@@ -39,7 +39,7 @@ public class ColorWindow extends AbstractWindow {
                 )
         );
     }
-    
+
     @Override
     public void drawWindow(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         rectangle.render(ShapeProperties.create(context.pose(), x, y, width, height)
@@ -61,7 +61,7 @@ public class ColorWindow extends AbstractWindow {
             component.render(context, mouseX, mouseY, delta);
         });
     }
-    
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         draggable(MathUtil.isHovered(mouseX, mouseY, x, y, width, 17));
@@ -73,7 +73,7 @@ public class ColorWindow extends AbstractWindow {
         });
         return super.mouseClicked(mouseX, mouseY, button);
     }
-    
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
         components.forEach(component -> {
@@ -84,7 +84,7 @@ public class ColorWindow extends AbstractWindow {
         });
         return super.mouseScrolled(mouseX, mouseY, amount);
     }
-    
+
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         components.forEach(component -> {
@@ -108,7 +108,7 @@ public class ColorWindow extends AbstractWindow {
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(int chr, int modifiers) {
         components.forEach(component -> {
             if (setting.isNoAlpha() && component == alphaComponent) {
                 return;

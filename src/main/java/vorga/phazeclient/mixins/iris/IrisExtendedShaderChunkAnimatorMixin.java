@@ -1,35 +1,32 @@
 package vorga.phazeclient.mixins.iris;
 
-import com.mojang.renderpearl.backend.opengl.GlProgram;
 import org.lwjgl.opengl.GL20;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.base.util.shader.IrisChunkAnimShaderPatcher;
-import vorga.phazeclient.api.system.colorcorrection.WorldColorShaderHelper;
 import vorga.phazeclient.implement.chunkanimator.IrisSectionAnimBinding;
 
-@Mixin(targets = "net.irisshaders.iris.pipeline.programs.ExtendedShader", remap = false)
+/** Locations belong to this actual linked program, rather than an ExtendedShader variant. */
+@Mixin(targets = "net.irisshaders.iris.opengl.GlShaderBindings", remap = false)
 public abstract class IrisExtendedShaderChunkAnimatorMixin {
-    @Unique
-    private boolean phaze$chunkAnimResolved;
-    @Unique
-    private int phaze$chunkAnimBuffer = -1;
-    @Unique
-    private int phaze$chunkAnimParams = -1;
+    @Shadow @Final public int program;
+    @Unique private boolean phaze$chunkAnimResolved;
+    @Unique private int phaze$chunkAnimBuffer = -1;
+    @Unique private int phaze$chunkAnimParams = -1;
 
-    @Inject(method = "iris$setupState(Ljava/util/List;)V", at = @At("TAIL"), remap = false, require = 0)
+    @Inject(method = "bind(Lnet/irisshaders/iris/samplers/ProgramSamplers;Lnet/irisshaders/iris/uniforms/buffer/DrawUniforms;)V",
+            at = @At("TAIL"), require = 1, allow = 1, remap = false)
     private void phaze$bindSectionAnimation(CallbackInfo ci) {
-        int program = ((GlProgram) (Object) this).getProgramId();
         if (!phaze$chunkAnimResolved) {
-            WorldColorShaderHelper.registerProgramInstance(program);
             phaze$chunkAnimBuffer = GL20.glGetUniformLocation(program, IrisChunkAnimShaderPatcher.BUFFER_UNIFORM);
             phaze$chunkAnimParams = GL20.glGetUniformLocation(program, IrisChunkAnimShaderPatcher.PARAMS_UNIFORM);
             phaze$chunkAnimResolved = true;
         }
-        WorldColorShaderHelper.uploadTerrainUniforms(program);
         IrisSectionAnimBinding.apply(phaze$chunkAnimBuffer, phaze$chunkAnimParams);
     }
 }

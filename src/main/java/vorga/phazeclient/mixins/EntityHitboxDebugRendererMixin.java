@@ -1,7 +1,5 @@
 package vorga.phazeclient.mixins;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.debug.EntityHitboxDebugRenderer;
 import net.minecraft.world.entity.Entity;
@@ -10,51 +8,63 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.GizmoProperties;
+import vorga.phazeclient.util.HitboxRenderStats;
 import vorga.phazeclient.api.system.render.IrisCompat;
 import vorga.phazeclient.api.system.render.Render3DUtil;
 import vorga.phazeclient.api.system.render.WorldOverlayRenderer;
-import vorga.phazeclient.implement.features.modules.other.HitboxCustomizer;
+import vorga.phazeclient.implement.features.modules.overlay.HitboxCustomizer;
 
 @Mixin(EntityHitboxDebugRenderer.class)
 public abstract class EntityHitboxDebugRendererMixin {
 
-    @Inject(method = "showHitboxes", at = @At("HEAD"), cancellable = true)
-    private void phaze$customHitbox(Entity entity, float tickDelta, boolean isServerEntity, CallbackInfo ci) {
+    // Only ordinal0 is the main box; mount, eye, dragon and server debug flow remain native.
+    @WrapOperation(method = "showHitboxes", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/gizmos/Gizmos;cuboid(Lnet/minecraft/world/phys/AABB;Lnet/minecraft/gizmos/GizmoStyle;)Lnet/minecraft/gizmos/GizmoProperties;"), require = 1)
+    private GizmoProperties phaze$customHitbox(AABB nativeBox, GizmoStyle style, Operation<GizmoProperties> original,
+            @Local(argsOnly = true) Entity entity, @Local(argsOnly = true) float tickDelta,
+            @Local(argsOnly = true) boolean isServerEntity) {
         HitboxCustomizer module = HitboxCustomizer.getInstance();
-        if (isServerEntity || !module.isEnabled()) return;
-        if (IrisCompat.isShadowPass()) {
-            ci.cancel();
-            return;
-        }
-        if (!WorldOverlayRenderer.isRecording()) return;
-        ci.cancel();
-
+        if (module == null || !module.isEnabled() || !WorldOverlayRenderer.isRecording()) return original.call(nativeBox, style);
+        if (IrisCompat.isShadowPass()) return null;
         int colorInt = module.getHitboxColor();
         if (module.redInReach.isValue() && phaze$isCrosshairTarget(entity)) {
             colorInt = module.reachColor.getColor();
         }
 
-        Vec3 position = entity.getPosition(tickDelta);
-        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position();
-        PoseStack matrices = new PoseStack();
-        matrices.translate(position.x - cameraPos.x, position.y - cameraPos.y, position.z - cameraPos.z);
-        AABB box = entity.getBoundingBox().move(-entity.getX(), -entity.getY(), -entity.getZ());
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.gameRenderer == null || client.gameRenderer.mainCamera() == null)
+            return original.call(nativeBox, style);
+        Vec3 cameraPos = client.gameRenderer.mainCamera().position();
+        Render3DUtil.drawBox(nativeBox, cameraPos, colorInt,
+                module.isFillEnabled() ? module.getFillOpacity() : 0, module.outlineThickness.getValue(), true);
 
-        float thickness = Math.max(1.0f, module.outlineThickness.getValue());
-        if (module.isFillEnabled()) {
-            Render3DUtil.vertexBoxFill(matrices, WorldOverlayRenderer.quads(true), box, colorInt, module.getFillOpacity());
-        }
+        HitboxRenderStats.recordCustomStyle();
+        HitboxRenderStats.recordMainBox(entity.getId(), isServerEntity);
+        // The selected native invocation's result is discarded immediately.
+        return null;
+    }
 
-        BufferBuilder lineConsumer = WorldOverlayRenderer.lines(true);
-        Render3DUtil.vertexBoxLines(matrices, lineConsumer, box, colorInt, thickness);
+    @WrapOperation(method = "showHitboxes", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/gizmos/Gizmos;arrow(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;I)Lnet/minecraft/gizmos/GizmoProperties;"), require = 1)
+    private static GizmoProperties phaze$hideVanillaLookLine(Vec3 from, Vec3 to, int color,
+            Operation<GizmoProperties> original) {
+        HitboxCustomizer module = HitboxCustomizer.getInstance();
+        if (module != null && module.isEnabled() && !module.showLookLine.isValue()) return null;
+        return original.call(from, to, color);
+    }
 
-        if (module.showLookLine.isValue()) {
-            Vec3 eye = new Vec3(0.0, entity.getEyeHeight(), 0.0);
-            Render3DUtil.vertexLine(matrices, lineConsumer, eye, eye.add(entity.getViewVector(tickDelta).scale(2.0)),
-                    -16776961, thickness);
-        }
+    @WrapOperation(method = "showHitboxes", at = @At(value = "INVOKE", ordinal = 2,
+            target = "Lnet/minecraft/gizmos/Gizmos;cuboid(Lnet/minecraft/world/phys/AABB;Lnet/minecraft/gizmos/GizmoStyle;)Lnet/minecraft/gizmos/GizmoProperties;"), require = 1)
+    private static GizmoProperties phaze$hideVanillaEyeLineBox(AABB box, GizmoStyle style,
+            Operation<GizmoProperties> original) {
+        HitboxCustomizer module = HitboxCustomizer.getInstance();
+        if (module != null && module.isEnabled() && !module.showLookLine.isValue()) return null;
+        return original.call(box, style);
     }
 
     private static boolean phaze$isCrosshairTarget(Entity entity) {

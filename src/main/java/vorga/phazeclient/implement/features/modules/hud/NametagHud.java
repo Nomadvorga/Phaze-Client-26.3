@@ -1,21 +1,30 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import vorga.phazeclient.base.util.input.KeyCodes;
+import vorga.phazeclient.base.util.Lang;
+import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
 public final class NametagHud extends RectHudModule {
     private static final NametagHud INSTANCE = new NametagHud();
 
-    private static final float CUSTOM_PRESET_MAX_ALPHA = 0.30F;
+    private static final float CUSTOM_PRESET_MAX_ALPHA = 0.25F;
 
-    public final SectionSetting nametagSection = new SectionSetting("Nametag");
-    public final BooleanSetting nametagTextShadow = new BooleanSetting("Nametag Text Shadow", "Shadow for nametag text").setValue(true);
+    public final BooleanSetting nametagTextShadow = new BooleanSetting("Nametag Text Shadow", "Shadow for nametag text").setValue(false);
     public final BooleanSetting thirdPersonNametag = new BooleanSetting("Third Person Nametag", "Render nametag in third person").setValue(true);
     public final BooleanSetting toggleMessage = new BooleanSetting("Toggle Message", "Display toggle message for nametags").setValue(true);
     public final BooleanSetting hideInF1 = new BooleanSetting("Hide in F1", "Hide nametags in F1 mode").setValue(false);
-    public final BooleanSetting replaceOwnNameColor = new BooleanSetting("Replace Own Name Color", "Replace own nametag text color").setValue(true);
+    public final BooleanSetting replaceOwnNameColor = new BooleanSetting("Replace Own Name Color", "Replace own nametag text color").setValue(false);
+    public final ColorSetting ownColor = new ColorSetting("Own Nametag Color", "Color of your name above your player")
+            .value(0xFFFFFFFF).noAlpha().visible(replaceOwnNameColor::isValue);
+    public final BindSetting toggleAll = new BindSetting("Toggle Nametags", "Show or hide every nametag").setKey(KeyCodes.KEY_UNKNOWN);
+    public final BindSetting togglePlayers = new BindSetting("Toggle Player Nametags", "Show or hide player names").setKey(KeyCodes.KEY_UNKNOWN);
+    private boolean hideAll, hidePlayers;
 
     public static NametagHud getInstance() {
         return INSTANCE;
@@ -23,25 +32,67 @@ public final class NametagHud extends RectHudModule {
 
     private NametagHud() {
         super("nametag_hud", "Nametag", 22.0f, 408.0f, 1.0f);
-        settings().remove(showBrackets);
-        settings().remove(cornerRounding);
-        settings().remove(otherSection);
-        backgroundOpacity.setValue(100);
-        textShadow.visible(() -> false);
-        nametagTextShadow.setFullWidth(true);
-        thirdPersonNametag.setFullWidth(true);
-        toggleMessage.setFullWidth(true);
-        hideInF1.setFullWidth(true);
-        replaceOwnNameColor.setFullWidth(true);
-        setup(nametagSection, nametagTextShadow, thirdPersonNametag, toggleMessage, hideInF1, replaceOwnNameColor);
+
+        backgroundOpacity.setDefaultValue(100f);
+        backgroundOpacity.setValue(100).visible(background::isValue);
+        clearSettings();
+        setup(mainSection, thirdPersonNametag, hideInF1,
+                new SectionSetting("Hotkeys"), toggleAll, togglePlayers, toggleMessage,
+                new SectionSetting("Name"), nametagTextShadow, textColor, replaceOwnNameColor, ownColor,
+                new SectionSetting("Background Settings"), background, backgroundPreset, customBackgroundColor,
+                colorBrightness, backgroundOpacity, backgroundBlurRadius);
+        pair(toggleAll, togglePlayers);
+        pair(nametagTextShadow, textColor);
+        pair(replaceOwnNameColor, ownColor);
+        pair(colorBrightness, backgroundOpacity);
+    }
+
+    public Component styleName(Component original, boolean self) {
+        if (!isEnabled()) return original;
+        if (self && replaceOwnNameColor.isValue()) {
+            String name = Minecraft.getInstance().player.getGameProfile().name();
+            if (TabEditor.containsWord(original.getString(), name)) {
+                return TabEditor.recolor(original, name, ownColor.getColor() & 0xFFFFFF);
+            }
+        }
+        return original.copy().withColor(textColor.getColor() & 0xFFFFFF);
+    }
+
+    public void onKey(int key) {
+        if (!isEnabled() || key < 0) return;
+        if (toggleAll.getKey() == key) {
+            hideAll = !hideAll;
+            notifyToggle(hideAll ? Lang.t("setting.nametags_hidden") : Lang.t("setting.nametags_visible"));
+        } else if (togglePlayers.getKey() == key) {
+            hidePlayers = !hidePlayers;
+            notifyToggle(hidePlayers ? Lang.t("setting.player_nametags_hidden") : Lang.t("setting.player_nametags_visible"));
+        }
+    }
+
+    private void notifyToggle(String message) {
+        var player = Minecraft.getInstance().player;
+        if (toggleMessage.isValue() && player != null) player.sendSystemMessage(Component.literal(message));
+    }
+
+    public boolean shouldHide(boolean player) {
+        return isEnabled() && (hideAll || (player && hidePlayers)
+                || (hideInF1.isValue() && Minecraft.getInstance().gui.hud.isHidden()));
+    }
+
+    @Override
+    public void deactivate() {
+        hideAll = hidePlayers = false;
+        super.deactivate();
     }
 
     @Override
     public int getResolvedBackgroundColor(Minecraft client) {
         if (isVanillaPreset()) {
-            int alpha = Mth.clamp(Math.round(255.0F * CUSTOM_PRESET_MAX_ALPHA), 0, 255);
+
+            int alpha = Mth.clamp(Math.round(255.0F * CUSTOM_PRESET_MAX_ALPHA * backgroundOpacity.getValue() / 100f), 0, 255);
             return alpha << 24;
         }
+
         int parentColor = super.getResolvedBackgroundColor(client);
         int parentAlpha = (parentColor >>> 24) & 0xFF;
         int scaledAlpha = Mth.clamp(Math.round(parentAlpha * CUSTOM_PRESET_MAX_ALPHA), 0, 255);

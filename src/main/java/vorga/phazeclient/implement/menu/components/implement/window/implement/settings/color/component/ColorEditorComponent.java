@@ -2,6 +2,7 @@ package vorga.phazeclient.implement.menu.components.implement.window.implement.s
 
 import lombok.RequiredArgsConstructor;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import com.mojang.blaze3d.vertex.PoseStack;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 
@@ -11,6 +12,7 @@ public class ColorEditorComponent extends AbstractComponent {
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
+
     }
 
     @Override
@@ -34,7 +36,7 @@ public class ColorEditorComponent extends AbstractComponent {
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(int chr, int modifiers) {
         return super.charTyped(chr, modifiers);
     }
 

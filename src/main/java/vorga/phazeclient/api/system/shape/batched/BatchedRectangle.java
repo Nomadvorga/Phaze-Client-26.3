@@ -118,7 +118,8 @@ public final class BatchedRectangle {
     }
 
     public static void flush() {
-        if (flushing) return;
+        // Empty lifecycle/reload paths must not query native render state.
+        if (flushing || !GuiBatch.hasPending()) return;
         flushing = true;
         try (Render2DState state = Render2DState.join()) {
             GuiBatch.draw();
@@ -127,7 +128,12 @@ public final class BatchedRectangle {
         }
     }
 
-    public static void submit(ShapeProperties shape) {
+    public static void submit(ShapeProperties shape) { submit(shape, false); }
+
+    /** HUD panels use the source one-pixel mask rather than the general rectangle softness. */
+    public static void submitPanel(ShapeProperties shape) { submit(shape, true); }
+
+    private static void submit(ShapeProperties shape, boolean panel) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) {
             return;
@@ -137,7 +143,7 @@ public final class BatchedRectangle {
         float windowHeight = renderTargetFbHeightOverride > 0.0F
                 ? renderTargetFbHeightOverride
                 : mc.getWindow().getHeight();
-        float globalAlpha = PhazeGfx.getShaderColor()[3];
+        float globalAlpha = panel ? vorga.phazeclient.api.system.draw.PhazeAlpha.get() : (PhazeGfx.getShaderColor()[3] * vorga.phazeclient.api.system.draw.PhazeAlpha.get());
 
         Matrix4f matrix = shape.getMatrix().last().pose();
         Vector3f basePos = matrix.transformPosition(shape.getX(), shape.getY(), 0, SCRATCH_BASE_POS).mul(scale);
@@ -153,21 +159,23 @@ public final class BatchedRectangle {
         float softness = Math.max(0.0F, shape.getSoftness());
 
         Vector4i colors = shape.getColor();
-        int color1 = ColorUtil.multAlpha(colors.x, globalAlpha);
-        int color2 = ColorUtil.multAlpha(colors.y, globalAlpha);
-        int color3 = ColorUtil.multAlpha(colors.z, globalAlpha);
-        int color4 = ColorUtil.multAlpha(colors.w, globalAlpha);
-        int outlineColor = ColorUtil.multAlpha(shape.getOutlineColor(), globalAlpha);
+        int color1 = panel ? vorga.phazeclient.api.system.draw.PhazeAlpha.tint(colors.x) : ColorUtil.multAlpha(colors.x, globalAlpha);
+        int color2 = panel ? vorga.phazeclient.api.system.draw.PhazeAlpha.tint(colors.y) : ColorUtil.multAlpha(colors.y, globalAlpha);
+        int color3 = panel ? vorga.phazeclient.api.system.draw.PhazeAlpha.tint(colors.z) : ColorUtil.multAlpha(colors.z, globalAlpha);
+        int color4 = panel ? vorga.phazeclient.api.system.draw.PhazeAlpha.tint(colors.w) : ColorUtil.multAlpha(colors.w, globalAlpha);
+        int outlineColor = panel ? vorga.phazeclient.api.system.draw.PhazeAlpha.tint(shape.getOutlineColor()) : ColorUtil.multAlpha(shape.getOutlineColor(), globalAlpha);
 
         try {
             float pixelScale = Math.max(1.0E-4F, Math.min(Math.abs(sizeVec.x), Math.abs(sizeVec.y)));
             float geometryPad = Math.max(softness, Math.max(1.0F, softness) / pixelScale);
-            GuiBatch.rect(matrix, shape.getX() - geometryPad / 2.0F, shape.getY() - geometryPad / 2.0F,
-                    shape.getWidth() + geometryPad, shape.getHeight() + geometryPad,
+            float padX = panel ? 0.5F / Math.max(1.0E-4F, Math.abs(sizeVec.x)) : geometryPad / 2.0F;
+            float padY = panel ? 0.5F / Math.max(1.0E-4F, Math.abs(sizeVec.y)) : geometryPad / 2.0F;
+            GuiBatch.rect(matrix, shape.getX() - padX, shape.getY() - padY,
+                    shape.getWidth() + padX * 2, shape.getHeight() + padY * 2,
                     color2, color4, color1, color3,
                     baseX, baseY, scaledWidth, scaledHeight,
                     radius.x, radius.y, radius.z, radius.w,
-                    shape.getThickness(), softness, outlineColor);
+                    panel ? shape.getThickness() * sizeVec.y : shape.getThickness(), softness, outlineColor, panel);
         } catch (RuntimeException | Error failure) {
             discardPending();
             throw failure;

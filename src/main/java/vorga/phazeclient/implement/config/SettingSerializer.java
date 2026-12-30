@@ -1,0 +1,240 @@
+package vorga.phazeclient.implement.config;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import vorga.phazeclient.api.feature.module.Module;
+import vorga.phazeclient.api.feature.module.setting.Setting;
+import vorga.phazeclient.api.feature.module.setting.implement.*;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static vorga.phazeclient.implement.config.ConfigScalars.*;
+
+/** One wire format for nested .Phaze settings, flat .profile settings and module clipboard data. */
+public enum SettingSerializer {
+    LEGACY(SettingMigrations.V1), CURRENT(SettingMigrations.V2);
+
+    final SettingMigrations migrations;
+
+    SettingSerializer(SettingMigrations migrations) {
+        this.migrations = migrations;
+    }
+
+    public static void markCurrent(JsonObject document) {
+        CURRENT.migrations.mark(document);
+    }
+
+    public static SettingSerializer forDocument(JsonObject document) {
+        return switch (SettingMigrations.forDocument(document)) {
+            case V1 -> LEGACY;
+            case V2 -> CURRENT;
+        };
+    }
+
+    public static void write(Module module, JsonObject target) {
+        for (Setting setting : module.settings()) writeSetting(setting, target);
+    }
+
+    /** .profile files and module clipboard entries store settings alongside enabled and bind. */
+    public static JsonObject writeFlat(Module module) {
+        JsonObject data = new JsonObject();
+        data.addProperty("enabled", module.isState());
+        data.addProperty("bind", module.getKey());
+        write(module, data);
+        return data;
+    }
+
+    public Runnable prepareFlat(Module module, JsonObject data) {
+        return prepareFlat(module, data, true);
+    }
+
+    /** Clipboard pastes are user actions. Unlike legacy initialization they must run the module lifecycle. */
+    public Runnable preparePaste(Module module, JsonObject data) {
+        Runnable apply = prepareFlat(module, data, false);
+        return () -> module.batchStateChanges(() -> ConfigEffects.apply(() -> {
+            Runnable rollback = CURRENT.prepareFlat(module, writeFlat(module), false);
+            try {
+                apply.run();
+            } catch (RuntimeException failure) {
+                try {
+                    rollback.run();
+                } catch (RuntimeException undo) {
+                    failure.addSuppressed(undo);
+                }
+                throw failure;
+            }
+        }));
+    }
+
+    private Runnable prepareFlat(Module module, JsonObject data, boolean silent) {
+        Runnable settings = prepare(module, data);
+        Boolean enabled = data.has("enabled") ? bool(data.get("enabled")) : null;
+        Integer bind = data.has("bind") ? integer(data.get("bind")) : null;
+        return () -> ConfigEffects.apply(() -> {
+            settings.run();
+            if (bind != null) module.setKey(bind);
+            if (enabled != null && module.isShowEnable() && module.isState() != enabled) {
+                if (silent) module.restoreStateSilent(enabled);
+                else module.restoreState(enabled);
+            }
+        });
+    }
+
+    private static boolean persisted(Setting setting) {
+        return setting.isSaveToConfig() && !(setting instanceof ButtonSetting);
+    }
+
+    private static void writeSetting(Setting setting, JsonObject target) {
+        if (!persisted(setting)) return;
+        String key = setting.getConfigId();
+        if (target.has(key)) {
+            throw new IllegalStateException("Duplicate setting ID in " + setting.getModuleContext() + ": " + key);
+        }
+        switch (setting) {
+            case BooleanSetting flag -> target.addProperty(key, flag.isValue());
+            case ValueSetting slider -> target.addProperty(key, slider.getSerializedValue());
+            case TextSetting text -> target.addProperty(key, text.getText());
+            case BindSetting bind -> target.addProperty(key, bind.getKey());
+            case ColorSetting color -> target.addProperty(key, color.getColor());
+            case SelectSetting choice -> target.addProperty(key, choice.getSerializedSelection());
+            case MultiSelectSetting choices -> target.addProperty(key, String.join(",", choices.getSerializedSelection()));
+            case ItemPickerSetting picker -> {
+                if (picker.isCustomPicker() && !picker.isActive() && !picker.isModified()) {
+                    target.addProperty(key, false);
+                    return;
+                }
+                JsonObject item = new JsonObject();
+                item.addProperty("active", picker.isActive());
+                item.addProperty("enabled", picker.isEnabled());
+                item.addProperty("highlightColor", picker.getHighlightColor());
+                item.addProperty("itemId", picker.getItemId());
+                item.addProperty("displayName", picker.getSerializedDisplayName());
+                item.addProperty("matchName", picker.getMatchName());
+                target.add(key, item);
+            }
+            case MultiColorSetting palette -> {
+                JsonObject values = new JsonObject();
+                values.addProperty("selectedColorIndex", palette.getSelectedColorIndex());
+                JsonArray colors = new JsonArray();
+                for (ColorSetting color : palette.getAllColors()) colors.add(color.getColor());
+                values.add("colors", colors);
+                target.add(key, values);
+            }
+            case GroupSetting group -> {
+                JsonObject values = new JsonObject();
+                values.addProperty("state", group.isValue());
+                for (Setting child : group.getSubSettings()) writeSetting(child, values);
+                target.add(key, values);
+            }
+            default -> throw new IllegalArgumentException("Unsupported setting type " + setting.getClass());
+        }
+    }
+
+    /** Parse first. No setting changes, callbacks or partial clipboard pastes on a malformed value. */
+    public Runnable prepare(Module module, JsonObject source) {
+        source = migrations.settings(module, source);
+        List<Runnable> changes = new ArrayList<>();
+        for (Setting setting : module.settings()) prepareSetting(module, setting, source, changes);
+        return () -> changes.forEach(Runnable::run);
+    }
+
+    private void prepareSetting(Module root, Setting setting, JsonObject source, List<Runnable> changes) {
+        if (!persisted(setting)) return;
+        String key = setting.getConfigId();
+        JsonElement value = source.get(key);
+        if (value == null || value.isJsonNull()) return;
+        try {
+            decode(root, setting, value, changes);
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("Invalid setting " + setting.getModuleContext() + "." + key, ex);
+        }
+    }
+
+    private void decode(Module root, Setting setting, JsonElement value, List<Runnable> changes) {
+        switch (setting) {
+            case BooleanSetting flag -> {
+                boolean enabled = bool(value);
+                changes.add(() -> flag.setValue(enabled));
+            }
+            case ValueSetting slider -> {
+                float number = finite(value);
+                changes.add(() -> slider.restoreValue(number));
+            }
+            case TextSetting text -> {
+                String raw = ConfigScalars.text(value);
+                changes.add(migrations.textChange(text, raw));
+            }
+            case BindSetting bind -> {
+                int key = integer(value);
+                changes.add(() -> bind.setKey(key));
+            }
+            case ColorSetting color -> {
+                int bits = argb(value);
+                changes.add(() -> color.setColor(bits));
+            }
+            case SelectSetting choice -> {
+                String selected = migrations.selection(root, choice, value);
+                changes.add(() -> choice.restoreSelection(selected));
+            }
+            case MultiSelectSetting choices -> {
+                List<String> selected = Arrays.asList(text(value).split(","));
+                changes.add(() -> choices.restoreSelection(selected));
+            }
+            case ItemPickerSetting picker -> changes.add(preparePicker(picker, value));
+            case MultiColorSetting palette -> {
+                if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+                    int bits = argb(value);
+                    if (palette.getColor1() != null) changes.add(() -> palette.getColor1().setColor(bits));
+                    return;
+                }
+                JsonObject values = value.getAsJsonObject();
+                if (values.has("selectedColorIndex")) {
+                    int index = integer(values.get("selectedColorIndex"));
+                    palette.validateIndex(index);
+                    changes.add(() -> palette.setSelectedColorIndex(index));
+                }
+                if (values.has("colors")) {
+                    JsonArray colors = values.getAsJsonArray("colors");
+                    List<ColorSetting> targets = palette.getAllColors();
+                    for (int i = 0; i < Math.min(colors.size(), targets.size()); i++) {
+                        decode(null, targets.get(i), colors.get(i), changes);
+                    }
+                }
+            }
+            case GroupSetting group -> {
+                JsonObject values = value.getAsJsonObject();
+                if (values.has("state")) {
+                    boolean enabled = bool(values.get("state"));
+                    changes.add(() -> group.setValue(enabled));
+                }
+                for (Setting child : group.getSubSettings()) prepareSetting(null, child, values, changes);
+            }
+            default -> throw new IllegalArgumentException("Unsupported setting type " + setting.getClass());
+        }
+    }
+
+    private Runnable preparePicker(ItemPickerSetting picker, JsonElement value) {
+        if (value.isJsonPrimitive()) {
+            boolean enabled = bool(value);
+            return () -> {
+                if (!enabled && picker.isCustomPicker()) picker.reset();
+                else picker.setEnabled(enabled);
+            };
+        }
+        JsonObject item = value.getAsJsonObject();
+        String id = item.has("itemId") ? text(item.get("itemId")) : "";
+        String displayName = item.has("displayName") ? text(item.get("displayName")) : "";
+        String matchName = item.has("matchName") ? text(item.get("matchName")) : "";
+        Boolean enabled = item.has("enabled") ? bool(item.get("enabled")) : null;
+        Integer color = item.has("highlightColor") ? argb(item.get("highlightColor")) : null;
+        boolean active = item.has("active") ? bool(item.get("active")) : !id.isBlank();
+        return () -> {
+            boolean state = enabled != null ? enabled : picker.isEnabled();
+            int highlight = color != null ? color : picker.getHighlightColor();
+            migrations.restorePicker(picker, active, id, displayName, matchName, state, highlight);
+        };
+    }
+}

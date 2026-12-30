@@ -1,10 +1,28 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import vorga.phazeclient.api.system.gfx.PhazeTextures;
-import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
-import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
-import vorga.phazeclient.api.system.hud.BatchedHudBuffer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPipelines;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackSource;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
+import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.MultiSelectSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
+import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
+import vorga.phazeclient.api.system.render.IrisCompat;
+import vorga.phazeclient.api.system.hud.BatchedHudBuffer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -13,331 +31,333 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.ChatFormatting;
-import net.minecraft.util.Util;
-import net.minecraft.client.Minecraft;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
-import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.PackMetadataResources;
-import net.minecraft.server.packs.repository.Pack;
-import net.minecraft.server.packs.repository.PackSource;
-import net.minecraft.server.packs.resources.IoSupplier;
 
 public class PackDisplayHud extends RectHudModule {
     private static final PackDisplayHud INSTANCE = new PackDisplayHud();
     public static final int ICON_SIZE = 28;
+    private static final int MAX_ICON_SIZE = 256, UNKNOWN_PACK_ICON_SIZE = 128;
+    private static final float TEXT_PADDING = 4;
     private static final Identifier UNKNOWN_PACK_ICON = Identifier.withDefaultNamespace("textures/misc/unknown_pack.png");
-    private static final int UNKNOWN_PACK_ICON_SIZE = 128;
-    private static final int MAX_ICON_SIZE = 256;
     private static final Identifier PACK_ICON_TEXTURE = Identifier.fromNamespaceAndPath("phaze", "dynamic/pack_display_icon");
     private static final PackSource FABRIC_MOD_SOURCE = resolveFabricModSource();
-    private static final float TEXT_PADDING = 4.0F;
-
-    private String cachedPackName = "Default";
+    private String cachedPackName = "Default", cachedText = "Default", cachedDescription = "", cachedTextWithDescription = "Default";
     private String cachedProfileId;
-    private String cachedText = "Default";
-    private int cachedTextWidth;
-    private String cachedDescription = "";
-    private String cachedTextWithDescription = "Default";
-    private int cachedDescriptionWidth;
-    private Component cachedNameText = Component.literal("Default");
-    private Component cachedDescriptionText = Component.empty();
+    private int[] lineWidths = new int[0];
+    private int cachedTextWidth, cachedDescriptionWidth;
+    private Component cachedNameText = Component.literal("Default"), cachedDescriptionText = Component.empty();
     private List<Component> cachedDescriptionLines = List.of();
-    private int[] cachedLineWidths = new int[0];
-    private Identifier cachedIcon;
-    private Identifier ownedIcon;
-    private int cachedIconWidth = 16;
-    private int cachedIconHeight = 16;
-    private int cachedDrawIconWidth = ICON_SIZE;
-    private int cachedDrawIconHeight = ICON_SIZE;
+    private Identifier cachedIcon, ownedIcon;
+    private int cachedIconWidth = 16, cachedIconHeight = 16, cachedDrawIconWidth = ICON_SIZE, cachedDrawIconHeight = ICON_SIZE;
     private Collection<Pack> observedProfiles;
-    private boolean observedFirst;
-    private boolean observedIgnoreServer;
-    private boolean textStale = true;
-    private boolean iconStale = true;
+    private boolean observedFirst, observedIgnoreServer, textStale = true, iconStale = true;
     private int iconGeneration;
     public final BooleanSetting displayPackIcon = new BooleanSetting("Показывать иконку пака", "Показывать иконку resource pack слева").setValue(true);
     public final BooleanSetting displayDescription = new BooleanSetting("Показывать описание", "Показывать описание resource pack").setValue(true);
     public final BooleanSetting ignoreServerPack = new BooleanSetting("Игнорировать серверный пак", "Не учитывать серверный resource pack").setValue(false);
     public final SelectSetting packOrder = new SelectSetting("Порядок паков", "Выбирать первый или последний пак")
             .value("Первый", "Последний").selected("Последний");
+    public final ValueSetting contentHeight = new ValueSetting("Высота пака", "Минимальная высота без отступов")
+            .range(12, 64).setValue(24);
+    public final BooleanSetting packExtension = new BooleanSetting("Show Pack Extension", "Keep .zip in pack names").setValue(false);
+    public final BooleanSetting moveTitleDown = new BooleanSetting("Center Title", "Center the title when its description is hidden")
+            .setValue(true).visible(() -> !displayDescription.isValue());
+    public final SelectSetting titleReplacement = new SelectSetting("Title Color Mode", "Apply Text Color to the title")
+            .value("Original", "White Only", "All Text").selected("White Only");
+    public final SelectSetting descriptionReplacement = new SelectSetting("Description Color Mode", "Override the pack description color")
+            .value("Original", "White Only", "All Text").selected("Original").visible(displayDescription::isValue);
+    public final ColorSetting descriptionColor = new ColorSetting("Description Color", "Color applied to the description")
+            .value(-1).noAlpha().visible(() -> displayDescription.isValue() && !descriptionReplacement.isSelected("Original"));
+    public final MultiSelectSetting keepFormatting = new MultiSelectSetting("Keep Formatting", "Preserve selected pack text styles")
+            .value("Bold", "Italic", "Underline", "Strikethrough", "Obfuscated")
+            .selected("Bold", "Italic", "Underline", "Strikethrough", "Obfuscated");
+    public final BooleanSetting displayShader = new BooleanSetting("Shader Pack", "Show the active Iris shader pack").setValue(false);
+    public final BooleanSetting shaderPrefix = new BooleanSetting("Shader Prefix", "Add a label before the shader name")
+            .setValue(false).visible(displayShader::isValue);
+    public final BooleanSetting showWithoutShaders = new BooleanSetting("Show If No Shaders", "Keep a row when shaders are off")
+            .setValue(false).visible(displayShader::isValue);
+    private Component sourceName, sourceDescription;
+    private int observedStyle, reservedDescriptionRows;
+    private String shaderLine = "", currentShader;
+    private long shaderRefreshAfter;
 
     private PackDisplayHud() {
-        super("pack_display_hud", "Pack Display", 20.0f, 140.0f, 1.0f);
-        cornerRounding.setValue(4.0f);
-        setup(displayPackIcon, displayDescription, ignoreServerPack, packOrder);
+        super("pack_display_hud", "Pack Display", 20, 140, 1);
+        cornerRounding.setDefaultValue(4f).reset();
+        removeSetting(textColor);
+        // Preserve the original Cyrillic keys and selected values in saved profiles.
+        String prefix = "control.pack_display_hud.";
+        packOrder.setLocalizationKeys(prefix + "pack_order.name", prefix + "pack_order.description");
+        packOrder.setOptionLocalizationKey("Первый", prefix + "pack_order.option.first");
+        packOrder.setOptionLocalizationKey("Последний", prefix + "pack_order.option.last");
+        ignoreServerPack.setLocalizationKeys(prefix + "ignore_server_pack.name", prefix + "ignore_server_pack.description");
+        displayPackIcon.setLocalizationKeys(prefix + "display_pack_icon.name", prefix + "display_pack_icon.description");
+        displayDescription.setLocalizationKeys(prefix + "display_description.name", prefix + "display_description.description");
+        contentHeight.setLocalizationKeys(prefix + "content_height.name", prefix + "content_height.description");
+        setup(new SectionSetting("Resource Packs"), packOrder, ignoreServerPack, packExtension,
+                new SectionSetting("Display"), displayPackIcon, displayDescription, moveTitleDown, contentHeight,
+                new SectionSetting("Formatting"), titleReplacement, descriptionReplacement, textColor, descriptionColor, keepFormatting,
+                new SectionSetting("Shaders"), displayShader, shaderPrefix, showWithoutShaders);
+        pair(displayPackIcon, displayDescription);
+        pair(textColor, descriptionColor);
+        pair(shaderPrefix, showWithoutShaders);
     }
-
-    public static PackDisplayHud getInstance() {
-        return INSTANCE;
-    }
-
-    @Override
-    public String getDescription() {
-        return "HUD widget showing name of current active resource pack";
-    }
-
-    @Override
-    public String getIcon() {
-        return "item_scroller.png";
-    }
-
+    public static PackDisplayHud getInstance() { return INSTANCE; }
+    @Override public String getDescription() { return "HUD widget showing name of current active resource pack"; }
+    @Override public String getIcon() { return "pack_display_hud.png"; }
     private void updatePackName(Minecraft client) {
         if (client == null || client.getResourcePackRepository() == null) return;
         Collection<Pack> profiles = client.getResourcePackRepository().getSelectedPacks();
-        boolean first = "Первый".equals(packOrder.getSelected());
-        boolean ignoreServer = ignoreServerPack.isValue();
-        if (profiles == observedProfiles && first == observedFirst && ignoreServer == observedIgnoreServer) return;
-        observedProfiles = profiles;
-        observedFirst = first;
-        observedIgnoreServer = ignoreServer;
-
-        String topCustomPack = "Default";
-        String topDescription = "";
-        Component topNameText = Component.literal("Default");
-        Component topDescriptionText = Component.empty();
-        Pack selectedProfile = null;
-        Pack defaultProfile = null;
+        boolean first = "Первый".equals(packOrder.getSelected()), ignoreServer = ignoreServerPack.isValue();
+        int style = styleKey();
+        String shader = shaderText();
+        if (profiles == observedProfiles && first == observedFirst && ignoreServer == observedIgnoreServer
+                && style == observedStyle && shader.equals(shaderLine) && !textStale && !iconStale) return;
+        observedProfiles = profiles; observedFirst = first; observedIgnoreServer = ignoreServer;
+        Component name = Component.literal("Default"), description = Component.empty();
+        Pack selected = null, defaultProfile = null;
         for (Pack profile : profiles) {
-            String name = profile.getId();
-            if (name.equalsIgnoreCase("vanilla")) {
-                defaultProfile = profile;
-            } else {
-                if (isModPack(profile)) continue;
-                if (ignoreServer && (profile.getPackSource() == PackSource.SERVER
-                        || name.toLowerCase(Locale.ROOT).contains("server"))) continue;
-                topCustomPack = profile.getTitle().getString();
-                topDescription = profile.getDescription().getString();
-                topNameText = profile.getTitle();
-                topDescriptionText = profile.getDescription();
-                selectedProfile = profile;
-                if (first) break;
-            }
+            String id = profile.getId();
+            if (id.equalsIgnoreCase("vanilla")) { defaultProfile = profile; continue; }
+            if (isModPack(profile) || ignoreServer && (profile.getPackSource() == PackSource.SERVER
+                    || id.toLowerCase(Locale.ROOT).contains("server"))) continue;
+            name = profile.getTitle(); description = profile.getDescription(); selected = profile;
+            if (first) break;
         }
-        if (selectedProfile == null) selectedProfile = defaultProfile;
-        String profileId = selectedProfile == null ? null : selectedProfile.getId();
-        if (iconStale || !Objects.equals(cachedProfileId, profileId)) {
-            cachedProfileId = profileId;
-            iconStale = false;
-            requestIcon(client, selectedProfile);
+        if (selected == null) selected = defaultProfile;
+        String id = selected == null ? null : selected.getId();
+        if (iconStale || !Objects.equals(cachedProfileId, id)) {
+            cachedProfileId = id; iconStale = false; requestIcon(client, selected);
         }
-        if (textStale || !cachedPackName.equals(topCustomPack) || !cachedDescription.equals(topDescription)) {
+        if (textStale || !name.equals(sourceName) || !description.equals(sourceDescription)
+                || style != observedStyle || !shader.equals(shaderLine)) {
+            sourceName = name;
+            sourceDescription = description;
+            observedStyle = style;
+            shaderLine = shader;
             textStale = false;
-            cachedPackName = topCustomPack;
+            cachedNameText = formatTitle(name);
+            cachedPackName = cachedNameText.getString();
             cachedText = cachedPackName;
-            cachedDescription = topDescription;
+            cachedDescriptionText = description;
+            cachedDescription = description.getString();
             cachedTextWithDescription = cachedText + "\n" + cachedDescription;
-            cachedNameText = topNameText;
-            cachedDescriptionText = topDescriptionText;
-            cachedDescriptionLines = splitDescription(topDescriptionText);
+            List<Component> lines = cachedDescription.isBlank() ? List.of() : splitDescription(description);
+            reservedDescriptionRows = lines.size();
+            List<Component> visible = new ArrayList<>();
+            if (displayDescription.isValue()) {
+                for (Component line : lines) visible.add(formatLine(line, descriptionReplacement, descriptionColor.getColor(), false));
+            }
+            if (!shader.isEmpty()) visible.add(Component.literal(shader).withColor(textColor.getColor() & 0xFFFFFF));
+            cachedDescriptionLines = List.copyOf(visible);
             cachedTextWidth = client.font.width(cachedNameText);
             cachedDescriptionWidth = 0;
-            cachedLineWidths = new int[cachedDescriptionLines.size()];
-            for (int i = 0; i < cachedLineWidths.length; i++) {
-                cachedLineWidths[i] = client.font.width(cachedDescriptionLines.get(i));
-                cachedDescriptionWidth = Math.max(cachedDescriptionWidth, cachedLineWidths[i]);
+            lineWidths = new int[cachedDescriptionLines.size()];
+            for (int i = 0; i < lineWidths.length; i++) {
+                lineWidths[i] = client.font.width(cachedDescriptionLines.get(i));
+                cachedDescriptionWidth = Math.max(cachedDescriptionWidth, lineWidths[i]);
             }
             invalidateHud();
         }
+    }
+    private int styleKey() {
+        int value = titleReplacement.getSelected().hashCode();
+        value = value * 31 + descriptionReplacement.getSelected().hashCode();
+        value = value * 31 + textColor.getColor();
+        value = value * 31 + descriptionColor.getColor();
+        value = value * 31 + bracketColor.getColor();
+        value = value * 31 + keepFormatting.getSelected().hashCode();
+        return value * 8 + (packExtension.isValue() ? 1 : 0) + (displayDescription.isValue() ? 2 : 0)
+                + (!background.isValue() && showBrackets.isValue() ? 4 : 0);
+    }
+
+    private Component formatTitle(Component raw) {
+        Component title = formatLine(splitDescription(raw).getFirst(), titleReplacement, textColor.getColor(), true);
+        if (background.isValue() || !showBrackets.isValue()) return title;
+        int color = bracketColor.getColor() & 0xFFFFFF;
+        return Component.empty().append(Component.literal("[").withColor(color)).append(title).append(Component.literal("]").withColor(color));
+    }
+
+    private Component formatLine(Component source, SelectSetting replacement, int rgb, boolean title) {
+        MutableComponent result = Component.empty();
+        boolean stripZip = title && !packExtension.isValue() && source.getString().toLowerCase(Locale.ROOT).endsWith(".zip");
+        int[] remaining = {stripZip ? source.getString().length() - 4 : Integer.MAX_VALUE};
+        source.visit((style, fragment) -> {
+            if (remaining[0] > 0 && !fragment.isEmpty()) {
+                String part = fragment.substring(0, Math.min(remaining[0], fragment.length()));
+                remaining[0] -= part.length();
+                Style applied = style;
+                if (!keepFormatting.isSelected("Bold")) applied = applied.withBold(false);
+                if (!keepFormatting.isSelected("Italic")) applied = applied.withItalic(false);
+                if (!keepFormatting.isSelected("Underline")) applied = applied.withUnderlined(false);
+                if (!keepFormatting.isSelected("Strikethrough")) applied = applied.withStrikethrough(false);
+                if (!keepFormatting.isSelected("Obfuscated")) applied = applied.withObfuscated(false);
+                int original = style.getColor() == null ? 0xFFFFFF : style.getColor().getValue();
+                boolean tint = replacement.isSelected("All Text") || replacement.isSelected("White Only") && original == 0xFFFFFF;
+                result.append(Component.literal(part).setStyle(applied.withColor(tint ? rgb & 0xFFFFFF : original)));
+            }
+            return java.util.Optional.empty();
+        }, source.getStyle());
+        return result;
+    }
+
+    private String shaderText() {
+        if (!displayShader.isValue()) return "";
+        long now = System.currentTimeMillis();
+        if (now >= shaderRefreshAfter) {
+            shaderRefreshAfter = now + 1000;
+            currentShader = null;
+            if (IrisCompat.isShaderPackInUse()) {
+                try {
+                    Object name = Class.forName("net.irisshaders.iris.Iris").getMethod("getCurrentPackName").invoke(null);
+                    if (name instanceof String value && !value.isBlank() && !value.equals("(off)")) {
+                        currentShader = value.replace('+', ' ').replaceFirst("(?i)\\.zip$", "");
+                    }
+                } catch (ReflectiveOperationException | LinkageError ignored) {
+                    // Iris versions without a name query can still report whether a shader is running.
+                    currentShader = "Shaders active";
+                }
+            }
+        }
+        if (currentShader == null && !showWithoutShaders.isValue()) return "";
+        return (shaderPrefix.isValue() ? "Shader Pack: " : "") + (currentShader == null ? "No shaders" : currentShader);
     }
 
     private static boolean isModPack(Pack profile) {
         if ("fabric".equals(profile.getId())) return true;
         PackSource source = profile.getPackSource();
-        if (source == null) return false;
-        return source == FABRIC_MOD_SOURCE || source.getClass().getName().startsWith("net.fabricmc.");
+        return source != null && (source == FABRIC_MOD_SOURCE || source.getClass().getName().startsWith("net.fabricmc."));
     }
-
     private static PackSource resolveFabricModSource() {
         try {
-            Object source = Class.forName("net.fabricmc.fabric.impl.resource.loader.ModResourcePackCreator")
-                    .getField("RESOURCE_PACK_SOURCE").get(null);
-            return source instanceof PackSource packSource ? packSource : null;
-        } catch (ReflectiveOperationException | LinkageError ignored) {
-            return null;
-        }
+            Object source = Class.forName("net.fabricmc.fabric.impl.resource.loader.ModResourcePackCreator").getField("RESOURCE_PACK_SOURCE").get(null);
+            return source instanceof PackSource value ? value : null;
+        } catch (ReflectiveOperationException | LinkageError ignored) { return null; }
     }
-
-    private void invalidateHud() {
-        getHudBuffer().invalidate();
-        BatchedHudBuffer.INSTANCE.invalidate();
-    }
-
+    private void invalidateHud() { BatchedHudBuffer.INSTANCE.invalidate(); }
     public String getDisplayText(Minecraft client) {
         updatePackName(client);
-        if (displayDescription.isValue() && !cachedDescription.isBlank()) {
-            return cachedTextWithDescription;
-        }
-        return cachedText;
+        return displayDescription.isValue() && !cachedDescription.isBlank() ? cachedTextWithDescription : cachedText;
     }
-
-    public int getDisplayTextWidth() {
-        return cachedTextWidth;
-    }
-
-    public Component getNameText(Minecraft client) {
-        updatePackName(client);
-        return cachedNameText;
-    }
-
-    public Component getDescriptionText(Minecraft client) {
-        updatePackName(client);
-        return cachedDescriptionText;
-    }
-
-    public boolean hasDescription(Minecraft client) {
-        updatePackName(client);
-        return displayDescription.isValue() && !cachedDescription.isBlank();
-    }
-
-    public List<Component> getDescriptionLines(Minecraft client) {
-        updatePackName(client);
-        return cachedDescriptionLines;
-    }
-
-    public float getTextStartX() {
-        return (displayPackIcon.isValue() ? ICON_SIZE : 0) + TEXT_PADDING;
-    }
-
+    public int getDisplayTextWidth() { return cachedTextWidth; }
+    public Component getNameText(Minecraft client) { updatePackName(client); return cachedNameText; }
+    public Component getDescriptionText(Minecraft client) { updatePackName(client); return cachedDescriptionText; }
+    public boolean hasDescription(Minecraft client) { updatePackName(client); return displayDescription.isValue() && !cachedDescription.isBlank() || !shaderLine.isEmpty(); }
+    public List<Component> getDescriptionLines(Minecraft client) { updatePackName(client); return cachedDescriptionLines; }
     public int getLineX(float panelWidth, int line) {
         if (displayPackIcon.isValue()) return Math.round(getTextStartX());
-        int width = line < 0 ? cachedTextWidth : cachedLineWidths[line];
-        return Math.round((panelWidth - width) * 0.5f);
+        return Math.round((panelWidth - (line < 0 ? cachedTextWidth : lineWidths[line])) * .5f);
     }
 
+    public int getContentTextHeight() {
+        int visibleRows = cachedDescriptionLines.size();
+        if (!displayDescription.isValue() && !moveTitleDown.isValue()) visibleRows += reservedDescriptionRows;
+        return 9 + visibleRows * 11;
+    }
+    public int getPanelBaseHeight() { return Math.max(contentHeight.getInt(), getContentTextHeight()) + 4; }
+    public float getTextStartX() { return (displayPackIcon.isValue() ? getPanelBaseHeight() : 0) + TEXT_PADDING; }
     public float getPanelBaseWidth(Minecraft client) {
         updatePackName(client);
-        int width = hasDescription(client) ? Math.max(cachedTextWidth, cachedDescriptionWidth) : cachedTextWidth;
-        return getTextStartX() + width + TEXT_PADDING;
+        return getTextStartX() + (hasDescription(client) ? Math.max(cachedTextWidth, cachedDescriptionWidth) : cachedTextWidth) + TEXT_PADDING;
     }
-
-    public Identifier getPackIcon(Minecraft client) {
-        updatePackName(client);
-        return displayPackIcon.isValue() ? cachedIcon : null;
-    }
-
-    public int getPackIconWidth() {
-        return cachedIconWidth;
-    }
-
-    public int getPackIconHeight() {
-        return cachedIconHeight;
-    }
-
+    public Identifier getPackIcon(Minecraft client) { updatePackName(client); return displayPackIcon.isValue() ? cachedIcon : null; }
+    public int getPackIconWidth() { return cachedIconWidth; }
+    public int getPackIconHeight() { return cachedIconHeight; }
     public void drawPackIcon(PhazeGraphics context) {
         if (cachedIcon == null || !displayPackIcon.isValue()) return;
         context.blit(PhazeGraphics.Layer.TEXTURED, cachedIcon,
-                (ICON_SIZE - cachedDrawIconWidth) / 2, (ICON_SIZE - cachedDrawIconHeight) / 2, 0.0F, 0.0F,
-                cachedDrawIconWidth, cachedDrawIconHeight,
-                cachedIconWidth, cachedIconHeight, cachedIconWidth, cachedIconHeight);
+                (ICON_SIZE - cachedDrawIconWidth) / 2, (ICON_SIZE - cachedDrawIconHeight) / 2, 0, 0,
+                cachedDrawIconWidth, cachedDrawIconHeight, cachedIconWidth, cachedIconHeight, cachedIconWidth, cachedIconHeight);
     }
-
     private void setIconSize(int width, int height) {
-        cachedIconWidth = Math.max(1, width);
-        cachedIconHeight = Math.max(1, height);
-        int longestSide = Math.max(cachedIconWidth, cachedIconHeight);
-        cachedDrawIconWidth = Math.max(1, Math.round((float) ICON_SIZE * cachedIconWidth / longestSide));
-        cachedDrawIconHeight = Math.max(1, Math.round((float) ICON_SIZE * cachedIconHeight / longestSide));
+        cachedIconWidth = Math.max(1, width); cachedIconHeight = Math.max(1, height);
+        int longest = Math.max(cachedIconWidth, cachedIconHeight);
+        cachedDrawIconWidth = Math.max(1, Math.round((float) ICON_SIZE * cachedIconWidth / longest));
+        cachedDrawIconHeight = Math.max(1, Math.round((float) ICON_SIZE * cachedIconHeight / longest));
     }
-
     public void onResourcesReloaded(Minecraft client) {
-        observedProfiles = null;
-        textStale = true;
-        iconStale = true;
+        iconGeneration++; observedProfiles = null; textStale = true; iconStale = true; invalidateHud();
+    }
+    public void releaseIcon(Minecraft client) {
+        iconGeneration++; releaseOwnedIcon(client); cachedIcon = null; observedProfiles = null; iconStale = true;
         invalidateHud();
     }
-
     private void releaseOwnedIcon(Minecraft client) {
-        if (ownedIcon != null) {
-            client.getTextureManager().release(ownedIcon);
-            ownedIcon = null;
-        }
+        if (ownedIcon != null) { client.getTextureManager().release(ownedIcon); ownedIcon = null; }
     }
-
     private void requestIcon(Minecraft client, Pack profile) {
         int generation = ++iconGeneration;
-        if (profile == null) {
-            applyIcon(client, generation, null);
-            return;
-        }
+        if (profile == null) { applyIcon(client, generation, null); return; }
         CompletableFuture.supplyAsync(() -> loadIcon(profile), Util.ioPool())
                 .thenAcceptAsync(image -> applyIcon(client, generation, image), client);
     }
-
     private void applyIcon(Minecraft client, int generation, NativeImage image) {
-        if (generation != iconGeneration) {
-            if (image != null) image.close();
-            return;
-        }
+        if (generation != iconGeneration) { if (image != null) image.close(); return; }
         if (image == null) {
-            releaseOwnedIcon(client);
-            cachedIcon = fallbackIcon();
+            releaseOwnedIcon(client); setIconSize(UNKNOWN_PACK_ICON_SIZE, UNKNOWN_PACK_ICON_SIZE); cachedIcon = UNKNOWN_PACK_ICON;
         } else {
-            setIconSize(image.getWidth(), image.getHeight());
-            client.getTextureManager().register(PACK_ICON_TEXTURE, PhazeTextures.dynamic("Phaze pack icon", image));
-            ownedIcon = PACK_ICON_TEXTURE;
-            cachedIcon = PACK_ICON_TEXTURE;
+            DynamicTexture texture = null;
+            try {
+                texture = new DynamicTexture(() -> "Phaze pack display icon", image);
+                client.getTextureManager().register(PACK_ICON_TEXTURE, texture);
+            } catch (RuntimeException | Error failure) {
+                if (texture != null) texture.close(); else image.close();
+                throw failure;
+            }
+            setIconSize(image.getWidth(), image.getHeight()); ownedIcon = PACK_ICON_TEXTURE; cachedIcon = PACK_ICON_TEXTURE;
         }
         invalidateHud();
     }
-
     private static NativeImage loadIcon(Pack profile) {
-        try (PackMetadataResources pack = profile.openMetadata()) {
+        try (var resources = profile.open()) {
+            // Pack order is highest priority first; close every opened root even on decode failure.
+            var iterator = resources.iterator();
+            return loadFirstIcon(iterator);
+        } catch (RuntimeException ignored) { return null; }
+    }
+    private static NativeImage loadFirstIcon(java.util.Iterator<PackResources> packs) {
+        java.util.ArrayList<PackResources> opened = new java.util.ArrayList<>();
+        try {
+            while (packs.hasNext()) opened.add(packs.next());
+            for (PackResources pack : opened) {
+                NativeImage icon = readIcon(pack);
+                if (icon != null) return icon;
+            }
+            return null;
+        } finally { for (PackResources pack : opened) pack.close(); }
+    }
+    private static NativeImage readIcon(PackResources pack) {
+        try {
             IoSupplier<InputStream> supplier = pack.getRootResource("pack.png");
             if (supplier == null) return null;
             NativeImage image;
-            try (InputStream stream = supplier.get()) {
-                image = NativeImage.read(stream);
-            }
-            if (isMissingTextureImage(image)) {
-                image.close();
-                return null;
-            }
+            try (InputStream stream = supplier.get()) { image = NativeImage.read(stream); }
+            try {
+                if (isMissingTextureImage(image)) { image.close(); return null; }
+            } catch (RuntimeException | Error failure) { image.close(); throw failure; }
             return fitIcon(image);
-        } catch (IOException | RuntimeException ignored) {
-            return null;
-        }
+        } catch (IOException | RuntimeException ignored) { return null; }
     }
-
     private static NativeImage fitIcon(NativeImage image) {
-        int longestSide = Math.max(image.getWidth(), image.getHeight());
-        if (longestSide <= MAX_ICON_SIZE) return image;
-        int width = Math.max(1, Math.round((float) image.getWidth() * MAX_ICON_SIZE / longestSide));
-        int height = Math.max(1, Math.round((float) image.getHeight() * MAX_ICON_SIZE / longestSide));
-        NativeImage scaled = new NativeImage(image.format(), width, height, false);
+        int longest = Math.max(image.getWidth(), image.getHeight());
+        if (longest <= MAX_ICON_SIZE) return image;
+        NativeImage scaled = null;
         try {
+            int width = Math.max(1, Math.round((float) image.getWidth() * MAX_ICON_SIZE / longest));
+            int height = Math.max(1, Math.round((float) image.getHeight() * MAX_ICON_SIZE / longest));
+            scaled = new NativeImage(image.format(), width, height, false);
             image.resizeSubRectTo(0, 0, image.getWidth(), image.getHeight(), scaled);
             return scaled;
-        } catch (RuntimeException exception) {
-            scaled.close();
-            throw exception;
-        } finally {
-            image.close();
-        }
+        } catch (RuntimeException | Error failure) { if (scaled != null) scaled.close(); throw failure; }
+        finally { image.close(); }
     }
-
-    private Identifier fallbackIcon() {
-        setIconSize(UNKNOWN_PACK_ICON_SIZE, UNKNOWN_PACK_ICON_SIZE);
-        return UNKNOWN_PACK_ICON;
-    }
-
     private static boolean isMissingTextureImage(NativeImage image) {
         if (image.getWidth() <= 0 || image.getHeight() <= 0) return true;
-        int first = image.getPixel(0, 0) & 0x00FFFFFF;
-        if (first != 0x00FF00FF) return false;
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                if ((image.getPixel(x, y) & 0x00FFFFFF) != first) return false;
-            }
-        }
+        int first = image.getPixel(0, 0) & 0xFFFFFF;
+        if (first != 0xFF00FF) return false;
+        for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++)
+            if ((image.getPixel(x, y) & 0xFFFFFF) != first) return false;
         return true;
     }
-
     private static List<Component> splitDescription(Component description) {
         List<Component> lines = new ArrayList<>();
         MutableComponent[] current = {Component.empty()};
@@ -346,35 +366,23 @@ public class PackDisplayHud extends RectHudModule {
             StringBuilder run = new StringBuilder();
             for (int i = 0; i < fragment.length(); i++) {
                 char character = fragment.charAt(i);
-                if (character == '\u00A7' && i + 1 < fragment.length()) {
+                if (character == '§' && i + 1 < fragment.length()) {
                     appendRun(current[0], run, activeStyle);
                     ChatFormatting formatting = ChatFormatting.getByCode(fragment.charAt(++i));
-                    if (formatting == ChatFormatting.RESET) {
-                        activeStyle = Style.EMPTY;
-                    } else if (formatting != null) {
-                        activeStyle = formatting.ordinal() <= ChatFormatting.WHITE.ordinal()
-                                ? Style.EMPTY.withColor(formatting) : activeStyle.applyFormat(formatting);
-                    }
+                    if (formatting == ChatFormatting.RESET) activeStyle = Style.EMPTY;
+                    else if (formatting != null) activeStyle = activeStyle.applyLegacyFormat(formatting);
                 } else if (character == '\n' || character == '\r') {
                     appendRun(current[0], run, activeStyle);
                     if (character == '\r' && i + 1 < fragment.length() && fragment.charAt(i + 1) == '\n') i++;
-                    lines.add(current[0]);
-                    current[0] = Component.empty();
-                } else {
-                    run.append(character);
-                }
+                    lines.add(current[0]); current[0] = Component.empty();
+                } else run.append(character);
             }
             appendRun(current[0], run, activeStyle);
             return java.util.Optional.empty();
         }, description.getStyle());
-        lines.add(current[0]);
-        return List.copyOf(lines);
+        lines.add(current[0]); return List.copyOf(lines);
     }
-
     private static void appendRun(MutableComponent line, StringBuilder run, Style style) {
-        if (!run.isEmpty()) {
-            line.append(Component.literal(run.toString()).setStyle(style));
-            run.setLength(0);
-        }
+        if (!run.isEmpty()) { line.append(Component.literal(run.toString()).setStyle(style)); run.setLength(0); }
     }
 }

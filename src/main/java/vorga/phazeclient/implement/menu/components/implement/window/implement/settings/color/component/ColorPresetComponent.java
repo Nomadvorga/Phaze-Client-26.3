@@ -16,6 +16,7 @@ public class ColorPresetComponent extends AbstractComponent {
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
+
         windowHeight = 132;
     }
 

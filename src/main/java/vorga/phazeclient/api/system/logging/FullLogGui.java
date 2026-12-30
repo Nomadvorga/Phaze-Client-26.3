@@ -19,7 +19,7 @@ public final class FullLogGui {
                     if (Modifier.isStatic(field.getModifiers())) continue;
                     String name = field.getName();
                     if (Module.class.isAssignableFrom(field.getType()) || Setting.class.isAssignableFrom(field.getType())
-                            || List.of("x", "y", "width", "height", "category",
+                            || List.of("x", "y", "width", "height", "title", "label", "category", "name",
                             "dragging", "draggable", "resizing", "selected", "listening").contains(name)) {
                         if (field.trySetAccessible()) fields.add(field);
                     }
@@ -41,25 +41,13 @@ public final class FullLogGui {
         return target != null && target.getClass().getName().startsWith("vorga.phazeclient.implement.menu.");
     }
 
-    public static void hud(Object target, String action) {
+    public static void hud(Module target, String action, float x, float y, float scale) {
         if (!FullLog.isEnabled()) return;
         try {
-            StringBuilder detail = new StringBuilder("action=").append(action)
-                    .append(" module=").append(((Module) target).getIdentifier());
-            for (Class<?> current = target.getClass(); current != null && Module.class.isAssignableFrom(current);
-                 current = current.getSuperclass()) {
-                for (String name : List.of("hudX", "hudY", "hudScale")) {
-                    try {
-                        Field field = current.getDeclaredField(name);
-                        if (field.trySetAccessible()) detail.append(' ').append(name).append('=').append(field.get(target));
-                    } catch (NoSuchFieldException ignored) {
-                    }
-                }
-            }
-            FullLog.event("PHAZE_HUD_TRANSFORM", "hud:" + ((Module) target).getIdentifier() + ':' + action, detail.toString());
-        } catch (ReflectiveOperationException | RuntimeException error) {
-            FullLog.error("HUD_DIAGNOSTICS", error);
-        }
+            String id = target.getIdentifier();
+            FullLog.event("PHAZE_HUD_TRANSFORM", "hud:" + id + ':' + action,
+                    "action=" + action + " module=" + id + " hudX=" + x + " hudY=" + y + " hudScale=" + scale);
+        } catch (RuntimeException error) { FullLog.error("HUD_DIAGNOSTICS", error); }
     }
 
     static String describe(Object target) {
@@ -68,14 +56,12 @@ public final class FullLogGui {
             for (Field field : FIELDS.get(target.getClass())) {
                 Object value = field.get(target);
                 if (value instanceof Module module) value = module.getIdentifier();
-                else if (value instanceof Setting setting) value = setting.getModuleContext() + "/" + setting.getRawName();
+                else if (value instanceof Setting setting) value = setting.getModuleContext() + "/" + setting.getConfigId();
                 else if (value != null && !(value instanceof Number) && !(value instanceof Boolean)
-                        && !(value instanceof Enum<?>)) continue;
+                        && !(value instanceof Enum<?>) && !(value instanceof CharSequence)) continue;
                 result.append(' ').append(field.getName()).append('=').append(value);
             }
-        } catch (ReflectiveOperationException | RuntimeException error) {
-            FullLog.error("GUI_ELEMENT_DESCRIPTION", error);
-        }
+        } catch (ReflectiveOperationException | RuntimeException error) { FullLog.error("GUI_ELEMENT_DESCRIPTION", error); }
         return result.toString();
     }
 }

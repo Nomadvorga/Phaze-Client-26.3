@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.implement.features.modules.other.Zoom;
+import vorga.phazeclient.implement.features.modules.camera.Zoom;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
 
 @Mixin(Gui.class)
@@ -31,7 +31,7 @@ public class ScreenOpenMixin {
         return screen;
     }
 
-    @ModifyVariable(method = "setScreen", at = @At(value = "STORE"), ordinal = 0)
+    @ModifyVariable(method = "setScreen", at = @At(value = "STORE"), argsOnly = true, ordinal = 0)
     private Screen phaze$replaceGeneratedTitleScreen(Screen screen) {
         if (!MainMenuScreen.isCustomMainMenuEnabled()) {
             return screen;

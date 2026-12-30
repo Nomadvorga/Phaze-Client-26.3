@@ -3,13 +3,16 @@ package vorga.phazeclient.base.util;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.minecraft.client.Minecraft;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,9 +20,10 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
-import net.minecraft.client.Minecraft;
+import java.util.concurrent.TimeUnit;
 
 public final class PhazePlayerPresence {
+    private static final Logger LOG = LoggerFactory.getLogger(PhazePlayerPresence.class);
     private static final String[] PUBLIC_PLAYER_ENDPOINTS = {
             "/api/online-players",
             "/api/players",
@@ -111,17 +115,21 @@ public final class PhazePlayerPresence {
         return best;
     }
 
-    public void refreshFromRulesPayload(JsonObject payload, String apiBase, int connectTimeoutMs, int readTimeoutMs) {
+    Set<String> loadFromRulesPayload(JsonObject payload, String apiBase, int connectTimeoutMs, int readTimeoutMs, String username) {
+        // The fallback endpoints share one budget, even if they all respond slowly.
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(readTimeoutMs);
         Set<String> next = new LinkedHashSet<>();
-        addCurrentUsername(next);
+        addUsername(next, username);
         collectUsernames(payload, next);
         if (next.size() <= 1) {
             try {
-                fetchPublicPlayers(apiBase, connectTimeoutMs, readTimeoutMs, next);
-            } catch (Throwable ignored) {
+                fetchPublicPlayers(apiBase, connectTimeoutMs, deadline, next);
+            } catch (IOException | RuntimeException failure) {
+                LOG.debug("Public presence refresh failed ({})", failure.getClass().getSimpleName());
             }
         }
 
+        if (remainingMs(deadline) <= 0) return Collections.unmodifiableSet(next);
         String token = adminToken;
         if (token == null || token.isBlank()) {
             token = loadAdminToken();
@@ -129,12 +137,22 @@ public final class PhazePlayerPresence {
         }
         if (token != null && !token.isBlank()) {
             try {
-                fetchAdminPlayers(apiBase, token, connectTimeoutMs, readTimeoutMs, next);
-            } catch (Throwable ignored) {
+                fetchAdminPlayers(apiBase, token, connectTimeoutMs, deadline, next);
+            } catch (IOException | RuntimeException failure) {
+                LOG.debug("Additional presence refresh failed ({})", failure.getClass().getSimpleName());
             }
         }
 
-        knownUsernames = Collections.unmodifiableSet(next);
+        return Collections.unmodifiableSet(next);
+    }
+
+    void publish(Set<String> users) {
+        knownUsernames = users;
+    }
+
+    private static int remainingMs(long deadline) {
+        if (Thread.currentThread().isInterrupted()) return 0;
+        return (int) TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
     }
 
     public void refreshSelfOnly() {
@@ -152,7 +170,7 @@ public final class PhazePlayerPresence {
         collectArray(payload.get("onlinePlayers"), sink);
     }
 
-    private void collectArray(JsonElement element, Set<String> sink) {
+    static void collectArray(JsonElement element, Set<String> sink) {
         if (element == null || !element.isJsonArray()) {
             return;
         }
@@ -167,16 +185,16 @@ public final class PhazePlayerPresence {
             }
             if (entry.isJsonObject()) {
                 JsonObject object = entry.getAsJsonObject();
-                if (object.has("username")) {
-                    addUsername(sink, object.get("username").getAsString());
-                } else if (object.has("name")) {
-                    addUsername(sink, object.get("name").getAsString());
-                }
+                JsonElement name = object.has("username") ? object.get("username") : object.get("name");
+                // An incomplete player entry must not interrupt the rest of a rules update.
+                if (name != null && name.isJsonPrimitive()) addUsername(sink, name.getAsString());
             }
         }
     }
 
-    private void fetchAdminPlayers(String apiBase, String token, int connectTimeoutMs, int readTimeoutMs, Set<String> sink) throws IOException {
+    private void fetchAdminPlayers(String apiBase, String token, int connectTimeoutMs, long deadline, Set<String> sink) throws IOException {
+        int readTimeoutMs = remainingMs(deadline);
+        if (readTimeoutMs <= 0) return;
         URI uri = URI.create(apiBase + "/api/admin/online-players");
         HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
         try {
@@ -187,15 +205,17 @@ public final class PhazePlayerPresence {
             if (status != 200) {
                 return;
             }
-            String body = readBody(conn.getInputStream());
+            String body = readBody(conn.getInputStream(), deadline);
             collectUsernames(com.google.gson.JsonParser.parseString(body), sink);
         } finally {
             conn.disconnect();
         }
     }
 
-    private void fetchPublicPlayers(String apiBase, int connectTimeoutMs, int readTimeoutMs, Set<String> sink) throws IOException {
+    private void fetchPublicPlayers(String apiBase, int connectTimeoutMs, long deadline, Set<String> sink) throws IOException {
         for (String endpoint : PUBLIC_PLAYER_ENDPOINTS) {
+            int readTimeoutMs = remainingMs(deadline);
+            if (readTimeoutMs <= 0) return;
             URI uri = URI.create(apiBase + endpoint);
             HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
             try {
@@ -205,7 +225,7 @@ public final class PhazePlayerPresence {
                 if (status != 200) {
                     continue;
                 }
-                String body = readBody(conn.getInputStream());
+                String body = readBody(conn.getInputStream(), deadline);
                 int before = sink.size();
                 collectUsernames(com.google.gson.JsonParser.parseString(body), sink);
                 if (sink.size() > before) {
@@ -239,7 +259,7 @@ public final class PhazePlayerPresence {
     }
 
     private void applyCommonRequestHeaders(HttpURLConnection conn, int connectTimeoutMs, int readTimeoutMs) {
-        conn.setConnectTimeout(connectTimeoutMs);
+        conn.setConnectTimeout(Math.min(connectTimeoutMs, readTimeoutMs));
         conn.setReadTimeout(readTimeoutMs);
         conn.setRequestProperty("Accept", "application/json");
         conn.setRequestProperty(
@@ -270,7 +290,8 @@ public final class PhazePlayerPresence {
                     return token;
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (IOException | SecurityException failure) {
+            LOG.debug("Local presence configuration unavailable ({})", failure.getClass().getSimpleName());
         }
         return "";
     }
@@ -282,11 +303,12 @@ public final class PhazePlayerPresence {
                 return;
             }
             addUsername(sink, client.getUser().getName());
-        } catch (Throwable ignored) {
+        } catch (RuntimeException failure) {
+            LOG.debug("Current player unavailable for presence ({})", failure.getClass().getSimpleName());
         }
     }
 
-    private void addUsername(Set<String> sink, String username) {
+    private static void addUsername(Set<String> sink, String username) {
         if (username == null || username.isBlank()) {
             return;
         }
@@ -297,12 +319,13 @@ public final class PhazePlayerPresence {
         return c == '_' || Character.isLetterOrDigit(c);
     }
 
-    private static String readBody(InputStream stream) throws IOException {
+    private static String readBody(InputStream stream, long deadline) throws IOException {
         StringBuilder out = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             char[] buf = new char[2048];
             int read;
             while ((read = reader.read(buf)) != -1) {
+                if (remainingMs(deadline) <= 0) throw new IOException("Presence refresh expired");
                 out.append(buf, 0, read);
             }
         }

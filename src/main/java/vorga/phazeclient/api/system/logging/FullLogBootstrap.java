@@ -2,9 +2,9 @@ package vorga.phazeclient.api.system.logging;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
-import net.fabricmc.api.EnvType;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -40,9 +40,7 @@ public final class FullLogBootstrap implements PreLaunchEntrypoint {
             if (!modules.has("themes")) return false;
             JsonObject settings = modules.getAsJsonObject("themes").getAsJsonObject("settings");
             return settings != null && settings.has("Full Logs") && settings.get("Full Logs").getAsBoolean();
-        } catch (RuntimeException ignored) {
-            return false;
-        }
+        } catch (RuntimeException ignored) { return false; }
     }
 
     private static JsonObject readWithBackup(Path path) {
@@ -54,8 +52,6 @@ public final class FullLogBootstrap implements PreLaunchEntrypoint {
         if (!Files.isRegularFile(path)) return null;
         try (Reader reader = Files.newBufferedReader(path)) {
             return JsonParser.parseReader(reader).getAsJsonObject();
-        } catch (IOException | RuntimeException ignored) {
-            return null;
-        }
+        } catch (IOException | RuntimeException ignored) { return null; }
     }
 }

@@ -7,9 +7,9 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.implement.features.modules.other.PackOrganizer;
-import vorga.phazeclient.implement.features.modules.other.PackPreviewRenderer;
-import vorga.phazeclient.implement.features.modules.other.PackSearch;
+import vorga.phazeclient.implement.features.modules.packs.PackOrganizer;
+import vorga.phazeclient.implement.features.modules.packs.PackPreviewRenderer;
+import vorga.phazeclient.implement.features.modules.packs.PackSearch;
 
 import java.util.stream.Stream;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -36,7 +36,7 @@ public abstract class PackScreenMixin extends Screen {
         super(title);
     }
 
-    @Inject(method = "init", at = @At("TAIL"))
+    @Inject(method = "init", at = @At("TAIL"), require = 1)
     private void phaze$clearPackPreviews(CallbackInfo ci) {
         PackPreviewRenderer.clear(this.minecraft);
         PackOrganizer module = PackOrganizer.getInstance();
@@ -55,7 +55,7 @@ public abstract class PackScreenMixin extends Screen {
         }
     }
 
-    @Inject(method = "reload", at = @At("HEAD"))
+    @Inject(method = "reload", at = @At("HEAD"), require = 1)
     private void phaze$invalidatePackPreviews(CallbackInfo ci) {
         if (this.minecraft != null) {
             PackPreviewRenderer.clear(this.minecraft);
@@ -79,7 +79,7 @@ public abstract class PackScreenMixin extends Screen {
         PackPreviewRenderer.clear(this.minecraft);
     }
 
-    @Inject(method = "filterEntries", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "filterEntries", at = @At("HEAD"), cancellable = true, require = 1)
     private void phaze$filterPacks(String value, Stream<PackSelectionModel.Entry> oldEntries, TransferableSelectionList listToUpdate,
                                    PackSelectionModel.EntryBase transferredEntry, CallbackInfo ci) {
         if (listToUpdate == null || !this.phaze$isPackSearchEnabled()) {
@@ -90,7 +90,8 @@ public abstract class PackScreenMixin extends Screen {
         ci.cancel();
     }
 
-    @Inject(method = "populateLists", at = @At("TAIL"))
+    @Inject(method = {"populateLists(Lnet/minecraft/client/gui/screens/packs/PackSelectionModel$EntryBase;)V",
+            "updateFilteredEntries(Ljava/lang/String;Lnet/minecraft/client/gui/screens/packs/PackSelectionModel$EntryBase;)V"}, at = @At("TAIL"), require = 2)
     private void phaze$keepDoneButtonUsable(CallbackInfo ci) {
         if (this.phaze$isPackSearchEnabled() && this.search != null && !this.search.getValue().isBlank()) {
             this.doneButton.active = this.model.getSelected().findAny().isPresent();

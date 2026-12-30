@@ -1,13 +1,15 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
 import vorga.phazeclient.api.system.shape.ShapeProperties;
-import com.mojang.blaze3d.vertex.PoseStack;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
+import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import net.minecraft.resources.Identifier;
 
 public class ResetIconComponent implements QuickImports {
 
@@ -16,11 +18,13 @@ public class ResetIconComponent implements QuickImports {
     private static final float ICON_X_OFFSET = 8.0f - (ICON_SIZE - BASE_ICON_SIZE) / 2.0f;
     private static final float ICON_Y_OFFSET = 6.0f - (ICON_SIZE - BASE_ICON_SIZE) / 2.0f;
     private static final String ICON_TEXTURE = "textures/reset.png";
+    private static final Identifier ICON_ID = Identifier.withDefaultNamespace(ICON_TEXTURE);
 
     private float x, y;
     private float alpha = 1.0f;
     private boolean isModified = false;
     private final Animation visibilityAnimation = new DecelerateAnimation().setMs(SettingLabelState.WIDTH_TRANSITION_MS).setValue(1);
+
     private boolean visibilitySeeded = false;
 
     public ResetIconComponent position(float parentX, float parentY) {
@@ -45,9 +49,10 @@ public class ResetIconComponent implements QuickImports {
         return this;
     }
 
-    public void render(PoseStack matrix) {
+    public void render(PhazeGraphics context) {
         Direction targetDir = isModified ? Direction.FORWARDS : Direction.BACKWARDS;
         if (!visibilitySeeded) {
+
             visibilityAnimation.setDirectionAndFinish(targetDir);
             visibilitySeeded = true;
         } else {
@@ -61,10 +66,12 @@ public class ResetIconComponent implements QuickImports {
 
         int iconColor = MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, iconAlpha);
 
-        image.setTexture(ICON_TEXTURE)
-                .render(ShapeProperties.create(matrix, x, y, ICON_SIZE, ICON_SIZE)
-                        .color(iconColor)
-                        .build());
+        if (!UiMsdfIconAtlas.renderIcon(context, ICON_ID, x, y, ICON_SIZE, ICON_SIZE, iconColor, true)) {
+            image.setTexture(ICON_TEXTURE)
+                    .render(ShapeProperties.create(context.pose(), x, y, ICON_SIZE, ICON_SIZE)
+                            .color(iconColor)
+                            .build());
+        }
     }
 
     public boolean isHovered(double mouseX, double mouseY) {

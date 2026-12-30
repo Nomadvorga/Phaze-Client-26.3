@@ -15,11 +15,7 @@ import vorga.phazeclient.implement.menu.components.AbstractComponent;
 @RequiredArgsConstructor
 public abstract class AbstractSettingComponent extends AbstractComponent {
     public static final float ROW_HEIGHT = 23.5F;
-    private static final float CARD_OUTLINE_THICKNESS = 1.2F;
-    {
-        height = ROW_HEIGHT;
-    }
-
+    { height = ROW_HEIGHT; }
     private final Setting setting;
     private final Animation visibilityAnimation = new DecelerateAnimation().setMs(1).setValue(1);
     private final Animation textOffsetAnimation = new DecelerateAnimation().setMs(SettingLabelState.WIDTH_TRANSITION_MS).setValue(1);
@@ -27,6 +23,13 @@ public abstract class AbstractSettingComponent extends AbstractComponent {
     protected final ResetIconComponent resetIcon = new ResetIconComponent();
     protected final SettingLabel label = new SettingLabel();
     private boolean textOffsetInitialized = false;
+    protected boolean halfHudRow;
+
+    public void setHudRowWidth(float width, boolean half) {
+        if (halfHudRow != half) label.state().resetWidth();
+        this.width = width;
+        halfHudRow = half;
+    }
 
     public float currentAlpha = 1.0f;
     private float externalAlpha = 1.0f;
@@ -49,6 +52,7 @@ public abstract class AbstractSettingComponent extends AbstractComponent {
     }
 
     public double getVisibilityProgress() {
+
         return visibilityAnimation.getOutputDouble();
     }
 
@@ -89,7 +93,7 @@ public abstract class AbstractSettingComponent extends AbstractComponent {
         rectangle.render(ShapeProperties.create(context.pose(), x, y, width, height)
                 .round(4)
                 .softness(1.12F)
-                .thickness(CARD_OUTLINE_THICKNESS)
+                .thickness(1.2F)
                 .outlineColor(outline)
                 .color(background)
                 .build());
@@ -97,11 +101,6 @@ public abstract class AbstractSettingComponent extends AbstractComponent {
 
     protected int primaryText() {
         return MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, currentAlpha);
-    }
-
-    protected void updateLabelHover(int mouseX, int mouseY) {
-        label.updateHover(setting.isVisible() && mouseX >= x && mouseX < x + width
-                && mouseY >= y && mouseY < y + height);
     }
 
     protected int mutedText() {
@@ -122,5 +121,8 @@ public abstract class AbstractSettingComponent extends AbstractComponent {
     protected float animatedCardHover(boolean hovered) {
         cardHoverAnimation.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
         return cardHoverAnimation.getOutputFloat();
+    }
+    protected void updateLabelHover(int mouseX, int mouseY) {
+        label.updateHover(setting.isVisible() && mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height);
     }
 }

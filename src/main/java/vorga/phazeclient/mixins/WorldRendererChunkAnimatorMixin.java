@@ -6,7 +6,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
+import vorga.phazeclient.implement.features.modules.world.ChunkAnimator;
 
 @Mixin(LevelRenderer.class)
 public abstract class WorldRendererChunkAnimatorMixin {

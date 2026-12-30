@@ -1,6 +1,8 @@
 package vorga.phazeclient.mixins;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -20,18 +22,20 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShieldItem;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.implement.features.modules.other.ChangeHand;
-import vorga.phazeclient.implement.features.modules.other.NoRender;
-import vorga.phazeclient.implement.features.modules.other.OldAnimations;
+import vorga.phazeclient.implement.features.modules.graphics.ChangeHand;
+import vorga.phazeclient.implement.features.modules.graphics.NoRender;
+import vorga.phazeclient.implement.features.modules.graphics.OldAnimations;
 
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
 public abstract class HeldItemRendererMixin {
+    @Unique private boolean phaze$replacedDefaultSwing;
 
     @Inject(
-            method = "submitArmWithItem",
+            method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
             at = @At(
                     value = "INVOKE",
                     target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V",
@@ -66,12 +70,12 @@ public abstract class HeldItemRendererMixin {
     }
 
     @Inject(
-            method = "submitArmWithItem",
+            method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"
             )
-    )
+    , require = 1)
     private void phaze$applyHandTweaks(
             PlayerRenderState playerState,
             FirstPersonHandsAndItemsRenderState state,
@@ -117,12 +121,12 @@ public abstract class HeldItemRendererMixin {
     }
 
     @ModifyExpressionValue(
-            method = "submitArmWithItem",
+            method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
             at = @At(
                     value = "FIELD",
                     target = "Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;isUsingItem:Z"
             )
-    )
+    , require = 2)
     private boolean phaze$suppressShieldUsing(
             boolean original,
             @Local(argsOnly = true) InteractionHand hand,
@@ -142,7 +146,7 @@ public abstract class HeldItemRendererMixin {
                     value = "INVOKE",
                     target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotateDegrees(Lcom/mojang/math/Axis;F)V"
             )
-    )
+    , require = 1)
     private boolean phaze$skipHandSway(PoseStack instance, Axis axis, float degrees) {
         ChangeHand mod = ChangeHand.getInstance();
         if (mod == null || !mod.isEnabled() || !mod.noHandSway.isValue()) {
@@ -152,44 +156,40 @@ public abstract class HeldItemRendererMixin {
     }
 
 
-    @ModifyExpressionValue(
-            method = "submitArmWithItem",
-            at = @At(
-                    value = "FIELD",
-                    target = "Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;currentSwing:Lnet/minecraft/world/entity/LivingEntity$SwingDescription;"
-            )
-    )
-    private LivingEntity.SwingDescription phaze$applySwordBlock(
-            LivingEntity.SwingDescription original,
-            @Local(argsOnly = true) PlayerRenderState playerState,
-            @Local(argsOnly = true) InteractionHand hand,
-            @Local(argsOnly = true, ordinal = 2) float swingProgress,
-            @Local(argsOnly = true) PoseStack matrices
-    ) {
-        if (hand != InteractionHand.MAIN_HAND || !OldAnimations.isSwordBlockingActive(Minecraft.getInstance().player)) {
-            return original;
-        }
-        int armSign = playerState.avatarRenderState.mainArm == HumanoidArm.RIGHT ? 1 : -1;
-        OldAnimations.renderSwordBlock(matrices, armSign, swingProgress);
-        return null;
-    }
-
-    @Inject(method = "swingArm", at = @At("HEAD"), cancellable = true)
-    private void phaze$handleOldSwing(
-            float swingProgress,
-            PoseStack matrices,
-            int armSign,
-            HumanoidArm arm,
-            CallbackInfo ci
-    ) {
+    @WrapOperation(
+            method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;applyItemArmTransform(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/entity/HumanoidArm;F)V",
+                    ordinal = 4), require = 1)
+    private void phaze$oldDefaultPose(FirstPersonHandsAndItemsRenderer instance, PoseStack matrices,
+                                     HumanoidArm arm, float equipProgress, Operation<Void> original,
+                                     @Local(argsOnly = true) PlayerRenderState playerState,
+                                     @Local(argsOnly = true) InteractionHand hand,
+                                     @Local(argsOnly = true, ordinal = 2) float swingProgress) {
+        AvatarRenderState player = playerState.avatarRenderState;
         OldAnimations mod = OldAnimations.getInstance();
-        if (mod == null || !mod.isEnabled()) {
+        boolean blocking = arm == player.mainArm && OldAnimations.isSwordBlockingActive(Minecraft.getInstance().player);
+        boolean swingingThisHand = mod != null && mod.isEnabled() && mod.oldSwing.isValue()
+                && swingProgress > 0.0F && player.currentSwing != null && hand == player.currentSwing.hand();
+        if (blocking || swingingThisHand) {
+            int armSign = arm == HumanoidArm.RIGHT ? 1 : -1;
+            if (blocking) OldAnimations.renderSwordBlock(matrices, arm, armSign, equipProgress, swingProgress);
+            else OldAnimations.renderOldSwing(matrices, arm, armSign, swingProgress, equipProgress);
+            phaze$replacedDefaultSwing = true;
             return;
         }
+        original.call(instance, matrices, arm, equipProgress);
+    }
 
-        if (mod.oldSwing.isValue() && swingProgress > 0.0F) {
-            ci.cancel();
-            OldAnimations.renderOldSwing(matrices, armSign, swingProgress);
-        }
+    @Inject(method = "swingArm", at = @At("HEAD"), cancellable = true, require = 1)
+    private void phaze$skipReplacedSwing(float swingProgress, PoseStack matrices, int armSign, HumanoidArm arm, CallbackInfo ci) {
+        if (!phaze$replacedDefaultSwing) return;
+        phaze$replacedDefaultSwing = false;
+        ci.cancel();
+    }
+
+    @Inject(method = "submitArmWithItem", at = @At("TAIL"))
+    private void phaze$clearReplacedSwing(CallbackInfo ci) {
+        phaze$replacedDefaultSwing = false;
     }
 }

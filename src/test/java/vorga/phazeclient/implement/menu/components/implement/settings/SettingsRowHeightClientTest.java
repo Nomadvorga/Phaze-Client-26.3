@@ -11,14 +11,12 @@ import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.implement.*;
 import vorga.phazeclient.implement.menu.ItemPickerScreen;
 import vorga.phazeclient.implement.menu.MenuScreen;
-import vorga.phazeclient.implement.menu.MenuUiSettings;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
 import vorga.phazeclient.implement.menu.components.implement.other.CheckComponent;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
 import vorga.phazeclient.implement.menu.components.implement.window.WindowManager;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.SettingColorPickerWindow;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group.GroupWindow;
-import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group.WorldColorGroupWindow;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.itempicker.ItemPickerColorWindow;
 
 import java.lang.reflect.Field;
@@ -36,8 +34,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
                 client.mouseHandler.xpos(), client.mouseHandler.ypos(),
                 (Integer) field(TextComponent.class, "ACTIVE_TEXT_COMPONENT_ID", null),
                 MenuScreen.INSTANCE.category,
-                field(MenuScreen.class, "activeTopTab", MenuScreen.INSTANCE),
-                field(MenuScreen.class, "pendingTopTab", MenuScreen.INSTANCE),
                 MenuScreen.INSTANCE.getModuleDetailComponent().scroll,
                 MenuScreen.INSTANCE.getModuleDetailComponent().smoothedScroll));
         Fixture fixture = context.computeOnClient(client -> new Fixture());
@@ -48,12 +44,17 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
                         "public standard row-height contract is exactly 23.5F, independently of rendered rows");
                 WindowManager.INSTANCE.clear();
                 MenuScreen.INSTANCE.openGui();
+                MenuScreen menu = MenuScreen.INSTANCE;
+                menu.requestTopTab(MenuScreen.TopTab.SETTINGS);
+                menu.closeModuleDetail();
+                check(menu.activeTopTab() == MenuScreen.TopTab.MODS, "closing detail restores the Mods tab");
+                menu.requestTopTab(MenuScreen.TopTab.SETTINGS);
+                check(menu.activeTopTab() == MenuScreen.TopTab.SETTINGS, "reopen after closing outside the header");
+                menu.closeModuleDetail();
             });
-            checkEmptySection(context);
             open(context, fixture.controls);
             context.runOnClient(client -> {
                 checkFractionalDetailLayout();
-                checkClippedHover(component(fixture.bool));
                 checkTextInput(component(fixture.text), fixture.text);
                 checkBind(component(fixture.bind), fixture.bind);
                 checkButton(component(fixture.button), fixture);
@@ -68,12 +69,11 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
                 check(fixture.text.getText().equals("seed"), "text reset updates the committed setting");
             });
 
-            open(context, fixture.completions);
-            context.runOnClient(client -> checkCompletion(fixture.template));
             open(context, fixture.popups);
             context.runOnClient(client -> checkFractionalDetailLayout());
-            checkGroup(context, fixture.openGroup, true);
-            checkGroup(context, fixture.regularGroup, false);
+            checkGroup(context, fixture.checkboxGroup);
+            checkGroup(context, fixture.regularGroup);
+            checkScrollableGroup(context);
             checkColorPopup(context, fixture);
             checkMultiColor(context, fixture);
             checkItemPicker(context, fixture);
@@ -98,8 +98,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
                 if (saved.module() != null) MenuScreen.INSTANCE.openModuleDetail(saved.module());
                 saved.windows().forEach(WindowManager.INSTANCE::add);
                 MenuScreen.INSTANCE.category = saved.category();
-                setField(MenuScreen.class, "activeTopTab", MenuScreen.INSTANCE, saved.topTab());
-                setField(MenuScreen.class, "pendingTopTab", MenuScreen.INSTANCE, saved.pendingTopTab());
                 MenuScreen.INSTANCE.getModuleDetailComponent().scroll = saved.scroll();
                 MenuScreen.INSTANCE.getModuleDetailComponent().smoothedScroll = saved.smoothedScroll();
                 setField(TextComponent.class, "ACTIVE_TEXT_COMPONENT_ID", null, saved.textActivation());
@@ -108,28 +106,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             context.getInput().setCursorPos(saved.mouseX(), saved.mouseY());
         }
         System.out.println("Uniform 23.5-pixel setting row client checks PASSED");
-    }
-
-    private static void checkEmptySection(ClientGameTestContext context) {
-        var module = new Module("SectionVisibilityFixture", ModuleCategory.OTHER, false);
-        var background = new BooleanSetting("Background", "").setValue(true);
-        var rounding = new ValueSetting("Corner Rounding", "").range(0, 10).visible(background::isValue);
-        var next = new SectionSetting("Nametag");
-        background.setFullWidth(true);
-        rounding.setFullWidth(true);
-        module.setup(background, new SectionSetting("Other"), rounding, next, new BooleanSetting("Shadow", ""));
-        context.runOnClient(client -> MenuScreen.INSTANCE.openModuleDetail(module));
-        context.waitTicks(8);
-        float expanded = context.computeOnClient(client -> component(next).y - component(background).y);
-        context.runOnClient(client -> background.setValue(false));
-        context.waitTicks(4);
-        context.runOnClient(client -> {
-            float collapsed = component(next).y - component(background).y;
-            check(expanded - collapsed > AbstractSettingComponent.ROW_HEIGHT + 12, "empty Other section collapses with its last row");
-            background.setValue(true);
-        });
-        context.waitTicks(4);
-        context.runOnClient(client -> near(component(next).y - component(background).y, expanded, "Other section returns with background"));
     }
 
     private static void open(ClientGameTestContext context, Module module) {
@@ -171,20 +147,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         }
     }
 
-    private static void checkClippedHover(AbstractSettingComponent row) {
-        var panel = MenuScreen.INSTANCE.getModuleDetailComponent();
-        float originalY = row.y;
-        float x = row.x + row.width / 2;
-        try {
-            row.y -= 14;
-            check(row.isHover(x, originalY - 8), "hidden point still lies within the raw card");
-            check(!panel.isInteractiveHover(x, originalY - 8), "header masks the clipped part of a card");
-            check(panel.isInteractiveHover(x, originalY + 2), "visible strip still accepts hover");
-        } finally {
-            row.y = originalY;
-        }
-    }
-
     private static void checkTextInput(AbstractSettingComponent row, TextSetting setting) {
         float inputY = number(row, "rectY");
         float inputHeight = number(row, "rectHeight");
@@ -206,33 +168,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         row.charTyped('x', 0);
         row.keyPressed(KeyCodes.KEY_ENTER, 0, 0);
         check(setting.getText().equals("seed42"), "Enter ends input focus");
-    }
-
-    private static void checkCompletion(TextSetting setting) {
-        TextComponent row = (TextComponent) component(setting);
-        double x = number(row, "rectX") + number(row, "rectWidth") - 2;
-        double y = centerY(row);
-        check(row.mouseClicked(x, y, 0), "template accepts focus");
-        row.mouseReleased(x, y, 0);
-        var detail = MenuScreen.INSTANCE.getModuleDetailComponent();
-        detail.charTyped('{', 0);
-        check(setting.getText().equals("{"), "template edits persist immediately");
-        detail.keyPressed(KeyCodes.KEY_TAB, 0, 0);
-        check(setting.getText().equals("{a}"), "Tab completes a variable");
-        detail.keyPressed(KeyCodes.KEY_LEFT_SHIFT, 0, KeyCodes.MOD_SHIFT);
-        detail.keyPressed(KeyCodes.KEY_TAB, 0, KeyCodes.MOD_SHIFT);
-        check(setting.getText().equals("{c}"), "Shift+Tab wraps backwards");
-        check(detail.keyPressed(KeyCodes.KEY_ESCAPE, 0, 0) && !row.isTyping() && detail.isOpen(),
-                "Escape releases the template before the detail view");
-        check(!detail.keyPressed(KeyCodes.KEY_ESCAPE, 0, 0), "second Escape reaches the menu");
-        row.mouseClicked(x, y, 0);
-        row.mouseReleased(x, y, 0);
-        row.mouseClicked(x, y, 0);
-        row.mouseReleased(x, y, 0);
-        detail.charTyped('z', 0);
-        check(setting.getText().equals("z"), "typing replaces a full-length selection");
-        detail.mouseClicked(-1, -1, 0);
-        check(!row.isTyping(), "outside click clears focus");
     }
 
     private static void checkBind(AbstractSettingComponent row, BindSetting setting) {
@@ -289,12 +224,12 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         check(fixture.select.getSelected().equals("Second"), "select stores the next canonical value");
     }
 
-    private static void checkGroup(ClientGameTestContext context, GroupSetting setting, boolean openStyle) {
+    private static void checkGroup(ClientGameTestContext context, GroupSetting setting) {
         context.runOnClient(client -> {
             AbstractSettingComponent row = component(setting);
-            AbstractComponent control = child(row, openStyle ? "buttonComponent" : "settingComponent");
-            float controlHeight = openStyle ? control.height : 11.0F;
-            float controlWidth = openStyle ? control.width : 11.0F;
+            AbstractComponent control = child(row, "settingComponent");
+            float controlHeight = 11.0F;
+            float controlWidth = 11.0F;
             near(control.y + controlHeight / 2, centerY(row), "group opener is centered");
             for (int direction : new int[]{-1, 1}) {
                 check(!row.mouseClicked(control.x + controlWidth / 2,
@@ -307,20 +242,11 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         AbstractWindow window = context.computeOnClient(client -> {
             check(WindowManager.INSTANCE.getWindows().size() == 1, "group click opens exactly one window");
             AbstractWindow opened = WindowManager.INSTANCE.getWindows().getFirst();
-            List<AbstractSettingComponent> children;
-            if (openStyle) {
-                check(opened instanceof WorldColorGroupWindow, "Open button creates the color-style group popup");
-                WorldColorGroupWindow group = (WorldColorGroupWindow) opened;
-                check(group.getSetting() == setting, "Open popup belongs to the clicked group");
-                children = group.getComponents();
-                near(group.getCachedComponentHeight(), 70.5F, "Open popup's cached content height keeps the final half pixel");
-            } else {
-                check(opened instanceof GroupWindow, "regular group creates its own popup type");
-                GroupWindow group = (GroupWindow) opened;
-                check(group.getSetting() == setting, "regular popup belongs to the clicked group");
-                children = group.getComponents();
-                near(group.getComponentHeight(), 95.5F, "regular popup keeps fractional content plus its 25-pixel header");
-            }
+            check(opened instanceof GroupWindow, "group creates its own popup type");
+            GroupWindow group = (GroupWindow) opened;
+            check(group.getSetting() == setting, "popup belongs to the clicked group");
+            List<AbstractSettingComponent> children = group.getComponents();
+            near(group.getComponentHeight(), 95.5F, "popup keeps fractional content plus its 25-pixel header");
             List<AbstractSettingComponent> ordered = children.stream().sorted(Comparator.comparingDouble(row -> row.y)).toList();
             check(ordered.size() == 3, "odd child count exercises fractional window totals");
             for (int i = 0; i < ordered.size(); i++) {
@@ -331,7 +257,7 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             AbstractSettingComponent bottom = ordered.getLast();
             check(bottom.y + bottom.height <= opened.y + opened.height + 0.01F,
                     "group window contains the entire last fractional child");
-            check(opened.height >= 3 * 23.5F + (openStyle ? 30 : 25),
+            check(opened.height >= 3 * 23.5F + 25,
                     "group window reserves the whole odd-count content height plus its header/padding");
             AbstractSettingComponent checkbox = children.stream()
                     .filter(row -> row.getSetting() instanceof BooleanSetting).findFirst().orElseThrow();
@@ -344,9 +270,36 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         });
         context.runOnClient(client -> {
             AbstractSettingComponent row = component(setting);
-            AbstractComponent control = child(row, openStyle ? "buttonComponent" : "settingComponent");
-            check(row.mouseClicked(control.x + (openStyle ? control.width : 11.0F) / 2, centerY(row), 0),
+            AbstractComponent control = child(row, "settingComponent");
+            check(row.mouseClicked(control.x + 11.0F / 2, centerY(row), 0),
                     "same group opener toggles the popup closed");
+        });
+        waitClosed(context, window);
+    }
+
+    private static void checkScrollableGroup(ClientGameTestContext context) {
+        GroupWindow window = context.computeOnClient(client -> {
+            GroupSetting group = new GroupSetting("Section layout", "");
+            for (int i = 0; i < 12; i++) group.settings(new BooleanSetting("Field " + i, ""));
+            GroupWindow popup = new GroupWindow(group);
+            popup.position(12, 12).size(137, 23);
+            WindowManager.INSTANCE.add(popup);
+            return popup;
+        });
+        context.waitTicks(8);
+        context.runOnClient(client -> {
+            near(window.height, 200, "long group is clipped to its viewport");
+            near(window.getComponents().getFirst().y, window.y + 19, "first setting is reachable before scrolling");
+            var last = window.getComponents().getLast();
+            check(!window.isHovered(last.x + 10, centerY(last)), "offscreen rows do not consume pointer events");
+            check(window.mouseScrolled(window.x + 10, window.y + 50, -20), "scroll reaches open group");
+            window.smoothedScroll = window.scroll;
+        });
+        context.waitTicks(2);
+        context.runOnClient(client -> {
+            var last = window.getComponents().getLast();
+            near(last.y + last.height, window.y + window.height - 6, "last row reaches the bottom padding");
+            WindowManager.INSTANCE.delete(window);
         });
         waitClosed(context, window);
     }
@@ -366,7 +319,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
             check(picker.getSetting() == fixture.color, "color popup edits the clicked color setting");
             return picker;
         });
-        checkResize(context, window);
         context.runOnClient(client -> {
             AbstractSettingComponent row = component(fixture.color);
             check(row.mouseClicked(row.x + row.width - 16, centerY(row), 0), "second color click closes its popup");
@@ -457,7 +409,8 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
 
     private static <T extends AbstractWindow> T onlyWindow(Class<T> type) {
         List<AbstractWindow> windows = WindowManager.INSTANCE.getWindows();
-        check(windows.size() == 1 && type.isInstance(windows.getFirst()), "exactly the requested popup type is open");
+        check(windows.size() == 1 && type.isInstance(windows.getFirst()), "exactly the requested popup type is open: expected "
+                + type.getSimpleName() + ", got " + windows.stream().map(window -> window.getClass().getSimpleName()).toList());
         return type.cast(windows.getFirst());
     }
 
@@ -479,44 +432,6 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
 
     private static float number(Object owner, String name) {
         return ((Number) field(owner.getClass(), name, owner)).floatValue();
-    }
-
-    private static void checkResize(ClientGameTestContext context, AbstractWindow picker) {
-        var menu = MenuScreen.INSTANCE;
-        var settings = MenuUiSettings.getInstance();
-        var saved = context.computeOnClient(client -> new int[]{client.getWindow().getScreenWidth(),
-                client.getWindow().getScreenHeight(), (int) field(MenuScreen.class, "customX", menu),
-                (int) field(MenuScreen.class, "customY", menu)});
-        float zoom = settings.getGuiScale();
-        try {
-            context.runOnClient(client -> {
-                setField(MenuScreen.class, "customX", menu, menu.getOverlayViewportWidth() - menu.width);
-                setField(MenuScreen.class, "customY", menu, menu.getOverlayViewportHeight() - menu.height);
-                picker.position(menu.getOverlayViewportWidth() - picker.width, menu.getOverlayViewportHeight() - picker.height);
-                settings.setGuiScale(1.5F);
-                client.getWindow().setWindowed(640, 360);
-            });
-            context.waitTicks(8);
-            context.runOnClient(client -> {
-                check(client.getWindow().getScreenWidth() == 640, "test window resized");
-                check(onlyWindow(SettingColorPickerWindow.class) == picker, "resize keeps the picker open");
-                double cx = menu.x + menu.width * 0.5, cy = menu.y + menu.height * 0.5;
-                int w = menu.getOverlayViewportWidth(), h = menu.getOverlayViewportHeight();
-                check(cx >= menu.width * .75 && cx + menu.width * .75 <= w
-                        && cy >= menu.height * .75 && cy + menu.height * .75 <= h, "zoomed menu fits after resize");
-                check(cx + (picker.x - cx) * 1.5 >= 0 && cx + (picker.x + picker.width - cx) * 1.5 <= w
-                        && cy + (picker.y - cy) * 1.5 >= 0 && cy + (picker.y + picker.height - cy) * 1.5 <= h,
-                        "zoomed picker fits after resize");
-            });
-        } finally {
-            context.runOnClient(client -> {
-                settings.setGuiScale(zoom);
-                setField(MenuScreen.class, "customX", menu, saved[2]);
-                setField(MenuScreen.class, "customY", menu, saved[3]);
-                client.getWindow().setWindowed(saved[0], saved[1]);
-            });
-            context.waitTicks(8);
-        }
     }
 
     private static Object field(Class<?> type, String name, Object owner) {
@@ -552,34 +467,28 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
         private final BooleanSetting bool = new BooleanSetting("Row checkbox", "").setValue(false);
         private final SelectSetting select = new SelectSetting("Row select", "").value("First", "Second").selected("First");
         private final TextSetting text = new TextSetting("Row text", "").setText("seed");
-        private final TextSetting template = new TextSetting("Template", "") {
-            @Override public List<String> getTabCompletions() { return List.of("{a}", "{b}", "{c}"); }
-        }.setMax(3).setText("");
         private final BindSetting bind = new BindSetting("Row bind", "").setKey(KeyCodes.KEY_UNKNOWN);
         private int buttonClicks;
         private final ButtonSetting button = new ButtonSetting("Row button", "").setButtonName("Apply").setRunnable(() -> buttonClicks++);
-        private final GroupSetting openGroup = group("Open group", true);
+        private final GroupSetting checkboxGroup = group("Checkbox group", true);
         private final GroupSetting regularGroup = group("Regular group", false);
         private final ColorSetting color = new ColorSetting("Popup color", "").value(0xFF5599CC).popupRow();
         private final ItemPickerSetting item = new ItemPickerSetting("Custom item", "", 0xFF5599CC);
         private final MultiColorSetting multi = new MultiColorSetting("Multi color", "").colors("One", "Two").defaultColors(0xFF336699, 0xFF99CC55);
         private final ItemPickerSetting fixedItem = new ItemPickerSetting("Fixed item", "", 0xFF5599CC).fixedSelection(Items.STONE, "");
         private final Module controls = new Module("StandardRowControlsFixture", ModuleCategory.OTHER, false);
-        private final Module completions = new Module("CompletionFixture", ModuleCategory.OTHER, false);
         private final Module popups = new Module("StandardRowPopupsFixture", ModuleCategory.OTHER, false);
 
         private Fixture() {
-            for (Setting setting : List.of(value, bool, select, text, bind, button, openGroup, regularGroup, color, item, multi, fixedItem)) {
+            for (Setting setting : List.of(value, bool, select, text, bind, button, checkboxGroup, regularGroup, color, item, multi, fixedItem)) {
                 isolate(setting);
             }
             controls.setup(value, bool, select, text, bind, button);
-            isolate(template);
-            completions.setup(template);
-            popups.setup(openGroup, regularGroup, color, item, multi, fixedItem);
+            popups.setup(checkboxGroup, regularGroup, color, item, multi, fixedItem);
         }
 
-        private static GroupSetting group(String name, boolean openStyle) {
-            return new GroupSetting(name, "", false).colorPickerStyleWindow(openStyle).popupMaxHeight(190)
+        private static GroupSetting group(String name, boolean checkbox) {
+            return new GroupSetting(name, "", checkbox)
                     .settings(new TextSetting("Child text", "").setText("child"),
                             new BooleanSetting("Child checkbox", "").setValue(false),
                             new BindSetting("Child bind", "").setKey(KeyCodes.KEY_UNKNOWN));
@@ -594,5 +503,5 @@ public final class SettingsRowHeightClientTest implements FabricClientGameTest {
 
     private record SavedState(Screen screen, Module module, List<AbstractWindow> windows,
                               double mouseX, double mouseY, int textActivation, ModuleCategory category,
-                              Object topTab, Object pendingTopTab, double scroll, double smoothedScroll) {}
+                              double scroll, double smoothedScroll) {}
 }

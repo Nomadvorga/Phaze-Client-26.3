@@ -1,17 +1,12 @@
 package vorga.phazeclient.implement.hud;
 
 final class HudStyle {
-    private HudStyle() {}
-
-    static final float BASE_WIDTH = 60.0f;
-    static final float BASE_HEIGHT = 20.0f;
-    static final int HUD_TEXT_COLOR = 0xFFFFFFFF;
-    static final float HUD_TEXT_SIZE = 8.0f;
-    static final float HUD_TEXT_RENDER_Z = 1000.0f;
-    static final int HANDLE_COLOR = 0xFF72F7D4;
-    static final float BASE_HOVER_OUTLINE_THICKNESS = 1.0f;
-    static final float HUD_RENDER_Z = 400.0f;
-    static final float HANDLE_RENDER_Z = 450.0f;
-    static final float PAPER_DOLL_RENDER_Z = HUD_TEXT_RENDER_Z + 300.0f;
-    static final float PAPER_DOLL_EDITOR_Z = PAPER_DOLL_RENDER_Z + 300.0f;
+    private HudStyle() { }
+    static final float BASE_WIDTH = 60;
+    // Vanilla glyphs occupy eight units of the nine-unit line box.
+    static final float HUD_TEXT_SIZE = 8;
+    static float textPanelY(float height) { return (height - HUD_TEXT_SIZE) * 0.5f; }
+    static final int HUD_TEXT_COLOR = 0xFFFFFFFF, HANDLE_COLOR = 0xFF72F7D4;
+    static final float BASE_HOVER_OUTLINE_THICKNESS = 1;
+    static final float HUD_TEXT_RENDER_Z = 1000, HUD_RENDER_Z = 400, HANDLE_RENDER_Z = 450;
 }

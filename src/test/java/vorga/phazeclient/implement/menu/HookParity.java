@@ -5,13 +5,13 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
-import vorga.phazeclient.implement.features.modules.other.BetterF3;
-import vorga.phazeclient.implement.features.modules.other.BetterF3Renderer;
+import vorga.phazeclient.implement.features.modules.overlay.BetterF3;
+import vorga.phazeclient.implement.features.modules.overlay.BetterF3Renderer;
 import vorga.phazeclient.api.system.logging.FullLog;
 import vorga.phazeclient.api.system.logging.FullLogRuntime;
 import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
-import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
-import vorga.phazeclient.implement.features.modules.other.AspectRatio;
+import vorga.phazeclient.implement.features.modules.world.ChunkAnimator;
+import vorga.phazeclient.implement.features.modules.graphics.AspectRatio;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -92,7 +92,7 @@ public final class HookParity {
     }
 
     private static void checkShiftTap(net.minecraft.client.Minecraft mc) {
-        var module = vorga.phazeclient.implement.features.modules.other.ShiftTap.getInstance();
+        var module = vorga.phazeclient.implement.features.modules.input.ShiftTap.getInstance();
         var input = new net.minecraft.client.player.KeyboardInput(mc.options);
         var target = new net.minecraft.world.entity.decoration.ArmorStand(mc.level, 0, 0, 0);
         target.setId(Integer.MAX_VALUE);
@@ -126,7 +126,7 @@ public final class HookParity {
     }
 
     private static void checkSprint(net.minecraft.client.Minecraft mc) {
-        var module = vorga.phazeclient.implement.features.modules.other.AutoSprint.getInstance();
+        var module = vorga.phazeclient.implement.features.modules.input.AutoSprint.getInstance();
         var input = new net.minecraft.client.player.KeyboardInput(mc.options);
         var key = mc.options.keySprint;
         boolean held = key.isDown(), enabled = module.isState();
@@ -158,7 +158,7 @@ public final class HookParity {
     }
 
     private static void checkWeather(net.minecraft.client.Minecraft mc) {
-        var weather = vorga.phazeclient.implement.features.modules.other.WeatherChanger.getInstance();
+        var weather = vorga.phazeclient.implement.features.modules.world.WeatherChanger.getInstance();
         var level = mc.level;
         var pos = mc.player.blockPosition();
         var biome = level.getBiome(pos).value();
@@ -190,7 +190,7 @@ public final class HookParity {
     }
 
     private static void checkFreeLook(net.minecraft.client.Minecraft mc) {
-        var look = vorga.phazeclient.implement.features.modules.other.FreeLook.getInstance();
+        var look = vorga.phazeclient.implement.features.modules.camera.FreeLook.getInstance();
         var original = mc.options.getCameraType();
         boolean enabled = look.isState(), hold = look.hold.isValue();
         int key = look.keybind.getKey();
@@ -224,7 +224,7 @@ public final class HookParity {
     }
 
     private static void checkFastExp(net.minecraft.client.Minecraft mc) {
-        var module = vorga.phazeclient.implement.features.modules.other.FastExp.getInstance();
+        var module = vorga.phazeclient.implement.features.modules.inventory.FastExp.getInstance();
         var main = net.minecraft.world.InteractionHand.MAIN_HAND;
         var off = net.minecraft.world.InteractionHand.OFF_HAND;
         var previousMain = mc.player.getItemInHand(main);
@@ -281,7 +281,7 @@ public final class HookParity {
         if (profile.equals("vanilla")) context.waitTicks(80);
         context.runOnClient(mc -> {
             if (profile.equals("vanilla")) {
-                vorga.phazeclient.implement.features.modules.other.MentionHighlightChecks.run(mc);
+                vorga.phazeclient.implement.features.modules.chat.LegacyMentionHighlightChecks.run(mc);
                 checkWeather(mc);
                 checkSprint(mc);
                 checkShiftTap(mc);
@@ -291,8 +291,8 @@ public final class HookParity {
                 checkAspect(mc);
             }
             vorga.phazeclient.test.CameraWorldFogClientTest.run(mc);
-            vorga.phazeclient.implement.features.modules.other.TabSmoothScrollClientTest.run(mc);
-            vorga.phazeclient.implement.features.modules.other.RenderTweaksSkinsClientTest.run(mc);
+            vorga.phazeclient.implement.features.modules.graphics.TabSmoothScrollClientTest.run(mc);
+            vorga.phazeclient.implement.features.modules.appearance.RenderTweaksSkinsClientTest.run(mc);
             if (profile.startsWith("iris")) {
                 try {
                     var api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");

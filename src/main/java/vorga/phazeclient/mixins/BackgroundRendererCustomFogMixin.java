@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import vorga.phazeclient.implement.features.modules.other.CustomFog;
+import vorga.phazeclient.implement.features.modules.world.CustomFog;
 
 @Mixin(FogRenderer.class)
 public class BackgroundRendererCustomFogMixin {
@@ -44,12 +44,12 @@ public class BackgroundRendererCustomFogMixin {
     private boolean phaze$customWorldFog;
 
     @ModifyExpressionValue(method = "getBuffer", at = @At(value = "FIELD",
-            target = "Lnet/minecraft/client/renderer/fog/FogRenderer;fogEnabled:Z"))
+            target = "Lnet/minecraft/client/renderer/fog/FogRenderer;fogEnabled:Z"), require = 1)
     private boolean phaze$useWorldFog(boolean enabled, FogRenderer.FogMode mode) {
         return enabled || (mode == FogRenderer.FogMode.WORLD && phaze$customWorldFog);
     }
 
-    @Inject(method = "setupFog", at = @At("RETURN"))
+    @Inject(method = "setupFog", at = @At("RETURN"), require = 1)
     private void phaze$applyFog(Camera camera,
                                 int viewDistance,
                                 DeltaTracker deltaTracker,

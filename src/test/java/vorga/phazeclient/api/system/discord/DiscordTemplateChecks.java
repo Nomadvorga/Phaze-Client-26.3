@@ -44,6 +44,17 @@ public final class DiscordTemplateChecks {
         lines = DiscordPresenceRenderer.render(biome, context, PUBLIC);
         equal(lines.details(), "plains", "subsequent biome update");
         equal(lines.state(), "", "one-character edit omitted without hiding details");
+        var numbers = new DiscordPresenceRenderer.Context(Mode.SINGLEPLAYER,
+                Map.of("ping", "7", "fps", "9", "players", "1", "health", "0", "x", "3"));
+        lines = DiscordPresenceRenderer.render(new DiscordPresenceRenderer.Templates("", "", "{ping|--}", "{fps}", "", ""), numbers, PUBLIC);
+        equal(lines.details(), "7 ms", "ping with fallback");
+        equal(lines.state(), "9 FPS", "single digit FPS");
+        lines = DiscordPresenceRenderer.render(new DiscordPresenceRenderer.Templates("", "", "{players}", "{health}", "", ""), numbers, PUBLIC);
+        equal(lines.details(), "1 player", "one player");
+        equal(lines.state(), "0 HP", "zero health");
+        var coordinate = new DiscordPresenceRenderer.Templates("", "", "{x}", "{x|--}", "", "");
+        equal(DiscordPresenceRenderer.render(coordinate, numbers, OPTED_IN).details(), "x=3", "single digit coordinate");
+        equal(DiscordPresenceRenderer.render(coordinate, numbers, PRIVATE).state(), "--", "hidden coordinate fallback");
     }
 
     private static void privacyCompletion() {
@@ -122,7 +133,7 @@ public final class DiscordTemplateChecks {
             equal(render(token, menu, OPTED_IN), "", "menu suppresses stale world value " + token);
         }
         equal(render("{fps} {mc_version} {client_version} {session_time}", menu, PUBLIC),
-                "144 26.3 1.3 02:30", "global values safe in menus");
+                "144 1.21.11 1.3 02:30", "global values safe in menus");
         var singleplayer = new DiscordPresenceRenderer.Context(Mode.SINGLEPLAYER, values());
         equal(render("{activity} / {server} / {server_name|no server}", singleplayer, OPTED_IN),
                 "Singleplayer / Singleplayer / no server", "singleplayer ignores stale multiplayer identity");
@@ -247,7 +258,7 @@ public final class DiscordTemplateChecks {
         return Map.ofEntries(Map.entry("server", "play.example.test"), Map.entry("server_name", "Friends server"),
                 Map.entry("dimension", "overworld"), Map.entry("player", "Alex"), Map.entry("gamemode", "survival"),
                 Map.entry("health", "19"), Map.entry("fps", "144"), Map.entry("ping", "35"), Map.entry("biome", "plains"),
-                Map.entry("players", "7"), Map.entry("mc_version", "26.3"), Map.entry("client_version", "1.3"),
+                Map.entry("players", "7"), Map.entry("mc_version", "1.21.11"), Map.entry("client_version", "1.3"),
                 Map.entry("session_time", "02:30"), Map.entry("world_time", "01:15"), Map.entry("world_name", "Private world"),
                 Map.entry("x", "-123"), Map.entry("y", "64"), Map.entry("z", "456"));
     }

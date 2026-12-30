@@ -74,6 +74,17 @@ public final class PhazeQuad implements PhazeDraw {
         PhazeGfx.submit(new PhazeQuad(pipelines, corners, params, texture, sampler));
     }
 
+    public static void submitTexturedCorners(PhazePipelines.Pair pipelines,Matrix4f matrix,float[] xy,float[] uv,
+                                             GpuTextureView texture,GpuSampler sampler,float[] params) {
+        if(xy.length!=8 || uv.length!=8) throw new IllegalArgumentException("Four corners required");
+        float[] corners=new float[32];
+        for(int i=0;i<4;i++) {
+            corner(corners,i*4,matrix,xy[i*2],xy[i*2+1]);
+            corners[16+i*4]=uv[i*2];corners[17+i*4]=uv[i*2+1];
+        }
+        PhazeGfx.submit(new PhazeQuad(pipelines,corners,params,texture,sampler));
+    }
+
     private static void corners(float[] corners, Matrix4f matrix, float x, float y, float width, float height) {
         corner(corners, 0, matrix, x, y);
         corner(corners, 4, matrix, x, y + height);

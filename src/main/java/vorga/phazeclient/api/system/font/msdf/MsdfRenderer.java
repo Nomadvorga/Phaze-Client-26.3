@@ -23,6 +23,12 @@ public final class MsdfRenderer {
     private static final Logger LOGGER = LoggerFactory.getLogger("PhazeMsdfText");
     private static Throwable lastFailure;
 
+    public record TextEffects(boolean outline, float outlineThickness, int outlineColor,
+                              boolean fadeout, float fadeStart, float fadeEnd, float maxWidth,
+                              float left, float right, float fadeWidth, float leftStrength, float rightStrength) {
+        public static final TextEffects NONE = new TextEffects(false, 0, 0, false, 0, 1, 0, 0, 0, 0, 0, 0);
+    }
+
     private MsdfRenderer() {
     }
 
@@ -31,14 +37,14 @@ public final class MsdfRenderer {
     }
 
     public static void renderText(MsdfFont font, String text, float size, int color, Matrix4f matrix, float x, float y, float z, float thickness, float smoothness) {
-        render(font, text, size, color, matrix, x, y, z, thickness, smoothness, 0, 0, 0, 0, 0);
+        render(font, text, size, color, matrix, x, y, z, thickness, smoothness, 0, 0, 0, 0, 0, TextEffects.NONE);
     }
 
     public static void renderTextFaded(MsdfFont font, String text, float size, int color, Matrix4f matrix,
                                        float x, float y, float z, float left, float right,
                                        float fadeWidth, float leftStrength, float rightStrength) {
         render(font, text, size, color, matrix, x, y, z, MsdfTextMetrics.DEFAULT_THICKNESS, 0.5F,
-                left, right, fadeWidth, leftStrength, rightStrength);
+                left, right, fadeWidth, leftStrength, rightStrength, TextEffects.NONE);
     }
 
     public static boolean isUsingFallback() {
@@ -53,6 +59,7 @@ public final class MsdfRenderer {
         RenderSystem.assertOnRenderThread();
         if (lastFailure != null) LOGGER.info("Resources reloaded; retrying MSDF text rendering");
         lastFailure = null;
+        MsdfBatch.cleanup();
         PhazePipelines.onResourcesReloaded();
         GuiBatch.onResourcesReloaded();
     }
@@ -64,9 +71,20 @@ public final class MsdfRenderer {
         }
     }
 
+
+    public static void renderText(MsdfFont font,String text,float size,int color,Matrix4f matrix,
+                                  float x,float y,float z,float thickness,float smoothness,TextEffects effects) {
+        if(effects==null) effects=TextEffects.NONE;
+        render(font,text,size,color,matrix,x,y,z,thickness,smoothness,
+                effects.left(),effects.right(),effects.fadeWidth(),effects.leftStrength(),effects.rightStrength(),effects);
+    }
+
+    public static void close() { MsdfBatch.cleanup(); }
+
     private static void render(MsdfFont font, String text, float size, int color, Matrix4f matrix,
                                float x, float y, float z, float thickness, float smoothness,
-                               float left, float right, float fadeWidth, float leftStrength, float rightStrength) {
+                               float left, float right, float fadeWidth, float leftStrength, float rightStrength, TextEffects effects) {
+        color = vorga.phazeclient.api.system.draw.PhazeAlpha.tint(color);
         if (text == null || text.isEmpty() || (color >>> 24) == 0 || !Float.isFinite(size) || size <= 0) return;
         RenderSystem.assertOnRenderThread();
         if (isUsingFallback() || font == null || !GuiBatch.isAvailable()) {
@@ -77,7 +95,7 @@ public final class MsdfRenderer {
 
         if (MsdfBatch.canDefer()) {
             defer(font, text, size, color, matrix, x, y, z, thickness, smoothness,
-                    left, right, fadeWidth, leftStrength, rightStrength);
+                    left, right, fadeWidth, leftStrength, rightStrength, effects);
             return;
         }
 
@@ -86,7 +104,7 @@ public final class MsdfRenderer {
 
         try {
             defer(font, text, size, color, matrix, x, y, z, thickness, smoothness,
-                    left, right, fadeWidth, leftStrength, rightStrength);
+                    left, right, fadeWidth, leftStrength, rightStrength, effects);
             BatchedRectangle.flush();
         } catch (Exception failure) {
             reportFailure(failure);
@@ -96,12 +114,12 @@ public final class MsdfRenderer {
 
     private static void defer(MsdfFont font, String text, float size, int color, Matrix4f matrix,
                               float x, float y, float z, float thickness, float smoothness,
-                              float left, float right, float fadeWidth, float leftStrength, float rightStrength) {
+                              float left, float right, float fadeWidth, float leftStrength, float rightStrength, TextEffects effects) {
         float penX = x - MsdfTextMetrics.PEN_OFFSET_X;
         float baseline = y + size * MsdfTextMetrics.BASELINE_EM;
         float spacing = thickness * 0.5F * size;
         GuiBatch.Run run = MsdfBatch.begin(font.getTextureView(), font.getSampler(), font.getAtlas().range(), thickness, smoothness,
-                left, right, Math.max(0.0F, fadeWidth), leftStrength, rightStrength);
+                new TextEffects(effects.outline(), effects.outlineThickness(), effects.outlineColor(), effects.fadeout(),effects.fadeStart(),effects.fadeEnd(),effects.maxWidth(),left,right,Math.max(0.0F,fadeWidth),leftStrength,rightStrength), x);
         try {
             font.applyGlyphs(matrix, run, text, size, spacing, 0.0F, penX, baseline, z, color);
         } catch (RuntimeException | Error failure) {
@@ -119,7 +137,8 @@ public final class MsdfRenderer {
         float scaleX = MsdfTextMetrics.fallbackScaleX(targetWidth, textRenderer.width(text), scaleY);
         Matrix4f scaled = new Matrix4f(matrix).translate(x, y, z).scale(scaleX, scaleY, 1);
         Matrix3x2f pose = new Matrix3x2f(scaled.m00(), scaled.m01(), scaled.m10(), scaled.m11(), scaled.m30(), scaled.m31());
-        GuiRenderState state = MC.gameRenderer.gameRenderState().guiRenderState;
+        GuiRenderState state = PhazeGui.extractingState();
+        if (state == null) return;
         state.addText(new GuiTextRenderState(textRenderer, FormattedCharSequence.forward(text, Style.EMPTY), pose,
                 0, 0, color, 0, false, false, PhazeGraphics.clipArea()));
     }

@@ -1,0 +1,1467 @@
+{
+  "schemaVersion": 1,
+  "referenceHead": "97df6be74e646f582c2d292fd200026d902a71c9",
+  "referenceResourceTree": {
+    "commit": "97df6be74e646f582c2d292fd200026d902a71c9",
+    "path": "src/main/resources",
+    "gitTree": "632085aede5fab045464865e254183e3938ea82c",
+    "entryCount": 816,
+    "sha256": "fe45c1e77df974eba0c01a6bf0d43cd3d9b75dac968380a26195d2b752dfe241",
+    "digestFormat": "SHA256 of sorted UTF-8 repository-relative path + NUL + file-content SHA256 hex + LF for all816 reference resources"
+  },
+  "targetVersion": "26.3",
+  "sourceResourceCount": 816,
+  "missingOldPathCount": 34,
+  "unclassified": [],
+  "counts": {
+    "NATIVE_REPLACEMENT": 24,
+    "SOURCE_DORMANT": 10
+  },
+  "scope": "Exactly the original finite missing-old-path set; mapping completeness and actual paths/caller symbols, not GPU equivalence.",
+  "statusDefinitions": {
+    "NATIVE_REPLACEMENT": "The old resource path is replaced by the listed actual native declarations/resources and consumers; no independent visual-equivalence claim.",
+    "SOURCE_DORMANT": "This named resource was not consumed in the pinned reference. Related public features are not classified inactive; see row rationale."
+  },
+  "verification": {
+    "finiteRows": 34,
+    "sourceTreeCount": 816,
+    "unclassifiedCount": 0,
+    "actualPathsCallerSymbolsAndNativeJarEntriesChecked": true,
+    "runtime": "Resource mapping only; full visual equivalence and FPS are separate gates."
+  },
+  "rows": [
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_cutout.json",
+      "sourceSha256": "7e216cb7f91cb23533392f742fa732e4ca63c83470e1cd7facb187fc69bbbd18",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/minecraft/shaders/core/terrain.fsh",
+          "sha256": "a1d7c1be46094fdedd0b2ca2aa3908946171802f25305e0521f99b4bec3a7524"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/include/world_color.glsl",
+          "symbol": "phazeApply",
+          "sha256": "78632858cf94e699ae648c14fc89c3d21e620562d40a88dc7871cb307683baee"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/renderer/RenderPipelines.class",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GlobalSettingsUniformWorldColorMixin.java",
+          "symbol": "WorldColorShaderHelper",
+          "sha256": "09f1772d2bf143156d34cbab1a6c7ed9d28a84b19263137c61d2cfb510ee695e"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_cutout_mipped.json",
+      "sourceSha256": "5ca15e356c21a3db5647608ee4a31d878539bc6d6cd43eef8a6135807198d166",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/minecraft/shaders/core/terrain.fsh",
+          "sha256": "a1d7c1be46094fdedd0b2ca2aa3908946171802f25305e0521f99b4bec3a7524"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/include/world_color.glsl",
+          "symbol": "phazeApply",
+          "sha256": "78632858cf94e699ae648c14fc89c3d21e620562d40a88dc7871cb307683baee"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/renderer/RenderPipelines.class",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GlobalSettingsUniformWorldColorMixin.java",
+          "symbol": "WorldColorShaderHelper",
+          "sha256": "09f1772d2bf143156d34cbab1a6c7ed9d28a84b19263137c61d2cfb510ee695e"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_solid.json",
+      "sourceSha256": "cb45245ec53adcd2a06544ca65936a0f759216e933a7253f5212fe95c3a7bfa9",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/minecraft/shaders/core/terrain.fsh",
+          "sha256": "a1d7c1be46094fdedd0b2ca2aa3908946171802f25305e0521f99b4bec3a7524"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/include/world_color.glsl",
+          "symbol": "phazeApply",
+          "sha256": "78632858cf94e699ae648c14fc89c3d21e620562d40a88dc7871cb307683baee"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/renderer/RenderPipelines.class",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GlobalSettingsUniformWorldColorMixin.java",
+          "symbol": "WorldColorShaderHelper",
+          "sha256": "09f1772d2bf143156d34cbab1a6c7ed9d28a84b19263137c61d2cfb510ee695e"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_translucent.json",
+      "sourceSha256": "0979d39d0a44f524e29620a07f2ba23276029307e99dbb537af6316ae655cfaf",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/minecraft/shaders/core/terrain.fsh",
+          "sha256": "a1d7c1be46094fdedd0b2ca2aa3908946171802f25305e0521f99b4bec3a7524"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/include/world_color.glsl",
+          "symbol": "phazeApply",
+          "sha256": "78632858cf94e699ae648c14fc89c3d21e620562d40a88dc7871cb307683baee"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/renderer/RenderPipelines.class",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GlobalSettingsUniformWorldColorMixin.java",
+          "symbol": "WorldColorShaderHelper",
+          "sha256": "09f1772d2bf143156d34cbab1a6c7ed9d28a84b19263137c61d2cfb510ee695e"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_tripwire.json",
+      "sourceSha256": "7e216cb7f91cb23533392f742fa732e4ca63c83470e1cd7facb187fc69bbbd18",
+      "status": "SOURCE_DORMANT",
+      "reason": "The pinned 1.21.11 RenderPipelines selects minecraft:core/terrain directly; its ShaderLoader does not load old core program JSON. This descriptor therefore never selected the Phaze terrain fragment. Native terrain remains concrete below.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/minecraft/shaders/core/terrain.fsh",
+          "sha256": "a1d7c1be46094fdedd0b2ca2aa3908946171802f25305e0521f99b4bec3a7524"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/include/world_color.glsl",
+          "symbol": "phazeApply",
+          "sha256": "78632858cf94e699ae648c14fc89c3d21e620562d40a88dc7871cb307683baee"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/renderer/RenderPipelines.class",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GlobalSettingsUniformWorldColorMixin.java",
+          "symbol": "WorldColorShaderHelper",
+          "sha256": "09f1772d2bf143156d34cbab1a6c7ed9d28a84b19263137c61d2cfb510ee695e"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/phaze_terrain_blocks.fsh",
+      "sourceSha256": "844de9a71e381a2548edd0200fe0472def18f189843fadfd47a336ca8171e8a9",
+      "status": "SOURCE_DORMANT",
+      "reason": "The only pinned-source selectors are the five dormant JSON descriptors; no Java uploader consumes PhazeBlockColor/Params or PhazeFluidColor/Params. Both source fragments additionally return original color for default Params.z=0. Native terrain is used instead; 26.3 retains the actual phazeApply math in its shared include.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/minecraft/shaders/core/terrain.fsh",
+          "symbol": "phazeApply",
+          "sha256": "a1d7c1be46094fdedd0b2ca2aa3908946171802f25305e0521f99b4bec3a7524"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/include/world_color.glsl",
+          "symbol": "phazeApply",
+          "sha256": "78632858cf94e699ae648c14fc89c3d21e620562d40a88dc7871cb307683baee"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/renderer/RenderPipelines.class",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GlobalSettingsUniformWorldColorMixin.java",
+          "symbol": "WorldColorShaderHelper",
+          "sha256": "09f1772d2bf143156d34cbab1a6c7ed9d28a84b19263137c61d2cfb510ee695e"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/phaze_terrain_fluids.fsh",
+      "sourceSha256": "90d0431108c2439ebed7eb34830abd0d7dcf18c40c4266ca65141fb55072fb10",
+      "status": "SOURCE_DORMANT",
+      "reason": "The only pinned-source selectors are the five dormant JSON descriptors; no Java uploader consumes PhazeBlockColor/Params or PhazeFluidColor/Params. Both source fragments additionally return original color for default Params.z=0. Native terrain is used instead; 26.3 retains the actual phazeApply math in its shared include.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/minecraft/shaders/core/terrain.fsh",
+          "symbol": "phazeApply",
+          "sha256": "a1d7c1be46094fdedd0b2ca2aa3908946171802f25305e0521f99b4bec3a7524"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/include/world_color.glsl",
+          "symbol": "phazeApply",
+          "sha256": "78632858cf94e699ae648c14fc89c3d21e620562d40a88dc7871cb307683baee"
+        }
+      ],
+      "callers": [
+        {
+          "nativeJarEntry": "net/minecraft/client/renderer/RenderPipelines.class",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GlobalSettingsUniformWorldColorMixin.java",
+          "symbol": "WorldColorShaderHelper",
+          "sha256": "09f1772d2bf143156d34cbab1a6c7ed9d28a84b19263137c61d2cfb510ee695e"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "source12111-RenderPipelines.javap.txt",
+          "source12111-ShaderLoader.javap.txt",
+          "source-revision-terrain-references.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/arc.json",
+      "sourceSha256": "210a7f3deae8e0a57d4bac57284f93d8a887bd6b6897c49a6c6c3e37f5aa1eba",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Native RenderPearl Java pipeline declaration selects the retained fragment and shared quad vertex stage.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "ARC",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/arc.fsh",
+          "sha256": "86cb09f182ca59f46633a04ec4b8efb235e2c9d12a20f201b92b88fcae482a96"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad.vsh",
+          "sha256": "ffa0cfa2739c82342fb7c8b1559d96b60fd74794ad07ab72ee52102583e6b158"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/Arc.java",
+          "symbol": "PhazePipelines.ARC",
+          "sha256": "c617ceb8b5ea1b27825e92e6b99623c26af9aeb872b3437a2bd431ad159d702e"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeQuad.java",
+          "symbol": "submit",
+          "sha256": "95862b1751c34f0b9884b1f9d53d8a4a7f527631ec2cc58e9e598a7d9822b37d"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/arc.vsh",
+      "sourceSha256": "166d0cee73bd4211b4d06491ce5a545f12febd932e4dea6b070aab9509996a40",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "The shared quad vertex stage receives the actual PhazeQuad rectangle/transform uniforms instead of the source per-shape vertex stage.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "ARC",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/arc.fsh",
+          "sha256": "86cb09f182ca59f46633a04ec4b8efb235e2c9d12a20f201b92b88fcae482a96"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad.vsh",
+          "sha256": "ffa0cfa2739c82342fb7c8b1559d96b60fd74794ad07ab72ee52102583e6b158"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/Arc.java",
+          "symbol": "PhazePipelines.ARC",
+          "sha256": "c617ceb8b5ea1b27825e92e6b99623c26af9aeb872b3437a2bd431ad159d702e"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeQuad.java",
+          "symbol": "submit",
+          "sha256": "95862b1751c34f0b9884b1f9d53d8a4a7f527631ec2cc58e9e598a7d9822b37d"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/arc_inverted.json",
+      "sourceSha256": "e7d6717e7640aa2d6926bdd708150fed4fcb9342685b29df28ef946b318b75e9",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Native RenderPearl Java pipeline declaration selects the retained fragment and shared quad vertex stage.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "ARC_INVERTED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/arc_inverted.fsh",
+          "sha256": "bc3e4e720404c6f54e2f7f238501541d0b449b897fef95efdf8869229378832d"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad.vsh",
+          "sha256": "ffa0cfa2739c82342fb7c8b1559d96b60fd74794ad07ab72ee52102583e6b158"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/InvertedArc.java",
+          "symbol": "PhazePipelines.ARC_INVERTED",
+          "sha256": "5cd868d973c2865fc1a9a823a8ae128920297bc6dd122c30e86c7ab2c36079e3"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeQuad.java",
+          "symbol": "submit",
+          "sha256": "95862b1751c34f0b9884b1f9d53d8a4a7f527631ec2cc58e9e598a7d9822b37d"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/arc_inverted.vsh",
+      "sourceSha256": "f25e15c9ad50e04e6cc2a2d76b87ee1a0b0a4b0ab0f2fb73dc10fc163dfe3b3d",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "The shared quad vertex stage receives the actual PhazeQuad rectangle/transform uniforms instead of the source per-shape vertex stage.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "ARC_INVERTED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/arc_inverted.fsh",
+          "sha256": "bc3e4e720404c6f54e2f7f238501541d0b449b897fef95efdf8869229378832d"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad.vsh",
+          "sha256": "ffa0cfa2739c82342fb7c8b1559d96b60fd74794ad07ab72ee52102583e6b158"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/InvertedArc.java",
+          "symbol": "PhazePipelines.ARC_INVERTED",
+          "sha256": "5cd868d973c2865fc1a9a823a8ae128920297bc6dd122c30e86c7ab2c36079e3"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeQuad.java",
+          "symbol": "submit",
+          "sha256": "95862b1751c34f0b9884b1f9d53d8a4a7f527631ec2cc58e9e598a7d9822b37d"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/round.json",
+      "sourceSha256": "36390f25f535406e89de745b16345fef50663c63a24a0954ac676ab4d03ebe45",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Native RenderPearl Java pipeline declaration selects the retained fragment and shared quad vertex stage.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "ROUND",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/round.fsh",
+          "sha256": "86dc1c27b906333e00d12c7f788a0374b23981d8297d2058e03359706cdebca0"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad.vsh",
+          "sha256": "ffa0cfa2739c82342fb7c8b1559d96b60fd74794ad07ab72ee52102583e6b158"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/Rectangle.java",
+          "symbol": "PhazePipelines.ROUND",
+          "sha256": "1524cfabbadf0ad64f577d5fbaaeb20ce4538411d5580dbf8ae41a5dc9a2189a"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeQuad.java",
+          "symbol": "submit",
+          "sha256": "95862b1751c34f0b9884b1f9d53d8a4a7f527631ec2cc58e9e598a7d9822b37d"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/round.vsh",
+      "sourceSha256": "66245e503a24b334a6fba1cd2a523c5e359c3ffb93fd4238d6abda243c7c2b90",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "The shared quad vertex stage receives the actual PhazeQuad rectangle/transform uniforms instead of the source per-shape vertex stage.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "ROUND",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/round.fsh",
+          "sha256": "86dc1c27b906333e00d12c7f788a0374b23981d8297d2058e03359706cdebca0"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad.vsh",
+          "sha256": "ffa0cfa2739c82342fb7c8b1559d96b60fd74794ad07ab72ee52102583e6b158"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/Rectangle.java",
+          "symbol": "PhazePipelines.ROUND",
+          "sha256": "1524cfabbadf0ad64f577d5fbaaeb20ce4538411d5580dbf8ae41a5dc9a2189a"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeQuad.java",
+          "symbol": "submit",
+          "sha256": "95862b1751c34f0b9884b1f9d53d8a4a7f527631ec2cc58e9e598a7d9822b37d"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/round_inverted.json",
+      "sourceSha256": "30f8c6f318259817f606c58c4e4539b4add904a154a23083d54fec48df2bf435",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Native RenderPearl Java pipeline declaration selects the retained fragment and shared quad vertex stage.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "ROUND_INVERTED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/round_inverted.fsh",
+          "sha256": "feb4fe7152d8e23a8e26626d825af58d121af0fc4043bf63ec3eacc8cabace31"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad.vsh",
+          "sha256": "ffa0cfa2739c82342fb7c8b1559d96b60fd74794ad07ab72ee52102583e6b158"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/InvertedRectangle.java",
+          "symbol": "PhazePipelines.ROUND_INVERTED",
+          "sha256": "17e8847ec83ad964c26c54a5e1844c744382d936b47fbaca230cd62231d07300"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeQuad.java",
+          "symbol": "submit",
+          "sha256": "95862b1751c34f0b9884b1f9d53d8a4a7f527631ec2cc58e9e598a7d9822b37d"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/round_inverted.vsh",
+      "sourceSha256": "f876c5c7f3eeafae444b2e81cb313c791cb1ffe3a9eb0a8d524a0aed65f86030",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "The shared quad vertex stage receives the actual PhazeQuad rectangle/transform uniforms instead of the source per-shape vertex stage.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "ROUND_INVERTED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/round_inverted.fsh",
+          "sha256": "feb4fe7152d8e23a8e26626d825af58d121af0fc4043bf63ec3eacc8cabace31"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad.vsh",
+          "sha256": "ffa0cfa2739c82342fb7c8b1559d96b60fd74794ad07ab72ee52102583e6b158"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/InvertedRectangle.java",
+          "symbol": "PhazePipelines.ROUND_INVERTED",
+          "sha256": "17e8847ec83ad964c26c54a5e1844c744382d936b47fbaca230cd62231d07300"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeQuad.java",
+          "symbol": "submit",
+          "sha256": "95862b1751c34f0b9884b1f9d53d8a4a7f527631ec2cc58e9e598a7d9822b37d"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/blur.json",
+      "sourceSha256": "7efc4f678b53ea2d9969a98672b0ce7ccec72bd5c81146f9f383eae02f866ca0",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "The actual blur mask and depth-tested mask are native Java pipeline declarations; retained blur GLSL receives real composite panel uniforms.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "BLUR_MASK",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur.vsh",
+          "sha256": "0b368ab4685a0b5ee9e920f14a31d77ebc2656105d6b37155b3bc19e5a5b4c43"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur.fsh",
+          "sha256": "a5ce2a7d43e36f3dc1853fe2be719f5c18f7d03ec98509291f322dd3abec3b6a"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/Blur.java",
+          "symbol": "renderCachedPanel",
+          "sha256": "95b7dc1fa9c9fbb16082ab01e2b1235537f8a5be0327f72b07397fdd256d2fe6"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeQuad.java",
+          "symbol": "submit",
+          "sha256": "95862b1751c34f0b9884b1f9d53d8a4a7f527631ec2cc58e9e598a7d9822b37d"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/blur_dual_kawase.json",
+      "sourceSha256": "3c262558eb7de4fd8c03fe47eb0bf44b03ae83cbe80b38b2016615de70c03c8a",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Real native fullscreen triangle pass replaces the old program descriptor/vertex stage; the dual-Kawase fragment and cached region geometry remain active.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "BLUR_DUAL_KAWASE",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur_dual_kawase.fsh",
+          "sha256": "b4efabc16bb3ea3a6cb49bf92c560c164792d97dae28731ca180d37f0af1f5c0"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/screenquad.vsh",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/HudKawasePasses.java",
+          "symbol": "PhazePipelines.BLUR_DUAL_KAWASE",
+          "sha256": "c60d973bbf5632e53746f3da9340f7ba6df9d7caa6695f8b98cc1194ba18747e"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeCachedPass.java",
+          "symbol": "pass.draw(3, 1, 0, 0)",
+          "sha256": "fcdc930821f1a6ca1b72c839de0173a41d58c554fbd16488a92135d5df574473"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/blur_dual_kawase.vsh",
+      "sourceSha256": "14acbd4f6e89ec59dad9bcc55f79298732c2fd01220440a58c46ced88a7dfe0c",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Real native fullscreen triangle pass replaces the old program descriptor/vertex stage; the dual-Kawase fragment and cached region geometry remain active.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "BLUR_DUAL_KAWASE",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur_dual_kawase.fsh",
+          "sha256": "b4efabc16bb3ea3a6cb49bf92c560c164792d97dae28731ca180d37f0af1f5c0"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/screenquad.vsh",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/HudKawasePasses.java",
+          "symbol": "PhazePipelines.BLUR_DUAL_KAWASE",
+          "sha256": "c60d973bbf5632e53746f3da9340f7ba6df9d7caa6695f8b98cc1194ba18747e"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeCachedPass.java",
+          "symbol": "pass.draw(3, 1, 0, 0)",
+          "sha256": "fcdc930821f1a6ca1b72c839de0173a41d58c554fbd16488a92135d5df574473"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/blur_gaussian.json",
+      "sourceSha256": "7d1fa7746d8315670df5e8940b7d7fd8c503842d11e018caced37bddfe9d03ff",
+      "status": "SOURCE_DORMANT",
+      "reason": "This standalone Gaussian asset has no Java resource consumer in the pinned source. Native26 retains a dormant BLUR_GAUSSIAN declaration/fragment and stock fullscreen vertex stage. Public renderGaussian remains ACTIVE through the separately mapped dual-Kawase plus BLUR_MASK path; no public Gaussian feature is classified dormant.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "BLUR_GAUSSIAN",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur_gaussian.fsh",
+          "sha256": "f8131647a71ee2f721b1331372cf4026736dbab05f5ef09b611d6b60ed503849"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/screenquad.vsh",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "pass(\"blur_gaussian\")",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/blur_gaussian.vsh",
+      "sourceSha256": "14acbd4f6e89ec59dad9bcc55f79298732c2fd01220440a58c46ced88a7dfe0c",
+      "status": "SOURCE_DORMANT",
+      "reason": "This standalone Gaussian asset has no Java resource consumer in the pinned source. Native26 retains a dormant BLUR_GAUSSIAN declaration/fragment and stock fullscreen vertex stage. Public renderGaussian remains ACTIVE through the separately mapped dual-Kawase plus BLUR_MASK path; no public Gaussian feature is classified dormant.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "BLUR_GAUSSIAN",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur_gaussian.fsh",
+          "sha256": "f8131647a71ee2f721b1331372cf4026736dbab05f5ef09b611d6b60ed503849"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/screenquad.vsh",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "pass(\"blur_gaussian\")",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/blur_regions.vsh",
+      "sourceSha256": "25fcec2155a15638412cecd4af4d12fd93852eea5f7c1a7f3c84ab3b8fd41b6c",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Cached fullscreen triangles with explicit per-region scissor and native offscreen copies replace source HudBlitMesh geometry.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeCachedPass.java",
+          "symbol": "pass.draw(3, 1, 0, 0)",
+          "sha256": "fcdc930821f1a6ca1b72c839de0173a41d58c554fbd16488a92135d5df574473"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/screenquad.vsh",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/HudKawasePasses.java",
+          "symbol": "NativePlan",
+          "sha256": "c60d973bbf5632e53746f3da9340f7ba6df9d7caa6695f8b98cc1194ba18747e"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/hud/HudCapture.java",
+          "symbol": "close",
+          "sha256": "8c0b78c2fd4e47dcb2e6632aaa0e19c947015febb895bb81a2edf11d2de74338"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/hud_blur_gui.vsh",
+      "sourceSha256": "642be580029a9016d65c9d9e578f4d0b7ef9a07b792db749117eede1dc894927",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Fused blur/rounded fill/inset-border composition uses the actual shared blur mask. Solid-only panels use SolidPanel and its actual shader pair. The source standalone FULL_FORMAT vertex stage is not required by these native paths.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur.vsh",
+          "sha256": "0b368ab4685a0b5ee9e920f14a31d77ebc2656105d6b37155b3bc19e5a5b4c43"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/blur.fsh",
+          "symbol": "CompositePanel",
+          "sha256": "a5ce2a7d43e36f3dc1853fe2be719f5c18f7d03ec98509291f322dd3abec3b6a"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/solid_panel.vsh",
+          "sha256": "a5d2d7f904d5bb335968f352139f0ffc8ae7b2af88eb7a45131ae5da43b6983d"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/solid_panel.fsh",
+          "sha256": "18613a302fa1e6130412227f59d7f3208029bfc455d375e4fe05dd6c77844b2a"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/implement/hud/HudBackground.java",
+          "symbol": "renderCachedPanel",
+          "sha256": "c65a2e66e0ac2e5e0e322d3e16f856b29e847715ce73d018712ea6a268e04372"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/hud/HudBlurBackground.java",
+          "symbol": "SolidPanel",
+          "sha256": "e62e408f1c38a703780dd8fa6559977faa69307453434460b8f278a87d4eba18"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/implement/SolidPanel.java",
+          "symbol": "render",
+          "sha256": "7573d623b3e25a6c5a071a5f318240a365b7b8cea01fcc561659b608497f652c"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/gui_batched.json",
+      "sourceSha256": "9e022919d12fb1e681113257773deb13af81edc81058f8b26c3580298f69d379",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "RenderPearl GUI_BATCHED/GUI_BATCH_INSTANCE declarations select the actual retained vertex/fragment pair for batched rectangle, text and image commands.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "GUI_BATCHED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/gui_batched.vsh",
+          "sha256": "d2a8aa4af9ba0c35441dffbd59c369a5ade084f81e08775504b1422bb9c15a6f"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/gui_batched.fsh",
+          "sha256": "87e9542405f7c6f8088e20637ed741d2895348648bb9146627ef58b9def5fcb1"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/batched/GuiBatch.java",
+          "symbol": "GUI_BATCHED",
+          "sha256": "a537fda2fac653c77b052c8ad616f53a1e3d6e17d337c554a46d38bb04790f6a"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/msdf_font.json",
+      "sourceSha256": "0d63f2d00312be7b4734c2a067efa48974d12ff6a277f5477872cec24e326696",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "MSDF median-distance shading with range, thickness, outline and fade is integrated into GUI_BATCHED KIND_MSDF; its actual Java text consumer submits glyph vertices through MsdfBatch/GuiBatch.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "GUI_BATCHED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/gui_batched.vsh",
+          "sha256": "d2a8aa4af9ba0c35441dffbd59c369a5ade084f81e08775504b1422bb9c15a6f"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/gui_batched.fsh",
+          "sha256": "87e9542405f7c6f8088e20637ed741d2895348648bb9146627ef58b9def5fcb1"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/font/msdf/MsdfRenderer.java",
+          "symbol": "MsdfBatch",
+          "sha256": "56fdda6e39b6df6e6e5aa806e6ff2f0256f3cf213c875019d622ba3920701fea"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/font/msdf/MsdfBatch.java",
+          "symbol": "msdf",
+          "sha256": "2f77504a2bed709d5ee8873b6b5431ce67758ff1fc410cd53e952a28031ab1ca"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/batched/GuiBatch.java",
+          "symbol": "KIND_MSDF",
+          "sha256": "a537fda2fac653c77b052c8ad616f53a1e3d6e17d337c554a46d38bb04790f6a"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/msdf_font.vsh",
+      "sourceSha256": "8cd028310d4a6040cce9b73f36a34694cf2d8a9eaf969531c77267fb5ffa1e18",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "MSDF median-distance shading with range, thickness, outline and fade is integrated into GUI_BATCHED KIND_MSDF; its actual Java text consumer submits glyph vertices through MsdfBatch/GuiBatch.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "GUI_BATCHED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/gui_batched.vsh",
+          "sha256": "d2a8aa4af9ba0c35441dffbd59c369a5ade084f81e08775504b1422bb9c15a6f"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/gui_batched.fsh",
+          "sha256": "87e9542405f7c6f8088e20637ed741d2895348648bb9146627ef58b9def5fcb1"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/font/msdf/MsdfRenderer.java",
+          "symbol": "MsdfBatch",
+          "sha256": "56fdda6e39b6df6e6e5aa806e6ff2f0256f3cf213c875019d622ba3920701fea"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/font/msdf/MsdfBatch.java",
+          "symbol": "msdf",
+          "sha256": "2f77504a2bed709d5ee8873b6b5431ce67758ff1fc410cd53e952a28031ab1ca"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/batched/GuiBatch.java",
+          "symbol": "KIND_MSDF",
+          "sha256": "a537fda2fac653c77b052c8ad616f53a1e3d6e17d337c554a46d38bb04790f6a"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/core/msdf_font.fsh",
+      "sourceSha256": "874f3c27172a96a07600ad203f4eacdb7e5ec56a35d4ea65ef7f661902360154",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "MSDF median-distance shading with range, thickness, outline and fade is integrated into GUI_BATCHED KIND_MSDF; its actual Java text consumer submits glyph vertices through MsdfBatch/GuiBatch.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "GUI_BATCHED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/gui_batched.vsh",
+          "sha256": "d2a8aa4af9ba0c35441dffbd59c369a5ade084f81e08775504b1422bb9c15a6f"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/gui_batched.fsh",
+          "sha256": "87e9542405f7c6f8088e20637ed741d2895348648bb9146627ef58b9def5fcb1"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/font/msdf/MsdfRenderer.java",
+          "symbol": "MsdfBatch",
+          "sha256": "56fdda6e39b6df6e6e5aa806e6ff2f0256f3cf213c875019d622ba3920701fea"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/font/msdf/MsdfBatch.java",
+          "symbol": "msdf",
+          "sha256": "2f77504a2bed709d5ee8873b6b5431ce67758ff1fc410cd53e952a28031ab1ca"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/shape/batched/GuiBatch.java",
+          "symbol": "KIND_MSDF",
+          "sha256": "a537fda2fac653c77b052c8ad616f53a1e3d6e17d337c554a46d38bb04790f6a"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/loading/msdf.fsh",
+      "sourceSha256": "4aea3a6e82daea03b5d8ef7bf4fdaf29aae893527fbb5df3e159d58167a5559e",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Bootstrap native pipeline loads bundled real GLSL before the resource manager. Shared quad_tex is the vertex stage; loading rounded/MSDF fragments retain separate actual implementations.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "LOADING_MSDF",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/loading_msdf.fsh",
+          "sha256": "dde415eace06293cab7cc09d31ad9fe5d45fe06767cb882bc886e1d81f8278fd"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad_tex.vsh",
+          "sha256": "0c34eb3f1819c275dea67bb69b3df3a3d2d1cf43dc57ea71a4e668b68d42a41f"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/implement/menu/loading/BootstrapLoadingRenderer.java",
+          "symbol": "LOADING_MSDF",
+          "sha256": "ae37b4b749149d4f92e8c2d4b6e05020550994f61a9c20812e5c4139293efaa5"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeBootstrapShaders.java",
+          "symbol": "compile",
+          "sha256": "ff30a435cf160c04c252dd6aef0b4be2283597cce1258570bf2da4a7c430221a"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/loading/quad.vsh",
+      "sourceSha256": "e187a4f69bbf4162f4379f1f105b20282c01e909ce59e3c9ffd4946f7d034e7d",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Bootstrap native pipeline loads bundled real GLSL before the resource manager. Shared quad_tex is the vertex stage; loading rounded/MSDF fragments retain separate actual implementations.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "LOADING_ROUNDED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/loading_rounded.fsh",
+          "sha256": "a28eeb6bc35b18a95b105b1274de0f1258b3b7bd3d361a22f99725ed252b5a7d"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad_tex.vsh",
+          "sha256": "0c34eb3f1819c275dea67bb69b3df3a3d2d1cf43dc57ea71a4e668b68d42a41f"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/implement/menu/loading/BootstrapLoadingRenderer.java",
+          "symbol": "LOADING_ROUNDED",
+          "sha256": "ae37b4b749149d4f92e8c2d4b6e05020550994f61a9c20812e5c4139293efaa5"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeBootstrapShaders.java",
+          "symbol": "compile",
+          "sha256": "ff30a435cf160c04c252dd6aef0b4be2283597cce1258570bf2da4a7c430221a"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phaze/shaders/loading/rounded.fsh",
+      "sourceSha256": "68a3c2ac5ffe543d29736c716b0f3be13d04bed193af5c91945f9ae8204f00f1",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Bootstrap native pipeline loads bundled real GLSL before the resource manager. Shared quad_tex is the vertex stage; loading rounded/MSDF fragments retain separate actual implementations.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "LOADING_ROUNDED",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/loading_rounded.fsh",
+          "sha256": "a28eeb6bc35b18a95b105b1274de0f1258b3b7bd3d361a22f99725ed252b5a7d"
+        },
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/quad_tex.vsh",
+          "sha256": "0c34eb3f1819c275dea67bb69b3df3a3d2d1cf43dc57ea71a4e668b68d42a41f"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/implement/menu/loading/BootstrapLoadingRenderer.java",
+          "symbol": "LOADING_ROUNDED",
+          "sha256": "ae37b4b749149d4f92e8c2d4b6e05020550994f61a9c20812e5c4139293efaa5"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazeBootstrapShaders.java",
+          "symbol": "compile",
+          "sha256": "ff30a435cf160c04c252dd6aef0b4be2283597cce1258570bf2da4a7c430221a"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner05-missing-shader-inventory.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phazeclient/shaders/core/post/colorcorrection/color_correction.fsh",
+      "sourceSha256": "f015be3805ea20bc8ebd75543d38f37ed0dd3d253c70b67445ba5cb37c7407e6",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Actual GameRenderer hand boundary invokes the native post effect pipeline, PhazeParams and PhazePass output copy. The old program JSON/fragment resource ID is not the native consumer.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/color_correction.fsh",
+          "sha256": "e765f3629ccbff415f4528128e50b7533b4bf6cf5198ae41983ab75bc9a786c3"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "COLOR_CORRECTION",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/screenquad.vsh",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GameRendererMixin.java",
+          "symbol": "apply",
+          "sha256": "2ae973956f447d745e1d926bc3d4c8db67fef80b25f8b185a4179942e6219bc7"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/colorcorrection/ColorCorrectionShader.java",
+          "symbol": "apply",
+          "sha256": "7b49a3665c98545362ea17aa337f48f7e9a677217c7c05498e9ca05d812ece45"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/motionblur/PostEffectShader.java",
+          "symbol": "render",
+          "sha256": "a3439976e911b3f53c210720159cd8200896b40fb5a8d201ecf29935ad3b94f5"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePass.java",
+          "symbol": "execute",
+          "sha256": "f921d52d8ce1c6e383f9c42a9da8267db4cd46d98aa3b2904e5e82ef895d75d4"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "owner08-resource-replacements.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phazeclient/shaders/core/post/colorcorrection/color_correction.json",
+      "sourceSha256": "dd8d3bed1ee8e39586429d853af6bc30e29fbcea9307e7e669f81bb6c106f9f5",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Actual GameRenderer hand boundary invokes the native post effect pipeline, PhazeParams and PhazePass output copy. The old program JSON/fragment resource ID is not the native consumer.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/color_correction.fsh",
+          "sha256": "e765f3629ccbff415f4528128e50b7533b4bf6cf5198ae41983ab75bc9a786c3"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "COLOR_CORRECTION",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/screenquad.vsh",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GameRendererMixin.java",
+          "symbol": "apply",
+          "sha256": "2ae973956f447d745e1d926bc3d4c8db67fef80b25f8b185a4179942e6219bc7"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/colorcorrection/ColorCorrectionShader.java",
+          "symbol": "apply",
+          "sha256": "7b49a3665c98545362ea17aa337f48f7e9a677217c7c05498e9ca05d812ece45"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/motionblur/PostEffectShader.java",
+          "symbol": "render",
+          "sha256": "a3439976e911b3f53c210720159cd8200896b40fb5a8d201ecf29935ad3b94f5"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePass.java",
+          "symbol": "execute",
+          "sha256": "f921d52d8ce1c6e383f9c42a9da8267db4cd46d98aa3b2904e5e82ef895d75d4"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "owner08-resource-replacements.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phazeclient/shaders/core/post/motionblur/motion_blur.fsh",
+      "sourceSha256": "0cf7995e5581ac789e7b5a85ba18db73371cfb427313da2c900e2fcc62a3027b",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Actual GameRenderer hand boundary invokes the native post effect pipeline, PhazeParams and PhazePass output copy. The old program JSON/fragment resource ID is not the native consumer.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/motion_blur.fsh",
+          "sha256": "d59403f6917d888b2caa344056395d8a00187be5f87eeac413138075d489fbcf"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "MOTION_BLUR",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/screenquad.vsh",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GameRendererMixin.java",
+          "symbol": "applyMotionBlurBeforeHands",
+          "sha256": "2ae973956f447d745e1d926bc3d4c8db67fef80b25f8b185a4179942e6219bc7"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/motionblur/Shader.java",
+          "symbol": "applyMotionBlurBeforeHands",
+          "sha256": "504c20709242541563591ad29f40368e72b66ef5aebc713bd2e5248a60412d32"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/motionblur/PostEffectShader.java",
+          "symbol": "render",
+          "sha256": "a3439976e911b3f53c210720159cd8200896b40fb5a8d201ecf29935ad3b94f5"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePass.java",
+          "symbol": "execute",
+          "sha256": "f921d52d8ce1c6e383f9c42a9da8267db4cd46d98aa3b2904e5e82ef895d75d4"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "owner08-resource-replacements.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/phazeclient/shaders/core/post/motionblur/motion_blur.json",
+      "sourceSha256": "4aeb01743b10d1884a78d91e861c1c62c48ac344dbd118df919692d985912833",
+      "status": "NATIVE_REPLACEMENT",
+      "reason": "Actual GameRenderer hand boundary invokes the native post effect pipeline, PhazeParams and PhazePass output copy. The old program JSON/fragment resource ID is not the native consumer.",
+      "replacements": [
+        {
+          "path": "src/main/resources/assets/phaze/shaders/core/motion_blur.fsh",
+          "sha256": "d59403f6917d888b2caa344056395d8a00187be5f87eeac413138075d489fbcf"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java",
+          "symbol": "MOTION_BLUR",
+          "sha256": "19bb2b00399a88d0d1b8eed3b0226c2b87765fdadb574d1e10acf486f8429bc4"
+        },
+        {
+          "nativeJarEntry": "assets/minecraft/shaders/core/screenquad.vsh",
+          "nativeDependency": "Minecraft 26.3 client dependency"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/GameRendererMixin.java",
+          "symbol": "applyMotionBlurBeforeHands",
+          "sha256": "2ae973956f447d745e1d926bc3d4c8db67fef80b25f8b185a4179942e6219bc7"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/motionblur/Shader.java",
+          "symbol": "applyMotionBlurBeforeHands",
+          "sha256": "504c20709242541563591ad29f40368e72b66ef5aebc713bd2e5248a60412d32"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/motionblur/PostEffectShader.java",
+          "symbol": "render",
+          "sha256": "a3439976e911b3f53c210720159cd8200896b40fb5a8d201ecf29935ad3b94f5"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/api/system/gfx/PhazePass.java",
+          "symbol": "execute",
+          "sha256": "f921d52d8ce1c6e383f9c42a9da8267db4cd46d98aa3b2904e5e82ef895d75d4"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "owner08-resource-replacements.tsv",
+          "owner08-resource-replacements.md"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    },
+    {
+      "source": "src/main/resources/assets/minecraft/shaders/core/rendertype_armor_cutout_no_cull.json",
+      "sourceSha256": "e65dea594859f0ced50a6bd384071fd96cdbc8ad145ab3af2090861ba8d028e2",
+      "status": "SOURCE_DORMANT",
+      "reason": "The old core program JSON is not loaded by the pinned1.21.11 pipeline-based ShaderLoader. Its intended overlay capability is ACTIVE through the separate source EquipmentRenderer required layer-switch hook, now implemented by two native required armor factory wrappers. The native helper copies plain/integrated-GLINT pipeline properties, removes NO_OVERLAY, adds SAMPLER1 and retains the native armor glint sampler/transform.",
+      "replacements": [
+        {
+          "path": "src/main/java/vorga/phazeclient/integration/render/ArmorOverlayRenderTypes.java",
+          "symbol": "BindGroupLayouts.SAMPLER1",
+          "sha256": "87f4585e7c15a81800026c305340a99ee1996c24dd3df0256be0e4e3dcb7aeb8"
+        },
+        {
+          "path": "src/main/resources/assets/minecraft/shaders/core/entity.vsh",
+          "sha256": "ec3084e7abafac2fcda00ec3af887d6679ffedbc8889e2118a3f19e603d2ab08"
+        },
+        {
+          "path": "src/main/resources/assets/minecraft/shaders/core/entity.fsh",
+          "sha256": "1329fc42a1b5998d4081951113c6bc7f2f1ad6071e460b3e43841bd412f42acb"
+        }
+      ],
+      "callers": [
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/EquipmentRendererMixin.java",
+          "symbol": "phaze$useEntityOverlayForHurtArmor",
+          "sha256": "396c30d8612f7bd14a2fe74d4c7e4ff5f33a6f1f5a2bd44849ca3731cfcf29b9"
+        },
+        {
+          "path": "src/main/java/vorga/phazeclient/mixins/EquipmentRendererMixin.java",
+          "symbol": "phaze$useEntityOverlayForHurtArmorGlint",
+          "sha256": "396c30d8612f7bd14a2fe74d4c7e4ff5f33a6f1f5a2bd44849ca3731cfcf29b9"
+        }
+      ],
+      "runtime": "RESOURCE_MAPPING_ONLY_VISUAL_UNVERIFIED",
+      "provenance": {
+        "optional": true,
+        "externalCoordinatorEvidenceNames": [
+          "source12111-ShaderLoader.javap.txt",
+          "armor-test.log",
+          "armor-RenderPipelines.txt"
+        ],
+        "note": "Evidence document names identify the independent owner handoff; these external documents are optional and are not required repository paths."
+      }
+    }
+  ]
+}

@@ -49,7 +49,7 @@ public final class IrisChunkAnimShaderPatcher {
         String body = BODY;
         if (CHUNK_FADE.matcher(source).find() && !source.contains("const float mc_chunkFade")) {
             body = BODY.replace("if (u_PhazeChunkAnimParams.w == 1.0)", """
-                    if (u_PhazeChunkAnimParams.w >= 2.0) {
+                    if (u_PhazeChunkAnimParams.w == 2.0) {
                                 mc_chunkFade = 1.0 - phazeAnim;
                             }
                             if (u_PhazeChunkAnimParams.w == 1.0)""");

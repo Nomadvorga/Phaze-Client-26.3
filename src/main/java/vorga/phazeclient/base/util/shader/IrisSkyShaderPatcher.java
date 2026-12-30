@@ -9,23 +9,44 @@ public final class IrisSkyShaderPatcher {
     private static final String PATCH_MARKER = "phaze_apply_sky_tint";
 
     private static final Pattern UNIFORM_SKY_COLOR_DECL = Pattern.compile(
-            "\\buniform\\s+vec3\\s+skyColor\\s*;"
+            "(?m)^\\s*uniform\\s+vec[234]\\s+skyColor\\b"
+    );
+
+    private static final Pattern UNIFORM_FOG_COLOR_DECL = Pattern.compile(
+            "(?m)^\\s*uniform\\s+vec[234]\\s+fogColor\\b"
     );
 
     private static final Pattern OUT_DECL = Pattern.compile(
-            "(?m)^\\s*(?:layout\\s*\\([^\\n]+\\)\\s*)?out\\s+vec[34]\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*;"
+            "(?m)^\\s*(?:layout\\s*\\([^\\n]+\\)\\s*)?out\\s+vec[234]\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*;"
     );
 
     private static final Pattern GL_FRAGDATA_ASSIGN = Pattern.compile(
             "(gl_FragData\\s*\\[\\s*\\d+\\s*\\])\\s*="
     );
 
-    private static final String HELPERS =
+    private static final Pattern SKY_FUNC_ASSIGN = Pattern.compile(
+            "((\\b[A-Za-z_][A-Za-z0-9_]*\\b)\\s*=\\s*(?:GetSkyColor|getSkyColor|draw_sky)\\s*\\([^;]*\\);)"
+    );
+
+    private static final String SKY_HELPER =
               "\nvec3 phaze_apply_sky_tint(vec3 color) {"
             + "\n    float phazeSkyLum = max(dot(skyColor, vec3(0.2126, 0.7152, 0.0722)), 0.0001);"
             + "\n    vec3 phazeSkyUnit = clamp(skyColor / phazeSkyLum, vec3(0.0), vec3(4.0));"
             + "\n    vec3 phazeSkyTinted = clamp(color * phazeSkyUnit, vec3(0.0), vec3(1.0));"
             + "\n    return mix(color, phazeSkyTinted, 0.78);"
+            + "\n}";
+
+    private static final String FOG_HELPER =
+              "\nvec3 phaze_apply_fog_sky_tint(vec3 color) {"
+            + "\n    float phazeFogLum = max(dot(fogColor, vec3(0.2126, 0.7152, 0.0722)), 0.0001);"
+            + "\n    vec3 phazeFogUnit = clamp(fogColor / phazeFogLum, vec3(0.0), vec3(8.0));"
+            + "\n    vec3 phazeFogTinted = clamp(color * phazeFogUnit, vec3(0.0), vec3(1.0));"
+            + "\n    return mix(color, phazeFogTinted, 0.92);"
+            + "\n}";
+
+    private static final String DEPTH_HELPER =
+              "\nfloat phaze_sky_depth_threshold(float nearPlane, float farPlane) {"
+            + "\n    return max(0.95 - nearPlane / max(farPlane, 0.0001) / max(farPlane, 0.0001), 0.999);"
             + "\n}\n";
 
     private IrisSkyShaderPatcher() {
@@ -57,17 +78,16 @@ public final class IrisSkyShaderPatcher {
             return original;
         }
 
-        Matcher uniform = UNIFORM_SKY_COLOR_DECL.matcher(original);
-        String declarations = HELPERS;
-        if (uniform.find()) {
-            insertAt = uniform.end();
-        } else {
-            if (original.contains("skyColor")) return original;
-            declarations = "\nuniform vec3 skyColor;" + HELPERS;
+        boolean useFogTint = shouldUseFogTint(original);
+        String helperName = useFogTint ? "phaze_apply_fog_sky_tint" : "phaze_apply_sky_tint";
+
+        String withDecl = injectHelpers(original, insertAt, useFogTint);
+        if (shouldPreferFinalOutputTint(original)) {
+            return patchFinalColor(withDecl, outputToken, mode, helperName);
         }
-        String patched = patchFinalColor(original, outputToken, mode, PATCH_MARKER);
-        if (patched == original) return original;
-        return patched.substring(0, insertAt) + declarations + patched.substring(insertAt);
+
+        String patched = patchSkyFunctionAssignments(withDecl, helperName);
+        return patchFinalColor(patched, outputToken, mode, helperName);
     }
 
     private static PatchMode detectMode(String shaderName, String source) {
@@ -84,11 +104,7 @@ public final class IrisSkyShaderPatcher {
                 || lower.contains("skybox")
                 || lower.contains("defskybox");
 
-        if (lowerName.contains("composite") || lowerName.contains("deferred") || lowerName.contains("final")) {
-            return skyContent && lower.contains("bool sky =") && lower.contains("depthtex0")
-                    ? PatchMode.COMPOSITE_SKY_ONLY : PatchMode.NONE;
-        }
-        if (obviousSkyName
+        if ((obviousSkyName || skyContent)
                 && !lowerName.contains("shadow")
                 && !lowerName.contains("terrain")
                 && !lowerName.contains("water")
@@ -96,7 +112,32 @@ public final class IrisSkyShaderPatcher {
             return PatchMode.DIRECT;
         }
 
+        boolean compositeSky = lowerName.contains("composite")
+                && lower.contains("bool sky =")
+                && lower.contains("depthtex0")
+                && (lower.contains("getskycolor(") || lower.contains("defskybox") || lower.contains("draw sky"));
+        if (compositeSky) {
+            return PatchMode.COMPOSITE_SKY_ONLY;
+        }
+
         return PatchMode.NONE;
+    }
+
+    private static String injectHelpers(String source, int insertAt, boolean useFogTint) {
+        StringBuilder builder = new StringBuilder(source.length() + SKY_HELPER.length() + FOG_HELPER.length() + DEPTH_HELPER.length() + 32);
+        builder.append(source, 0, insertAt);
+        if (!UNIFORM_SKY_COLOR_DECL.matcher(source).find()) {
+            builder.append("\nuniform vec3 skyColor;");
+        }
+        if (useFogTint && !UNIFORM_FOG_COLOR_DECL.matcher(source).find()) {
+            builder.append("\nuniform vec3 fogColor;");
+        }
+        // Emit only the selected helper: each body requires its own color uniform.
+        builder.append(useFogTint ? FOG_HELPER : SKY_HELPER);
+        builder.append(DEPTH_HELPER);
+        builder.append("// ").append(PATCH_MARKER).append('\n');
+        builder.append(source.substring(insertAt));
+        return builder.toString();
     }
 
     private static String detectOutputToken(String source) {
@@ -122,6 +163,15 @@ public final class IrisSkyShaderPatcher {
             last = fragData.group(1).replaceAll("\\s+", "");
         }
         return last;
+    }
+
+    private static boolean shouldPreferFinalOutputTint(String source) {
+        String lower = source.toLowerCase(Locale.ROOT);
+        return lower.contains("capttatsu.com");
+    }
+
+    private static boolean shouldUseFogTint(String source) {
+        return shouldPreferFinalOutputTint(source);
     }
 
     private static boolean isBslShader(String shaderName, String source) {
@@ -155,6 +205,24 @@ public final class IrisSkyShaderPatcher {
         }
 
         return source.substring(0, lastStart) + patch + source.substring(lastEnd);
+    }
+
+    private static String patchSkyFunctionAssignments(String source, String helperName) {
+        Matcher matcher = SKY_FUNC_ASSIGN.matcher(source);
+        StringBuffer buffer = new StringBuffer(source.length() + 128);
+        boolean changed = false;
+        while (matcher.find()) {
+            changed = true;
+            String full = matcher.group(1);
+            String varName = matcher.group(2);
+            String replacement = full + "\n    " + varName + " = " + helperName + "(" + varName + ");";
+            matcher.appendReplacement(buffer, Matcher.quoteReplacement(replacement));
+        }
+        if (!changed) {
+            return source;
+        }
+        matcher.appendTail(buffer);
+        return buffer.toString();
     }
 
     private static int findUniformInsertionPoint(String source) {

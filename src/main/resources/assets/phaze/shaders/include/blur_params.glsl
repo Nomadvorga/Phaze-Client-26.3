@@ -10,4 +10,8 @@ layout(std140) uniform PhazeParams {
     float FrameMix;
     int BlurMode;
     int RectMask;
+    vec4 PanelFill;
+    vec4 PanelBorder;
+    float BorderThickness;
+    int CompositePanel;
 };

@@ -43,4 +43,7 @@ public final class ResourceProvider {
 
         throw new RuntimeException("Resource not found: " + identifier);
     }
+    public static FontData loadFontData(net.minecraft.resources.Identifier identifier) {
+        return FontData.loadCached(identifier.getPath(), toString(identifier).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
 }

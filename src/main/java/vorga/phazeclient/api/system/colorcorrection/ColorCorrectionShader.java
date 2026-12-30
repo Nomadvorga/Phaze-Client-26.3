@@ -2,7 +2,7 @@ package vorga.phazeclient.api.system.colorcorrection;
 
 import vorga.phazeclient.api.system.gfx.PhazePipelines;
 import vorga.phazeclient.api.system.motionblur.PostEffectShader;
-import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
+import vorga.phazeclient.implement.features.modules.graphics.ColorCorrection;
 
 public class ColorCorrectionShader {
     private final ColorCorrection config;

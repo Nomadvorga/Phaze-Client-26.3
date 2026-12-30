@@ -12,15 +12,39 @@ public final class IrisWorldColorShaderPatcher {
     private static final Pattern FRAG_COLOR_ASSIGN =
             Pattern.compile("((?:fragColor|out_FragColor)\\s*=\\s*[^;]+;)");
 
+    private static final Pattern NATIVE_PRIMARY_OUTPUT = Pattern.compile(
+            "(?m)^\\s*layout\\s*\\(\\s*location\\s*=\\s*0\\s*\\)\\s*out\\s+vec4\\s+iris_FragData0\\s*;");
+    private static final Pattern NATIVE_BLOCK_TEXTURE = Pattern.compile(
+            "(?m)^\\s*uniform\\s+sampler2D\\s+gtexture\\s*;");
+    private static final Pattern NATIVE_PRIMARY_ASSIGN = Pattern.compile(
+            "(\\biris_FragData0\\s*=\\s*[^;]+;)");
+
     private IrisWorldColorShaderPatcher() {
     }
 
     public static String patchProgram(String name, String source, boolean fragment) {
+        return patchProgram(name, source, fragment, null);
+    }
+
+    /** The native constructor supplies the real paired vertex only for a vertex/fragment program. */
+    public static String patchProgram(String name, String source, boolean fragment, String pairedVertex) {
         if (source == null) return null;
         String patched = patch(IrisChunkAnimShaderPatcher.patch(source));
+        if (fragment && !patched.contains(FRAGMENT_MARKER) && isNativeTerrainPair(name, pairedVertex)
+                && NATIVE_PRIMARY_OUTPUT.matcher(patched).find()
+                && NATIVE_BLOCK_TEXTURE.matcher(patched).find()) {
+            patched = patchFragment(patched, "iris_FragData0", NATIVE_PRIMARY_ASSIGN);
+        }
         if (fragment) patched = IrisSkyShaderPatcher.patch(name, patched);
         patched = IrisEntityShaderPatcher.patch(name, patched);
         return fragment && !patched.contains(FRAGMENT_MARKER) ? IrisFluidShaderPatcher.patch(name, patched) : patched;
+    }
+
+    private static boolean isNativeTerrainPair(String name, String vertex) {
+        return name != null && name.startsWith("sodium_terrain_") && vertex != null
+                && vertex.contains("iris_RegionID") && vertex.contains("_draw_id")
+                && vertex.contains("_vert_position") && vertex.contains("_vert_color")
+                && patch(vertex).contains("out float " + VERTEX_MARKER + ";");
     }
 
     public static String patch(String original) {
@@ -68,6 +92,10 @@ public final class IrisWorldColorShaderPatcher {
     }
 
     private static String patchFragment(String original, String fragColorToken) {
+        return patchFragment(original, fragColorToken, FRAG_COLOR_ASSIGN);
+    }
+
+    private static String patchFragment(String original, String fragColorToken, Pattern assignment) {
         int insertAt = findUniformInsertionPoint(original);
         if (insertAt < 0) {
             return original;
@@ -107,7 +135,7 @@ vec4 phazeApplyWorldColorCorrection(vec4 color, vec4 tint, vec4 params) {
 """
                 + original.substring(insertAt);
 
-        String result = FRAG_COLOR_ASSIGN.matcher(withDecl).replaceFirst(
+        String result = assignment.matcher(withDecl).replaceFirst(
                 "$1\n    " + fragColorToken + " = phazeApplyWorldColorCorrection("
                         + fragColorToken
                         + ", v_PhazeWorldColorFluid > 0.5 ? PhazeFluidColor : PhazeBlockColor,"

@@ -5,7 +5,7 @@ import net.minecraft.client.renderer.LightmapRenderStateExtractor;
 import net.minecraft.client.renderer.state.LightmapRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import vorga.phazeclient.implement.features.modules.other.Bright;
+import vorga.phazeclient.implement.features.modules.graphics.Bright;
 
 @Mixin(LightmapRenderStateExtractor.class)
 public class LightmapTextureManagerBrightMixin {

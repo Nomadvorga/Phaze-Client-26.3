@@ -7,7 +7,7 @@ import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL31;
-import vorga.phazeclient.implement.features.modules.other.ChunkAnimator;
+import vorga.phazeclient.implement.features.modules.world.ChunkAnimator;
 
 public final class IrisSectionAnimBinding {
     private static int texture;
@@ -23,7 +23,7 @@ public final class IrisSectionAnimBinding {
             return;
         }
         ChunkAnimator animator = ChunkAnimator.getInstance();
-        int mode = animator.getAnimationModeIndex();
+        int mode = animator.nativeAnimationModeIndex();
         GpuBuffer buffer = SodiumSectionAnimBuffer.buffer();
         if (!(buffer instanceof GlBuffer glBuffer)) {
             GL20.glUniform4f(paramsLocation, 0.0F, 0.0F, 0.0F, 0.0F);

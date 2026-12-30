@@ -4,7 +4,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
-import vorga.phazeclient.implement.features.modules.other.Animations;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
 
 import java.util.Map;
 import java.util.Random;
@@ -75,7 +75,7 @@ public final class HotbarPerformanceChecks {
         var constructor = selectorType.getDeclaredConstructors()[0];
         constructor.setAccessible(true);
         set("lastHotbarEnabled", true);
-        set("hotbarSelector", constructor.newInstance(null, null, 0, 0, 24, 22, null));
+        set("hotbarSelector", constructor.newInstance(null, null, 0, 0, 24, 22, null, null));
         check(!ExordiumAnimationBridge.deferBufferedComponent(buffer), "hotbar cache stays in Exordium's combined batch");
         check((boolean) get("hotbarSubmitted"), "live selector is scheduled separately");
         check(((Map<?, ?>) get("DEFERRED")).isEmpty(), "hotbar never schedules full-screen replay");

@@ -3,22 +3,25 @@ package vorga.phazeclient.base.util;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.network.chat.ClickEvent;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
-import net.minecraft.network.chat.TextColor;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 
 public final class PhazeAnnouncements {
 
@@ -70,19 +73,19 @@ public final class PhazeAnnouncements {
         banners.removeIf(banner -> banner.id() == id);
     }
 
-    public static void acceptAll(JsonElement element) {
+    static void acceptAll(JsonElement element, BooleanSupplier current) {
         if (element == null || !element.isJsonArray()) {
             return;
         }
         JsonArray array = element.getAsJsonArray();
         for (JsonElement entry : array) {
             if (entry != null && entry.isJsonObject()) {
-                accept(entry.getAsJsonObject());
+                accept(entry.getAsJsonObject(), current);
             }
         }
     }
 
-    public static void accept(JsonObject json) {
+    static void accept(JsonObject json, BooleanSupplier current) {
         if (json == null || !json.has("id")) {
             return;
         }
@@ -94,16 +97,11 @@ public final class PhazeAnnouncements {
             repeatCount = json.has("repeatCount") && !json.get("repeatCount").isJsonNull()
                     ? json.get("repeatCount").getAsInt()
                     : 0;
-        } catch (Throwable malformed) {
+        } catch (RuntimeException malformed) {
             return;
         }
 
         String key = id + ":" + repeatCount;
-        synchronized (PhazeAnnouncements.class) {
-            if (!seenIds.add(key)) {
-                return;
-            }
-        }
 
         String text = optionalString(json, "text");
         if (text == null) {
@@ -112,7 +110,7 @@ public final class PhazeAnnouncements {
         String sound = optionalString(json, "sound");
         int color = resolveColor(optionalString(json, "color"));
         boolean chatEnabled = json.has("chatEnabled")
-                && !json.get("chatEnabled").isJsonNull()
+                && json.get("chatEnabled").isJsonPrimitive()
                 && json.get("chatEnabled").getAsBoolean();
         String chatText = chatEnabled ? optionalString(json, "chatText") : null;
 
@@ -120,7 +118,13 @@ public final class PhazeAnnouncements {
         if (client == null) {
             return;
         }
-        client.execute(() -> show(client, id, text, color, sound, chatText));
+        client.execute(() -> {
+            if (!current.getAsBoolean()) return;
+            synchronized (PhazeAnnouncements.class) {
+                if (!seenIds.add(key)) return;
+            }
+            show(client, id, text, color, sound, chatText);
+        });
     }
 
     private static void show(Minecraft client, int id, String text, int color,
@@ -182,6 +186,16 @@ public final class PhazeAnnouncements {
         return result;
     }
 
+    public static MutableComponent systemMessage(Component body) {
+        MutableComponent result = brandPrefix();
+        if (body != null) result.append(body.copy());
+        return result;
+    }
+
+    public static MutableComponent systemMessage(String body) {
+        return systemMessage(Component.literal(body == null ? "" : body));
+    }
+
     private static MutableComponent brandPrefix() {
         final String brand = "Phaze Client";
         MutableComponent prefix = Component.literal("");
@@ -199,10 +213,6 @@ public final class PhazeAnnouncements {
         return prefix;
     }
 
-    public static MutableComponent systemMessage(Component body) {
-        return brandPrefix().append(body);
-    }
-
     private static int lerpColor(int from, int to, float t) {
         int r = (int) (((from >> 16) & 0xFF) + (((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * t);
         int g = (int) (((from >> 8) & 0xFF) + (((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * t);
@@ -211,7 +221,7 @@ public final class PhazeAnnouncements {
     }
 
     private static String optionalString(JsonObject json, String field) {
-        if (!json.has(field) || json.get(field).isJsonNull()) {
+        if (!json.has(field) || !json.get(field).isJsonPrimitive()) {
             return null;
         }
         String value = json.get(field).getAsString().trim();

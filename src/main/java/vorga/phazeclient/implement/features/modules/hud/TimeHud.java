@@ -38,13 +38,11 @@ public final class TimeHud extends RectHudModule {
 
     private TimeHud() {
         super("time_hud", "Time", 22.0f, 442.0f, 1.0f);
-        hour24.setFullWidth(true);
-        showAmPm.setFullWidth(true);
-        showSeconds.setFullWidth(true);
-        showPhase.setFullWidth(true);
-        colorPhase.setFullWidth(true);
+        setupTextPanel(46, 62);
         setup(timeSection, hour24, showAmPm, showSeconds,
                 phaseSection, showPhase, colorPhase);
+        pair(hour24, showAmPm);
+        pair(showPhase, colorPhase);
     }
 
     @Override
@@ -63,6 +61,7 @@ public final class TimeHud extends RectHudModule {
     }
 
     public Phase phaseForTime(long timeOfDay) {
+
         long t = ((timeOfDay % 24000L) + 24000L) % 24000L;
         if (t < 6000L) return Phase.MORNING;
         if (t < 12000L) return Phase.DAY;
@@ -70,9 +69,18 @@ public final class TimeHud extends RectHudModule {
         return Phase.NIGHT;
     }
 
+    public Phase phaseForClock(int hour) {
+        if (hour < 4) return Phase.NIGHT;
+        if (hour < 12) return Phase.MORNING;
+        if (hour < 18) return Phase.DAY;
+        if (hour < 22) return Phase.EVENING;
+        return Phase.NIGHT;
+    }
+
     public enum Phase {
         MORNING("Morning", "§e"),
         DAY("Day", "§f"),
+        EVENING("Evening", "§6"),
         DUSK("Dusk", "§6"),
         NIGHT("Night", "§9");
 

@@ -1,9 +1,12 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
@@ -50,7 +53,7 @@ public class ButtonComponent extends AbstractComponent {
         matrix.translate(centerX, centerY, 0.0F);
         matrix.scale(scale, scale, 1.0F);
         matrix.translate(-centerX, -centerY, 0.0F);
-        Matrix4f positionMatrix = matrix.last().pose();
+        Matrix4f positionMatrix = GuiMatrix.mat4(matrix);
 
         rectangle.render(ShapeProperties.create(matrix, x, y, width, height)
                 .round(3.4F)

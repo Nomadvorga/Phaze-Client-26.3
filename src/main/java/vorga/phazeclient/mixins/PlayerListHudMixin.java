@@ -17,8 +17,9 @@ import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.base.util.PhazeBadgeUtil;
 import vorga.phazeclient.api.system.hud.ExordiumAnimationBridge;
 import vorga.phazeclient.implement.features.modules.hud.TabEditor;
-import vorga.phazeclient.implement.features.modules.other.Animations;
-import vorga.phazeclient.implement.features.modules.other.NickHider;
+import vorga.phazeclient.implement.features.modules.hud.TotemCounterHud;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
+import vorga.phazeclient.implement.features.modules.chat.NickHider;
 
 import java.util.Collection;
 import java.util.List;
@@ -83,17 +84,17 @@ public class PlayerListHudMixin {
         return TabEditor.getInstance().pingSlotWidth(original, client.font);
     }
 
-    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "CONSTANT", args = "intValue=-2147483648", ordinal = 0))
+    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "CONSTANT", args = "intValue=-2147483648", ordinal = 0), require = 1, allow = 1)
     private int phaze$headerColor(int original) {
         return TabEditor.getInstance().headerColor(original);
     }
 
-    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "CONSTANT", args = "intValue=-2147483648", ordinal = 1))
+    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "CONSTANT", args = "intValue=-2147483648", ordinal = 1), require = 1, allow = 1)
     private int phaze$backgroundColor(int original) {
         return TabEditor.getInstance().backgroundColor(original);
     }
 
-    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "CONSTANT", args = "intValue=-2147483648", ordinal = 2))
+    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "CONSTANT", args = "intValue=-2147483648", ordinal = 2), require = 1, allow = 1)
     private int phaze$footerColor(int original) {
         return TabEditor.getInstance().footerColor(original);
     }
@@ -101,7 +102,7 @@ public class PlayerListHudMixin {
     @WrapOperation(
             method = "extractRenderState",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(IIIII)V", ordinal = 2)
-    )
+    , require = 1, allow = 1)
     private void phaze$rowColor(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, int color, Operation<Void> operation) {
         int row = phaze$rowIndex++;
         List<PlayerInfo> entries = phaze$rowEntries;
@@ -216,6 +217,7 @@ public class PlayerListHudMixin {
         if (hider != null && hider.isEnabled()) {
             name = hider.rewrite(name);
         }
+        name = TotemCounterHud.getInstance().decorateTab(name, entry.getProfile().id());
         String username = entry.getProfile().name();
         if (name != null && PhazeBadgeUtil.isPhazeUser(username)) {
             int extraSpaces = phaze$needsExtraNickHiderPadding(entry) ? 1 : 0;
@@ -350,7 +352,7 @@ public class PlayerListHudMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"
             ),
-            require = 0
+            require = 1
     )
     private void phaze$fadeTabGuiTexture(
             GuiGraphicsExtractor context,

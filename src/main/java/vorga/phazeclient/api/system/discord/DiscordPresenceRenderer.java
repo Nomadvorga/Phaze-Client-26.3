@@ -67,7 +67,20 @@ public final class DiscordPresenceRenderer {
     private static String activityLine(String template, Context context, Privacy privacy) {
         String text = render(template, context, privacy);
         if (text.isEmpty()) return "";
-        if (template.strip().equals("{ping}")) return text + " ms";
+        Matcher token = TOKEN.matcher(template.strip());
+        if (token.matches() && text.chars().allMatch(Character::isDigit)
+                && !value(token.group(1), context, privacy).isBlank()) {
+            if (token.group(1).equals("ping")) return text + " ms";
+            if (text.length() == 1) {
+                return switch (token.group(1)) {
+                    case "fps" -> text + " FPS";
+                    case "health" -> text + " HP";
+                    case "players" -> text.equals("1") ? "1 player" : text + " players";
+                    case "x", "y", "z" -> token.group(1) + "=" + text;
+                    default -> "";
+                };
+            }
+        }
         return text.codePointCount(0, text.length()) < 2 ? "" : text;
     }
 

@@ -1,9 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -11,6 +10,8 @@ import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+import com.mojang.blaze3d.vertex.PoseStack;
 
 @Setter
 @Accessors(chain = true)

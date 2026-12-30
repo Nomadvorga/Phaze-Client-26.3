@@ -1,6 +1,7 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
 import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
+import vorga.phazeclient.api.system.hud.HudBuffer;
 
 public final class HudEditorProbe {
     public static boolean recording;

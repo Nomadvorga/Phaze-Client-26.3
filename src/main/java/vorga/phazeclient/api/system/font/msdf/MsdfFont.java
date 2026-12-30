@@ -21,7 +21,7 @@ import net.minecraft.resources.Identifier;
 public final class MsdfFont {
     private static final Minecraft MC = Minecraft.getInstance();
 
-    private final AbstractTexture texture;
+    private final Identifier atlasIdentifier;
     private final FontData.AtlasData atlas;
     private final Int2ObjectMap<MsdfGlyph> glyphs;
     private final Int2ObjectMap<Int2FloatMap> kernings;
@@ -35,9 +35,9 @@ public final class MsdfFont {
     private final float planeTop;
     private final float planeBottom;
 
-    private MsdfFont(AbstractTexture texture, FontData.AtlasData atlas, Int2ObjectMap<MsdfGlyph> glyphs,
+    private MsdfFont(Identifier atlasIdentifier, FontData.AtlasData atlas, Int2ObjectMap<MsdfGlyph> glyphs,
                      Int2ObjectMap<Int2FloatMap> kernings, float planeTop, float planeBottom) {
-        this.texture = texture;
+        this.atlasIdentifier = atlasIdentifier;
         this.atlas = atlas;
         this.glyphs = glyphs;
         this.kernings = kernings;
@@ -66,21 +66,25 @@ public final class MsdfFont {
         return planeBottom;
     }
 
+    private AbstractTexture currentTexture() {
+        return MC.getTextureManager().getTexture(atlasIdentifier);
+    }
     public FontData.AtlasData getAtlas() {
         return atlas;
     }
 
     public GpuTextureView getTextureView() {
-        return texture.getTextureView();
+        return currentTexture().getTextureView();
     }
 
     public GpuSampler getSampler() {
-        GpuSampler own = texture.getSampler();
+        GpuSampler own = currentTexture().getSampler();
         return RenderSystem.getSamplerCache().getSampler(own.getAddressModeU(), own.getAddressModeV(),
                 FilterMode.LINEAR, FilterMode.LINEAR, false);
     }
 
     public void onResourcesReloaded() {
+        widthCache.clear();
     }
 
     public void applyGlyphs(Matrix4f matrix, GuiBatch.Run run, String text, float size, float thickness, float spacing, float x, float y, float z, int color) {
@@ -211,8 +215,7 @@ public final class MsdfFont {
         }
 
         public MsdfFont build() {
-            FontData data = FontData.loadCached(dataIdentifier.getPath(),
-                    ResourceProvider.toString(dataIdentifier).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            FontData data = ResourceProvider.loadFontData(dataIdentifier);
             AbstractTexture texture = MC.getTextureManager().getTexture(atlasIdentifier);
 
             float atlasWidth = data.atlas().width();
@@ -240,7 +243,7 @@ public final class MsdfFont {
                 map.put(kerning.rightChar(), kerning.advance());
             }
 
-            return new MsdfFont(texture, data.atlas(), glyphs, kernings, planeTop, planeBottom);
+            return new MsdfFont(atlasIdentifier, data.atlas(), glyphs, kernings, planeTop, planeBottom);
         }
 
         private static void addMiddleDot(FontData data, Int2ObjectMap<MsdfGlyph> glyphs) {

@@ -3,7 +3,6 @@ package vorga.phazeclient.base.util.other;
 import lombok.experimental.UtilityClass;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.system.font.Fonts;
-import vorga.phazeclient.base.QuickImports;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -14,33 +13,38 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 @UtilityClass
-public class StringUtil implements QuickImports {
+public class StringUtil {
 
     private static final Map<Integer, String> SPECIAL_KEY_NAMES = buildSpecialKeyNames();
 
     private static Map<Integer, String> buildSpecialKeyNames() {
         Map<Integer, String> m = new HashMap<>();
+
         m.put(KeyCodes.KEY_SPACE, "SPACE");
         m.put(KeyCodes.KEY_ENTER, "ENTER");
         m.put(KeyCodes.KEY_TAB, "TAB");
         m.put(KeyCodes.KEY_BACKSPACE, "BACKSPACE");
         m.put(KeyCodes.KEY_ESCAPE, "ESC");
+
         m.put(KeyCodes.KEY_INSERT, "INSERT");
         m.put(KeyCodes.KEY_DELETE, "DELETE");
         m.put(KeyCodes.KEY_HOME, "HOME");
         m.put(KeyCodes.KEY_END, "END");
         m.put(KeyCodes.KEY_PAGE_UP, "PG UP");
         m.put(KeyCodes.KEY_PAGE_DOWN, "PG DN");
+
         m.put(KeyCodes.KEY_LEFT, "LEFT");
         m.put(KeyCodes.KEY_RIGHT, "RIGHT");
         m.put(KeyCodes.KEY_UP, "UP");
         m.put(KeyCodes.KEY_DOWN, "DOWN");
+
         m.put(KeyCodes.KEY_CAPS_LOCK, "CAPS");
         m.put(KeyCodes.KEY_SCROLL_LOCK, "SCROLL");
         m.put(KeyCodes.KEY_NUM_LOCK, "NUM LOCK");
         m.put(KeyCodes.KEY_PRINT_SCREEN, "PRT SC");
         m.put(KeyCodes.KEY_PAUSE, "PAUSE");
         m.put(KeyCodes.KEY_MENU, "MENU");
+
         m.put(KeyCodes.KEY_LEFT_SHIFT, "LSHIFT");
         m.put(KeyCodes.KEY_LEFT_CONTROL, "LCTRL");
         m.put(KeyCodes.KEY_LEFT_ALT, "LALT");
@@ -49,6 +53,7 @@ public class StringUtil implements QuickImports {
         m.put(KeyCodes.KEY_RIGHT_CONTROL, "RCTRL");
         m.put(KeyCodes.KEY_RIGHT_ALT, "RALT");
         m.put(KeyCodes.KEY_RIGHT_SUPER, "RSUPER");
+
         m.put(KeyCodes.KEY_APOSTROPHE, "'");
         m.put(KeyCodes.KEY_COMMA, ",");
         m.put(KeyCodes.KEY_MINUS, "-");
@@ -60,6 +65,7 @@ public class StringUtil implements QuickImports {
         m.put(KeyCodes.KEY_BACKSLASH, "\\");
         m.put(KeyCodes.KEY_RIGHT_BRACKET, "]");
         m.put(KeyCodes.KEY_GRAVE_ACCENT, "`");
+
         m.put(KeyCodes.KEY_KP_DECIMAL, "NP .");
         m.put(KeyCodes.KEY_KP_DIVIDE, "NP /");
         m.put(KeyCodes.KEY_KP_MULTIPLY, "NP *");

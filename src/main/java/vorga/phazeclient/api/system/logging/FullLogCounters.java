@@ -23,9 +23,7 @@ final class FullLogCounters {
             CALL_COUNT = lookup.findVarHandle(Slot.class, "calls", long.class);
             RETURN_COUNT = lookup.findVarHandle(Slot.class, "returns", long.class);
             PENDING = lookup.findVarHandle(Slot.class, "pending", long.class);
-        } catch (ReflectiveOperationException error) {
-            throw new ExceptionInInitializerError(error);
-        }
+        } catch (ReflectiveOperationException error) { throw new ExceptionInInitializerError(error); }
     }
 
     private record Key(String source, String method, String owners, boolean feature) {}
@@ -71,11 +69,7 @@ final class FullLogCounters {
         long seenExpected, seenCalls, seenReturns;
         long seenPending, missingSince;
 
-        Slot(Site site, long gate, String thread) {
-            this.site = site;
-            this.gate = gate;
-            this.thread = thread;
-        }
+        Slot(Site site, long gate, String thread) { this.site = site; this.gate = gate; this.thread = thread; }
 
         void record(int phase) {
             switch (phase) {
@@ -101,7 +95,6 @@ final class FullLogCounters {
         final WeakReference<Thread> owner = new WeakReference<>(Thread.currentThread());
         final String thread = Thread.currentThread().getName();
         volatile Slot[] slots = new Slot[32];
-
         Bank(long generation) { this.generation = generation; }
 
         Slot slot(Site site, long gate) {
@@ -124,16 +117,11 @@ final class FullLogCounters {
         long gate, calls, returns, errors, expected;
         boolean missing;
         String thread = "summary";
-
         Totals(Site site) { this.site = site; this.gate = site.gate; }
-
         void prepare() {
             calls = returns = errors = 0;
             missing = false;
-            if (gate != site.gate) {
-                gate = site.gate;
-                expected = 0;
-            }
+            if (gate != site.gate) { gate = site.gate; expected = 0; }
         }
     }
 
@@ -169,15 +157,8 @@ final class FullLogCounters {
         return id;
     }
 
-    static synchronized void refreshGates() {
-        for (Site site : sites) site.updateGate();
-    }
-
-    static void start() {
-        refreshGates();
-        session = new Session(++generation);
-    }
-
+    static synchronized void refreshGates() { for (Site site : sites) site.updateGate(); }
+    static void start() { refreshGates(); session = new Session(++generation); }
     static void stop() { session = null; }
     static String dictionary() { return dictionary; }
     static int sourceId(int id) { return sites[id].source.id; }
@@ -226,17 +207,11 @@ final class FullLogCounters {
                 total.returns += returns - slot.seenReturns;
                 total.thread = slot.thread;
                 long pending = (long) PENDING.getAcquire(slot);
-                if (pending == 0) {
-                    slot.missingSince = slot.seenPending = 0;
-                } else {
+                if (pending == 0) { slot.missingSince = slot.seenPending = 0; }
+                else {
                     outstanding = true;
-                    if (pending != slot.seenPending) {
-                        slot.seenPending = pending;
-                        slot.missingSince = now;
-                    }
-                    if (now - slot.missingSince >= java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(FullLog.INTERVAL_MILLIS)) {
-                        total.missing = true;
-                    }
+                    if (pending != slot.seenPending) { slot.seenPending = pending; slot.missingSince = now; }
+                    if (now - slot.missingSince >= java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(FullLog.INTERVAL_MILLIS)) total.missing = true;
                 }
                 slot.seenExpected = expected;
                 slot.seenCalls = calls;
@@ -251,9 +226,8 @@ final class FullLogCounters {
         List<Report> reports = new ArrayList<>();
         Map<Source, List<Totals>> mixins = new LinkedHashMap<>();
         for (Totals total : current.totals.values()) {
-            if (total.site.feature) {
-                featureReports(total, reports);
-            } else mixins.computeIfAbsent(total.site.source, ignored -> new ArrayList<>()).add(total);
+            if (total.site.feature) featureReports(total, reports);
+            else mixins.computeIfAbsent(total.site.source, ignored -> new ArrayList<>()).add(total);
         }
         mixins.forEach((source, methods) -> {
             long calls = 0, returns = 0, errors = 0, expected = 0;
@@ -291,9 +265,7 @@ final class FullLogCounters {
         Site site = total.site;
         String detail = site.owners.substring(site.owners.lastIndexOf('/') + 1) + "#" + site.method
                 + " via=" + site.source.id + "#" + site.via;
-        if (total.calls != 0) reports.add(new Report("TRACE", "FEATURE_CALL", total.thread,
-                "ENTER " + detail + " count=" + total.calls, false));
-        if (total.returns != 0) reports.add(new Report("TRACE", "FEATURE_CALL", total.thread,
-                "RETURN_OK " + detail + " count=" + total.returns, false));
+        if (total.calls != 0) reports.add(new Report("TRACE", "FEATURE_CALL", total.thread, "ENTER " + detail + " count=" + total.calls, false));
+        if (total.returns != 0) reports.add(new Report("TRACE", "FEATURE_CALL", total.thread, "RETURN_OK " + detail + " count=" + total.returns, false));
     }
 }

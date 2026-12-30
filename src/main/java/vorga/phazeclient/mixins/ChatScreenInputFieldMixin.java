@@ -15,8 +15,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.cursor.HudCursorRelay;
-import vorga.phazeclient.implement.features.modules.other.Animations;
-import vorga.phazeclient.implement.features.modules.other.StreamerMode;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
+import vorga.phazeclient.implement.features.modules.chat.StreamerMode;
 
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenInputFieldMixin {
@@ -24,7 +24,7 @@ public abstract class ChatScreenInputFieldMixin {
 
     @Inject(method = "mouseClicked", at = @At("RETURN"))
     private void phaze$armChatDrag(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
-        if (vorga.phazeclient.base.util.input.KeyCodes.fromMouseButton(event.button()) != 0 || !Animations.getInstance().isComfortableTextSelectionEnabled()
+        if (vorga.phazeclient.base.util.input.KeyCodes.fromMouseButton(event.button()) != 0
                 || input == null || !input.isMouseOver(event.x(), event.y())) return;
         ChatScreen screen = (ChatScreen) (Object) this;
         screen.setFocused(input);
@@ -93,7 +93,7 @@ public abstract class ChatScreenInputFieldMixin {
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void phaze$applyHudEditorCursor(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (Animations.getInstance().isDynamicCursorEnabled()) {
+        if (vorga.phazeclient.api.system.cursor.CursorManager.ownsCursor(net.minecraft.client.Minecraft.getInstance().gui.screen())) {
             HudCursorRelay.apply();
         }
     }

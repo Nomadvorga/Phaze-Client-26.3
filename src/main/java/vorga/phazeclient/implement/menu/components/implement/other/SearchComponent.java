@@ -1,31 +1,39 @@
 package vorga.phazeclient.implement.menu.components.implement.other;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+
+import java.util.Locale;
+
+import vorga.phazeclient.implement.menu.TextInput;
+
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
 import lombok.Getter;
 import lombok.Setter;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
+import vorga.phazeclient.api.system.animation.FrameRepaint;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
 import vorga.phazeclient.api.system.font.msdf.MsdfFont;
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
-import vorga.phazeclient.api.system.font.msdf.MsdfTextMetrics;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
+import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.base.util.render.ScissorManager;
 import vorga.phazeclient.core.Main;
-import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
+import net.minecraft.util.Mth;
 import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
 
 public class SearchComponent extends AbstractComponent {
@@ -46,14 +54,11 @@ public class SearchComponent extends AbstractComponent {
     private static final float COLLAPSED_WIDTH = 82;
     private static final float EXPANDED_WIDTH = 82;
     private static final float ICON_SIZE = 7;
+    private static final float ICON_X_INSET = 4.0F;
     private static final float SEARCH_HEIGHT = 14;
     private static final float SEARCH_TEXT_SIZE = 6.0F;
-    private static final float MSDF_GLYPH_TRACKING = MsdfTextMetrics.DEFAULT_GLYPH_SPACING * SEARCH_TEXT_SIZE;
+    private static final float MSDF_GLYPH_TRACKING = 0.05F * 0.5F * SEARCH_TEXT_SIZE;
     private static final Identifier SEARCH_ICON = Identifier.withDefaultNamespace("textures/search.png");
-    private static final float ICON_PADDING = 4.0F;
-    private static final float INPUT_TEXT_X_OFFSET = ICON_SIZE + 2 * ICON_PADDING;
-    private static final float INPUT_SCISSOR_X_OFFSET = INPUT_TEXT_X_OFFSET
-            - MsdfTextMetrics.PEN_OFFSET_X - MenuStyle.SELECTION_PADDING;
     private static final float INPUT_SCISSOR_RIGHT_INSET = 2.0F;
     private final Animation hoverAnimation = new DecelerateAnimation().setMs(200).setValue(0.15f);
     private final Animation selectAnimation = new DecelerateAnimation().setMs(200).setValue(1);
@@ -73,7 +78,30 @@ public class SearchComponent extends AbstractComponent {
     }
 
     public void setCursorPosition(int position) {
-        this.cursorPosition = Math.max(0, Math.min(position, text.length()));
+        this.cursorPosition = TextInput.boundary(text, position);
+    }
+
+    public void clearFocus() {
+        typing = false;
+        dragging = false;
+        lastClickTime = 0;
+        clearSelection();
+        restoreCategoryIfEmpty();
+    }
+
+    public void beginSearch() {
+        typing = true;
+        dragging = false;
+        setText("");
+        xOffset = 0;
+        restoreCategoryIfEmpty();
+        previousCategory = MenuScreen.INSTANCE.getCategory();
+    }
+
+    private void restoreCategoryIfEmpty() {
+        if (text.isEmpty() && MenuScreen.INSTANCE.getCategory() == ModuleCategory.SEARCH) {
+            MenuScreen.INSTANCE.setCategory(previousCategory);
+        }
     }
 
     private boolean hasSelection() {
@@ -103,17 +131,20 @@ public class SearchComponent extends AbstractComponent {
         PoseStack matrix = context.pose();
         MsdfFont font = MsdfFonts.bold();
 
-        if (dragging && typing) {
+        if (dragging && typing && mouseX != INACTIVE_MOUSE) {
             cursorPosition = getCursorIndexAt(mouseX);
             if (selectionStart == -1) selectionStart = cursorPosition;
             selectionEnd = cursorPosition;
         }
 
+        updateXOffset(font, cursorPosition);
+
         float targetWidth = typing ? EXPANDED_WIDTH : COLLAPSED_WIDTH;
         animatedWidth = Mth.lerp(delta * 0.5F, animatedWidth, targetWidth);
+        if (Math.abs(animatedWidth - targetWidth) > 0.02F) FrameRepaint.now();
+        if (typing) FrameRepaint.blink(500L);
 
         width = animatedWidth;
-        updateXOffset(font, cursorPosition);
         height = SEARCH_HEIGHT;
 
         boolean isSearchSelected = MenuScreen.INSTANCE.getCategory() == ModuleCategory.SEARCH;
@@ -121,7 +152,7 @@ public class SearchComponent extends AbstractComponent {
         boolean isHovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
         hoverAnimation.setDirection(isHovered ? Direction.FORWARDS : Direction.BACKWARDS);
 
-        if (isHovered || typing) {
+        if (isHovered || (typing && mouseX != INACTIVE_MOUSE)) {
             vorga.phazeclient.api.system.cursor.CursorManager.requestBeam();
         }
 
@@ -137,46 +168,59 @@ public class SearchComponent extends AbstractComponent {
         rectangle.render(ShapeProperties.create(matrix, x, y, width, height)
                 .round(2).thickness(3.0F).softness(1).outlineColor(applyGlobalAlpha(outlineColor)).color(0).build());
 
-        float iconX = x + ICON_PADDING;
+        float iconX;
         float iconY = y + (height - ICON_SIZE) / 2;
+
+        if (animatedWidth < EXPANDED_WIDTH - 1) {
+            float progress = (animatedWidth - COLLAPSED_WIDTH) / (EXPANDED_WIDTH - COLLAPSED_WIDTH);
+            float collapsedIconX = x + ICON_X_INSET;
+            float expandedIconX = x + ICON_X_INSET;
+            iconX = Mth.lerp(progress, collapsedIconX, expandedIconX);
+        } else {
+            iconX = x + ICON_X_INSET;
+        }
 
         UiMsdfIconAtlas.renderIcon(context, SEARCH_ICON, iconX, iconY, ICON_SIZE, ICON_SIZE,
                 applyGlobalAlpha(iconColor), true);
 
         float animationProgress = getAnimationProgress();
         float textAlpha = Math.max(0, Math.min(1.0F, (animationProgress - 0.2F) / 0.6F));
-        float textX = x + INPUT_TEXT_X_OFFSET - xOffset;
+        float textInset = inputTextXOffset(font);
+        float textX = x + textInset - xOffset;
 
         if (textAlpha > 0.01F) {
             String displayText = text;
             float inputTextY = MenuStyle.centerMsdfTextY(SEARCH_TEXT_SIZE, y, height);
 
             ScissorManager scissor = Main.getInstance().getScissorManager();
-            scissor.push(matrix.last().pose(), x + INPUT_SCISSOR_X_OFFSET, y,
-                    width - INPUT_SCISSOR_X_OFFSET - INPUT_SCISSOR_RIGHT_INSET, height);
+            float clipInset = textInset - vorga.phazeclient.api.system.font.msdf.MsdfTextMetrics.PEN_OFFSET_X - MenuStyle.SELECTION_PADDING;
+            scissor.push(GuiMatrix.mat4(matrix), x + clipInset, y,
+                    width - clipInset - INPUT_SCISSOR_RIGHT_INSET, height);
 
                 if (typing && hasSelection()) {
                     int s = Math.max(0, Math.min(selStart(), text.length()));
                     int e = Math.max(0, Math.min(selEnd(), text.length()));
                     if (s < e) {
                         var selection = MenuStyle.selection(font, SEARCH_TEXT_SIZE, text, s, e);
-                        float selH = 8.0F;
+                    float selX0 = textX + selection.x();
+                    float selX1 = selX0 + selection.width();
+                    float selH = 8.0F;
                         float selY = y + (height - selH) * 0.5F;
-                        rectangle.render(ShapeProperties.create(matrix, textX + selection.x(), selY, selection.width(), selH)
+                        rectangle.render(ShapeProperties.create(matrix, selX0, selY, selX1 - selX0, selH)
                                 .color(MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, applyGlobalAlpha(textAlpha)))
                                 .build());
                     }
                 }
 
                 if (!text.isEmpty() && typing) {
-                    String searchText = text.toLowerCase();
+                    String searchText = text.toLowerCase(java.util.Locale.ROOT);
 
                     int autocompleteAlpha = (int) (applyGlobalAlpha(textAlpha) * 0x77) << 24;
                     int autocompleteColor = autocompleteAlpha | 0x777777;
 
                     Main.getInstance().getModuleProvider().getModules().stream()
                             .filter(Module::isVisible)
-                            .filter(mod -> mod.getLocalizedName().toLowerCase().startsWith(searchText))
+                            .filter(mod -> mod.getLocalizedName().toLowerCase(java.util.Locale.ROOT).startsWith(searchText))
                             .findFirst()
                             .ifPresentOrElse(module -> {
                                 String completion = module.getLocalizedName();
@@ -192,7 +236,7 @@ public class SearchComponent extends AbstractComponent {
                 }
 
                 if (displayText.isEmpty() && !typing) {
-                    drawMsdfText(context, Lang.translate("Search"), x + INPUT_TEXT_X_OFFSET, inputTextY,
+                    drawMsdfText(context, Lang.t("setting.search"), x + textInset, inputTextY,
                             MenuStyle.withAlpha(MenuStyle.TEXT_MUTED, applyGlobalAlpha(textAlpha)));
                 } else {
                     drawMsdfText(context, displayText, textX, inputTextY,
@@ -205,65 +249,60 @@ public class SearchComponent extends AbstractComponent {
                 boolean focused = typing && (currentTime % 1000 < 500);
 
                 if (focused && textAlpha > 0.5F && !hasSelection()) {
-                    float cursorX = font.getRenderedWidth(text.substring(0, cursorPosition), SEARCH_TEXT_SIZE);
+                    float cursorX = font.getWidth(text.substring(0, cursorPosition), SEARCH_TEXT_SIZE);
                     int cursorColor = (int) (applyGlobalAlpha(textAlpha) * 255) << 24 | 0xFFFFFF;
                     float cursorHeight = 7.0F;
-                    rectangle.render(ShapeProperties.create(matrix, x + INPUT_TEXT_X_OFFSET - xOffset + cursorX, y + (height - cursorHeight) * 0.5F, 0.5F, cursorHeight)
+                    rectangle.render(ShapeProperties.create(matrix, x + textInset - xOffset + cursorX, y + (height - cursorHeight) * 0.5F, 0.5F, cursorHeight)
                             .color(cursorColor).build());
                 }
             }
     }
 
-    private static float getRenderedTextWidth(MsdfFont font, String value) {
-        return font.getRenderedWidth(value, SEARCH_TEXT_SIZE) + MSDF_GLYPH_TRACKING;
+    private static float inputTextXOffset(MsdfFont font) {
+        UiMsdfIconAtlas.IconInk ink = UiMsdfIconAtlas.ink(SEARCH_ICON);
+        return 2.0F * ICON_X_INSET + ICON_SIZE * (ink.left() + ink.right())
+                - font.getInkLeft("Search", SEARCH_TEXT_SIZE);
     }
 
-    
+    private static float getRenderedTextWidth(MsdfFont font, String value) {
+        return font.getWidth(value, SEARCH_TEXT_SIZE) + value.length() * MSDF_GLYPH_TRACKING;
+    }
+
+    private void drawMsdfText(PhazeGraphics context, String value, float drawX, float drawY, int color) {
+        if (value == null || value.isEmpty()) {
+            return;
+        }
+        MsdfRenderer.renderText(MsdfFonts.bold(), value, SEARCH_TEXT_SIZE, color,
+                GuiMatrix.mat4(context.pose()), drawX, drawY, 0.0F);
+    }
+
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
         if (hovered && button == 0) {
             long currentTime = System.currentTimeMillis();
             if (currentTime - lastClickTime < 250 && typing) {
+
                 selectionStart = 0;
                 selectionEnd = text.length();
                 cursorPosition = text.length();
             } else {
 
-                boolean wasTyping = typing;
-                typing = true;
                 lastClickTime = currentTime;
 
-                if (wasTyping && animatedWidth > EXPANDED_WIDTH - 5) {
+                if (typing && animatedWidth > EXPANDED_WIDTH - 5) {
                     cursorPosition = getCursorIndexAt(mouseX);
                 } else {
-                    text = "";
-                    cursorPosition = 0;
-                    xOffset = 0;
+                    beginSearch();
                 }
+
                 dragging = true;
                 selectionStart = cursorPosition;
                 selectionEnd = cursorPosition;
-
-                MenuScreen menuScreen = MenuScreen.INSTANCE;
-                if (menuScreen.getCategory() != ModuleCategory.SEARCH) {
-                    previousCategory = menuScreen.getCategory();
-                }
-                if (!text.isEmpty()) {
-                    menuScreen.setCategory(ModuleCategory.SEARCH);
-                }
             }
-        } else {
-            if (typing) {
-                typing = false;
-                clearSelection();
-                if (text.isEmpty()) {
-                    MenuScreen menuScreen = MenuScreen.INSTANCE;
-                    if (menuScreen.getCategory() == ModuleCategory.SEARCH) {
-                        menuScreen.setCategory(previousCategory);
-                    }
-                }
-            }
+        } else if (typing) {
+            clearFocus();
         }
         return hovered && button == 0;
     }
@@ -286,13 +325,10 @@ public class SearchComponent extends AbstractComponent {
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
     }
 
-    
-
-    
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(int chr, int modifiers) {
         float maxTextWidth = EXPANDED_WIDTH - ICON_SIZE - 17;
-        if (typing && (hasSelection() || MsdfFonts.bold().getRenderedWidth(text, SEARCH_TEXT_SIZE) < maxTextWidth)) {
+        if (typing && TextInput.printable(chr) && (hasSelection() || MsdfFonts.bold().getWidth(text, SEARCH_TEXT_SIZE) < maxTextWidth)) {
             if ((chr == '/' || chr == '.') && text.isEmpty()) {
                 return true;
             }
@@ -306,47 +342,26 @@ public class SearchComponent extends AbstractComponent {
             }
 
             deleteSelectedText();
-            text = text.substring(0, cursorPosition) + chr + text.substring(cursorPosition);
-            cursorPosition++;
+            text = text.substring(0, cursorPosition) + Character.toString(chr) + text.substring(cursorPosition);
+            cursorPosition += Character.charCount(chr);
             clearSelection();
             return true;
         }
         return false;
     }
 
-    
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (typing) {
-            if ((modifiers & KeyCodes.MOD_CONTROL) != 0) {
+            if (new vorga.phazeclient.implement.menu.MenuKey(keyCode, scanCode, modifiers).hasCtrlOrCmd()) {
                 switch (keyCode) {
                     case KeyCodes.KEY_A -> { selectionStart = 0; selectionEnd = text.length(); cursorPosition = text.length(); }
-                    case KeyCodes.KEY_C -> {
+                    case KeyCodes.KEY_C, KeyCodes.KEY_X -> {
                         if (hasSelection()) {
-                            net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(text.substring(selStart(), selEnd()));
-                        }
-                    }
-                    case KeyCodes.KEY_X -> {
-                        if (hasSelection()) {
-                            net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(text.substring(selStart(), selEnd()));
-                            deleteSelectedText();
-                        }
-                    }
-                    case KeyCodes.KEY_V -> {
-                        String clip = net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard();
-                        if (clip != null && !clip.isEmpty()) {
-                            deleteSelectedText();
-                            float maxTextWidth = EXPANDED_WIDTH - ICON_SIZE - 17;
-                            for (char c : clip.toCharArray()) {
-                                if (MsdfFonts.bold().getRenderedWidth(text, SEARCH_TEXT_SIZE) >= maxTextWidth) break;
-                                text = text.substring(0, cursorPosition) + c + text.substring(cursorPosition);
-                                cursorPosition++;
-                            }
-                            clearSelection();
-                            MenuScreen menuScreen = MenuScreen.INSTANCE;
-                            if (!text.isEmpty() && menuScreen.getCategory() != ModuleCategory.SEARCH) {
-                                previousCategory = menuScreen.getCategory();
-                                menuScreen.setCategory(ModuleCategory.SEARCH);
+                            copySelection();
+                            if (keyCode == KeyCodes.KEY_X) {
+                                deleteSelectedText();
+                                restoreCategoryIfEmpty();
                             }
                         }
                     }
@@ -362,74 +377,81 @@ public class SearchComponent extends AbstractComponent {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    
+    private void copySelection() {
+        client().keyboardHandler.setClipboard(text.substring(selStart(), selEnd()));
+    }
 
+    public void pasteText(String textToPaste) {
+        String clip = TextInput.filter(textToPaste, 1024);
+        if (clip != null && !clip.isEmpty()) {
+            deleteSelectedText();
+            float maxTextWidth = EXPANDED_WIDTH - ICON_SIZE - 17;
+            for (int i = 0; i < clip.length();) {
+                int c = clip.codePointAt(i);
+                i += Character.charCount(c);
+                if (MsdfFonts.bold().getWidth(text, SEARCH_TEXT_SIZE) >= maxTextWidth) break;
+                text = text.substring(0, cursorPosition) + Character.toString(c) + text.substring(cursorPosition);
+                cursorPosition += Character.charCount(c);
+            }
+            clearSelection();
+            MenuScreen menuScreen = MenuScreen.INSTANCE;
+            if (!text.isEmpty() && menuScreen.getCategory() != ModuleCategory.SEARCH) {
+                previousCategory = menuScreen.getCategory();
+                menuScreen.setCategory(ModuleCategory.SEARCH);
+            }
+        }
+    }
 
     private void handleTextModification(int keyCode) {
         if (keyCode == KeyCodes.KEY_BACKSPACE) {
             if (hasSelection()) {
                 deleteSelectedText();
             } else if (cursorPosition > 0) {
-                text = text.substring(0, cursorPosition - 1) + text.substring(cursorPosition);
-                cursorPosition--;
+                int start = text.offsetByCodePoints(cursorPosition, -1);
+                text = text.substring(0, start) + text.substring(cursorPosition);
+                cursorPosition = start;
             }
 
-            if (text.isEmpty()) {
-                MenuScreen menuScreen = MenuScreen.INSTANCE;
-                if (menuScreen.getCategory() == ModuleCategory.SEARCH) {
-                    menuScreen.setCategory(previousCategory);
-                }
-            }
         } else if (keyCode == KeyCodes.KEY_ENTER) {
-            typing = false;
-            clearSelection();
-            if (text.isEmpty()) {
-                MenuScreen menuScreen = MenuScreen.INSTANCE;
-                if (menuScreen.getCategory() == ModuleCategory.SEARCH) {
-                    menuScreen.setCategory(previousCategory);
-                }
-            }
+            clearFocus();
+            return;
         }
+        restoreCategoryIfEmpty();
     }
 
-    
     private void moveCursor(int keyCode, int modifiers) {
         boolean shift = (modifiers & KeyCodes.MOD_SHIFT) != 0;
+        if (shift && selectionStart == -1) selectionStart = cursorPosition;
         if (keyCode == KeyCodes.KEY_LEFT && cursorPosition > 0) {
-            cursorPosition--;
+            cursorPosition = text.offsetByCodePoints(cursorPosition, -1);
         } else if (keyCode == KeyCodes.KEY_RIGHT && cursorPosition < text.length()) {
-            cursorPosition++;
+            cursorPosition = text.offsetByCodePoints(cursorPosition, 1);
         }
         if (shift) {
-            if (selectionStart == -1) selectionStart = cursorPosition;
             selectionEnd = cursorPosition;
         } else {
             clearSelection();
         }
     }
 
-    
-
-    
     private int getCursorIndexAt(double mouseX) {
         MsdfFont font = MsdfFonts.bold();
-        float relativeX = (float) mouseX - x - INPUT_TEXT_X_OFFSET + xOffset;
+        float relativeX = (float) mouseX - x - inputTextXOffset(font) + xOffset;
         int position = 0;
         while (position < text.length()) {
-            float textWidth = font.getRenderedWidth(text.substring(0, position + 1), SEARCH_TEXT_SIZE);
+            int next = text.offsetByCodePoints(position, 1);
+            float textWidth = font.getWidth(text.substring(0, next), SEARCH_TEXT_SIZE);
             if (textWidth > relativeX) {
                 break;
             }
-            position++;
+            position = next;
         }
         return position;
     }
 
-    
     private void updateXOffset(MsdfFont font, int cursorPosition) {
-        float cursorX = font.getRenderedWidth(text.substring(0, cursorPosition), SEARCH_TEXT_SIZE);
+        float cursorX = font.getWidth(text.substring(0, cursorPosition), SEARCH_TEXT_SIZE);
         float availableWidth = width - ICON_SIZE - 17;
-        xOffset = Math.min(xOffset, Math.max(0, font.getRenderedWidth(text, SEARCH_TEXT_SIZE) - availableWidth));
         if (cursorX < xOffset) {
             xOffset = cursorX;
         } else if (cursorX - xOffset > availableWidth) {
@@ -437,30 +459,13 @@ public class SearchComponent extends AbstractComponent {
         }
     }
 
-    private void drawMsdfText(PhazeGraphics context, String value, float drawX, float drawY, int color) {
-        if (value == null || value.isEmpty()) {
-            return;
-        }
-        MsdfRenderer.renderText(
-                MsdfFonts.bold(),
-                value,
-                SEARCH_TEXT_SIZE,
-                color,
-                context.pose().last().pose(),
-                drawX,
-                drawY,
-                0.0F
-        );
-    }
-
-
     private void handleTabCompletion() {
         if (!text.isEmpty()) {
-            String searchText = text.toLowerCase();
+            String searchText = text.toLowerCase(Locale.ROOT);
 
             Main.getInstance().getModuleProvider().getModules().stream()
                     .filter(Module::isVisible)
-                    .filter(mod -> mod.getLocalizedName().toLowerCase().startsWith(searchText))
+                    .filter(mod -> mod.getLocalizedName().toLowerCase(Locale.ROOT).startsWith(searchText))
                     .findFirst()
                     .ifPresentOrElse(module -> {
                         text = module.getLocalizedName();
@@ -491,7 +496,7 @@ public class SearchComponent extends AbstractComponent {
     private java.util.Optional<Setting> findMatchingSettingRecursive(
             Setting setting, String searchText) {
 
-        if (setting.getLocalizedName().toLowerCase().startsWith(searchText)) {
+        if (setting.getLocalizedName().toLowerCase(Locale.ROOT).startsWith(searchText)) {
             return java.util.Optional.of(setting);
         }
 

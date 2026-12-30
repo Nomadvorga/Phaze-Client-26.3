@@ -1,19 +1,27 @@
 package vorga.phazeclient.api.system.render;
 
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import vorga.phazeclient.api.system.nametag.NametagBatchRenderer;
+import com.mojang.renderpearl.api.pipeline.IndexType;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.phys.AABB;
+import com.mojang.math.Axis;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.*;
-import vorga.phazeclient.implement.features.modules.other.HitRange;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.math.Axis;
+import org.objectweb.asm.tree.analysis.Analyzer;
+import org.objectweb.asm.tree.analysis.SourceInterpreter;
+import vorga.phazeclient.implement.features.modules.overlay.HitRange;
+
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -24,10 +32,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.IndexType;
-import vorga.phazeclient.api.system.gfx.PhazePipelines;
-import net.minecraft.world.phys.AABB;
 
 public final class WorldOverlayChecks {
     private static final String PIPELINE = "vorga/phazeclient/api/system/render/WorldOverlayRenderer";
@@ -35,68 +39,63 @@ public final class WorldOverlayChecks {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
-        hookOrder();
-        matrixContract();
-        lineTangents();
-        boxGeometry();
-        isolatedGeometry();
-        circleGeometry();
-        batchOrder();
-        sortedFaces();
-        helperCoordinates();
-        independentPipeline();
-        originalProviders();
-        predictionDepth();
-        predictionMovement();
-        vanillaCosmetics();
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        AssertionError failures = null;
+        for (Contract contract : new Contract[]{WorldOverlayChecks::hookOrder, WorldOverlayChecks::matrixContract,
+                WorldOverlayChecks::lineTangents, WorldOverlayChecks::boxGeometry, WorldOverlayChecks::isolatedGeometry,
+                WorldOverlayChecks::circleGeometry, WorldOverlayChecks::batchOrder, WorldOverlayChecks::sortedFaces,
+                WorldOverlayChecks::helperCoordinates, WorldOverlayChecks::independentPipeline, WorldOverlayChecks::originalProviders,
+                WorldOverlayChecks::preparedLabelTextures,
+                WorldOverlayChecks::predictionDepth, WorldOverlayChecks::predictionMovement, WorldOverlayChecks::vanillaCosmetics}) {
+            try { contract.run(); }
+            catch (Exception | AssertionError failure) {
+                if (failures == null) failures = new AssertionError("World overlay contract failures");
+                failures.addSuppressed(failure);
+            }
+        }
+        if (failures != null) throw failures;
         System.out.println("World overlay checks passed: " + checks);
     }
 
     private static void hookOrder() throws Exception {
         ClassNode renderer = read("net/minecraft/client/renderer/GameRenderer");
-        List<String> level = calls(method(renderer, "renderLevel")).stream().map(call -> call.name).toList();
-        check(level.indexOf("render") >= 0 && level.indexOf("render3dHud") > level.indexOf("render"),
-                "3D HUD hook follows the level pass");
-        List<String> hud = calls(method(renderer, "render3dHud")).stream().map(call -> call.name).toList();
-        check(hud.indexOf("clearDepthTexture") >= 0 && hud.indexOf("renderItemInHand") > hud.indexOf("clearDepthTexture"),
-                "3D HUD entry retains world depth before the hand pass clears it");
-        MethodNode hook = method(read("vorga/phazeclient/mixins/GameRendererMixin"), "phaze$drawWorldOverlays");
-        check(calls(hook).stream().anyMatch(call -> call.owner.equals(PIPELINE) && call.name.equals("draw")),
-                "late hook draws the independent overlay pipeline");
-        ClassNode world = read("vorga/phazeclient/mixins/WorldRendererMixin");
-        for (String shape : List.of("lines", "quads")) {
-            check(world.methods.stream().flatMap(m -> calls(m).stream())
-                    .anyMatch(call -> call.owner.equals(PIPELINE) && call.name.equals(shape)), "block outline emits " + shape);
+        MethodNode hud = method(renderer, "render3dHud");
+        int clear = -1, hand = -1;
+        for (MethodInsnNode call : calls(hud)) {
+            if (call.name.equals("clearDepthTexture")) clear = hud.instructions.indexOf(call);
+            if (call.name.equals("renderItemInHand")) hand = hud.instructions.indexOf(call);
         }
+        check(clear >= 0 && hand > clear, "native 3D HUD clears world depth before hands");
+        ClassNode hooks = read("vorga/phazeclient/mixins/GameRendererMixin");
+        MethodNode draw = method(hooks, "phaze$drawWorldOverlays");
+        check(calls(draw).stream().anyMatch(c -> c.owner.equals(PIPELINE) && c.name.equals("draw")), "late hook draws the shared world batcher");
+        AnnotationNode inject = annotation(draw, "Lorg/spongepowered/asm/mixin/injection/Inject;");
+        check(Integer.valueOf(1).equals(annotationValue(inject, "require")), "native world overlay hook is required");
+        check(((List<?>)annotationValue(inject, "method")).contains("render3dHud"), "native world overlay runs at the 3D HUD boundary");
+        List<?> points = (List<?>) annotationValue(inject, "at");
+        check(points.stream().anyMatch(p -> "HEAD".equals(annotationValue((AnnotationNode)p, "value"))), "overlay runs before native hand depth clear");
+        ClassNode client = read("vorga/phazeclient/core/client/ClientMain");
+        check(client.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(c -> c.owner.equals(PIPELINE) && c.name.equals("captureLabelDepth")), "native label depth snapshot is registered with the world lifecycle");
     }
 
     private static void matrixContract() throws Exception {
         ClassNode pipeline = read(PIPELINE);
         MethodNode begin = method(pipeline, "setFrame");
-        boolean viewSnapshot = false, projectionSnapshot = false;
-        for (MethodInsnNode call : calls(begin)) {
-            if (!call.name.equals("set") || !call.owner.equals("org/joml/Matrix4f")) continue;
-            AbstractInsnNode argument = previousCode(call);
-            AbstractInsnNode receiver = previousCode(argument);
-            if (argument instanceof VarInsnNode load && load.getOpcode() == Opcodes.ALOAD
-                    && receiver instanceof FieldInsnNode field && field.owner.equals(PIPELINE)) {
-                viewSnapshot |= field.name.equals("VIEW") && load.var == 0;
-                projectionSnapshot |= field.name.equals("PROJECTION") && load.var == 1;
-            }
-        }
-        check(viewSnapshot && projectionSnapshot, "frame capture copies both world matrices, not mutable references");
-        MethodNode capture = method(read("vorga/phazeclient/mixins/GameRendererMixin"), "phaze$beginWorldFrame");
-        check(calls(capture).stream().anyMatch(call -> call.owner.equals(PIPELINE) && call.name.equals("setFrame")
-                        && call.desc.equals("(Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lnet/minecraft/client/Camera;Lnet/minecraft/client/DeltaTracker;)V")),
-                "world hook captures the actual view and projection supplied by GameRenderer");
-
+        check(calls(begin).stream().filter(c -> c.owner.equals("org/joml/Matrix4f") && c.name.equals("set")).count() == 2,
+                "frame owns copies of native view and projection matrices");
+        check(calls(method(read("vorga/phazeclient/mixins/GameRendererMixin"), "phaze$beginWorldFrame")).stream()
+                .anyMatch(c -> c.owner.equals(PIPELINE) && c.name.equals("setFrame")), "frame hook supplies native camera matrices");
         MethodNode draw = method(pipeline, "draw");
-        List<String> steps = calls(draw).stream().map(call -> call.name).toList();
-        check(steps.contains("writeTransform") && steps.contains("write"), "view and projection are uploaded to the draw target");
-        check(steps.indexOf("renderHighlight") >= 0 && steps.indexOf("run") > steps.indexOf("renderHighlight"),
-                "helper geometry is recorded before the target executes");
-        check(steps.stream().filter("record"::equals).count() >= 2 && steps.contains("setShaderColor"),
-                "caller recording and tint are restored");
+        check(calls(draw).stream().anyMatch(c -> c.name.equals("writeTransform")) && calls(draw).stream().anyMatch(c -> c.name.equals("run")),
+                "explicit world target carries its saved view transform");
+        check(java.util.Arrays.stream(draw.instructions.toArray()).filter(i -> i instanceof FieldInsnNode f && f.name.equals("PROJECTION")).count() == 1,
+                "explicit world target carries the saved projection exactly once");
+        check(draw.tryCatchBlocks.stream().anyMatch(t -> t.type == null)
+                && calls(draw).stream().filter(c -> c.name.equals("record")).count() >= 2,
+                "native command recording always restores its outer scope");
+        check(calls(draw).stream().noneMatch(c -> c.name.equals("mulPose") || c.name.equals("rotate")),
+                "late helpers cannot bake the camera view twice");
     }
 
     private static void boxGeometry() {
@@ -114,7 +113,8 @@ public final class WorldOverlayChecks {
                 Render3DUtil.vertexBoxFill(local, fill, box, 0xBF3399CC, 0.3F);
                 try (MeshData filled = fill.buildOrThrow()) {
                     BufferBuilder lines = new BufferBuilder(allocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
-                    Render3DUtil.vertexBoxLines(local, lines, box, 0xBF3399CC, 1F);
+                    Render3DUtil.vertexBoxOutline(local.last().pose(), lines, (float)box.minX, (float)box.minY, (float)box.minZ,
+                            (float)box.maxX, (float)box.maxY, (float)box.maxZ, 0xBF3399CC, 1.0F);
                     try (MeshData outlined = lines.buildOrThrow()) {
                         check(filled.drawState().vertexCount() == 24, "box fill contains all six independent faces");
                         check(outlined.drawState().vertexCount() == 48, "outline contains twelve shader-expanded edges");
@@ -154,14 +154,11 @@ public final class WorldOverlayChecks {
         }
     }
 
-    private static void lineTangents() throws Exception {
-        Method line = accessibleMethod(Render3DUtil.class, "vertexLine", PoseStack.class,
-                com.mojang.blaze3d.vertex.VertexConsumer.class, double.class, double.class, double.class,
-                double.class, double.class, double.class, int.class, float.class);
+    private static void lineTangents() {
         try (ByteBufferBuilder allocator = new ByteBufferBuilder(4096)) {
             PoseStack matrices = new PoseStack();
             BufferBuilder builder = new BufferBuilder(allocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
-            line.invoke(null, matrices, builder, 0, 0, 0, 1, 0, 0, -1, 1F);
+            Render3DUtil.vertexLine(matrices, builder, 0, 0, 0, 1, 0, 0, -1, -1);
             try (MeshData built = builder.buildOrThrow()) {
                 check(built.vertexBuffer().get(16) == 127 && built.vertexBuffer().get(17) == 0 && built.vertexBuffer().get(18) == 0,
                         "line normal is its tangent, not fixed world-up (prevents degenerate shader quads)");
@@ -169,14 +166,14 @@ public final class WorldOverlayChecks {
             allocator.clear();
             matrices.mulPose(new Matrix4f().rotateY((float) Math.PI / 2));
             builder = new BufferBuilder(allocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
-            line.invoke(null, matrices, builder, 0, 0, 0, 1, 0, 0, -1, 1F);
+            Render3DUtil.vertexLine(matrices, builder, 0, 0, 0, 1, 0, 0, -1, -1);
             try (MeshData built = builder.buildOrThrow()) {
                 check(Math.abs(built.vertexBuffer().get(16)) <= 1 && built.vertexBuffer().get(18) == -127,
                         "line tangent follows the camera matrix");
             }
             allocator.clear();
             builder = new BufferBuilder(allocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
-            line.invoke(null, matrices, builder, 1, 1, 1, 1, 1, 1, -1, 1F);
+            Render3DUtil.vertexLine(matrices, builder, 1, 1, 1, 1, 1, 1, -1, -1);
             check(builder.build() == null, "zero-length lines never enter the shader pipeline");
         }
     }
@@ -264,12 +261,22 @@ public final class WorldOverlayChecks {
                 allocator.clear();
             }
             config.outlineOpacity.setValue(0.7F);
-            Method resolve = accessibleMethod(renderer, "resolveColors", HitRange.class, HitRange.Mode.class, int.class);
-            Object colors = resolve.invoke(null, config, HitRange.Mode.FILLED, 0x254080C0);
-            int fill = (int) accessibleMethod(colors.getClass(), "fillArgb").invoke(colors);
-            int outline = (int) accessibleMethod(colors.getClass(), "outlineArgb").invoke(colors);
-            check((fill >>> 24) == 37 && (outline >>> 24) == Math.round(0.7F * 255), "Hit Range fill and outline opacity remain independent");
-            check((fill & 0xFFFFFF) == (outline & 0xFFFFFF), "separate circle opacities preserve the selected RGB color");
+            int fill = 0x254080C0;
+            Method resolve = accessibleMethod(renderer, "outlineColor", int.class, float.class);
+            int outline = (int) resolve.invoke(null, fill, config.outlineOpacity.getValue());
+            Method draw = accessibleMethod(renderer, "drawFilledCircle", PoseStack.class, BufferBuilder.class,
+                    BufferBuilder.class, float.class, int.class, int.class);
+            try (ByteBufferBuilder edges = new ByteBufferBuilder(8192)) {
+                BufferBuilder triangles = new BufferBuilder(allocator, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+                BufferBuilder lines = new BufferBuilder(edges, PrimitiveTopology.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
+                draw.invoke(null, new PoseStack(), triangles, lines, 0.125F, fill, outline);
+                try (MeshData faces = triangles.buildOrThrow(); MeshData border = lines.buildOrThrow()) {
+                    check(faces.drawState().vertexCount() == 96, "filled circle emits 32 triangles");
+                    check(border.drawState().vertexCount() == 64, "outline emits 32 independent segments");
+                    for (int i = 0; i < 96; i++) color(faces.vertexBuffer(), i, 16, 64, 128, 192, 37);
+                    for (int i = 0; i < 64; i++) color(border.vertexBuffer(), i, 16, 64, 128, 192, Math.round(0.7F * 255));
+                }
+            }
         } finally {
             config.renderMode.setSelected(oldMode);
             config.circleSegments.setValue(oldSegments);
@@ -279,45 +286,211 @@ public final class WorldOverlayChecks {
         }
     }
 
-    private static void batchOrder() throws Exception {
-        ClassNode pipeline = read(PIPELINE);
-        MethodNode flush = pipeline.methods.stream().filter(method -> method.name.equals("flush") && method.desc.equals("()V")).findFirst().orElseThrow();
-        List<Integer> passes = new ArrayList<>();
-        for (MethodInsnNode call : calls(flush)) {
-            if (call.owner.equals(PIPELINE) && call.name.equals("flush") && call.desc.equals("(Z)V")) {
-                passes.add(previousCode(call).getOpcode());
+    private static void exactBackground() throws Exception {
+        var draws = calls(method(read("net/minecraft/client/gui/Font$PreparedTextBuilder"), "visit")).stream()
+                .filter(c -> c.owner.equals("net/minecraft/client/gui/Font$GlyphVisitor")).map(c -> c.name).toList();
+        check(draws.size() >= 3 && draws.get(0).equals("acceptEffect") && draws.get(1).equals("acceptGlyph")
+                && draws.get(2).equals("acceptEffect"), "native background precedes glyphs and decoration effects");
+        var adapter = Class.forName("vorga.phazeclient.api.system.nametag.NametagBatchRenderer$Background")
+                .getDeclaredConstructor(BufferBuilder.class, int.class, float.class, float.class);
+        adapter.setAccessible(true);
+        try (ByteBufferBuilder allocator = new ByteBufferBuilder(512)) {
+            BufferBuilder target = new BufferBuilder(allocator, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            var provider = (vorga.phazeclient.api.system.render.OverlayVertexConsumers) adapter.newInstance(target, 0x40102030, 8f, .875f);
+            var first = provider.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.lines());
+            check(first == provider && provider.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.lines()) != first,
+                    "only the first drawable uses blur");
+            Matrix4f pose = new Matrix4f().translate(.123f, 4.5f, -9.1f).rotateY(.437f).scale(-.025f, -.025f, .025f);
+            float[] x = {-8.5f, -8.5f, 7.3125f, 7.3125f}, y = {-1, 9, 9, -1};
+            for (int i = 0; i < 4; i++) first.addVertex(pose, x[i], y[i], -.01f).setColor(-1).setUv(0, 1).setUv2(15, 15);
+            try (MeshData built = target.buildOrThrow()) {
+                ByteBuffer data = built.vertexBuffer().order(ByteOrder.nativeOrder());
+                for (int i = 0; i < 4; i++) {
+                    var p = pose.transformPosition(new Vector3f(x[i], y[i], -.01f));
+                    int offset = i * DefaultVertexFormat.POSITION_TEX_COLOR.getVertexSize();
+                    check(data.getFloat(offset) == p.x && data.getFloat(offset + 4) == p.y && data.getFloat(offset + 8) == p.z,
+                            "no rounding or expansion of the native rectangle at corner " + i);
+                    check(data.getFloat(offset + 12) == 8f && data.getFloat(offset + 16) == .875f, "material attributes");
+                }
+            }
+        } finally { WorldOverlayRenderer.clear(); }
+    }
+
+    // A font may cache the writer for an atlas and emit multiple glyphs without another getBuffer.
+    private static void reusedLabelWriter(float radius) throws Exception {
+        var adapter = Class.forName("vorga.phazeclient.api.system.nametag.NametagBatchRenderer$Background")
+                .getDeclaredConstructor(BufferBuilder.class, int.class, float.class, float.class);
+        adapter.setAccessible(true);
+        var layer = net.minecraft.client.renderer.rendertype.RenderTypes.textSeeThrough(net.minecraft.resources.Identifier.withDefaultNamespace("font/test"));
+        var format = radius == 0 ? DefaultVertexFormat.POSITION_COLOR : DefaultVertexFormat.POSITION_TEX_COLOR;
+        try (ByteBufferBuilder allocator = new ByteBufferBuilder(512)) {
+            var target = new BufferBuilder(allocator, PrimitiveTopology.QUADS, format);
+            var provider = (vorga.phazeclient.api.system.render.OverlayVertexConsumers) adapter.newInstance(target, 0x40000000, radius, 1f);
+            var cached = provider.getBuffer(layer);
+            for (int i = 0; i < 12; ++i) {
+                cached.addVertex(i, 1, 2);
+                cached.setColor(0x80804020);
+                cached.setUv(.25f, .75f);
+                cached.setUv2(48, 64);
+            }
+            try (var plate = target.buildOrThrow()) {
+                check(plate.drawState().vertexCount() == 4, "one plate even when glyphs reuse the background writer");
+            }
+            var writer = (BufferBuilder) WorldOverlayRenderer.LABELS.getBuffer(layer);
+            try (var glyphs = writer.buildOrThrow()) {
+                check(glyphs.drawState().vertexCount() == 8, "two glyphs preserved after the plate");
+                var data = glyphs.vertexBuffer().order(ByteOrder.nativeOrder());
+                int stride = glyphs.drawState().format().getVertexSize();
+                for (int i = 0; i < 8; ++i) {
+                    int offset = i * stride;
+                    var glyphFormat = glyphs.drawState().format();
+                    int rgba = offset + glyphFormat.getElement("Color").offset();
+                    check(Byte.toUnsignedInt(data.get(rgba)) == 128 && Byte.toUnsignedInt(data.get(rgba + 1)) == 64
+                            && Byte.toUnsignedInt(data.get(rgba + 2)) == 32 && Byte.toUnsignedInt(data.get(rgba + 3)) == 128, "native glyph color survives writer reuse");
+                    int uv = offset + glyphFormat.getElement("UV0").offset();
+                    check(data.getFloat(offset) == i + 4 && data.getFloat(uv) == .25f && data.getFloat(uv + 4) == .75f, "native glyph position and UV survive writer reuse");
+                    if (glyphFormat.getElement("UV2") != null) {
+                        int light = offset + glyphFormat.getElement("UV2").offset();
+                        check(data.getShort(light) == 48 && data.getShort(light + 2) == 64, "native lightmap survives writer reuse when the layer declares UV2");
+                    }
+                }
+            }
+        } finally { WorldOverlayRenderer.clear(); }
+    }
+
+    /** Exercise the public native integration boundary, including decoration effects after glyphs. */
+    private static void preparedLabelRouting() throws Exception {
+        for (var mode : net.minecraft.client.gui.Font.DisplayMode.values()) {
+            for (boolean owns : new boolean[]{true, false}) {
+                WorldOverlayRenderer.clear();
+                var glyphLayer = net.minecraft.client.renderer.rendertype.RenderTypes.textSeeThrough(net.minecraft.resources.Identifier.fromNamespaceAndPath("phaze", "tests/exact_tag"));
+                var effectLayer = net.minecraft.client.renderer.rendertype.RenderTypes.debugQuads();
+                var modes = new ArrayList<net.minecraft.client.gui.Font.DisplayMode>();
+                var order = new ArrayList<Integer>();
+                Matrix4f pose = new Matrix4f().translate(.123f, 4.5f, -9.1f).rotateY(.437f).scale(-.025f, -.025f, .025f);
+                java.util.function.IntFunction<net.minecraft.client.gui.font.TextRenderable> renderable = index -> {
+                    Class<?> type = index == 1 ? net.minecraft.client.gui.font.TextRenderable.Styled.class : net.minecraft.client.gui.font.TextRenderable.class;
+                    return (net.minecraft.client.gui.font.TextRenderable) java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, call, args) -> {
+                        if (call.getName().equals("renderType")) { modes.add((net.minecraft.client.gui.Font.DisplayMode) args[0]); return index == 1 ? glyphLayer : effectLayer; }
+                        if (call.getName().equals("render")) {
+                            check(args[0] == pose && (int) args[2] == 0x00F000F0 && !(boolean) args[3], "native prepared label preserves pose, packed light and render flags");
+                            order.add(index);
+                            var output = (com.mojang.blaze3d.vertex.VertexConsumer) args[1];
+                            for (int i = 0; i < 4; i++) output.addVertex(pose, -.8125f + index * 17 + i, .375f + i % 2, -.01f)
+                                    .setUv(.25f, .75f).setColor(0x80804020).setLight(0x00F000F0);
+                            return null;
+                        }
+                        throw new AssertionError("geometry must come directly from native effect vertices: " + call.getName());
+                    });
+                };
+                net.minecraft.client.gui.Font.PreparedText prepared = new net.minecraft.client.gui.Font.PreparedText() {
+                    @Override public void visit(net.minecraft.client.gui.Font.GlyphVisitor visitor) {
+                        if (owns) visitor.acceptEffect(renderable.apply(0));
+                        visitor.acceptGlyph((net.minecraft.client.gui.font.TextRenderable.Styled) renderable.apply(1));
+                        visitor.acceptEffect(renderable.apply(2));
+                    }
+                    @Override public net.minecraft.client.gui.navigation.ScreenRectangle bounds() { throw new AssertionError("do not reconstruct a plate from text bounds"); }
+                };
+                NametagBatchRenderer.renderPreparedLabel(prepared, pose, mode, 0x00F000F0, 0x00102030, 0, 1, owns);
+                check(order.equals(owns ? List.of(0, 1, 2) : List.of(1, 2)), "background/glyph/decorations keep native visitor order");
+                check(modes.stream().allMatch(mode::equals), "every renderable resolves its original visibility layer");
+                if (owns) {
+                    var plate = WorldOverlayRenderer.plainLabelBuffer(mode != net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH);
+                    try (MeshData built = plate.buildOrThrow()) {
+                        check(built.drawState().vertexCount() == 4, "alpha-zero tint still captures exactly the real native plate");
+                        var data = built.vertexBuffer().order(ByteOrder.nativeOrder());
+                        for (int i = 0; i < 4; i++) {
+                            var expected = pose.transformPosition(new Vector3f(-.8125f + i, .375f + i % 2, -.01f));
+                            check(data.getFloat(i * 16) == expected.x && data.getFloat(i * 16 + 4) == expected.y && data.getFloat(i * 16 + 8) == expected.z, "native fractional background vertices are copied without snapping or bounds reconstruction");
+                            color(data, i, 16, 16, 32, 48, 0);
+                        }
+                    }
+                }
+                for (var layer : List.of(glyphLayer, effectLayer)) {
+                    var writer = (BufferBuilder) WorldOverlayRenderer.LABELS.getBuffer(layer);
+                    try (MeshData built = writer.buildOrThrow()) {
+                        check(built.drawState().vertexCount() == 4, "glyphs and subsequent decorations enter LABELS with no duplicated background");
+                        var data = built.vertexBuffer().order(ByteOrder.nativeOrder());
+                        var format = built.drawState().format();
+                        for (int i = 0; i < 4; i++) {
+                            int rgba = i * format.getVertexSize() + format.getElement("Color").offset();
+                            check(Byte.toUnsignedInt(data.get(rgba)) == 128 && Byte.toUnsignedInt(data.get(rgba + 1)) == 64 && Byte.toUnsignedInt(data.get(rgba + 2)) == 32 && Byte.toUnsignedInt(data.get(rgba + 3)) == 128, "original glyph/decorative tint survives transparent plate capture");
+                        }
+                    }
+                }
             }
         }
-        check(passes.equals(List.of(Opcodes.ICONST_0, Opcodes.ICONST_1)), "surfaces are flushed before lines, independent of cached batch insertion order");
-        MethodNode pass = pipeline.methods.stream().filter(method -> method.name.equals("flush") && method.desc.equals("(Z)V")).findFirst().orElseThrow();
-        int filter = -1, end = -1;
-        for (AbstractInsnNode instruction : pass.instructions) {
-            if (instruction instanceof FieldInsnNode field && field.name.equals("lines")) filter = pass.instructions.indexOf(field);
-            if (instruction instanceof MethodInsnNode call && call.owner.equals(PIPELINE + "$Batch")
-                    && call.name.equals("end")) end = pass.instructions.indexOf(call);
+        WorldOverlayRenderer.clear();
+    }
+
+    private static void batchOrder() throws Exception {
+        exactBackground();
+        preparedLabelRouting();
+        reusedLabelWriter(0);
+        reusedLabelWriter(8);
+        ClassNode pipeline = read(PIPELINE);
+        MethodNode flush = pipeline.methods.stream().filter(method -> method.name.equals("flush") && method.desc.equals("()V")).findFirst().orElseThrow();
+        List<String> passes = new ArrayList<>();
+        for (MethodInsnNode call : calls(flush)) {
+            if (call.owner.equals(PIPELINE) && call.name.equals("flush") && previousCode(call) instanceof FieldInsnNode stage) {
+                passes.add(stage.name);
+            }
         }
-        check(filter >= 0 && end > filter, "each pass filters the batch kind before ending its builder");
-        var surface = PhazePipelines.WORLD_QUADS_BIASED;
-        var depth = surface.getDepthStencilState();
-        check(!depth.writeDepth() && depth.depthBiasConstant() > 0 && depth.depthBiasScaleFactor() > 0,
-                "translucent fills retain reversed-Z surface bias without depth writes");
-        check(surface.getColorTargetStates().getFirst().blendFunction().isPresent(), "translucent fills blend");
-        Class<?> kind = Class.forName(PIPELINE.replace('/', '.') + "$Kind");
-        Field lines = field(kind, "lines");
-        Field topology = field(kind, "topology");
-        for (Object entry : kind.getEnumConstants()) {
-            check(lines.getBoolean(entry) == Set.of(PrimitiveTopology.LINES, PrimitiveTopology.DEBUG_LINES)
-                    .contains(topology.get(entry)), "batch classification: " + entry);
+        check(passes.equals(List.of("SURFACES", "LINES", "BACKDROPS", "LABEL_TEXT", "GLYPHS")),
+                "submission order is independent of the order in which caches were populated");
+        check(NametagBatchRenderer.ownsBackground(true, 0x80FFFFFF, 0), "first pass can override a transparent vanilla backdrop");
+        check(!NametagBatchRenderer.ownsBackground(false, -1, 0), "paired normal glyphs have no second backdrop");
+        check(NametagBatchRenderer.ownsBackground(false, 0x80FFFFFF, 0), "unpaired normal label keeps a depth-tested backdrop");
+        check(NametagBatchRenderer.fade(576) == 1 && NametagBatchRenderer.fade(729) == .5F
+                && NametagBatchRenderer.fade(900) == 0 && NametagBatchRenderer.fade(Double.NaN) == 0, "label distance fade");
+        for (String mode : List.of("NORMAL", "SEE_THROUGH", "PLAIN_NORMAL", "PLAIN_SEE_THROUGH")) {
+            var backdrop = (com.mojang.renderpearl.api.pipeline.RenderPipeline) field(NametagBatchRenderer.class, mode).get(null);
+            check(backdrop.getColorTargetStates().getFirst().blendFunction().isPresent() && (backdrop.getDepthStencilState() == null || !backdrop.getDepthStencilState().writeDepth()) && (mode.endsWith("NORMAL") ? backdrop.getDepthStencilState().depthTest() == com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL
+                            : backdrop.getDepthStencilState() == null), "label depth mode " + mode);
+        }
+        Object fillKey = key(PrimitiveTopology.QUADS);
+        var fillPipeline = (com.mojang.renderpearl.api.pipeline.RenderPipeline) accessibleMethod(WorldOverlayRenderer.class,
+                "pipeline", fillKey.getClass()).invoke(null, fillKey);
+        check(fillPipeline.getColorTargetStates().getFirst().blendFunction().isPresent() && !fillPipeline.getDepthStencilState().writeDepth()
+                        && fillPipeline.getDepthStencilState().depthTest() == com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL,
+                "translucent overlay pipelines blend and depth-test without depth writes");
+        check(fillPipeline.getDepthStencilState().depthBiasScaleFactor() != 0 || fillPipeline.getDepthStencilState().depthBiasConstant() != 0,
+                "filled overlay pipeline retains its surface depth bias");
+
+        Class<?> keyType = Class.forName(PIPELINE.replace('/', '.') + "$Key");
+        Method isLines = accessibleMethod(keyType, "isLines");
+        Set<PrimitiveTopology> lineModes = Set.of(PrimitiveTopology.LINES,
+                PrimitiveTopology.DEBUG_LINES, PrimitiveTopology.DEBUG_LINE_STRIP);
+        for (PrimitiveTopology mode : PrimitiveTopology.values()) {
+            check((boolean) isLines.invoke(key(mode)) == lineModes.contains(mode), "batch classification: " + mode);
         }
         @SuppressWarnings("unchecked") Map<Object, Object> batches = (Map<Object, Object>) field(WorldOverlayRenderer.class, "BATCHES").get(null);
         check(batches.isEmpty(), "batch insertion regression fixture starts isolated");
         try {
-            WorldOverlayRenderer.beginRecording();
-            WorldOverlayRenderer.lines(true);
-            WorldOverlayRenderer.quads(true);
+            var lines = WorldOverlayRenderer.buffer(PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH, 1, true);
+            check(lines == WorldOverlayRenderer.buffer(PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH, 4, true),
+                    "per-vertex line widths share a stream");
+            WorldOverlayRenderer.buffer(PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_COLOR, 1, true);
             List<Boolean> cachedOrder = new ArrayList<>();
-            for (Object key : batches.keySet()) cachedOrder.add(lines.getBoolean(field(key.getClass(), "kind").get(key)));
+            for (Object key : batches.keySet()) cachedOrder.add((boolean) isLines.invoke(key));
             check(cachedOrder.equals(List.of(true, false)), "enabling Fill after the outline reproduces the reversed cache order");
+            check(WorldOverlayRenderer.nametagBuffer(false) != WorldOverlayRenderer.nametagBuffer(true), "depth isolation");
+            check(WorldOverlayRenderer.plainLabelBuffer(false) != WorldOverlayRenderer.plainLabelBuffer(true), "plain depth isolation");
+            var page = net.minecraft.client.renderer.rendertype.RenderTypes.text(net.minecraft.resources.Identifier.withDefaultNamespace("test"));
+            var badge = WorldOverlayRenderer.LABELS.getBuffer(page);
+            var glyphFormat = (VertexFormat) field(WorldOverlayRenderer.class, "OVERLAY_GLYPH").get(null);
+            check(glyphFormat != DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP
+                    && glyphFormat.equals(DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP)
+                    && ((VertexFormat) field(BufferBuilder.class, "format").get(badge)).equals(page.format())
+                    && ((VertexFormat) field(BufferBuilder.class, "format").get(badge)).getVertexSize() == page.pipeline().getVertexFormatBinding(0).getVertexSize(),
+                    "late glyphs retain the pipeline stride without using the world glyph singleton");
+            check(badge == WorldOverlayRenderer.LABELS.getBuffer(page), "label writer reused");
+            check(badge != WorldOverlayRenderer.CONSUMERS.getBuffer(page), "TNT must not inherit label depth");
+            List<?> active = (List<?>) field(WorldOverlayRenderer.class, "ACTIVE").get(null);
+            check(active.stream().map(q -> ((List<?>) q).size()).toList().equals(List.of(1, 1, 4, 1, 1)),
+                    "the reverse insertion order still routes each stream to the proper pass");
+            accessibleMethod(WorldOverlayRenderer.class, "discardActive").invoke(null);
+            check(active.stream().allMatch(q -> ((List<?>) q).isEmpty()), "aborted frame does not submit stale streams");
         } finally {
             WorldOverlayRenderer.clear();
         }
@@ -358,15 +531,14 @@ public final class WorldOverlayChecks {
             batch.builder(PrimitiveTopology.QUADS);
             check(batch.end(PrimitiveTopology.QUADS) == null, "empty/reused batch has no stale vertices or sorted indices");
         }
-        ClassNode mesh = read("vorga/phazeclient/api/system/gfx/PhazeMeshData");
-        for (String name : List.of("indexBuffer", "setIndexBuffer", "drawIndexed")) {
-            check(mesh.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(call -> call.name.equals(name)),
-                    "mesh upload consumes sorted indices via " + name);
-        }
+        MethodNode gpu = read("vorga/phazeclient/api/system/gfx/PhazeMeshData").methods.stream().filter(m -> calls(m).stream().anyMatch(c -> c.name.equals("indexBuffer"))).findFirst().orElseThrow();
+        check(calls(gpu).stream().anyMatch(call -> call.name.equals("indexBuffer"))
+                        && calls(gpu).stream().anyMatch(call -> call.name.equals("append")),
+                "the actual 1.21.11 GPU upload consumes the sorted index buffer");
     }
 
     private static void helperCoordinates() throws Exception {
-        ClassNode ft = read("vorga/phazeclient/implement/features/modules/other/FTHelperRenderer");
+        ClassNode ft = read("vorga/phazeclient/implement/features/modules/integration/FTHelperRenderer");
         MethodNode feet = method(ft, "drawCircleAtFeet");
         int subtractions = 0;
         for (AbstractInsnNode instruction : feet.instructions) if (instruction.getOpcode() == Opcodes.DSUB) subtractions++;
@@ -374,22 +546,22 @@ public final class WorldOverlayChecks {
         check(calls(feet).stream().noneMatch(call -> call.owner.equals("com/mojang/blaze3d/vertex/PoseStack") && call.name.equals("translate")),
                 "FT feet circle cannot apply an additional negative camera translation");
         Set<String> renderPositions = new java.util.HashSet<>();
-        for (AbstractInsnNode instruction : method(ft, "lerpedPlayerPos").instructions) {
-            if (instruction instanceof FieldInsnNode field && field.name.endsWith("Old")) renderPositions.add(field.name);
+        for (AbstractInsnNode instruction : feet.instructions) {
+            if (instruction instanceof FieldInsnNode field && Set.of("xo", "yo", "zo").contains(field.name)) renderPositions.add(field.name);
         }
-        check(renderPositions.equals(Set.of("xOld", "yOld", "zOld")), "FT helper uses the same tick-interpolated position as entity rendering");
+        check(renderPositions.equals(Set.of("xo", "yo", "zo")), "FT helper uses the same tick-interpolated position as entity rendering");
 
-        Class<?> renderer = Class.forName("vorga.phazeclient.implement.features.modules.other.HolyWorldHelperRenderer");
+        Class<?> renderer = Class.forName("vorga.phazeclient.implement.features.modules.integration.HolyWorldHelperRenderer");
         Class<?> edgeType = Class.forName(renderer.getName() + "$Edge");
         Object edge = accessibleMethod(edgeType, "of", float.class, float.class, float.class, float.class, float.class, float.class)
                 .invoke(null, 0F, 0F, 0F, 1F, 0F, 0F);
         Method append = accessibleMethod(renderer, "addLine", BufferBuilder.class, PoseStack.Pose.class, edgeType,
-                float.class, float.class, float.class, float.class, float.class, float.class, float.class);
+                float.class, float.class, float.class, int.class);
         try (ByteBufferBuilder allocator = new ByteBufferBuilder(4096)) {
             PoseStack matrices = new PoseStack();
             matrices.rotate(Axis.YP.rotationDegrees(90));
             BufferBuilder builder = new BufferBuilder(allocator, PrimitiveTopology.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
-            append.invoke(null, builder, matrices.last(), edge, 0F, 0F, 0F, 1F, 1F, 1F, 0.5F);
+            append.invoke(null, builder, matrices.last(), edge, 0F, 0F, 0F, 0x7FFFFFFF);
             try (MeshData built = builder.buildOrThrow()) {
                 int nx = built.vertexBuffer().get(16), nz = built.vertexBuffer().get(18);
                 check(Math.abs(nx) <= 1 && Math.abs(nz + 127) <= 1,
@@ -399,7 +571,7 @@ public final class WorldOverlayChecks {
     }
 
     private static void originalProviders() throws Exception {
-        for (String name : new String[]{"implement/features/modules/other/ChunkBorders", "mixins/EntityRendererMixin",
+        for (String name : new String[]{"mixins/EntityRendererMixin",
                 "mixins/EquipmentRendererMixin", "mixins/ArmorFeatureRendererMixin"}) {
             ClassNode node = read("vorga/phazeclient/" + name);
             for (MethodNode method : node.methods) {
@@ -410,22 +582,75 @@ public final class WorldOverlayChecks {
                 }
             }
         }
-        MethodNode borders = method(read("vorga/phazeclient/implement/features/modules/other/ChunkBorders"), "renderCustomChunkBorders");
-        check(calls(borders).stream().anyMatch(call -> call.owner.equals("net/minecraft/gizmos/Gizmos") && call.name.equals("line")),
-                "chunk borders retain the vanilla gizmo line provider");
+        ClassNode borders = read("vorga/phazeclient/implement/features/modules/world/ChunkBorders");
+        check(calls(method(borders, "renderCustomChunkBorders")).stream().anyMatch(c -> c.name.equals("writeChunkBorders")), "native border adapter preserves all geometry groups");
+        check(borders.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(c -> c.owner.equals(PIPELINE) && c.name.equals("lines")), "native borders use the shared shader-backed line stream");
+        check(calls(method(borders, "writeChunkBorders")).stream().filter(c -> c.name.equals("apply")).count() == 3, "native borders retain all three configurable width groups");
         ClassNode range = read("vorga/phazeclient/implement/hitrange/HitRangeCircleRenderer");
-        for (String name : List.of("thinLines", "quads", "triangles")) {
-            check(range.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(call -> call.owner.equals(PIPELINE)
-                    && call.name.equals(name)), "Hit Range submits independent " + name);
-        }
-        MethodNode hitbox = method(read("vorga/phazeclient/mixins/EntityHitboxDebugRendererMixin"), "phaze$customHitbox");
-        for (String name : List.of("lines", "quads")) {
-            check(calls(hitbox).stream().anyMatch(call -> call.owner.equals(PIPELINE) && call.name.equals(name)),
-                    "custom hitboxes submit independent " + name);
-        }
-        check(calls(hitbox).stream().noneMatch(call -> call.name.equals("getBuffer")), "custom hitboxes avoid layer consumers");
-        MethodNode hitColor = method(read("vorga/phazeclient/mixins/LivingEntityRendererMixin"), "phaze$renderFeatureWithHitColorOverlay");
-        check(calls(hitColor).stream().noneMatch(call -> call.owner.equals(PIPELINE)), "Hit Color features keep their original entity/armor providers");
+        check(!method(range, "drawCircle").desc.contains("VertexConsumerProvider"), "Hit Range entry point cannot substitute a vanilla vertex provider");
+        check(calls(method(range, "buffer")).stream().anyMatch(call -> call.owner.equals(PIPELINE) && call.name.equals("buffer")),
+                "Hit Range remains on the independent BufferBuilder path");
+        ClassNode hitbox = read("vorga/phazeclient/mixins/EntityHitboxDebugRendererMixin");
+        MethodNode hitboxHook = method(hitbox, "phaze$customHitbox");
+        check(calls(hitboxHook).stream().anyMatch(call -> call.owner.equals("vorga/phazeclient/api/system/render/Render3DUtil")
+                        && call.name.equals("drawBox")),
+                "custom hitbox fills and outlines use the independent buffered geometry path");
+        check(hitbox.methods.stream().flatMap(m -> calls(m).stream()).noneMatch(call -> call.name.equals("getBuffer")),
+                "custom hitbox styles do not substitute entity/Iris vertex consumers");
+        ClassNode living = read("vorga/phazeclient/mixins/LivingEntityRendererMixin");
+        check(living.methods.stream().filter(m -> !m.name.equals("phaze$drawHitRange")).flatMap(m -> calls(m).stream())
+                .noneMatch(call -> call.owner.equals(PIPELINE)), "Hit Color features keep their original entity/armor providers");
+        MethodNode rangeHook = method(living, "phaze$drawHitRange");
+        check(calls(rangeHook).stream().anyMatch(call -> call.owner.equals(PIPELINE) && call.name.equals("queuePlayerCircle"))
+                        && calls(rangeHook).stream().noneMatch(call -> call.name.equals("getBuffer") || call.name.equals("getEntityVertexConsumers")),
+                "deferred Hit Range records a circle without substituting the original entity provider");
+    }
+
+    private static void preparedLabelTextures() throws Exception {
+        ClassNode pipeline = read(PIPELINE);
+        MethodNode draw = pipeline.methods.stream().filter(m -> m.name.equals("drawBuffer")
+                && m.desc.startsWith("(L" + PIPELINE + "$Key;")).findFirst().orElseThrow();
+        // Track originating values through local loads and stores for the submission dataflow.
+        var interpreter = new SourceInterpreter(Opcodes.ASM9) {
+            @Override public org.objectweb.asm.tree.analysis.SourceValue copyOperation(
+                    AbstractInsnNode instruction, org.objectweb.asm.tree.analysis.SourceValue value) {
+                return value;
+            }
+        };
+        var frames = new Analyzer<>(interpreter).analyze(pipeline.name, draw);
+        List<MethodInsnNode> submits = calls(draw).stream().filter(c -> c.owner.equals(
+                "vorga/phazeclient/api/system/gfx/PhazeMeshData") && c.name.equals("submit")).toList();
+        List<MethodInsnNode> nativeSubmits = submits.stream().filter(c -> c.desc.endsWith("Ljava/util/List;)V")).toList();
+        check(nativeSubmits.size() == 1, "native labels submit the complete prepared texture list");
+        MethodInsnNode submit = nativeSubmits.getFirst();
+        var arguments = org.objectweb.asm.Type.getArgumentTypes(submit.desc);
+        check(arguments.length == 4, "native texture submission keeps mesh, pipeline, fog and bindings");
+        var submitFrame = frames[draw.instructions.indexOf(submit)];
+        int first = submitFrame.getStackSize() - arguments.length;
+        var textureSources = submitFrame.getStack(first + 3).insns;
+        List<MethodInsnNode> lists = textureSources.stream().filter(i -> i instanceof MethodInsnNode)
+                .map(i -> (MethodInsnNode)i).toList();
+        String prepared = "net/minecraft/client/renderer/rendertype/PreparedRenderType";
+        check(lists.size() == 1 && lists.getFirst().owner.equals(prepared)
+                        && lists.getFirst().name.equals("textures")
+                        && textureSources.stream().allMatch(i -> i == lists.getFirst() || i.getOpcode() == Opcodes.ACONST_NULL),
+                "native bindings originate directly in prepared.textures without element filtering or replacement");
+        MethodInsnNode textures = lists.getFirst();
+        var textureFrame = frames[draw.instructions.indexOf(textures)];
+        var preparedSources = textureFrame.getStack(textureFrame.getStackSize() - 1).insns;
+        check(preparedSources.size() == 1 && preparedSources.iterator().next() instanceof MethodInsnNode prepare
+                        && prepare.owner.equals("net/minecraft/client/renderer/rendertype/RenderType")
+                        && prepare.name.equals("prepare"),
+                "native texture bindings come from one actual native layer preparation");
+        List<MethodInsnNode> nativePipelines = submitFrame.getStack(first + 1).insns.stream()
+                .filter(i -> i instanceof MethodInsnNode c && c.owner.equals(prepared) && c.name.equals("pipeline"))
+                .map(i -> (MethodInsnNode)i).toList();
+        check(nativePipelines.size() == 1, "native submission retains its prepared pipeline");
+        var pipelineFrame = frames[draw.instructions.indexOf(nativePipelines.getFirst())];
+        check(pipelineFrame.getStack(pipelineFrame.getStackSize() - 1).insns.equals(preparedSources),
+                "native pipeline and every texture binding share the exact same prepared object");
+        check(submits.stream().filter(c -> org.objectweb.asm.Type.getArgumentTypes(c.desc).length == 5).count() == 1,
+                "custom GLYPHS retain their existing five-argument texture submission");
     }
 
     private static void independentPipeline() throws Exception {
@@ -443,9 +668,9 @@ public final class WorldOverlayChecks {
     }
 
     private static void predictionDepth() throws Exception {
-        ClassNode renderer = read("vorga/phazeclient/implement/features/modules/other/PredictionsRenderer");
+        ClassNode renderer = read("vorga/phazeclient/implement/features/modules/trajectory/PredictionsRenderer");
         MethodNode render = renderer.methods.stream().filter(m -> m.name.equals("render")).findFirst().orElseThrow();
-        String batchName = "vorga/phazeclient/implement/features/modules/other/PredictionRenderBatch";
+        String batchName = "vorga/phazeclient/implement/features/modules/trajectory/PredictionRenderBatch";
         boolean held = false, live = false, batched = false;
         for (AbstractInsnNode instruction : render.instructions) {
             if (!(instruction instanceof MethodInsnNode call)) continue;
@@ -461,39 +686,44 @@ public final class WorldOverlayChecks {
         check(held && live && batched, "depth checks inspect the batch actually used by held and live rendering");
         ClassNode batch = read(batchName);
         MethodNode draw = batch.methods.stream().filter(m -> m.name.equals("draw")).findFirst().orElseThrow();
+        var frames = new Analyzer<>(new SourceInterpreter()).analyze(batch.name, draw);
         int draws = 0;
-        Set<String> pipelines = new java.util.HashSet<>();
         for (AbstractInsnNode instruction : draw.instructions) {
-            if (instruction instanceof FieldInsnNode ref && ref.owner.endsWith("/PhazePipelines")) {
-                var pipeline = (com.mojang.renderpearl.api.pipeline.RenderPipeline) PhazePipelines.class.getField(ref.name).get(null);
-                var depth = pipeline.getDepthStencilState();
-                check(depth != null && !depth.writeDepth() && depth.depthTest() == com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL,
-                        ref.name + " depth-tests predictions without writing depth");
-                pipelines.add(ref.name);
+            if (!(instruction instanceof MethodInsnNode call)) continue;
+            if (call.owner.equals(PIPELINE) && call.name.equals("drawBuffer")) {
+                var frame = frames[draw.instructions.indexOf(call)];
+                int first = frame.getStackSize() - org.objectweb.asm.Type.getArgumentTypes(call.desc).length;
+                check(frame.getStack(first + 2).insns.stream().allMatch(source -> source.getOpcode() == Opcodes.ICONST_1),
+                        "prediction drawing always requests world depth testing");
+                draws++;
             }
-            if (instruction instanceof MethodInsnNode call && call.owner.endsWith("/PhazeMeshData") && call.name.equals("submit")) draws++;
         }
-        check(draws == 3 && pipelines.containsAll(Set.of("WORLD_LINES", "WORLD_TEXTURED_GLOW", "WORLD_QUADS", "WORLD_QUADS_CULLED")),
-                "lines, glows and both marker variants share three submission sites");
+        check(draws == 3, "all predictions share at most three GPU draw call sites");
+        check(draw.tryCatchBlocks.stream().anyMatch(t -> t.type == null)
+                        && calls(draw).stream().anyMatch(call -> call.name.equals("discard")),
+                "prediction batch discards partial geometry even on exceptional exit");
+        MethodNode pipeline = method(read(PIPELINE), "pipeline");
+        var depthPipeline = (com.mojang.renderpearl.api.pipeline.RenderPipeline) accessibleMethod(WorldOverlayRenderer.class, "pipeline", key(PrimitiveTopology.QUADS).getClass()).invoke(null, key(PrimitiveTopology.QUADS));
+        check(!depthPipeline.getDepthStencilState().writeDepth(), "prediction pipelines cannot imprint into the depth buffer");
         check(renderer.methods.stream().flatMap(m -> java.util.stream.StreamSupport.stream(m.instructions.spliterator(), false))
                         .anyMatch(i -> i instanceof MethodInsnNode call && call.name.equals("setWorldLaunchOrigin")),
                 "third-person renderer uses a real world launch instead of a near-camera HUD origin");
     }
 
     private static void predictionMovement() throws Exception {
-        ClassNode renderer = read("vorga/phazeclient/implement/features/modules/other/PredictionsRenderer");
+        ClassNode renderer = read("vorga/phazeclient/implement/features/modules/trajectory/PredictionsRenderer");
         MethodNode collection = renderer.methods.stream().filter(m -> m.name.equals("collectHeldView")).findFirst().orElseThrow();
         boolean aimOnly = false, anchored = false;
         int movementLocal = -1;
         for (AbstractInsnNode instruction : collection.instructions) {
             if (!(instruction instanceof MethodInsnNode call)) continue;
-            if (call.owner.equals("vorga/phazeclient/implement/features/modules/other/HeldLaunchState")
+            if (call.owner.equals("vorga/phazeclient/implement/features/modules/trajectory/HeldLaunchState")
                     && call.name.equals("movement")) {
                 AbstractInsnNode next = call.getNext();
                 while (next != null && next.getOpcode() < 0) next = next.getNext();
                 if (next instanceof VarInsnNode store && store.getOpcode() == Opcodes.ASTORE) movementLocal = store.var;
             }
-            if (call.owner.equals("vorga/phazeclient/implement/features/modules/other/Predictions")
+            if (call.owner.equals("vorga/phazeclient/implement/features/modules/trajectory/Predictions")
                     && call.name.equals("initialMotionFor")) {
                 AbstractInsnNode ground = previousCode(call);
                 AbstractInsnNode movement = previousCode(ground);
@@ -501,7 +731,7 @@ public final class WorldOverlayChecks {
                         && movement instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETSTATIC
                         && field.owner.equals("net/minecraft/world/phys/Vec3") && field.name.equals("ZERO")) aimOnly = true;
             }
-            if (call.owner.equals("vorga/phazeclient/implement/features/modules/other/HeldLineAnchor")
+            if (call.owner.equals("vorga/phazeclient/implement/features/modules/trajectory/HeldLineAnchor")
                     && call.name.equals("updateForLaunch")) {
                 long vectors = java.util.Arrays.stream(org.objectweb.asm.Type.getArgumentTypes(call.desc))
                         .filter(type -> type.getDescriptor().equals("Lnet/minecraft/world/phys/Vec3;")).count();
@@ -524,9 +754,22 @@ public final class WorldOverlayChecks {
         return previous;
     }
 
+    private static AnnotationNode annotation(MethodNode method, String descriptor) {
+        List<AnnotationNode> values = new ArrayList<>();
+        if (method.visibleAnnotations != null) values.addAll(method.visibleAnnotations);
+        if (method.invisibleAnnotations != null) values.addAll(method.invisibleAnnotations);
+        return values.stream().filter(value -> value.desc.equals(descriptor)).findFirst().orElseThrow();
+    }
+
+    private static Object annotationValue(AnnotationNode annotation, String key) {
+        if (annotation.values != null) for (int i = 0; i < annotation.values.size(); i += 2)
+            if (annotation.values.get(i).equals(key)) return annotation.values.get(i + 1);
+        return null;
+    }
+
     private static void vanillaCosmetics() throws Exception {
         for (String name : new String[]{"implement/cosmetics/BlockbenchWingModel",
-                "implement/features/modules/other/WavyCapeRenderer", "implement/features/modules/other/ThreeDSkinsHelper"}) {
+                "implement/features/modules/appearance/WavyCapeRenderer", "implement/features/modules/appearance/ThreeDSkinsHelper"}) {
             ClassNode model = read("vorga/phazeclient/" + name);
             for (MethodNode method : model.methods) {
                 for (AbstractInsnNode instruction : method.instructions) {
@@ -572,13 +815,23 @@ public final class WorldOverlayChecks {
 
     private static Object key(PrimitiveTopology mode) throws Exception {
         Class<?> type = Class.forName(PIPELINE.replace('/', '.') + "$Key");
-        Class<?> kind = Class.forName(PIPELINE.replace('/', '.') + "$Kind");
-        Constructor<?> constructor = type.getDeclaredConstructor(kind, boolean.class);
-        constructor.setAccessible(true);
-        for (Object value : kind.getEnumConstants()) {
-            if (field(kind, "topology").get(value) == mode) return constructor.newInstance(value, true);
+        var components = type.getRecordComponents();
+        Class<?>[] types = java.util.Arrays.stream(components).map(java.lang.reflect.RecordComponent::getType).toArray(Class<?>[]::new);
+        Object[] values = new Object[components.length];
+        for (int i = 0; i < components.length; i++) {
+            values[i] = switch (components[i].getName()) {
+                case "mode" -> mode;
+                case "format" -> DefaultVertexFormat.POSITION_COLOR;
+                case "width" -> 1F;
+                case "depth" -> true;
+                case "additive", "cull" -> false;
+                case "texture", "layer" -> null;
+                default -> throw new AssertionError("Unhandled pipeline key component " + components[i].getName());
+            };
         }
-        throw new AssertionError("Unknown overlay topology " + mode);
+        Constructor<?> constructor = type.getDeclaredConstructor(types);
+        constructor.setAccessible(true);
+        return constructor.newInstance(values);
     }
 
     private static final class TestBatch implements AutoCloseable {
@@ -640,4 +893,7 @@ public final class WorldOverlayChecks {
         checks++;
         if (!condition) throw new AssertionError(message);
     }
+
+    @FunctionalInterface
+    private interface Contract { void run() throws Exception; }
 }

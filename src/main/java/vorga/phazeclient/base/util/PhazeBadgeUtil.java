@@ -68,6 +68,10 @@ public final class PhazeBadgeUtil {
         ).isPresent();
     }
 
+    public static boolean hasBadgePadding(Component text) {
+        return hasBadge(text);
+    }
+
     public static int badgeAt(FormattedCharSequence line) {
         firstMark = NO_BADGE;
         if (line != null) {
@@ -102,13 +106,9 @@ public final class PhazeBadgeUtil {
     }
 
     public static Component withChatBadge(Component text, String sender, boolean codeBadge) {
-        if (text == null || hasBadge(text)) {
-            return text;
-        }
+        if (text == null || hasBadge(text)) return text;
         int lineStart = senderLineStart(text.getString(), sender);
-        if (lineStart <= 0) {
-            return withBadge(text, codeBadge);
-        }
+        if (lineStart <= 0) return withBadge(text, codeBadge);
         MutableComponent out = Component.empty();
         int[] offset = {0};
         text.visit((style, part) -> {
@@ -116,9 +116,7 @@ public final class PhazeBadgeUtil {
             offset[0] += part.length();
             if (lineStart >= start && lineStart < offset[0]) {
                 int cut = lineStart - start;
-                if (cut > 0) {
-                    out.append(Component.literal(part.substring(0, cut)).setStyle(style));
-                }
+                if (cut > 0) out.append(Component.literal(part.substring(0, cut)).setStyle(style));
                 out.append(badgeSlot(codeBadge));
                 out.append(Component.literal(part.substring(cut)).setStyle(style));
             } else if (!part.isEmpty()) {
@@ -135,17 +133,11 @@ public final class PhazeBadgeUtil {
         int start = 0;
         while (start <= flat.length()) {
             int end = flat.indexOf('\n', start);
-            if (end < 0) {
-                end = flat.length();
-            }
+            if (end < 0) end = flat.length();
             String line = ChatFormatting.stripFormatting(flat.substring(start, end));
             if (line != null && !line.isBlank()) {
-                if (firstContent < 0) {
-                    firstContent = start;
-                }
-                if (needle != null && line.toLowerCase(Locale.ROOT).contains(needle)) {
-                    return start;
-                }
+                if (firstContent < 0) firstContent = start;
+                if (needle != null && line.toLowerCase(Locale.ROOT).contains(needle)) return start;
             }
             start = end + 1;
         }
@@ -197,7 +189,12 @@ public final class PhazeBadgeUtil {
         String trimmed = stripBadgePadding(flat).trim();
         int suffix = trimmed.indexOf(" | ");
         if (suffix > 0) {
-            trimmed = trimmed.substring(0, suffix);
+            // A totem count may sit before the name instead of after it.
+            if (trimmed.startsWith("-") || trimmed.startsWith("Totems: -")) {
+                trimmed = trimmed.substring(suffix + 3);
+            } else {
+                trimmed = trimmed.substring(0, suffix);
+            }
         }
         String direct = sanitizeUsername(trimmed);
         if (direct != null && isPhazeUser(direct)) {
@@ -225,7 +222,7 @@ public final class PhazeBadgeUtil {
         float guiScale = client == null ? 1.0F : (float) client.getWindow().getGuiScale();
         PoseStack matrices = context.pose();
         Matrix4f pose = matrices.last().pose();
-        float wantedPixels = size * pose.m00() * guiScale;
+        float wantedPixels = size * (float) Math.hypot(pose.m00(), pose.m01()) * guiScale;
 
         BadgeTexture texture = null;
         int texelPixels = 1;
@@ -262,7 +259,7 @@ public final class PhazeBadgeUtil {
                 texture.size(),
                 texture.size(),
                 texture.size(),
-                badgeColor(color)
+                alphaWhite(color)
         );
         matrices.popPose();
     }

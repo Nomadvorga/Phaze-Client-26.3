@@ -32,7 +32,11 @@ layout(location = 4) out float chunkVisibility;
 void main() {
     float phazeSlideSteps = floor(ChunkVisibility * 0.5);
     float phazeVisibility = ChunkVisibility - phazeSlideSteps * 2.0;
-    vec3 pos = Position + (ChunkPosition - CameraBlockPos) + CameraOffset + PhazeChunkAnim.xyz * (phazeSlideSteps / 256.0);
+    vec3 phazeLocalPosition = int(PhazeChunkAnim.w) == 3
+        ? mix(vec3(8.0), Position, 1.0 - phazeSlideSteps / 256.0)
+        : Position;
+    vec3 pos = phazeLocalPosition + (ChunkPosition - CameraBlockPos) + CameraOffset
+        + (int(PhazeChunkAnim.w) == 1 ? PhazeChunkAnim.xyz * (phazeSlideSteps / 256.0) : vec3(0.0));
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
 
     sphericalVertexDistance = fog_spherical_distance(pos);

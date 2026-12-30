@@ -1,5 +1,6 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -23,13 +24,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.hud.NametagHud;
-import vorga.phazeclient.implement.features.modules.other.HitColor;
-import vorga.phazeclient.implement.features.modules.other.HitRange;
+import vorga.phazeclient.implement.features.modules.hud.ReachHud;
+import vorga.phazeclient.implement.features.modules.overlay.HitColor;
+import vorga.phazeclient.implement.features.modules.overlay.HitRange;
 import vorga.phazeclient.implement.hitcolor.ArmorOverlay;
 import vorga.phazeclient.implement.hitcolor.OverlayRendered;
 import vorga.phazeclient.implement.hitcolor.OverlayReloadListener;
 import vorga.phazeclient.implement.hitrange.HitRangeCircleRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
+import vorga.phazeclient.implement.cosmetics.PreviewMarker;
 
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingEntityRendererMixin<
@@ -53,6 +56,16 @@ public abstract class LivingEntityRendererMixin<
     private void phaze$clearArmorOverlay(S state, PoseStack matrices, SubmitNodeCollector collector, CameraRenderState camera,
                                          CallbackInfo ci) {
         ArmorOverlay.current = OverlayTexture.NO_OVERLAY;
+    }
+
+    @ModifyExpressionValue(method = SUBMIT,
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;getModelTint(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;)I"),
+            require = 1)
+    private int phaze$reachTint(int color, S state) {
+        if (!(state instanceof AvatarRenderState player) || player.isInvisibleToPlayer
+                || CosmeticsRenderer.isRenderingPreview()
+                || (player instanceof PreviewMarker marker && marker.phaze$previewSelection() != null)) return color;
+        return ReachHud.getInstance().playerTint(Minecraft.getInstance(), player.id, color);
     }
 
     @WrapOperation(
@@ -123,7 +136,7 @@ public abstract class LivingEntityRendererMixin<
     @Inject(
             method = SUBMIT,
             at = @At("TAIL")
-    )
+    , require = 1)
     private void phaze$drawHitRange(
             S state,
             PoseStack matrices,
@@ -164,9 +177,7 @@ public abstract class LivingEntityRendererMixin<
             return;
         }
 
-        @SuppressWarnings("unchecked")
-        LivingEntityRenderer<T, S, M> renderer = (LivingEntityRenderer<T, S, M>) (Object) this;
-        HitRangeCircleRenderer.drawCircle(matrices, playerState, (float) renderer.getRenderOffset(state).y);
+        vorga.phazeclient.api.system.render.WorldOverlayRenderer.queuePlayerCircle(playerState);
     }
 
     @Inject(
@@ -222,7 +233,7 @@ public abstract class LivingEntityRendererMixin<
             CallbackInfo ci
     ) {
         if (state instanceof AvatarRenderState playerState && this.model instanceof PlayerModel playerModel) {
-            vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper.preRender(playerModel, playerState);
+            vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsHelper.preRender(playerModel, playerState);
         }
     }
 
@@ -237,7 +248,7 @@ public abstract class LivingEntityRendererMixin<
     ) {
         if (this.model instanceof PlayerModel playerModel) {
             if (state instanceof AvatarRenderState playerState) {
-                vorga.phazeclient.implement.features.modules.other.ThreeDSkinsHelper.postRender(
+                vorga.phazeclient.implement.features.modules.appearance.ThreeDSkinsHelper.postRender(
                         playerModel, playerState, matrices, collector, state.lightCoords,
                         LivingEntityRenderer.getOverlayCoords(playerState, this.getWhiteOverlayProgress((S) playerState)));
             }

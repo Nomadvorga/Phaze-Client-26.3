@@ -9,14 +9,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.cursor.CursorManager;
-import vorga.phazeclient.implement.features.modules.other.Animations;
+import vorga.phazeclient.implement.features.modules.graphics.Animations;
 
 @Mixin(MouseHandler.class)
 public abstract class MouseCursorMixin {
 
     @Inject(method = "onScroll", at = @At("HEAD"), require = 1)
     private void phaze$cursorOnScroll(long window, double horizontal, double vertical, CallbackInfo ci) {
-        if (!Animations.getInstance().isDynamicCursorEnabled()) {
+        if (!vorga.phazeclient.api.system.cursor.CursorManager.ownsCursor(net.minecraft.client.Minecraft.getInstance().gui.screen())) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();

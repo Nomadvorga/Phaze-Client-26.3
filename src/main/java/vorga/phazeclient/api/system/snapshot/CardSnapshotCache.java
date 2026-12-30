@@ -19,6 +19,7 @@ import vorga.phazeclient.api.system.gfx.PhazeQuad;
 import vorga.phazeclient.api.system.gfx.PhazeTarget;
 import vorga.phazeclient.api.system.hud.Render2DState;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
+import vorga.phazeclient.api.system.draw.GuiProjection;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 import vorga.phazeclient.api.system.shape.implement.Rectangle;
@@ -54,6 +55,7 @@ public final class CardSnapshotCache {
         Snapshot snapshot;
         float savedTargetHeight;
         Render2DState renderState;
+        GuiProjection.TargetSize targetSize;
     }
 
     public static Snapshot getOrCreate(Object key, int fbWidth, int fbHeight) {
@@ -95,7 +97,7 @@ public final class CardSnapshotCache {
     public static void invalidate(Object key) {
         Snapshot snap = CACHE.get(key);
         if (active != null && active.snapshot == snap) {
-            throw new IllegalStateException("Cannot delete an active snapshot");
+            endCapture(false);
         }
         CACHE.remove(key);
         if (snap != null && snap.fbo != null) {
@@ -139,6 +141,7 @@ public final class CardSnapshotCache {
         active = s;
         snapshot.populated = false;
         try {
+            s.targetSize = GuiProjection.targetSize(widthGui, heightGui);
             GuiClipState.onDisable();
             PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             snapshot.fbo.beginCapture(PhazeOffscreen.ortho(widthGui, heightGui, 1000.0F, 21000.0F), null);
@@ -170,8 +173,12 @@ public final class CardSnapshotCache {
 
         boolean flushed = false;
         try {
-            BatchedRectangle.flushIfBatching();
-            flushed = true;
+            if (completed) {
+                BatchedRectangle.flushIfBatching();
+                flushed = true;
+            } else {
+                BatchedRectangle.discardPending();
+            }
         } finally {
             try {
                 s.snapshot.fbo.endCapture(completed && flushed);
@@ -188,7 +195,11 @@ public final class CardSnapshotCache {
     }
 
     private static void restoreCaptureState(CaptureState s) {
-        s.renderState.close();
+        try {
+            if (s.targetSize != null) s.targetSize.close();
+        } finally {
+            s.renderState.close();
+        }
     }
 
     public static boolean hasVisiblePixels(Snapshot snapshot) {

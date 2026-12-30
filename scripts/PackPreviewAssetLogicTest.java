@@ -1,4 +1,4 @@
-package vorga.phazeclient.implement.features.modules.other;
+package vorga.phazeclient.implement.features.modules.packs;
 
 import com.sun.source.util.JavacTask;
 import javax.tools.Diagnostic;
@@ -32,10 +32,10 @@ public final class PackPreviewAssetLogicTest {
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         try (var files = compiler.getStandardFileManager(diagnostics, null, null)) {
             JavacTask parser = (JavacTask) compiler.getTask(null, files, diagnostics,
-                    List.of("-proc:none", "--release", "21"), null, files.getJavaFileObjects(path));
+                    List.of("-proc:none", "--release", "25"), null, files.getJavaFileObjects(path));
             parser.parse();
             check(diagnostics.getDiagnostics().stream().noneMatch(d -> d.getKind() == Diagnostic.Kind.ERROR),
-                    "Minecraft-facing loader parses as Java 21: " + diagnostics.getDiagnostics());
+                    "Minecraft-facing loader parses as Java 25: " + diagnostics.getDiagnostics());
         }
     }
 

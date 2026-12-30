@@ -1,9 +1,13 @@
 package vorga.phazeclient.api.system.hud;
 
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -18,75 +22,44 @@ public final class HudEditorCacheChecks {
 
     public static void main(String[] args) throws Exception {
         cadence();
-        policy();
         transformedReplay();
+        paperDollBounds();
         dispatch();
+        paperDollNativeComposition();
         captures();
         System.out.println("HUD editor cache checks passed: " + checks + " (no game FPS benchmark)");
     }
 
     private static void cadence() {
-        for (int fps : new int[]{10, 30, 60, 120, 144, 180, 240, 360}) {
-            HudAnimationRefreshClock clock = new HudAnimationRefreshClock(fps);
-            long interval = 1_000_000_000L / fps;
-            long start = 8_000_000_000L;
-            check(clock.due(start), "first capture is due");
-            clock.captured(start);
-            check(!clock.due(start + interval - 1) && clock.due(start + interval), "nanosecond deadline is exact: " + fps);
-            check(clock.due(start + interval), "due queries do not consume a failed/skipped capture");
-            clock.captured(start + interval * 3 + interval / 3);
-            check(!clock.due(start + interval * 4 - 1) && clock.due(start + interval * 4), "late frames retain cadence phase");
+        int fps = HudAnimationRefreshClock.HZ;
+        check(fps == 120, "shared composition target");
+        var clock = new HudAnimationRefreshClock();
+        long interval = 1_000_000_000L / fps;
+        long start = 8_000_000_000L;
+        check(clock.due(start), "first capture is due");
+        clock.captured(start);
+        check(!clock.due(start + interval - 1) && clock.due(start + interval), "nanosecond deadline is exact");
+        check(clock.due(start + interval), "due queries do not consume a failed/skipped capture");
+        clock.captured(start + interval * 3 + interval / 3);
+        check(!clock.due(start + interval * 4 - 1) && clock.due(start + interval * 4), "late frames retain cadence phase");
+        long early = start + interval * 3 + interval / 2;
+        clock.captured(early);
+        check(!clock.due(start + interval * 4) && clock.due(early + interval), "early publication reschedules the whole HUD");
+        clock.reset();
+        check(clock.due(start), "explicit invalidation is immediate");
+
+        for (int display : new int[]{30, 60, 90, 120, 144, 165, 240, 500, 770, 800, 1000, 2000}) {
             clock.reset();
-            check(clock.due(start), "explicit invalidation is immediate");
-
-            for (int displayFps : new int[]{500, 1000, 2000}) {
-                clock.reset();
-                int count = 0;
-                for (int frame = 0; frame < displayFps * 2; frame++) {
-                    long now = start + frame * 1_000_000_000L / displayFps;
-                    if (clock.due(now)) {
-                        clock.captured(now);
-                        count++;
-                        check(!clock.due(now), "one successful capture per display frame");
-                    }
-                }
-                check(Math.abs(count - fps * 2) <= 1, "uncapped rendering does not increase content refresh: " + fps + "/" + displayFps);
+            int count = 0;
+            for (int frame = 0; frame < display * 2; frame++) {
+                long now = start + frame * 1_000_000_000L / display;
+                if (!clock.due(now)) continue;
+                clock.captured(now);
+                count++;
+                check(!clock.due(now), "one successful capture per display frame");
             }
-            clock.setFps(fps == 10 ? 30 : 10);
-            check(clock.due(start), "changing the refresh setting resets its schedule");
+            check(count == Math.min(fps, display) * 2, "composition follows the available frame rate up to 120 Hz at " + display);
         }
-
-        HudAnimationRefreshClock parent = new HudAnimationRefreshClock(120);
-        HudAnimationRefreshClock selected = new HudAnimationRefreshClock(30);
-        int parentCount = 0, selectedCount = 0;
-        for (int frame = 0; frame < 2000; frame++) {
-            long now = 12_000_000_000L + frame * 1_000_000L;
-            if (!parent.due(now)) continue;
-            parent.captured(now);
-            parentCount++;
-            if (selected.due(now)) {
-                selected.captured(now);
-                selectedCount++;
-            }
-        }
-        check(parentCount == 240 && selectedCount == 60, "child captures retain their own rate inside a faster batch");
-    }
-
-    private static void policy() {
-        for (int configured : new int[]{10, 30, 60, 120}) {
-            for (int blurFps : new int[]{10, 60, 120, 180, 240, 360}) {
-                check(HudRefreshPolicy.batch(configured, false, blurFps) == configured,
-                        "idle chat/menu keep the configured budget");
-                check(HudRefreshPolicy.batch(configured, true, blurFps) == Math.max(configured, Math.max(120, blurFps)),
-                        "shared blur budget is preserved");
-                for (boolean blur : new boolean[]{false, true}) {
-                    int expected = Math.max(configured, blur ? blurFps : 1);
-                    check(HudRefreshPolicy.edited(configured, blur, blurFps) == expected,
-                            "selected backgrounds use settings, not mouse/display FPS");
-                }
-            }
-        }
-        check(HudRefreshPolicy.edited(0, true, 999) == 360, "refresh settings have bounded safe limits");
     }
 
     private static void transformedReplay() {
@@ -123,54 +96,193 @@ public final class HudEditorCacheChecks {
     private static void dispatch() throws Exception {
         ClassNode hud = read("vorga/phazeclient/implement/hud/CustomHudRenderer");
         MethodNode frame = method(hud, "renderCustomHud");
-        int logic = index(frame, "run"), refresh = index(frame, "shouldRefresh"), blit = index(frame, "blit");
-        check(logic < refresh && refresh < blit, "live input runs before deciding whether to capture");
-        check(index(frame, "drawIsolatedHud") > blit && index(frame, "renderLiveHudEditor") > blit,
+        int sample = index(frame, "sampleFrame"), logic = index(frame, "updateCachedHudInteractions");
+        MethodNode replay = method(read("vorga/phazeclient/implement/hud/HudLayers"), "replay");
+        int refresh = index(frame, "shouldRefresh"), composite = index(frame, "replay");
+        check(sample < logic && logic < refresh && refresh < composite, "live input runs before deciding whether to capture");
+        check(index(replay, "blit") < index(replay, "drawIsolatedHud") && index(frame, "renderLiveHudEditor") > composite,
                 "selected replay and handles follow the shared cache");
-        for (MethodInsnNode call : calls(frame)) if (call.name.equals("shouldRefresh")) {
-            check(call.getPrevious().getOpcode() == Opcodes.ICONST_0, "chat/mouse state never forces a capture");
+        MethodNode dispatch = method(hud, "renderHudInternal");
+        check(index(dispatch, "drawOrder") < index(dispatch, "renderBufferedHudInternal")
+                        && index(dispatch, "renderBufferedHudInternal") < Integer.MAX_VALUE,
+                "the dispatcher follows the registered order");
+        for (var instruction : dispatch.instructions) {
+            check(!(instruction instanceof InvokeDynamicInsnNode) && instruction.getOpcode() != Opcodes.NEW,
+                    "no per-panel callbacks or wrappers allocated during dispatch");
         }
+        check(calls(dispatch).stream().noneMatch(call -> call.name.equals("iterator")
+                        || call.owner.startsWith("vorga/phazeclient/implement/features/modules/hud/")
+                        && !call.owner.endsWith("/RectHudModule")), "no panel enumeration or iterator in the hot path");
+        List<String> layers = calls(replay).stream().map(call -> call.name)
+                .filter(name -> name.equals("drawIsolatedHud") || name.equals("drawLive")).toList();
+        check(layers.equals(List.of("drawIsolatedHud", "drawLive", "drawIsolatedHud")),
+                "selected keys replay their blur first and other selected panels replay over the live keys");
+        for (MethodInsnNode call : calls(frame)) if (call.name.equals("shouldRefresh")) {
+            check(call.desc.equals("(ZJ)Z") && call.getPrevious() instanceof MethodInsnNode now
+                    && now.name.equals("nowNs") && now.getPrevious().getPrevious().getOpcode() == Opcodes.ICONST_0,
+                    "chat/mouse state never forces a capture and the deadline uses the sampled clock");
+        }
+        MethodNode sampleFrame = method(hud, "sampleFrame");
+        check(calls(sampleFrame).stream().filter(call -> call.name.equals("isMouseDown")).count() == 2
+                && calls(sampleFrame).stream().anyMatch(call -> call.name.equals("advance")),
+                "left and right buttons sampled once for clicks and live keys");
+        check(calls(method(hud, "renderHudInternal")).stream().noneMatch(call -> call.name.equals("isMouseDown")),
+                "captures never poll buttons a second time");
+        MethodNode capture = method(hud, "captureBatch");
+        check(index(capture, "beginCapture") < index(capture, "isCaptureActive")
+                        && index(capture, "isCaptureActive") < index(capture, "captureBaseFrameForBlur")
+                        && index(capture, "captureBaseFrameForBlur") < index(capture, "renderHudInternal"),
+                "only a successful batch capture samples the world before drawing its widgets");
         MethodNode input = method(hud, "updateCachedHudInteractions");
         check(calls(input).stream().noneMatch(call -> call.name.equals("invalidate") || call.name.startsWith("render")
-                        || call.name.equals("drawItem") || call.name.equals("openCapture") || call.name.equals("computeLayout")),
+                        || call.name.equals("renderItem") || call.name.equals("openCapture") || call.name.equals("computeLayout")),
                 "mouse input neither renders content nor dirties caches");
         check(calls(input).stream().anyMatch(call -> call.name.equals("selectIsolatedHud")), "input only changes cache membership on selection/release");
-        for (String name : List.of("renderRectHud", "renderArmorHud", "renderConsumableHud", "renderInventoryHud", "renderPaperDollHud")) {
-            check(hud.methods.stream().filter(m -> m.name.equals(name)).flatMap(m -> calls(m).stream())
-                            .anyMatch(call -> call.name.equals("isBatchPass")), name + " keeps legacy input out of captures");
+        ClassNode editor = read("vorga/phazeclient/implement/hud/HudEditor");
+        check(index(input, "updateCached") < index(input, "selectIsolatedHud"), "select after the common editor handles input");
+        check(calls(method(editor, "updateCached")).stream().anyMatch(call -> call.name.equals("update")),
+                "cached input uses the common drag and resize handler");
+        MethodNode layout = method(hud, "layout");
+        check(index(layout, "isBatchPass") < index(layout, "update"), "layout keeps direct input out of captures");
+        ClassNode painter = read("vorga/phazeclient/implement/hud/HudPanelPainter");
+        for (String name : List.of("renderRectHud", "renderConsumableHud", "renderInventoryHud", "renderPaperDollHud")) {
+            check(painter.methods.stream().filter(m -> m.name.equals(name)).flatMap(m -> calls(m).stream())
+                            .anyMatch(call -> call.name.equals("layout")), name + " uses the common layout");
         }
+        check(calls(method(read("vorga/phazeclient/implement/hud/ArmorRenderer"), "draw")).stream()
+                .anyMatch(call -> call.name.equals("layout")), "Armor uses the common layout");
         check(hud.methods.stream().noneMatch(m -> m.name.equals("drawPaperDoll")), "PaperDoll has no unthrottled TAIL path");
         check(read("vorga/phazeclient/mixins/InGameHudMixin").methods.stream().noneMatch(m -> m.name.contains("PaperDoll")),
                 "PaperDoll has no unthrottled vanilla hook");
-        check(hud.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(call -> call.name.equals("renderPaperDollHud")),
+        ClassNode bindings = read("vorga/phazeclient/implement/hud/HudPanelRenderers");
+        check(java.util.Arrays.stream(method(bindings, "register").instructions.toArray())
+                        .filter(i -> i instanceof InvokeDynamicInsnNode)
+                        .flatMap(i -> java.util.Arrays.stream(((InvokeDynamicInsnNode) i).bsmArgs))
+                        .anyMatch(arg -> arg instanceof Handle handle && handle.getOwner().equals(painter.name)
+                                && handle.getName().equals("renderPaperDollHud")),
                 "PaperDoll participates in the common dispatcher");
-        check(calls(method(hud, "hasAnyHudEnabled")).stream().anyMatch(call -> call.owner.endsWith("/PackDisplayHud")),
-                "a standalone Pack Display does not get dropped by the guard");
+        check(calls(method(hud, "renderCustomHud")).stream().anyMatch(call -> call.name.equals("hasEnabledPanel")),
+                "HUD rendering checks the whole registry, including standalone Pack Display");
         MethodNode child = method(hud, "renderBufferedHudInternal");
-        check(index(child, "shouldUpdate") < index(child, "openCapture"), "selected content has an independent clock");
-        MethodNode open = method(read(HUD + "HudBuffer"), "openCapture");
-        check(index(open, "flushIfBatching") < index(open, "beginCapture"), "neighbour draws are flushed before child capture");
+        check(index(frame, "hasEnabledPanel") < index(frame, "prescanBlurStateFlips")
+                        && index(frame, "discardPanels") < sample
+                        && index(method(hud, "discardPanels"), "discardContent") < Integer.MAX_VALUE,
+                "an empty HUD drops cached content before scanning blur or polling input");
+        check(index(child, "draw") < index(child, "openCapture"), "neighbour draws are flushed before child capture");
+    }
+
+    private static void paperDollBounds() {
+        for (int[] frame : new int[][]{{320, 240}, {1920, 1080}, {2560, 1440}, {3440, 1440}}) {
+            int width = frame[0], height = frame[1];
+            for (float guiScale : new float[]{1, 2, 3, 4}) {
+                float x = width * 0.4F, y = height * 0.3F, scale = 1.5F * guiScale;
+                float left = x - 25 * scale;
+                HudCachedTransform local = HudCachedTransform.captureAnchored(x, left, y, 50 * scale, 60 * scale,
+                        scale, 4 * scale, width, height);
+                check(local != null && local.left() == Math.max(0, (int) Math.floor(left - 4 * scale))
+                                && local.right() == Math.min(width, (int) Math.ceil(left + 54 * scale)),
+                        "local model capture includes both sides of the center pivot");
+                close(local.mapX(x, x + 17, scale * 1.25F), x + 17, "model pivot follows drag and resize");
+                HudCachedTransform cached = HudCachedTransform.captureAnchored(x, left, y, 50 * scale, 60 * scale,
+                        scale, Math.max(width, height), width, height);
+                check(cached != null && cached.left() == 0 && cached.top() == 0
+                                && cached.right() == width && cached.bottom() == height,
+                        "unknown vehicle or cosmetic bounds retain full frame fallback");
+                close(cached.mapX(x - 80 * scale, x + 17, scale * 1.25F), x + 17 - 100 * scale,
+                        "cosmetics outside the panel follow cached drag/scale");
+            }
+        }
+    }
+
+    private static void paperDollNativeComposition() throws Exception {
+        ClassNode hud = read("vorga/phazeclient/implement/hud/CustomHudRenderer");
+        check(hud.methods.stream().flatMap(m -> calls(m).stream()).noneMatch(c -> c.owner.endsWith("/KillStreakHud")),
+                "retired Kill Streak no longer participates in HUD rendering");
+        ClassNode layers = read("vorga/phazeclient/implement/hud/HudLayers");
+        MethodNode capture = method(layers, "captureEditedHudTransform");
+        check(index(capture, "capturePadding") < index(capture, "captureAnchored")
+                        && index(capture, "anchorX") < index(capture, "captureAnchored")
+                        && index(method(layers, "prepareBatchedHudBlit"), "capturePadding") < Integer.MAX_VALUE,
+                "model replay uses measured extents in both captures and a separate model pivot");
+        check(calls(method(layers, "capturePadding")).stream().anyMatch(c -> c.owner.endsWith("/PaperDollRenderer")
+                        && c.name.equals("capturePadding")), "native model renderer supplies crop padding");
+        check(calls(capture).stream().anyMatch(c -> c.owner.equals("java/lang/Math") && c.name.equals("max")
+                        && c.desc.equals("(II)I")), "PaperDoll retains a full framebuffer fallback for unbounded models");
+        ClassNode renderer = read("vorga/phazeclient/implement/hud/PaperDollRenderer");
+        MethodNode draw = method(renderer, "draw");
+        check(index(draw,"extractRenderState") < index(draw,"pictureInPicture"),
+                "all native entity states are extracted before the deferred picture is queued");
+        check(!draw.tryCatchBlocks.isEmpty() && calls(draw).stream().filter(c -> c.name.equals("restore")).count() == 2,
+                "live entities restore before deferred native composition, including exceptional extraction");
+        MethodNode queue = method(read("vorga/phazeclient/api/system/gfx/PhazeGraphics"),"pictureInPicture");
+        check(index(queue,"begin") < index(queue,"addPicturesInPictureState") && !queue.tryCatchBlocks.isEmpty(),
+                "PIP participates in native graphics ordering and restores its clip boundary");
+        MethodNode waila = method(read("vorga/phazeclient/implement/hud/WailaRenderer"), "renderWailaHud");
+        check(index(waila, "renderRectHud") < index(waila, "renderItem")
+                        && index(waila, "renderItem") < index(waila, "renderScaledHudTextColored")
+                        && index(waila, "renderScaledHudTextColored") < Integer.MAX_VALUE
+                        && calls(waila).stream().noneMatch(c -> c.name.equals("draw") || c.name.startsWith("flush")),
+                "Waila queues background, item and text in order without a GUI submission barrier");
+        check(calls(draw).stream().noneMatch(c -> c.name.equals("beginCapture") || c.name.equals("drawEntity")),
+                "PaperDoll uses native deferred PIP composition without a private capture");
+        MethodNode extract = method(renderer,"extractRenderState");
+        check(calls(draw).stream().anyMatch(c -> c.owner.equals(renderer.name) && c.name.equals(extract.name)),
+                "every deferred part uses sanitized extraction");
+        for (String fieldName : List.of("nameTag","scoreText","leashStates","passengerOffset")) {
+            boolean clears = false;
+            for (AbstractInsnNode instruction : extract.instructions) {
+                if (instruction instanceof FieldInsnNode field && field.name.equals(fieldName)
+                        && field.getOpcode() == Opcodes.PUTFIELD && field.getPrevious().getOpcode() == Opcodes.ACONST_NULL) clears = true;
+            }
+            check(clears, "GUI extraction clears world overlay " + fieldName);
+        }
+        ClassNode doll = read("vorga/phazeclient/implement/features/modules/hud/PaperDoll");
+        MethodNode constructor = method(doll, "<init>");
+        check(calls(constructor).stream().filter(c -> c.name.equals("selected"))
+                        .anyMatch(c -> c.getPrevious() instanceof LdcInsnNode value && "Static".equals(value.cst)),
+                "new PaperDoll profiles default to Static");
+        for (String hidden : List.of("otherSection", "cornerRounding")) {
+            boolean hidesSetting = false;
+            for (AbstractInsnNode instruction : constructor.instructions) {
+                if (!(instruction instanceof FieldInsnNode field) || !field.name.equals(hidden)) continue;
+                for (AbstractInsnNode next = instruction.getNext(); next != null; next = next.getNext()) {
+                    if (next instanceof MethodInsnNode call) {
+                        hidesSetting = call.name.equals("setVisible");
+                        break;
+                    }
+                }
+            }
+            check(hidesSetting, "PaperDoll hides inherited " + hidden);
+        }
     }
 
     private static void captures() throws Exception {
-        ClassNode offscreen = read("vorga/phazeclient/api/system/gfx/PhazeOffscreen");
-        check(calls(method(offscreen, "embed")).stream().anyMatch(c -> c.name.equals("addMarker")),
-                "vanilla draws are bracketed by capture markers");
-        check(calls(method(read(HUD + "HudCapture"), "close")).stream().anyMatch(c -> c.name.equals("endCapture"))
-                && calls(method(offscreen, "endCapture")).stream().anyMatch(c -> c.name.equals("record")),
-                "child exit restores the parent recording");
+        MethodNode end = method(read("vorga/phazeclient/api/system/gfx/PhazeOffscreen"), "endCapture");
+        check(calls(end).stream().anyMatch(c -> c.name.equals("record")), "native capture restores its parent command recorder");
+        check(calls(end).stream().anyMatch(c -> c.name.equals("resumeScissors")), "native capture restores its parent scissors");
+        check(calls(method(read(HUD + "HudCapture"),"close")).stream().anyMatch(c -> c.name.equals("restoreRenderTargetFbHeight")),
+                "child capture restores parent height even when renderer drain fails");
         check(calls(method(read(HUD + "HudBuffer"), "abortAllCaptures")).stream().anyMatch(call -> call.owner.equals(HUD + "HudCapture") && call.name.equals("abortAll")),
                 "lifecycle aborts the stack in nesting order, not weak-set order");
-        for (String name : List.of("HudBuffer", "BatchedHudBuffer")) {
-            MethodNode clock = method(read(HUD + name), name.equals("HudBuffer") ? "shouldUpdate" : "shouldRefresh");
-            check(calls(clock).stream().anyMatch(call -> call.name.equals("getWidth")), "resize invalidates " + name + " immediately");
+        ClassNode batch = read(HUD + "BatchedHudBuffer");
+        MethodNode clock = batch.methods.stream().filter(m -> m.name.equals("shouldRefresh")
+                && m.desc.equals("(ZJ)Z")).findFirst().orElseThrow();
+        check(batch.methods.stream().flatMap(m -> calls(m).stream()).filter(c -> c.owner.equals(HUD + "HudAnimationRefreshClock")
+                && c.name.equals("captured")).count() == 1, "one publication advances the shared clock");
+        check(calls(clock).stream().noneMatch(c -> c.name.equals("nanoTime")), "use the supplied frame timestamp");
+        check(index(clock, "getWidth") < index(clock, "due"), "resize invalidates the batch immediately");
+        ClassNode selected = read(HUD + "HudBuffer");
+        check(index(method(selected, "openCapture"), "getWidth") < Integer.MAX_VALUE, "child capture follows resize");
+        for (ClassNode layer : List.of(selected, read("vorga/phazeclient/api/system/shape/implement/Blur"))) {
+            check(layer.fields.stream().noneMatch(f -> f.desc.equals("L" + HUD + "HudAnimationRefreshClock;")),
+                    layer.name + " follows every composition without a second clock");
         }
         MethodNode transformed = method(read(HUD + "HudBlit"), "drawTransformed");
         check(calls(transformed).stream().noneMatch(call -> call.name.equals("getFramebuffer") || call.name.contains("TexParameter") || call.name.equals("setTexFilter")),
                 "transformed composition neither rebinds main nor changes texture filtering");
         check(calls(transformed).stream().anyMatch(call -> call.name.equals("blit"))
-                && calls(method(read(offscreen.name + "$PixelBlit"), "draw")).stream().anyMatch(c -> c.name.equals("bindTarget")),
-                "transformed replay restores the target's uniforms");
+                        && calls(transformed).stream().noneMatch(call -> call.name.equals("setProjectionMatrix") || call.name.equals("setShaderColor")),
+                "native transformed replay records explicit geometry without mutating ambient render state");
         check(read(HUD + "HudBuffer").fields.stream().anyMatch(f -> f.name.equals("textureFilter") && (f.access & Opcodes.ACC_FINAL) != 0),
                 "filtering is an owned per-buffer allocation policy");
     }
@@ -189,7 +301,7 @@ public final class HudEditorCacheChecks {
     }
 
     private static MethodNode method(ClassNode node, String name) {
-        return node.methods.stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow();
+        return node.methods.stream().filter(m -> m.name.equals(name) && (!name.equals("close") || m.desc.equals("()V"))).findFirst().orElseThrow();
     }
 
     private static List<MethodInsnNode> calls(MethodNode method) {

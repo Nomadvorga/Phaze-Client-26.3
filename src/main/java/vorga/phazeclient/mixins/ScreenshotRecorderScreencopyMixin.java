@@ -6,7 +6,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import com.mojang.blaze3d.platform.NativeImage;
 import vorga.phazeclient.base.util.Lang;
-import vorga.phazeclient.implement.features.modules.other.ChatHelper;
+import vorga.phazeclient.implement.features.modules.chat.ChatHelper;
 
 import java.util.function.Consumer;
 import net.minecraft.client.Screenshot;

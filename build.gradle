@@ -3,6 +3,16 @@ plugins {
     id 'maven-publish'
 }
 
+// The tester is an opt-in replacement for Phaze. Its outputs and run directory are isolated.
+def fpsTest = project.hasProperty('fpsTest')
+if (fpsTest) {
+    layout.buildDirectory.set(file('build/fps-test'))
+    sourceSets.main.java.srcDirs('src/benchmark/java', 'src/fpsTest/java')
+    sourceSets.main.resources.srcDir('src/fpsTest/resources')
+} else {
+    sourceSets.test.java.srcDirs('src/benchmark/java', 'src/fpsTest/java')
+}
+
 version = project.mod_version
 group = project.maven_group
 
@@ -10,11 +20,15 @@ base {
     archivesName = project.archives_base_name
 }
 
+tasks.named('jar') {
+    archiveFileName.set(fpsTest ? "Phaze-FPS-Test-${project.minecraft_version}-v${project.version}.jar" : "${project.archives_base_name}-v${project.version}.jar")
+}
+
 repositories {
     mavenCentral()
-    maven { url 'https://jitpack.io' }
+    maven { url = 'https://jitpack.io' }
     maven {
-        url 'https://api.modrinth.com/maven'
+        url = 'https://api.modrinth.com/maven'
         content {
             includeGroup 'maven.modrinth'
         }
@@ -35,15 +49,28 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-    compileOnly "maven.modrinth:sodium:${project.sodium_version}"
-    compileOnly "maven.modrinth:iris:${project.iris_version}"
+    if (project.hasProperty('portCompatMods')) {
+        runtimeOnly fileTree(dir: project.property('portCompatMods'), include: ['*.jar'])
+    }
+
+    if (project.hasProperty('sodiumCompileJar')) {
+        def sodiumCompileJar = file(project.property('sodiumCompileJar'))
+        if (!sodiumCompileJar.isFile()) {
+            throw new GradleException("Sodium compile-only JAR not found: ${sodiumCompileJar}")
+        }
+        compileOnly files(sodiumCompileJar)
+    } else {
+        compileOnly("maven.modrinth:sodium:${project.sodium_version}") { transitive = false }
+    }
+    compileOnly("maven.modrinth:iris:${project.iris_version}") { transitive = false }
     compileOnly fileTree(dir: 'libs-compileonly', include: ['*.jar'])
 
     compileOnly 'org.projectlombok:lombok:1.18.42'
     annotationProcessor 'org.projectlombok:lombok:1.18.42'
 
     libImpl fileTree(dir: 'libs', include: ['*.jar'])
-    libImpl 'io.github.imurx:arboard:1.1.3'
+    libImpl('io.github.imurx:arboard:1.1.3') { transitive = false }
+    libImpl('com.github.ramanrajarathinam:native-utils:1.0.0') { transitive = false }
 
     configurations.libImpl.dependencies.each {
         implementation(it)
@@ -55,23 +82,22 @@ dependencies {
     }
 }
 
-def cosmeticImports = ['*.zip', 'Hat Kid Collection.bbmodel', 'Maple Witch Hat.bbmodel',
-                       'Violet Witch Hat.bbmodel', 'Wimgs.bbmodel'].collect { "assets/phaze/cosmetics/models/$it".toString() }
-
 def startupFingerprintDir = layout.buildDirectory.dir('generated/startup-resources')
 tasks.register('generateStartupFingerprint') {
+    def sourceRoot = layout.projectDirectory.asFile.toPath()
     def sources = files(fileTree('src/main/java'), fileTree('src/main/resources') {
         exclude 'assets/phazeclient/shaders/core/post/post.rar'
-        exclude cosmeticImports
     }, 'build.gradle', 'gradle.properties')
     inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file(startupFingerprintDir.map { it.file('phaze/startup-fingerprint.txt') })
     doLast {
         def digest = java.security.MessageDigest.getInstance('SHA-256')
-        sources.files.findAll { it.isFile() }.sort { a, b ->
-            project.relativePath(a).replace('\\', '/') <=> project.relativePath(b).replace('\\', '/')
-        }.each { source ->
-            digest.update(project.relativePath(source).replace('\\', '/').getBytes('UTF-8'))
+        def paths = sources.files.findAll { it.isFile() }.collect {
+            sourceRoot.relativize(it.toPath()).toString().replace('\\', '/')
+        }.sort()
+        paths.each { relative ->
+            def source = sourceRoot.resolve(relative).toFile()
+            digest.update(relative.getBytes('UTF-8'))
             digest.update((byte) 0)
             source.withInputStream { input ->
                 byte[] buffer = new byte[65536]
@@ -84,278 +110,426 @@ tasks.register('generateStartupFingerprint') {
         target.setText(digest.digest().encodeHex().toString() + '\n', 'UTF-8')
     }
 }
-sourceSets.main.resources.srcDir(tasks.named('generateStartupFingerprint').map { startupFingerprintDir.get() })
+sourceSets.main.resources.srcDir(startupFingerprintDir)
 
 processResources {
+    dependsOn 'generateStartupFingerprint'
     exclude 'assets/phazeclient/shaders/core/post/post.rar'
-    exclude cosmeticImports
-    dependsOn tasks.named('generateStartupFingerprint')
-    inputs.property "version", project.version
-    inputs.property "minecraft_version", project.minecraft_version
-    inputs.property "loader_version", project.loader_version
-    filteringCharset "UTF-8"
+    inputs.property 'fpsTest', fpsTest
+    if (fpsTest) {
+        doLast {
+            def file = destinationDir.toPath().resolve('fabric.mod.json').toFile()
+            def data = new groovy.json.JsonSlurper().parse(file)
+            data.name = 'Phaze FPS Test'
+            data.description = 'One automated HUD benchmark per launch. Creates a new offline world and writes a local Markdown report.'
+            data.entrypoints.client.add('vorga.phazeclient.fps.FpsTestClient')
+            data.mixins.add('phaze-fps-test.mixins.json')
+            file.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data)), 'UTF-8')
+        }
+    }
+    def metadata = [version: project.version, minecraft_version: project.minecraft_version,
+                    loader_version: project.loader_version]
+    inputs.properties(metadata)
+    filteringCharset = "UTF-8"
 
     filesMatching("fabric.mod.json") {
-        expand "version": project.version,
-               "minecraft_version": project.minecraft_version,
-               "loader_version": project.loader_version
+        expand(metadata)
     }
 }
 
 tasks.register('verifySignedModuleManifest', Exec) {
     group = 'verification'
-    description = 'Verifies the signed module catalog and checks it matches Main.java'
+    description = 'Checks the signed module catalog against the registered modules'
     inputs.file('src/main/resources/phaze/module-manifest.json')
     inputs.file('src/main/resources/phaze/module-manifest.sig')
     inputs.file('security/manifest-ed25519-public.pem')
-    inputs.file('src/main/java/vorga/phazeclient/core/Main.java')
+    inputs.files('scripts/module-catalog.mjs', 'scripts/module-manifest.mjs')
+    inputs.file('src/main/java/vorga/phazeclient/core/BuiltinModules.java')
     inputs.dir('src/main/java/vorga/phazeclient/implement/features/modules')
     commandLine 'node', 'scripts/module-manifest.mjs', 'verify'
 }
+tasks.named('processResources') { dependsOn 'verifySignedModuleManifest' }
 
-tasks.named('processResources') {
-    dependsOn tasks.named('verifySignedModuleManifest')
+tasks.register('verifyPortAssets', Exec) {
+    group = 'verification'
+    description = 'Validates packaged JSON, sound files and UI-only texture filtering'
+    commandLine 'node', 'scripts/verify-port-assets.mjs'
 }
+tasks.named('check') { dependsOn 'verifyPortAssets' }
 
 sourceSets.test.java.srcDir('scripts')
+def skinLayersFixturesDir = layout.buildDirectory.dir('generated/skin-layers-fixtures')
+sourceSets.test.resources.srcDir(skinLayersFixturesDir)
+tasks.register('generateSkinLayersFixtures') {
+    outputs.dir(skinLayersFixturesDir)
+    doLast {
+        for (int pattern = 0; pattern < 4; pattern++) {
+        def image = new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+            int alpha = pattern == 0 ? 255 : pattern == 1 ? ((x + y) % 2 == 0 ? 255 : 0)
+                    : pattern == 2 ? (((x * 73428767 ^ y * 912931) & 7) < 3 ? 255 : 0)
+                    : [0, 1, 14, 127, 254, 255][Math.floorMod(x * 73428767 ^ y * 912931, 6)]
+            image.setRGB(x, y, (alpha << 24) | (((x * 31 + y * 7) & 255) << 16)
+                    | (((y * 29 + 73) & 255) << 8) | ((x * 19 + 37) & 255))
+        }
+        def target = skinLayersFixturesDir.get().file("assets/phaze/tests/skinlayers-reference-${pattern}.png").asFile
+        target.parentFile.mkdirs()
+        javax.imageio.ImageIO.write(image, 'png', target)
+        }
+    }
+}
+tasks.named('processTestResources') { dependsOn 'generateSkinLayersFixtures' }
+
+// Pick exact entry points from parsed JSON. Keep the source manifest independent of the selected run.
+def fullClientSuite = { candidates ->
+    candidates.findAll {
+        !it.endsWith('BenchmarkClientTest') && !it.endsWith('SkinLayersReferenceClientTest')
+                && !it.endsWith('SkinLayersRuntimeClientTest') && !it.endsWith('RendererReloadClientTest')
+                && !it.endsWith('PortParityClientTest')
+    }
+}
+tasks.named('processTestResources') {
+    def callbacks = project.hasProperty('hudEditorCallbacks')
+    def modes = [
+        worldRenderBenchOnly: ['WorldRenderBenchmark'], hudEffectsBenchOnly: ['HudEffectsBenchmark'],
+        hudBlurOnly: ['HudCachedReplay', 'RenderSafety', 'HudBlur'],
+        textureFilterOnly: ['TextureFiltering', 'LoadingOverlay', 'RenderSafety'],
+        hudEditorOnly: ['HudEditor', 'HudCachedReplay', 'RenderSafety'],
+        hudScaleOnly: ['HudScale'], bossBarOnly: ['BossBar'],
+        guiBenchOnly: [project.hasProperty('guiBenchWorld') ? 'GuiWorldBenchmark' : 'GuiRenderBenchmark'],
+        paperDollOnly: ['PaperDoll'], fullLogsOnly: ['FullLogging'], discordRpcOnly: ['DiscordRpc'],
+        hotbarSelectionOnly: ['HotbarSelection', 'ModuleRenderParity'],
+        colorCorrectionOnly: ['ColorCorrection', 'SettingsRowHeight'],
+        menuLifecycleOnly: ['PanoramaTexture', 'MenuTopTab', 'MessengerViewport', 'Cursor'],
+        startupCacheOnly: ['StartupCache', 'PanoramaTexture', 'TextureFiltering', 'LoadingOverlay'],
+        nativeGuiStreamOnly: ['NativeGuiStream'], roundedOutlineOnly: ['RoundedOutline'],
+        rendererReloadOnly: ['RendererReload'], portParityOnly: ['PortParity'], cosmeticsPageOnly: ['CosmeticsPage'],
+        guiVisualOnly: ['NativeGuiStream', 'MessengerViewport', 'Cursor'], crowdOnly: ['CosmeticsCrowd'],
+        cosmeticsPreviewOnly: ['CosmeticsPreviewCache'], panoramaOnly: ['PanoramaTexture'],
+        updateNoticeOnly: ['MainMenuUpdateNotice'], diamondArmorOnly: ['DiamondArmor'],
+        skinLayersOnly: [project.hasProperty('skinLayersRuntime') ? 'SkinLayersRuntime' : 'SkinLayersReference']
+    ]
+    def enabled = modes.keySet().findAll { project.hasProperty(it) }
+    if (enabled.size() > 1) throw new GradleException('Conflicting client test modes: ' + enabled.join(', '))
+    def mode = enabled ? enabled.first() : null
+    if (callbacks && mode != null && !(mode in ['hudEditorOnly', 'bossBarOnly'])) {
+        throw new GradleException('Use -PhudEditorCallbacks with the full suite, -PhudEditorOnly or -PbossBarOnly')
+    }
+    [guiBenchWorld: 'guiBenchOnly', skinLayersRuntime: 'skinLayersOnly'].each { flag, parent ->
+        if (project.hasProperty(flag) && mode != parent) throw new GradleException("Use -P${flag} with -P${parent}")
+    }
+    def manifest = new groovy.json.JsonSlurper().parse(file('src/test/resources/fabric.mod.json'), 'UTF-8')
+    def candidates = manifest.entrypoints['fabric-client-gametest']
+    def selected = mode == null ? fullClientSuite(candidates) : modes[mode].collect { name ->
+        def entries = candidates.findAll { it.endsWith('.' + name + 'ClientTest') }
+        if (entries.size() != 1) throw new GradleException('Expected a single client test for ' + name)
+        entries.first()
+    }
+    if (!selected || selected.toSet().size() != selected.size()) throw new GradleException('Invalid Fabric test entry points')
+    manifest.entrypoints['fabric-client-gametest'] = selected
+    def custom = [worldRenderBenchOnly: 'world-render-benchmark-test', hudEffectsBenchOnly: 'hud-effects-benchmark',
+                  skinLayersOnly: 'skin-layers-test', cosmeticsPreviewOnly: 'cosmetics-preview-test']
+    def keep = ['hudBlurOnly','textureFilterOnly','hudEditorOnly','hudScaleOnly','bossBarOnly','guiBenchOnly','paperDollOnly','fullLogsOnly']
+    if (mode && custom.containsKey(mode)) manifest.mixins = ['phaze-' + custom[mode] + '.mixins.json']
+    else if (mode && !keep.contains(mode)) manifest.mixins = []
+    // Only the catalog comparison consumes the per-frame preview sampler.
+    if (!selected.any { it.endsWith('.CosmeticsPreviewCacheClientTest') }) {
+        manifest.mixins.remove('phaze-cosmetics-preview-test.mixins.json')
+    }
+    if (callbacks) manifest.mixins.add('phaze-hud-callback-test.mixins.json')
+    def json = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(manifest))
+    inputs.property 'clientTestManifest', json
+    doLast {
+        for (name in manifest.mixins) {
+            if (!new File(destinationDir, name).isFile()) throw new GradleException('Missing test mixin config: ' + name)
+        }
+        new File(destinationDir, 'fabric.mod.json').setText(json + '\n', 'UTF-8')
+    }
+}
+
+tasks.register('verifyPackPreviewAssetLogic', JavaExec) {
+    group = 'verification'
+    description = 'Checks deterministic preview selection and straight-alpha composition without a game'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'vorga.phazeclient.implement.features.modules.packs.PackPreviewAssetLogicTest'
+    args file('src/main/java/vorga/phazeclient/implement/features/modules/packs/PackPreviewAssets.java').absolutePath
+}
+tasks.named('check') { dependsOn 'verifyPackPreviewAssetLogic' }
+
+tasks.register('probePublishedUpdate', JavaExec) {
+    group = 'verification'
+    description = 'Online check using -PupdateProbeInstalledJar=<old JAR> against remapJar or -PupdateProbePublishedJar=<release JAR>. Override -PupdateProbeVersion and -PupdateProbeMinecraftVersion for another release.'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'vorga.phazeclient.implement.update.PublishedUpdateProbe'
+    def installed = project.findProperty('updateProbeInstalledJar')
+    def published = project.findProperty('updateProbePublishedJar')
+    def remapped = tasks.named('jar').flatMap { it.archiveFile }
+    if (published == null) dependsOn 'jar'
+    systemProperty 'phaze.updateProbe.version', project.findProperty('updateProbeVersion') ?: project.version
+    systemProperty 'phaze.updateProbe.minecraftVersion', project.findProperty('updateProbeMinecraftVersion') ?: project.minecraft_version
+    doFirst {
+        if (!installed) throw new GradleException('Pass -PupdateProbeInstalledJar=<path to an older Phaze JAR>')
+        systemProperty 'phaze.updateProbe.installedJar', file(installed).absolutePath
+        systemProperty 'phaze.updateProbe.publishedJar', (published == null ? remapped.get().asFile : file(published)).absolutePath
+    }
+}
+
+sourceSets {
+    portVerification {
+        compileClasspath += sourceSets.main.output + configurations.testRuntimeClasspath + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+    portSmoke {
+        compileClasspath += sourceSets.main.output + configurations.testRuntimeClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+// Optional Iris APIs are needed by this opt-in test at compile time only.
+// Do not add compileOnly jars to portSmoke.runtimeClasspath (base must remain base).
+tasks.named('compilePortSmokeJava') {
+    classpath += configurations.compileClasspath
+}
+
+tasks.register('verifyMixinTargets', JavaExec) {
+    group = 'verification'
+    description = 'Checks registered mixin members and injection selectors against 26.3 bytecode'
+    dependsOn 'portVerificationClasses', 'classes'
+    classpath = sourceSets.portVerification.runtimeClasspath
+    if (project.hasProperty('portOptionalClasspath')) {
+        systemProperty 'phaze.port.requireOptional', 'true'
+        classpath += fileTree(dir: project.property('portOptionalClasspath'), include: ['*.jar'])
+    }
+    mainClass = 'vorga.phazeclient.test.MixinTargetChecks'
+    // The official names in 26.3 are already the runtime names.
+
+}
+tasks.named('check') { dependsOn 'verifyMixinTargets' }
 
 tasks.named('test') {
     failOnNoDiscoveredTests = false
-    dependsOn tasks.withType(JavaExec).matching { it.name.startsWith('verify') }
 }
 
-tasks.named('processTestResources') {
-    inputs.property 'cosmeticsOnly', project.hasProperty('cosmeticsOnly')
-    if (project.hasProperty('cosmeticsOnly')) {
-        filesMatching('fabric.mod.json') {
-            filter { String line ->
-                if (line.contains('"mixins"')) return '  "mixins": []'
-                if (line.contains('"vorga.')) return line.contains('GuiWorldBenchmarkClientTest') ? '      "vorga.phazeclient.implement.cosmetics.CosmeticsCrowdClientTest"' : null
-                return line
-            }
-        }
-        return
-    }
-    inputs.property 'notificationLocalizationOnly', project.hasProperty('notificationLocalizationOnly')
-    if (project.hasProperty('notificationLocalizationOnly')) {
-        filesMatching('fabric.mod.json') {
-            filter { String line ->
-                if (line.contains('"mixins"')) return '  "mixins": []'
-                if (line.contains('"vorga.')) return line.contains('GuiWorldBenchmarkClientTest') ? '      "vorga.phazeclient.implement.features.modules.other.NotificationLocalizationClientTest"' : null
-                return line
-            }
-        }
-        return
-    }
-    inputs.property 'portParity', project.hasProperty('portParity')
-    inputs.property 'startupCacheOnly', project.hasProperty('startupCacheOnly')
-    if (project.hasProperty('portParity') || project.hasProperty('startupCacheOnly')) {
-        def fixture = project.hasProperty('startupCacheOnly') ? 'StartupCacheClientTest' : 'PortParityClientTest'
-        filesMatching('fabric.mod.json') {
-            filter { String line ->
-                if (line.contains('"mixins"')) return fixture == 'PortParityClientTest' ? '  "mixins": ["phaze-aspect-test.mixins.json"]' : '  "mixins": []'
-                if (line.contains('"vorga.')) return line.contains('GuiWorldBenchmarkClientTest') ? '      "vorga.phazeclient.implement.menu.' + fixture + '"' : null
-                return line
-            }
-        }
-        return
-    }
-    def updateOnly = project.hasProperty('updateOnly')
-    inputs.property 'updateOnly', updateOnly
-    def cursorOnly = project.hasProperty('cursorOnly')
-    inputs.property 'cursorOnly', cursorOnly
-    def blurOnly = project.hasProperty('hudBlurOnly')
-    def textureFilterOnly = project.hasProperty('textureFilterOnly')
-    def hudEditorOnly = project.hasProperty('hudEditorOnly')
-    def bossBarOnly = project.hasProperty('bossBarOnly')
-    def guiBenchOnly = project.hasProperty('guiBenchOnly') || project.hasProperty('idleCardsOnly')
-    def guiBenchWorld = project.hasProperty('guiBenchWorld') || project.hasProperty('idleCardsOnly')
-    def paperDollOnly = project.hasProperty('paperDollOnly')
-    inputs.property 'guiBenchWorld', guiBenchWorld
-    inputs.property 'paperDollOnly', paperDollOnly
-    inputs.property 'hudBlurOnly', blurOnly
-    inputs.property 'textureFilterOnly', textureFilterOnly
-    inputs.property 'hudEditorOnly', hudEditorOnly
-    inputs.property 'bossBarOnly', bossBarOnly
-    inputs.property 'guiBenchOnly', guiBenchOnly
-    if (updateOnly || cursorOnly || blurOnly || textureFilterOnly || hudEditorOnly || bossBarOnly || guiBenchOnly || paperDollOnly) {
-        def selected = updateOnly ? ['MainMenuUpdateNoticeClientTest'] : cursorOnly ? ['CursorClientTest'] : guiBenchOnly ? [guiBenchWorld ? 'GuiWorldBenchmarkClientTest' : 'GuiRenderBenchmarkClientTest']
-                : paperDollOnly ? ['PaperDollClientTest']
-                : hudEditorOnly
-                ? ['HudEditorClientTest', 'HudCachedReplayClientTest', 'RenderSafetyClientTest']
-                : bossBarOnly ? ['BossBarClientTest']
-                : textureFilterOnly ? ['TextureFilteringClientTest', 'LoadingOverlayClientTest', 'RenderSafetyClientTest']
-                : ['HudCachedReplayClientTest', 'RenderSafetyClientTest', 'HudBlurClientTest']
-        filesMatching('fabric.mod.json') {
-            filter { String line ->
-                if (line.contains('"vorga.')) {
-                    if (!selected.any { line.contains(it) }) return null
-                    if (line.contains(selected.last())) return line.replaceFirst(/,\s*$/, '')
-                }
-                return line
-            }
-        }
-    } else {
-        filesMatching('fabric.mod.json') {
-            filter { String line -> line.contains('BenchmarkClientTest') ? null : line }
-        }
-    }
-}
-
-tasks.register('verifyPackPreviewAssets', JavaExec) {
-    group = 'verification'
-    description = 'Offline pack scanning, search, cycling, composition and asynchronous preview checks'
-    dependsOn tasks.named('testClasses')
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'vorga.phazeclient.implement.features.modules.other.PackPreviewChecks'
-}
-
-tasks.register('verifyMenuLocalization', JavaExec) {
-    group = 'verification'
-    description = 'Verifies English module titles/tabs and localized settings without changing user configs'
-    dependsOn tasks.named('testClasses')
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'vorga.phazeclient.implement.features.modules.other.MenuLocalizationChecks'
-}
-
-tasks.register('verifyMessenger', JavaExec) {
-    group = 'verification'
-    description = 'Friend requests and chat error lines against a local fake chat API'
-    dependsOn tasks.named('testClasses')
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'vorga.phazeclient.implement.menu.components.implement.other.MessengerChecks'
-    def sandbox = layout.buildDirectory.dir('messenger-check').get().asFile
-    workingDir = sandbox
-    environment 'APPDATA', sandbox.absolutePath
-    doFirst { sandbox.mkdirs() }
-}
-tasks.register('verifyChatTransport', JavaExec) {
-    group = 'verification'
-    dependsOn tasks.named('testClasses')
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'vorga.phazeclient.base.util.PhazeHttpTransportChecks'
-}
-tasks.named('check') { dependsOn 'verifyMessenger', 'verifyChatTransport' }
-
-tasks.register('verifyWaypoints', JavaExec) {
-    group = 'verification'
-    description = 'Waypoint store sanitizing, limits and file round trip'
-    dependsOn tasks.named('testClasses')
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'vorga.phazeclient.implement.waypoints.WaypointChecks'
-    def sandbox = layout.buildDirectory.dir('waypoint-check').get().asFile
-    workingDir = sandbox
-    doFirst { sandbox.mkdirs() }
-}
-tasks.named('check') { dependsOn 'verifyWaypoints' }
-
-[
-    verifyMenuFrameCache: 'vorga.phazeclient.implement.menu.MenuFrameCacheChecks',
-    verifyRulesTransport: 'vorga.phazeclient.base.util.RemoteRulesTransportChecks',
-    verifyCosmeticsPrewarm: 'vorga.phazeclient.implement.cosmetics.CosmeticsPrewarmChecks',
-    verifySkinGeometry: 'vorga.phazeclient.implement.features.modules.other.ThreeDSkinsGeometryChecks',
-    verifyCosmeticsSync: 'vorga.phazeclient.implement.cosmetics.CosmeticsSyncChecks',
-    verifyStartupCache: 'vorga.phazeclient.api.system.cache.StartupCacheChecks',
-    verifyUpdates: 'vorga.phazeclient.implement.update.UpdateServiceChecks',
-    verifyUpdatePreferences: 'vorga.phazeclient.implement.update.UpdatePreferencesChecks',
-    verifyUpdateInstaller: 'vorga.phazeclient.implement.update.UpdateInstallerChecks',
-    verifyDiscordIpc: 'vorga.phazeclient.api.system.discord.DiscordIpcChecks',
-    verifyDiscordTemplates: 'vorga.phazeclient.api.system.discord.DiscordTemplateChecks',
-    verifyDiscordPrivacy: 'vorga.phazeclient.api.system.discord.DiscordPrivacyChecks',
-    verifyDiscordRpcLocalization: 'vorga.phazeclient.api.system.discord.DiscordRpcLocalizationChecks',
-    verifyFullLogs: 'vorga.phazeclient.api.system.logging.FullLogChecks',
-    verifyCosmeticsAnimations: 'vorga.phazeclient.implement.cosmetics.BlockbenchAnimationChecks',
-    verifyCosmeticsModelAnimations: 'vorga.phazeclient.implement.cosmetics.BlockbenchModelAnimationChecks',
-    verifyGlintSettings: 'vorga.phazeclient.implement.features.modules.other.GlintSettingsChecks',
-    verifyHandAnimationTransforms: 'vorga.phazeclient.implement.features.modules.other.HandAnimationTransformChecks',
-    verifyProjectileLaunch: 'vorga.phazeclient.implement.features.modules.other.ProjectileLaunchChecks',
-    verifyProjectileFlight: 'vorga.phazeclient.implement.features.modules.other.ProjectileFlightChecks',
-    verifyPredictionRendering: 'vorga.phazeclient.implement.features.modules.other.PredictionRenderingChecks',
-    verifyPredictionBatch: 'vorga.phazeclient.implement.features.modules.other.PredictionBatchChecks',
-    verifyProjectileQueries: 'vorga.phazeclient.implement.features.modules.other.ProjectileQueryChecks',
-    verifyWorldOverlays: 'vorga.phazeclient.api.system.render.WorldOverlayChecks',
-    verifyChunkAnimation: 'vorga.phazeclient.implement.features.modules.other.ChunkAnimatorChecks',
-    verifyHudCompatibility: 'vorga.phazeclient.implement.features.modules.hud.HudCompatibilityChecks',
-    verifyLegacyRenderSettings: 'vorga.phazeclient.implement.features.modules.LegacyRenderSettingsChecks',
-    verifyBossBar: 'vorga.phazeclient.implement.features.modules.hud.BossBarChecks',
-    verifyGuiInteractions: 'vorga.phazeclient.implement.menu.components.implement.settings.GuiInteractionChecks',
-    verifyGlintTextureClock: 'vorga.phazeclient.base.util.render.GlintTextureClockChecks',
-    verifyLowHealthSettings: 'vorga.phazeclient.implement.features.modules.other.LowHealthSettingsChecks',
-    verifySettingLabels: 'vorga.phazeclient.implement.menu.components.implement.settings.SettingLabelChecks',
-    verifyGuiFonts: 'vorga.phazeclient.implement.menu.font.GuiFontChecks',
-    verifyFontRenderer: 'vorga.phazeclient.api.system.font.FontRendererChecks',
-    verifyTextureFiltering: 'vorga.phazeclient.implement.menu.TextureFilteringChecks',
-    verifyRenderLifecycle: 'vorga.phazeclient.api.system.render.RenderLifecycleChecks',
-    verifyConfigPersistence: 'vorga.phazeclient.implement.config.ConfigPersistenceChecks',
-    verifyHudRenderSafety: 'vorga.phazeclient.api.system.hud.HudRenderSafetyChecks',
-    verifyHudBlurOptimization: 'vorga.phazeclient.api.system.hud.HudBlurOptimizationChecks',
-    verifyHudEditorCache: 'vorga.phazeclient.api.system.hud.HudEditorCacheChecks',
-    verifyHotbarPerformance: 'vorga.phazeclient.api.system.hud.HotbarPerformanceChecks',
-    verifyHitRangeGeometry: 'vorga.phazeclient.implement.hitrange.HitRangeGeometryChecks',
-    verifyBadges: 'vorga.phazeclient.base.util.BadgeChecks',
-    verifyTabEditor: 'vorga.phazeclient.implement.features.modules.hud.TabEditorChecks'
-].each { taskName, testMain ->
+def checksByTask = new TreeMap<String, String>()
+fileTree('src/test/java').matching {
+    include '**/*Checks.java'
+    exclude '**/HeadlessMinecraftChecks.java', '**/HudEffectsBenchmarkChecks.java'
+}.each { checkFile ->
+    // Client-only probes expose run(client) and are invoked by Fabric tests, not JavaExec.
+    if (!(checkFile.getText('UTF-8') =~ /\bpublic\s+static\s+void\s+main\s*\(/).find()) return
+    def relative = file('src/test/java').toPath().relativize(checkFile.toPath()).toString()
+    def mainName = relative.replace(File.separator, '.').replaceAll(/\.java$/, '')
+    def taskName = 'verify' + checkFile.name.replaceFirst(/Checks\.java$/, '')
+    checksByTask[taskName] = mainName
     tasks.register(taskName, JavaExec) {
         group = 'verification'
-        dependsOn tasks.named('testClasses')
+        dependsOn 'testClasses'
         classpath = sourceSets.test.runtimeClasspath
-        mainClass = testMain
+        mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
+        args mainName
+        def sandbox = layout.buildDirectory.dir("regression/${taskName}").get().asFile
+        environment 'APPDATA', sandbox.absolutePath
+        systemProperty 'user.home', sandbox.absolutePath
+        doFirst { sandbox.mkdirs() }
     }
     tasks.named('check') { dependsOn taskName }
 }
 
-tasks.named('verifyProjectileQueries', JavaExec) {
-    mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
-    args 'vorga.phazeclient.implement.features.modules.other.ProjectileQueryChecks'
+tasks.register('verifyHudEffectsBenchmarkData', JavaExec) {
+    group = 'verification'
+    description = 'Checks the preserved HUD benchmark matrix and reporting logic without launching Minecraft'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'vorga.phazeclient.testsupport.HudEffectsBenchmarkChecks'
+    doFirst {
+        for (property in ['hudEffectsProfilesDir', 'hudEffectsManifest']) {
+            if (!project.hasProperty(property)) throw new GradleException("Required benchmark input: -P${property}=<path>")
+        }
+        def output = layout.buildDirectory.dir('regression/verifyHudEffectsBenchmarkData').get().asFile
+        output.mkdirs()
+        args file(project.property('hudEffectsProfilesDir')).absolutePath,
+                file(project.property('hudEffectsManifest')).absolutePath, output.absolutePath
+    }
 }
 
-tasks.named('verifyChunkAnimation', JavaExec) {
-    mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
-    args 'vorga.phazeclient.implement.features.modules.other.ChunkAnimatorChecks'
-}
-
-tasks.named('verifyConfigPersistence', JavaExec) {
-    mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
-    args 'vorga.phazeclient.implement.config.ConfigPersistenceChecks'
+tasks.register('compareWorldRender', JavaExec) {
+    group = 'verification'
+    description = 'Compare paired 3D matrix reports from two builds, with matching controls'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'vorga.phazeclient.benchmark.world.WorldRenderComparison'
+    doFirst {
+        for (key in ['worldBaseline', 'worldCandidate']) {
+            if (!project.hasProperty(key)) throw new GradleException("Required: -P${key}=dir1;dir2;dir3")
+            args project.property(key).toString()
+        }
+    }
 }
 
 tasks.register('benchmarkPredictionCpu', JavaExec) {
     group = 'verification'
     description = 'Optional CPU-only prediction comparison; not an in-game FPS/GPU benchmark'
-    dependsOn tasks.named('testClasses')
+    dependsOn 'testClasses'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'vorga.phazeclient.test.HeadlessMinecraftChecks'
-    args 'vorga.phazeclient.implement.features.modules.other.PredictionPerformanceBench'
+    args 'vorga.phazeclient.implement.features.modules.trajectory.PredictionPerformanceBench'
     if (project.hasProperty('predictionBaseline')) {
         systemProperty 'phaze.prediction.baseline', project.property('predictionBaseline')
     }
+    def sandbox = layout.buildDirectory.dir('regression/benchmarkPredictionCpu').get().asFile
+    environment 'APPDATA', sandbox.absolutePath
+    systemProperty 'user.home', sandbox.absolutePath
+    doFirst { sandbox.mkdirs() }
 }
 
 tasks.register('benchmarkHitRangeCpu', JavaExec) {
     group = 'verification'
     description = 'Optional CPU-only Hit Range geometry comparison; no in-game FPS/GPU claim'
-    dependsOn tasks.named('testClasses')
+    dependsOn 'testClasses'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'vorga.phazeclient.implement.hitrange.HitRangePerformanceBench'
-}
-
-tasks.named('check') {
-    dependsOn tasks.named('verifyPackPreviewAssets')
-    dependsOn tasks.named('verifyMenuLocalization')
+    def sandbox = layout.buildDirectory.dir('regression/benchmarkHitRangeCpu').get().asFile
+    environment 'APPDATA', sandbox.absolutePath
+    systemProperty 'user.home', sandbox.absolutePath
+    doFirst { sandbox.mkdirs() }
 }
 
 loom {
     mods {
-        phazePreviewTests {
-            sourceSet sourceSets.test
-        }
+        phazePortSmoke { sourceSet sourceSets.portSmoke }
+        phazePreviewTests { sourceSet sourceSets.test }
     }
     runs {
+        if (fpsTest) {
+            client {
+                runDir 'build/fps-test/client'
+                vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+                vmArg "-Dphaze.fps.smoke=${project.findProperty('fpsSmoke') ?: 'true'}"
+                vmArg "-Dphaze.fps.autoExit=${project.findProperty('fpsAutoExit') ?: 'false'}"
+                vmArg "-Dphaze.fps.reportDirectory=${file('build/fps-test/client/reports').absolutePath}"
+            }
+        }
+        skinLayersSmoke {
+            client()
+            vmArg '-Xmx1536m'
+            source sourceSets.test
+            runDir 'build/skin-layers-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+            vmArg "-Dphaze.skins.referenceDir=${layout.buildDirectory.dir('reports/skin-layers').get().asFile.absolutePath}"
+        }
+        worldRenderBench {
+            client()
+            source sourceSets.test
+            runDir 'build/world-render-bench-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+            if (project.hasProperty('worldBenchDisableNetworkSync')) {
+                vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+            }
+            [worldBenchBuildSha: 'buildSha', worldBenchLabel: 'label',
+             worldBenchReportDir: 'reportDir', worldBenchCases: 'cases', worldBenchExpectedShader: 'expectedShader',
+             worldBenchWarmupSeconds: 'warmupSeconds', worldBenchSampleSeconds: 'sampleSeconds',
+             worldBenchDiagnosticsSeconds: 'diagnosticsSeconds', worldBenchMaxFrames: 'maxFrames'].each { property, suffix ->
+                if (project.hasProperty(property)) vmArg "-Dphaze.worldBench.${suffix}=${project.property(property)}"
+            }
+        }
+        hudEffectsBench {
+            client()
+            source sourceSets.test
+            runDir 'build/hud-effects-bench-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api='
+            vmArg '-Dphaze.hudEffectsBench.enabled=true'
+            if (project.hasProperty('hudEffectsDisableNetworkSync')) {
+                vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+            }
+            [hudEffectsProfilesDir: 'profilesDir', hudEffectsManifest: 'manifest',
+             hudEffectsOutputDir: 'outputDir', hudEffectsVariant: 'variant',
+             hudEffectsPair: 'pair', hudEffectsProfiles: 'profiles',
+             hudEffectsOrderSeed: 'orderSeed', hudEffectsWarmupSeconds: 'warmupSeconds',
+             hudEffectsSampleSeconds: 'sampleSeconds', hudEffectsDiagnosticSeconds: 'diagnosticSeconds',
+             hudEffectsMaxFrames: 'maxFrames', hudEffectsWidgetsOff: 'widgetsOff',
+             hudEffectsGpuTimers: 'gpuTimers', hudEngineScenes: 'engineScenes'].each { property, suffix ->
+                if (project.hasProperty(property)) {
+                    def value = project.property(property)
+                    if (suffix in ['outputDir', 'profilesDir', 'manifest']) value = project.file(value).absolutePath
+                    vmArg "-Dphaze.hudEffectsBench.${suffix}=${value}"
+                }
+            }
+        }
+        startupCacheSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/startup-cache-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+        }
+        colorCorrectionSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/color-correction-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+        }
+        hotbarSelectionSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/hotbar-selection-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+        }
+        discordRpcSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/discord-rpc-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+        }
+        fullLogsSmoke {
+            client()
+            source sourceSets.test
+            runDir 'build/full-logs-client-test'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+        }
+        portSmoke {
+            client()
+            source sourceSets.portSmoke
+            runDir 'build/port-smoke-client'
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_port_smoke'
+            // Fabric's packet synchronizer can abort the integrated server mid-teleport (including
+            // unmodded Mesa CI). PortSmokeClientTest waits for client-observed state after commands.
+            vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+            // Inspect final, transformed call sites in this isolated process only.
+            vmArg '-Dmixin.debug.export=true'
+            vmArg '-Dmixin.debug.export.decompile=false'
+            if (project.hasProperty('portReloadCycles')) vmArg "-Dphaze.port.reloadCycles=${project.property('portReloadCycles')}"
+            if (project.hasProperty('portExpectedMods')) vmArg "-Dphaze.port.expectedMods=${project.property('portExpectedMods')}"
+            if (project.hasProperty('portIrisActiveProbe')) vmArg '-Dphaze.port.irisActiveProbe=true'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+        }
         packPreviewSmoke {
             client()
             source sourceSets.test
-            runDir project.hasProperty('cosmeticsOnly') ? 'build/cosmetics-client-test' : 'build/pack-preview-client-test'
+            runDir 'build/pack-preview-client-test'
+            vmArg '-Dphaze.cosmetics.performance=true'
+            if (project.hasProperty('hudEditorCallbacks')) vmArg '-Dphaze.test.hudEditorCallbacks=true'
             vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
         }
         hudBlurSmoke {
             client()
@@ -363,6 +537,7 @@ loom {
             runDir 'build/hud-blur-client-test'
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
             if (project.hasProperty('hudBlurBenchmark')) vmArg '-Dphaze.hudBlur.benchmark=true'
         }
         textureFilterSmoke {
@@ -371,49 +546,37 @@ loom {
             runDir 'build/texture-filter-client-test'
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
         }
         hudEditorSmoke {
             client()
             source sourceSets.test
             runDir 'build/hud-editor-client-test'
+            if (project.hasProperty('hudEditorCallbacks')) vmArg '-Dphaze.test.hudEditorCallbacks=true'
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
         }
         bossBarSmoke {
             client()
             source sourceSets.test
             runDir 'build/boss-bar-client-test'
-            vmArg '-Dfabric.client.gametest'
-            vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
-        }
-        startupCacheSmoke {
-            client()
-            source sourceSets.test
-            if (project.hasProperty('remotePreviews')) vmArg '-Dphaze.test.remotePreviews=true'
-            runDir 'build/startup-cache-client-test'
+            if (project.hasProperty('hudEditorCallbacks')) vmArg '-Dphaze.test.hudEditorCallbacks=true'
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
             vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
-            vmArg "-Dphaze.startupCache.expectWarm=${project.hasProperty('expectWarm')}"
         }
         guiBench {
             client()
             source sourceSets.test
-            if (project.hasProperty('portParity')) {
-                def probe = project.hasProperty('probeSettings')
-                if (project.hasProperty('probeHooks')) {
-                    def profile = project.property('probeHooks') ?: 'vanilla'
-                    if (!(profile in ['vanilla', 'sodium', 'iris', 'irisOff'])) throw new GradleException('Unknown hook profile')
-                    runDir "build/hook-${profile}"
-                    vmArg "-Dphaze.probeHooks=${profile}"
-                } else runDir probe ? 'build/port-settings-test' : 'build/port-fps-test'
-                if (probe) vmArg '-Dphaze.probeSettings=true'
-            } else {
-                runDir 'build/gui-bench-client-test'
-            }
+            runDir 'build/gui-bench-client-test'
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=phaze_preview_tests'
-            if (project.hasProperty('idleCardsOnly')) vmArg '-Dphaze.guiBench.idleCards=true'
+            vmArg '-Dphaze.rules.api=http://127.0.0.1:1'
+            if (project.hasProperty('crowdOnly')) vmArg '-Dphaze.cosmetics.performance=true'
+            if (project.hasProperty('cosmeticsVaried')) vmArg '-Dphaze.cosmetics.varied=true'
+            if (project.hasProperty('cosmeticsRounds')) vmArg "-Dphaze.cosmetics.rounds=${project.property('cosmeticsRounds')}"
+            if (project.hasProperty('cosmeticsPreviewBenchmark')) vmArg '-Dphaze.cosmetics.benchmark=true'
             if (project.hasProperty('guiBenchProfile')) {
                 vmArg '-Dphaze.guiBench.profile=true'
                 if (project.hasProperty('guiBenchCosmetics')) vmArg '-Dphaze.guiBench.cosmetics=true'
@@ -422,21 +585,117 @@ loom {
         }
     }
 }
+[
+        runWorldRenderBench: 'world-render-bench-client-test',
+        runSkinLayersSmoke: 'skin-layers-client-test',
+        runHudEffectsBench: 'hud-effects-bench-client-test',
+        runStartupCacheSmoke: 'startup-cache-client-test',
+        runColorCorrectionSmoke: 'color-correction-client-test',
+        runHotbarSelectionSmoke: 'hotbar-selection-client-test',
+        runDiscordRpcSmoke: 'discord-rpc-client-test',
+        runFullLogsSmoke: 'full-logs-client-test',
+        runPortSmoke: 'port-smoke-client',
+        runPackPreviewSmoke: 'pack-preview-client-test',
+        runHudBlurSmoke: 'hud-blur-client-test',
+        runTextureFilterSmoke: 'texture-filter-client-test',
+        runHudEditorSmoke: 'hud-editor-client-test',
+        runBossBarSmoke: 'boss-bar-client-test',
+        runGuiBench: 'gui-bench-client-test'
+].each { runName, dirName ->
+    tasks.matching { it.name == runName }.configureEach {
+        def sandbox = layout.buildDirectory.dir(dirName).get().asFile
+        environment 'APPDATA', sandbox.absolutePath
+        systemProperty 'user.home', sandbox.absolutePath
+        doFirst { sandbox.mkdirs() }
+    }
+}
 
-def startupPanorama = tasks.register('startupPanorama', Zip) {
-    destinationDirectory = layout.buildDirectory.dir('startup-cache-client-test/Phaze/Panoramas')
-    archiveFileName = 'startup-check.zip'
-    (0..5).each { face ->
-        from('src/main/resources/assets/minecraft/textures/settings.png') {
-            rename { "panorama_${face}.png" }
+tasks.matching { it.name == 'runWorldRenderBench' }.configureEach {
+    dependsOn 'processTestResources'
+    def sandbox = layout.buildDirectory.dir('world-render-bench-client-test').get().asFile
+    systemProperty 'phaze.worldBench.isolatedRoot', sandbox.absolutePath
+    doFirst {
+        if (!project.hasProperty('worldRenderBenchOnly')) {
+            throw new GradleException('runWorldRenderBench requires -PworldRenderBenchOnly')
+        }
+        def manifest = new groovy.json.JsonSlurper().parse(layout.buildDirectory.file('resources/test/fabric.mod.json').get().asFile)
+        if (manifest.entrypoints['fabric-client-gametest'] != ['vorga.phazeclient.implement.menu.WorldRenderBenchmarkClientTest']
+                || manifest.mixins != ['phaze-world-render-benchmark-test.mixins.json']) {
+            throw new GradleException('World benchmark requires exactly its own fixture and benchmark-only mixins')
+        }
+        if (!project.hasProperty('worldBenchBuildSha') || !project.hasProperty('worldBenchReportDir')) {
+            throw new GradleException('World benchmark requires -PworldBenchBuildSha and -PworldBenchReportDir')
         }
     }
 }
-tasks.matching { it.name == 'runStartupCacheSmoke' }.configureEach { dependsOn startupPanorama }
+
+tasks.matching { it.name == 'runHudEffectsBench' }.configureEach {
+    dependsOn 'processTestResources'
+    def sandbox = layout.buildDirectory.dir('hud-effects-bench-client-test').get().asFile
+    systemProperty 'phaze.hudEffectsBench.sandbox', sandbox.absolutePath
+    doFirst {
+        if (!project.hasProperty('hudEffectsBenchOnly')) {
+            throw new GradleException('runHudEffectsBench requires -PhudEffectsBenchOnly; refusing to launch another fixture')
+        }
+        def manifest = new groovy.json.JsonSlurper().parse(layout.buildDirectory.file('resources/test/fabric.mod.json').get().asFile)
+        if (manifest.entrypoints['fabric-client-gametest'] != ['vorga.phazeclient.implement.features.modules.hud.HudEffectsBenchmarkClientTest']
+                || manifest.mixins != ['phaze-hud-effects-benchmark.mixins.json']) {
+            throw new GradleException('HUD benchmark requires exactly its own fixture and benchmark-only mixins')
+        }
+        def inputsRequired = project.hasProperty('hudEngineScenes') ? ['hudEffectsOutputDir'] :
+                ['hudEffectsProfilesDir', 'hudEffectsManifest', 'hudEffectsOutputDir']
+        for (property in inputsRequired) {
+            if (!project.hasProperty(property)) throw new GradleException("Required benchmark input: -P${property}=<path>")
+        }
+    }
+}
+
+if (fpsTest) {
+    tasks.named('runClient') {
+        def sandbox = file('build/fps-test/client')
+        def reportDirectory = new File(sandbox, 'reports')
+        environment 'APPDATA', sandbox.absolutePath
+        systemProperty 'user.home', sandbox.absolutePath
+        def previous = [] as Set
+        def reports = fileTree(reportDirectory) { include 'Phaze_FPS_Test*.md' }
+        doFirst {
+            reportDirectory.mkdirs()
+            // Seed only this development run's sandbox; the packaged tester keeps normal onboarding.
+            def optionsFile = new File(sandbox, 'options.txt')
+            def optionsText = optionsFile.exists() ? optionsFile.getText('UTF-8') : ''
+            def originalOptions = optionsText
+            def newline = optionsText.contains('\r\n') ? '\r\n' : '\n'
+            ['onboardAccessibility': 'false', 'soundCategory_master': '0.0', 'soundCategory_music': '0.0'].each { key, value ->
+                def line = key + ':' + value
+                def pattern = java.util.regex.Pattern.compile('(?m)^' + java.util.regex.Pattern.quote(key) + ':[^\r\n]*')
+                def matcher = pattern.matcher(optionsText)
+                if (matcher.find()) {
+                    optionsText = matcher.replaceAll(java.util.regex.Matcher.quoteReplacement(line))
+                } else {
+                    if (optionsText && !optionsText.endsWith('\n') && !optionsText.endsWith('\r')) optionsText += newline
+                    optionsText += line + newline
+                }
+            }
+            if (optionsText != originalOptions) optionsFile.setText(optionsText, 'UTF-8')
+            previous.addAll(reports.files)
+        }
+        doLast {
+            def written = reports.files - previous
+            if (written.size() != 1) throw new GradleException('Expected exactly one new FPS report')
+            def report = written.first().getText('UTF-8')
+            def status = report =~ /(?m)^Тест завершён · ([1-9][0-9]*)\/([1-9][0-9]*) · /
+            def rows = report.readLines().count { it ==~ /\| [0-9]+ \| .*/ }
+            if (!status.find() || status.group(1) != status.group(2) || status.group(2).toInteger() != rows) {
+                throw new GradleException('Incomplete FPS report or inconsistent scene count')
+            }
+        }
+    }
+}
 
 def targetJavaVersion = 25
 tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
+    it.options.compilerArgs += ['-Xmaxerrs', '20000', '-Xmaxwarns', '20000']
     if (targetJavaVersion >= 10 || JavaVersion.current().isJava10Compatible()) {
         it.options.release.set(targetJavaVersion)
     }
@@ -447,11 +706,27 @@ java {
     if (JavaVersion.current() < javaVersion) {
         toolchain.languageVersion = JavaLanguageVersion.of(targetJavaVersion)
     }
-    withSourcesJar()
 }
 
+def excludedJnaPlatforms = [
+    'aix-ppc', 'aix-ppc64', 'sunos-sparc', 'sunos-sparcv9', 'sunos-x86', 'sunos-x86-64',
+    'freebsd-x86', 'freebsd-x86-64', 'freebsd-aarch64', 'openbsd-x86', 'openbsd-x86-64',
+    'dragonflybsd-x86-64', 'linux-mips64el', 'linux-s390x', 'linux-ppc', 'linux-ppc64le',
+    'linux-arm', 'linux-armel', 'linux-loongarch64', 'linux-riscv64', 'linux-x86'
+]
+
+tasks.withType(Jar).configureEach {
+    exclude 'assets/pulsecosmetics/**', 'assets/phazecosmetics/**'
+    exclude 'vorga/phazeclient/implement/cosmetics/bridge/**'
+    exclude 'vorga/phazeclient/implement/features/modules/**/ShinyPots*.class'
+    exclude 'vorga/phazeclient/mixins/ItemMixin*.class', 'vorga/phazeclient/mixins/ItemStackMixin*.class'
+}
 
 jar {
+    def licenseSuffix = project.base.archivesName.get()
+    from("LICENSE") {
+        rename { "${it}_${licenseSuffix}" }
+    }
     from('THIRD_PARTY_LICENSES.md')
     filesMatching('META-INF/maven/**/pom.properties') {
         filter { String line -> line.stripLeading().startsWith('#') ? null : line }
@@ -459,17 +734,270 @@ jar {
     filesMatching('META-INF/maven/**/pom.xml') {
         filter { String line -> line.replaceAll(/<!--.*?-->/, '') }
     }
-    from("LICENSE") {
-        rename { "${it}_${base.archivesName.get()}"}
-    }
     from {
         configurations.libImpl.collect { it.isDirectory() ? it : zipTree(it) }
     }
     from {
-        configurations.runtimeClasspath.findAll { it.name.startsWith('vlcj') || it.name.startsWith('jna') }.collect { it.isDirectory() ? it : zipTree(it) }
+        configurations.runtimeClasspath.findAll { it.name.startsWith('jna-') }.collect { it.isDirectory() ? it : zipTree(it) }
     }
-    duplicatesStrategy(DuplicatesStrategy.EXCLUDE)
+    exclude excludedJnaPlatforms.collect { "com/sun/jna/${it}/**" }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+tasks.register('verifyReleaseCosmetics', Exec) {
+    group = 'verification'
+    description = 'Audits preserved Phaze cosmetics and excluded imported content in the remapped release JAR.'
+    dependsOn tasks.named('jar')
+    doFirst {
+        commandLine 'node', 'scripts/verify-phaze-cosmetics.mjs', '--jar',
+                tasks.named('jar').get().archiveFile.get().asFile.absolutePath
+    }
+}
+
+tasks.register('verifyReleaseArtifact') {
+    def expectedVersion = project.version.toString()
+    def expectedMinecraft = "~${project.minecraft_version}"
+    group = 'verification'
+    description = 'Checks the actual remapped release JAR, signed catalog and unchanged bundled natives.'
+    dependsOn tasks.named('jar'), tasks.named('verifySignedModuleManifest'), tasks.named('verifyReleaseCosmetics')
+    def artifact = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.file(artifact)
+    inputs.file('THIRD_PARTY_LICENSES.md')
+    inputs.files('src/main/resources/phaze/module-manifest.json', 'src/main/resources/phaze/module-manifest.sig')
+    inputs.dir('src/main/resources/META-INF/licenses')
+    inputs.files(configurations.libImpl)
+    inputs.files(provider { configurations.runtimeClasspath.findAll { it.name.startsWith('jna-') } })
+    doLast {
+        new java.util.zip.ZipFile(artifact.get().asFile).withCloseable { archive ->
+            def readEntry = { String name ->
+                def entry = archive.getEntry(name)
+                if (entry == null) throw new GradleException("Missing release entry: ${name}")
+                archive.getInputStream(entry).withCloseable { it.bytes }
+            }
+            def metadata = new groovy.json.JsonSlurper().parse(readEntry('fabric.mod.json'))
+            def sourceUrl = 'https://github.com/Nomadvorga/PhazeClient-26.3'
+            if (metadata.environment != 'client' || metadata.depends.java != '>=25'
+                    || metadata.contact.sources != sourceUrl || metadata.contact.issues != "${sourceUrl}/issues"
+                    || metadata.version != expectedVersion
+                    || metadata.depends.minecraft != expectedMinecraft) {
+                throw new GradleException('Release metadata is incomplete or does not match this port.')
+            }
+            def entrypoints = [preLaunch: ['vorga.phazeclient.api.system.logging.FullLogBootstrap'],
+                               main: ['vorga.phazeclient.core.Main'], client: ['vorga.phazeclient.core.client.ClientMain']]
+            def mixinFiles = ['phaze.mixins.json']
+            if (fpsTest) {
+                entrypoints.client.add('vorga.phazeclient.fps.FpsTestClient')
+                mixinFiles.add('phaze-fps-test.mixins.json')
+                readEntry('phaze-fps-test.mixins.json')
+            } else if (archive.stream().anyMatch { entry -> entry.name.startsWith('vorga/phazeclient/fps/') ||
+                    entry.name == 'phaze-fps-test.mixins.json' || entry.name == 'vorga/phazeclient/implement/hud/BenchmarkPanels.class' }) {
+                throw new GradleException('FPS tester classes or mixins leaked into the regular client')
+            }
+            def unexpected = archive.stream().filter { entry ->
+                def name = entry.name
+                name.startsWith('vorga/phazeclient/mixins/test/') || name.startsWith('vorga/phazeclient/testsupport/') ||
+                        name.startsWith('vorga/phazeclient/test/') || name.endsWith('ClientTest.class') ||
+                        name.startsWith('phaze-') && name.endsWith('.mixins.json') && !mixinFiles.contains(name)
+            }.findFirst()
+            if (unexpected.isPresent()) throw new GradleException('Unexpected test code or mixin configuration in client: ' + unexpected.get().name)
+            if (metadata.entrypoints != entrypoints || metadata.accessWidener != 'phaze.accesswidener'
+                    || metadata.mixins != mixinFiles) {
+                throw new GradleException('Unexpected Fabric entry points, access widener or mixin configuration in release.')
+            }
+            def requireClass = { String binaryName ->
+                def path = binaryName.replace('.', '/') + '.class'
+                def entry = archive.getEntry(path)
+                if (entry == null || entry.size <= 0) throw new GradleException("Missing release class: "+binaryName)
+            }
+            entrypoints.values().flatten().each(requireClass)
+            def icon = javax.imageio.ImageIO.read(new ByteArrayInputStream(readEntry('assets/phaze/phaze.png')))
+            if (icon == null || icon.width != 256 || icon.height != 256) {
+                throw new GradleException('Release icon must be 256x256.')
+            }
+            if (!Arrays.equals(readEntry('THIRD_PARTY_LICENSES.md'), file('THIRD_PARTY_LICENSES.md').bytes)) {
+                throw new GradleException('Third-party notices differ from the source document.')
+            }
+            ['arboard/LICENSE-APACHE', 'arboard/LICENSE-MIT', 'native-utils/LICENSE',
+             'jna/LICENSE', 'jna/AL2.0', 'jna/LGPL2.1'].each { name ->
+                def path = "META-INF/licenses/${name}"
+                if (!Arrays.equals(readEntry(path), file("src/main/resources/${path}").bytes)) {
+                    throw new GradleException("Bundled license differs from its source: ${path}")
+                }
+            }
+            ['phaze.mixins.json', 'phaze.accesswidener', 'io/github/imurx/arboard/Clipboard.class',
+             'com/nativeutils/NativeUtils.class'].each { readEntry(it) }
+            ['phaze/module-manifest.json', 'phaze/module-manifest.sig'].each { name ->
+                if (!Arrays.equals(readEntry(name), file("src/main/resources/${name}").bytes)) {
+                    throw new GradleException("Release signed catalog differs from verified source: ${name}")
+                }
+            }
+            def manifest = new groovy.json.JsonSlurper().parse(readEntry('phaze/module-manifest.json'))
+            if (manifest.clientVersion != expectedVersion || manifest.modules.size() != 108
+                    || !manifest.modules.any { it.id == 'direction_hud' && it.category == 'HUD' }
+                    || manifest.modules.any { it.id == 'shiny_pots' }) {
+                throw new GradleException('Release must contain the 108-module catalog for client 1.31 with Direction and without Shiny Pots.')
+            }
+            ['direction_ring', 'direction_needle'].each { texture ->
+                def png = readEntry('assets/phaze/textures/gui/' + texture + '.png')
+                if (javax.imageio.ImageIO.read(new ByteArrayInputStream(png)) == null) {
+                    throw new GradleException('Invalid Direction texture ' + texture)
+                }
+            }
+            def mixins = new groovy.json.JsonSlurper().parse(readEntry('phaze.mixins.json'))
+            def registered = (mixins.mixins ?: []) + (mixins.client ?: []) + (mixins.server ?: [])
+            if (mixins.plugin != 'vorga.phazeclient.mixins.PhazeMixinPlugin' || mixins.package != 'vorga.phazeclient.mixins'
+                    || registered.isEmpty() || registered.toSet().size() != registered.size()) {
+                throw new GradleException('Missing mixin plugin, invalid package, empty or duplicate mixin registrations.')
+            }
+            requireClass(mixins.plugin)
+            registered.each { requireClass(mixins.package + '.' + it) }
+            logger.lifecycle("Fabric bootstrap verified with 3 entry points, plugin and " + registered.size() + " mixins.")
+            if (registered.any {
+                    it in ['ItemMixin', 'ItemStackMixin'] }) {
+                throw new GradleException('Release still registers a Shiny Pots mixin.')
+            }
+            def releasePaths = new HashSet<String>()
+            archive.entries().each { entry ->
+                def name = entry.name
+                if (!releasePaths.add(name)) throw new GradleException("Duplicate release path: " + name)
+                if (name ==~ /(?i).+\.(java|jfr|hprof|log|ps1|gradle|key)/
+                        || name.startsWith('Phaze/') || name.startsWith('motion/') || name.contains('/src/test/')
+                        || (name.startsWith('vorga/phazeclient/') && name ==~ /.*(?:ClientTest|Checks|Probe)\$?.*\.class/)
+                        || name.startsWith('vorga/phazeclient/implement/features/modules/other/')
+                        || name.startsWith('vorga/phazeclient/test/')
+                        || name.startsWith('vorga/phazeclient/benchmark/')
+                        || (name.startsWith('vorga/phazeclient/implement/features/modules/') && name.tokenize('/').last().startsWith('ShinyPots'))
+                        || name ==~ /vorga\/phazeclient\/mixins\/Item(?:Stack)?Mixin[^\/]*\.class/
+                        || name.startsWith('assets/pulsecosmetics/') || name.startsWith('assets/phazecosmetics/')
+                         || name.startsWith('vorga/phazeclient/implement/cosmetics/bridge/')
+                         || name.startsWith('dev/tr7zw/')
+                         || name.startsWith('assets/phaze/tests/')
+                         || name.startsWith('vorga/phazeclient/testsupport/')
+                         || name.startsWith('vorga/phazeclient/mixins/test/')
+                         || name == 'phaze-skin-layers-test.mixins.json'
+                         || name ==~ /(?i)META-INF\/jars\/.*(?:skinlayers|trender|transition).*\.jar/
+                         || name.startsWith('net/caffeinemc/mods/sodium/') || name.startsWith('net/irisshaders/iris/')
+                        || name.startsWith('me/flashyreese/')
+                        || excludedJnaPlatforms.any { name.startsWith("com/sun/jna/${it}/") }) {
+                    throw new GradleException("Unexpected release entry: ${name}")
+                }
+            }
+            int checkedJnaNatives = 0
+            def jnaDependencies = configurations.runtimeClasspath.findAll { it.name.startsWith('jna-') }
+            if (!jnaDependencies.any { it.name == 'jna-5.17.0.jar' }
+                    || !jnaDependencies.any { it.name == 'jna-platform-5.17.0.jar' }) {
+                throw new GradleException('Minecraft 26.3 release must retain JNA and JNA Platform 5.17.0.')
+            }
+            (configurations.libImpl.files + jnaDependencies).each { dependency ->
+                new java.util.zip.ZipFile(dependency).withCloseable { original ->
+                    original.entries().each { entry ->
+                        def name = entry.name
+                        if (!entry.directory && name.endsWith('.class')) readEntry(name)
+                        if (name ==~ /(?i).+\.(?:dll|so|jnilib|dylib|a)/
+                                && !excludedJnaPlatforms.any { name.startsWith("com/sun/jna/${it}/") }) {
+                            def bytes = original.getInputStream(entry).withCloseable { it.bytes }
+                            if (!Arrays.equals(readEntry(name), bytes)) {
+                                throw new GradleException("Bundled native changed: ${name}")
+                            }
+                            if (name.startsWith('com/sun/jna/')) checkedJnaNatives++
+                        }
+                    }
+                }
+            }
+            if (checkedJnaNatives != 7) {
+                throw new GradleException("Expected 7 retained desktop JNA natives, got ${checkedJnaNatives}.")
+            }
+            logger.lifecycle("Release artifact verified: client 1.31, 108 signed modules, 256x256 icon, licenses, clean contents, ${checkedJnaNatives} unchanged JNA natives.")
+        }
+    }
+}
+tasks.named('check') { dependsOn tasks.named('verifyReleaseArtifact') }
+
+// Keep the long loopback test opt-in locally. CI runs it separately from the fast suite.
+tasks.register('soakMessenger', JavaExec) {
+    group = 'verification'
+    description = 'Exercise 300 HTTP/SSE session transitions against the loopback fixture'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = checksByTask['verifyMessengerLifecycle']
+    args '300'
+    def sandbox = layout.buildDirectory.dir('regression/soakMessenger').get().asFile
+    environment 'APPDATA', sandbox.absolutePath
+    systemProperty 'user.home', sandbox.absolutePath
+    doFirst { sandbox.mkdirs() }
+}
+
+// Both tasks operate on an optional sibling project. A normal build never starts a server or reads Git history.
+def registerMessengerIntegration = { String taskName, boolean legacy ->
+    tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        description = legacy ? 'Check the pinned v1.3 messenger and the current client against local SQLite' :
+                'Run two current clients against the local phaze-rules-admin checkout and in-memory SQLite'
+        dependsOn 'testClasses'
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = 'vorga.phazeclient.base.util.MessengerServerIntegration'
+        def serverRoot = file(providers.gradleProperty('phazeServerDir').getOrElse('../phaze-rules-admin'))
+        args file('scripts/messenger-server.mjs').absolutePath, serverRoot.absolutePath
+        if (legacy) {
+            args projectDir.absolutePath
+            def historyRoot = providers.gradleProperty('phazeV13History')
+            if (historyRoot.isPresent()) {
+                systemProperty 'phaze.messenger.v13History', file(historyRoot.get()).absolutePath
+            }
+        }
+        def sandbox = layout.buildDirectory.dir("regression/$taskName").get().asFile
+        workingDir sandbox
+        systemProperty 'user.home', sandbox.absolutePath
+        environment 'APPDATA', sandbox.absolutePath
+        doFirst {
+            if (!new File(serverRoot, 'scripts/test-support.mjs').isFile()) {
+                throw new GradleException('Use -PphazeServerDir=<local phaze-rules-admin checkout> with Node dependencies installed')
+            }
+            sandbox.mkdirs()
+        }
+    }
+}
+registerMessengerIntegration('verifyMessengerServer', false)
+registerMessengerIntegration('verifyMessengerV13', true)
+
+// Use the same discovery rules for check, Fabric and the tables in architecture.md.
+def inventoryFile = layout.buildDirectory.file('reports/architecture/inventory.json')
+tasks.register('architectureInventory') {
+    inputs.property 'javaChecks', checksByTask
+    inputs.file 'src/test/resources/fabric.mod.json'
+    outputs.file inventoryFile
+    doLast {
+        def source = new groovy.json.JsonSlurper().parse(file('src/test/resources/fabric.mod.json'), 'UTF-8')
+        def clients = source.entrypoints['fabric-client-gametest']
+        def inventory = [checks: checksByTask, suite: fullClientSuite(clients), clients: clients]
+        inventoryFile.get().asFile.setText(groovy.json.JsonOutput.toJson(inventory) + '\n', 'UTF-8')
+    }
+}
+
+['verifyArchitectureDocs': 'check', 'updateArchitectureDocs': 'write'].each { taskId, mode ->
+    tasks.register(taskId, Exec) {
+        group = mode == 'write' ? 'documentation' : 'verification'
+        description = mode == 'write' ? 'Refresh only the generated architecture tables' : 'Check architecture tables, links and source paths'
+        dependsOn 'architectureInventory', 'verifySignedModuleManifest'
+        commandLine 'node', 'scripts/architecture.mjs', mode, inventoryFile.get().asFile.absolutePath
+    }
+}
+tasks.register('verifyDocumentationGenerator', Exec) {
+    group = 'verification'
+    commandLine 'node', '--test', 'scripts/architecture.test.mjs'
+}
+tasks.register('verifyClientScenarios', Exec) {
+    group = 'verification'
+    description = 'Check desktop scenario selection and game log validation without starting Minecraft'
+    commandLine 'node', '--test', 'scripts/client-scenarios.test.mjs'
+}
+tasks.named('check') { dependsOn 'verifyClientScenarios' }
+tasks.named('verifyArchitectureDocs') {
+    mustRunAfter 'updateArchitectureDocs'
+    dependsOn 'verifyDocumentationGenerator'
+}
+tasks.named('check') { dependsOn 'verifyArchitectureDocs' }
+
 
 publishing {
     publications {

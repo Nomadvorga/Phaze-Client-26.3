@@ -1,7 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import com.mojang.blaze3d.vertex.PoseStack;
+
+
 import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.world.item.ItemStack;
@@ -11,8 +12,7 @@ import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
 import vorga.phazeclient.api.system.font.FontRenderer;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
-import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
-import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
+import vorga.phazeclient.implement.menu.UiMsdfIconAtlas;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.ItemPickerScreen;
@@ -20,13 +20,14 @@ import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.implement.other.CheckComponent;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
+import vorga.phazeclient.implement.menu.components.implement.window.WindowManager;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.itempicker.ItemPickerColorWindow;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
 
 public final class ItemPickerComponent extends AbstractSettingComponent {
     private static final float ICON_SIZE = 16.0F;
-    private static final float EMPTY_PLUS_SIZE = 12.4F;
+    private static final float EMPTY_PLUS_SIZE = 8.0F;
     private static final float LEFT_PADDING = 10.0F;
     private static final float TEXT_GAP = 7.0F;
     private static final float COLOR_SIZE = 12.0F;
@@ -54,11 +55,10 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
         enabledAnimation.setDirection(setting.isEnabled() ? Direction.FORWARDS : Direction.BACKWARDS);
         float enabledProgress = enabledAnimation.getOutputFloat();
         float activeProgress = 0.08F + enabledProgress * 0.76F;
-
         height = ROW_HEIGHT;
         renderSettingCard(context, activeProgress, hoverProgress);
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.pose());
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
 
         float colorX = x + width - COLOR_RIGHT - COLOR_SIZE;
         float colorY = y + ROW_HEIGHT / 2.0F - COLOR_SIZE / 2.0F;
@@ -70,20 +70,12 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
         float textX = iconX + ICON_SIZE + TEXT_GAP;
 
         ItemStack previewStack = setting.createPreviewStack();
+
         if (!previewStack.isEmpty()) {
             renderPreviewItem(context, previewStack, iconX, iconY);
         } else {
-            String plus = "+";
-            MsdfRenderer.renderText(
-                    MsdfFonts.bold(),
-                    plus,
-                    EMPTY_PLUS_SIZE,
-                    MenuStyle.withAlpha(0xFFFFFFFF, currentAlpha),
-                    context.pose().last().pose(),
-                    MenuStyle.centerMsdfTextX(MsdfFonts.bold(), plus, EMPTY_PLUS_SIZE, iconX, ICON_SIZE) + 3.0F,
-                    MenuStyle.centerMsdfTextY(EMPTY_PLUS_SIZE, iconY, ICON_SIZE) + 0.15F,
-                    0.0F
-            );
+            UiMsdfIconAtlas.renderPlus(context, iconX + ICON_SIZE / 2, iconY + ICON_SIZE / 2,
+                    EMPTY_PLUS_SIZE, MenuStyle.withAlpha(0xFFFFFFFF, currentAlpha));
         }
 
         String title = label.singleLine(setting.getRowTitle());
@@ -93,6 +85,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
                 MenuStyle.withAlpha(0xFFFFFFFF, currentAlpha),
                 enabledProgress * 0.44F + hoverProgress * 0.08F
         );
+
         label.render(context.pose(), titleFont, title, textX, centeredTextY(titleFont, title, y, ROW_HEIGHT),
                 toggleX - 8.0F, y, ROW_HEIGHT, titleColor);
         updateLabelHover(mouseX, mouseY);
@@ -157,10 +150,31 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
         return MathUtil.isHovered(mouseX, mouseY, x, y, width, ROW_HEIGHT);
     }
 
+    private static String trimToWidth(FontRenderer font, String text, float maxWidth) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (font.getStringWidth(text) <= maxWidth) {
+            return text;
+        }
+
+        String ellipsis = "...";
+        float ellipsisWidth = font.getStringWidth(ellipsis);
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (font.getStringWidth(builder.toString() + ch) + ellipsisWidth > maxWidth) {
+                break;
+            }
+            builder.append(ch);
+        }
+        return builder.isEmpty() ? ellipsis : builder + ellipsis;
+    }
+
     private void toggleColorWindow(float colorX, float colorY) {
         AbstractWindow existingWindow = null;
 
-        for (AbstractWindow window : windowManager.getWindows()) {
+        for (AbstractWindow window : WindowManager.INSTANCE.getWindows()) {
             if (window instanceof ItemPickerColorWindow pickerWindow && pickerWindow.getSetting() == setting) {
                 existingWindow = window;
                 break;
@@ -168,13 +182,13 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
         }
 
         if (existingWindow != null) {
-            windowManager.delete(existingWindow);
+            WindowManager.INSTANCE.delete(existingWindow);
             return;
         }
 
-        for (AbstractWindow window : windowManager.getWindows()) {
+        for (AbstractWindow window : WindowManager.INSTANCE.getWindows()) {
             if (window instanceof ItemPickerColorWindow) {
-                windowManager.delete(window);
+                WindowManager.INSTANCE.delete(window);
             }
         }
 
@@ -183,7 +197,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
         int windowX = MenuScreen.INSTANCE.clampOverlayX(colorX + COLOR_SIZE + 8.0F, windowWidth);
         int windowY = MenuScreen.INSTANCE.clampOverlayY(y + ROW_HEIGHT / 2.0F - windowHeight / 2.0F, windowHeight);
 
-        windowManager.add(new ItemPickerColorWindow(setting)
+        WindowManager.INSTANCE.add(new ItemPickerColorWindow(setting)
                 .position(windowX, windowY)
                 .size(ItemPickerColorWindow.WINDOW_WIDTH, ItemPickerColorWindow.WINDOW_HEIGHT)
                 .draggable(false));
@@ -199,9 +213,7 @@ public final class ItemPickerComponent extends AbstractSettingComponent {
         matrices.scale(iconScale, iconScale, 1.0F);
         matrices.translate(-center, -center, 0.0F);
 
-        PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, currentAlpha);
         context.renderItem(stack, 0, 0);
-        PhazeGfx.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
         matrices.popPose();
     }

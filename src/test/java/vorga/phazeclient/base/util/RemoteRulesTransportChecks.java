@@ -60,33 +60,35 @@ public final class RemoteRulesTransportChecks {
         });
         server.start();
         try {
-            var rules = RemoteRulesService.requestRules(base, "id", "A+B", "test:42", true);
+            var rules = RemoteRulesHttp.fetch(base, "id", "A+B", "test:42", true);
             check(polls.get() == 2 && rules.get("online").getAsInt() == 7
                     && rules.getAsJsonArray("allowed").size() == 1, "rules retry and gzip");
             byte[] manifest = "{ \"modules\": [] }\n".getBytes(StandardCharsets.UTF_8);
             replies.add(503);
             replies.add(204);
-            RemoteRulesService.uploadManifest(base, "id", manifest, "signature");
+            RemoteRulesHttp.uploadManifest(base, "id", manifest, "signature");
             verify(uploads.remove(), manifest, true);
             verify(uploads.remove(), manifest, true);
             for (int status : new int[]{400, 403, 415}) {
                 replies.add(status);
                 replies.add(200);
-                RemoteRulesService.uploadManifest(base, "id", manifest, "signature");
+                RemoteRulesHttp.uploadManifest(base, "id", manifest, "signature");
                 verify(uploads.remove(), manifest, true);
                 verify(uploads.remove(), manifest, false);
             }
             replies.add(403);
             replies.add(403);
             try {
-                RemoteRulesService.uploadManifest(base, "id", manifest, "signature");
+                RemoteRulesHttp.uploadManifest(base, "id", manifest, "signature");
                 throw new AssertionError("rejected signature accepted");
             } catch (IOException expected) {
                 check(expected.getMessage().contains("403"), "signature rejection");
             }
             check(uploads.size() == 2 && replies.isEmpty(), "legacy retry limit");
+            System.out.println("Remote rules transport checks passed: retry, gzip, signed payload, legacy fallback and rejection");
         } finally {
             server.stop(0);
+            PhazeHttpTransport.shutdown();
         }
     }
 

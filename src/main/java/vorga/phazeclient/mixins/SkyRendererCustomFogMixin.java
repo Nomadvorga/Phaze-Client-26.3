@@ -6,14 +6,14 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import vorga.phazeclient.api.system.gfx.PhazePipelines;
-import vorga.phazeclient.implement.features.modules.other.CustomFog;
+import vorga.phazeclient.implement.features.modules.world.CustomFog;
 
 @Mixin(SkyRenderer.class)
 public class SkyRendererCustomFogMixin {
     @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "extractRenderState", require = 1,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;getRainLevel(F)F"))
     private float phaze$skyRain(float original) {
-        return vorga.phazeclient.implement.features.modules.other.WeatherChanger.visualRain(original);
+        return vorga.phazeclient.implement.features.modules.world.WeatherChanger.visualRain(original);
     }
 
     @ModifyArg(

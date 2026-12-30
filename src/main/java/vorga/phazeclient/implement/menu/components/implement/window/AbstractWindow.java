@@ -30,6 +30,10 @@ public abstract class AbstractWindow extends AbstractComponent {
         return this;
     }
 
+    public void fitToViewport() {
+        x = vorga.phazeclient.implement.menu.MenuScreen.INSTANCE.clampOverlayX(x, width);
+        y = vorga.phazeclient.implement.menu.MenuScreen.INSTANCE.clampOverlayY(y, height);
+    }
     @Override
     public AbstractWindow size(float width, float height) {
         this.width = width;
@@ -54,30 +58,30 @@ public abstract class AbstractWindow extends AbstractComponent {
         }
         return false;
     }
-    
-    public void fitToViewport() {
-        x = MenuScreen.INSTANCE.clampOverlayX(x, width);
-        y = MenuScreen.INSTANCE.clampOverlayY(y, height);
-    }
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
-        if (dragging && draggable) {
+        if (dragging && draggable && mouseX != INACTIVE_MOUSE && mouseY != INACTIVE_MOUSE) {
             x = mouseX + dragX;
             y = mouseY + dragY;
-            fitToViewport();
         }
+        fitToViewport();
 
         float scale = scaleAnimation.getOutputFloat();
         float alpha = alphaAnimation.getOutputFloat();
-        context.pose().pushPose();
-        context.pose().translate(0.0F, 0.0F, 280.0F);
-        MathUtil.scale(context.pose(), x + width / 2, y + height / 2, scale, () -> {
-            this.globalAlpha = alpha;
-            drawWindow(context, mouseX, mouseY, delta);
-        });
+
         BatchedRectangle.flushIfBatching();
-        context.pose().popPose();
+        context.vanilla().nextStratum();
+        context.pose().pushPose();
+        try {
+            MathUtil.scale(context.pose(), x + width / 2, y + height / 2, scale, () -> {
+                this.globalAlpha = alpha;
+                drawWindow(context, mouseX, mouseY, delta);
+            });
+            BatchedRectangle.flushIfBatching();
+        } finally {
+            context.pose().popPose();
+        }
     }
 
     protected abstract void drawWindow(PhazeGraphics context, int mouseX, int mouseY, float delta);
@@ -100,5 +104,9 @@ public abstract class AbstractWindow extends AbstractComponent {
     public boolean isCloseAnimationFinished() {
         return scaleAnimation.isFinished(Direction.BACKWARDS)
                 && alphaAnimation.isFinished(Direction.BACKWARDS);
+    }
+
+    public boolean isClosing() {
+        return scaleAnimation.isDirection(Direction.BACKWARDS);
     }
 }

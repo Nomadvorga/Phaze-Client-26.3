@@ -182,6 +182,7 @@ public class Interpolations {
     }
 
     public static String[] getAllNames() {
+
         return new String[]{
             "Default",
             "Linear", "Smooth", "Fast", "Balanced",

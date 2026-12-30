@@ -91,8 +91,8 @@ public final class BossBarTestMixins {
             BossBarProbe.quad((GuiGraphicsExtractor) (Object) this, texture, x, x + width, y, y + height, color);
         }
 
-        @Inject(method = "text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V", at = @At("HEAD"))
-        private void observeName(Font renderer, Component name, int x, int y, int color, CallbackInfo ci) {
+        @Inject(method = "text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V", at = @At("HEAD"))
+        private void observeName(Font renderer, Component name, int x, int y, int color, boolean shadow, CallbackInfo ci) {
             BossBarProbe.text(name);
         }
     }

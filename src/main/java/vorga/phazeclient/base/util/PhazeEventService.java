@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -18,7 +19,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class PhazeEventService {
 
@@ -38,14 +38,11 @@ public final class PhazeEventService {
         return Holder.INSTANCE;
     }
 
-    private final ExecutorService scheduler =
-            Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "phaze-events");
-                t.setDaemon(true);
-                return t;
-            });
+    // Socket I/O on a Java 21 virtual thread is interruptible, including an idle SSE read.
+    private final ExecutorService scheduler = Executors.newSingleThreadExecutor(
+            Thread.ofVirtual().name("phaze-events").factory());
 
-    private final AtomicBoolean started = new AtomicBoolean(false);
+    private boolean started;
     private volatile boolean connected = false;
     private volatile long reconnectDelayMs = RECONNECT_MIN_MS;
 
@@ -53,28 +50,37 @@ public final class PhazeEventService {
     }
 
     public boolean isConnected() {
-        return connected;
+        return connected && !scheduler.isShutdown();
     }
 
-    public void start() {
+    public synchronized void start() {
+        if (started || scheduler.isShutdown()) return;
         RemoteRulesService rules = RemoteRulesService.getInstance();
         if (rules.getApiBase() == null || rules.getApiBase().isEmpty()) {
             return;
         }
-        if (!started.compareAndSet(false, true)) {
-            return;
-        }
+        started = true;
         scheduler.execute(this::runForever);
     }
 
+    void stop() {
+        synchronized (this) {
+            if (scheduler.isShutdown()) return;
+            scheduler.shutdownNow();
+            connected = false;
+        }
+        WorkerShutdown.await(scheduler);
+    }
+
     private void runForever() {
-        while (true) {
+        while (!scheduler.isShutdown()) {
             try {
                 listen();
-            } catch (Throwable t) {
-                LOG.debug("event stream ended: {}", t.toString());
+            } catch (IOException | RuntimeException failure) {
+                if (!scheduler.isShutdown()) LOG.debug("Event stream ended ({})", failure.getClass().getSimpleName());
             }
             connected = false;
+            if (scheduler.isShutdown()) return;
             long delay = reconnectDelayMs;
             long jitter = (long) (delay * 0.25 * Math.random());
             try {
@@ -87,7 +93,7 @@ public final class PhazeEventService {
         }
     }
 
-    private void listen() throws Exception {
+    private void listen() throws IOException {
         RemoteRulesService rules = RemoteRulesService.getInstance();
         String url = rules.getApiBase()
                 + "/api/events?clientId="
@@ -96,6 +102,7 @@ public final class PhazeEventService {
 
         HttpURLConnection conn = (HttpURLConnection) URI.create(url).toURL().openConnection();
         try {
+            if (scheduler.isShutdown()) return;
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
@@ -106,7 +113,7 @@ public final class PhazeEventService {
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                     + "AppleWebKit/537.36 (KHTML, like Gecko) "
                     + "Chrome/126.0.0.0 Safari/537.36");
-            conn.setInstanceFollowRedirects(true);
+            conn.setInstanceFollowRedirects(false);
 
             int status = conn.getResponseCode();
             if (status != 200) {
@@ -119,7 +126,8 @@ public final class PhazeEventService {
                 String event = null;
                 String data = null;
                 String line;
-                while ((line = reader.readLine()) != null) {
+                while (!scheduler.isShutdown() && (line = reader.readLine()) != null) {
+                    if (scheduler.isShutdown()) return;
                     if (line.isEmpty()) {
                         if (event != null) {
                             dispatch(event, data);
@@ -145,7 +153,8 @@ public final class PhazeEventService {
         }
     }
 
-    private void dispatch(String event, String data) {
+    private synchronized void dispatch(String event, String data) {
+        if (scheduler.isShutdown()) return;
         try {
             switch (event) {
                 case "rules" -> {
@@ -158,7 +167,9 @@ public final class PhazeEventService {
                     if (parsed.isJsonObject() && parsed.getAsJsonObject().has("announcement")) {
                         JsonElement payload = parsed.getAsJsonObject().get("announcement");
                         if (payload.isJsonObject()) {
-                            PhazeAnnouncements.accept(payload.getAsJsonObject());
+                            var rules = RemoteRulesService.getInstance();
+                            long connection = rules.connection();
+                            PhazeAnnouncements.accept(payload.getAsJsonObject(), () -> rules.current(connection));
                         }
                     }
                 }
@@ -184,10 +195,10 @@ public final class PhazeEventService {
                     reconnectDelayMs = RECONNECT_MIN_MS;
                 }
                 case "ping" -> { }
-                default -> LOG.debug("unknown event '{}'", event);
+                default -> LOG.debug("Unknown event type");
             }
-        } catch (Throwable t) {
-            LOG.warn("failed to handle event '{}': {}", event, t.toString());
+        } catch (RuntimeException failure) {
+            LOG.warn("Event handling failed ({})", failure.getClass().getSimpleName());
         }
     }
 
@@ -204,10 +215,11 @@ public final class PhazeEventService {
                     }
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException failure) {
+            LOG.debug("Invalid kick message, using default ({})", failure.getClass().getSimpleName());
         }
 
-        LOG.info("kick received: {}", message);
+        LOG.info("Kick received");
         disconnectNow(message);
     }
 
@@ -216,17 +228,20 @@ public final class PhazeEventService {
         if (client == null) {
             return;
         }
+        var rules = RemoteRulesService.getInstance();
+        long connection = rules.connection();
         client.execute(() -> {
+            if (scheduler.isShutdown() || !rules.current(connection)) return;
             try {
-                if (client.isLocalServer()) {
+                if (client.hasSingleplayerServer()) {
                     return;
                 }
                 if (client.getConnection() == null) {
                     return;
                 }
                 client.getConnection().getConnection().disconnect(Component.literal(message));
-            } catch (Throwable t) {
-                LOG.warn("disconnect failed: {}", t.toString());
+            } catch (RuntimeException failure) {
+                LOG.warn("Disconnect failed ({})", failure.getClass().getSimpleName());
             }
         });
     }

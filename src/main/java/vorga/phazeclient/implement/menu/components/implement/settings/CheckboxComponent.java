@@ -1,5 +1,8 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
 import vorga.phazeclient.api.system.animation.implement.DecelerateAnimation;
@@ -10,8 +13,6 @@ import vorga.phazeclient.implement.menu.components.implement.other.CheckComponen
 import vorga.phazeclient.base.util.math.MathUtil;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
-
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public class CheckboxComponent extends AbstractSettingComponent {
     private final CheckComponent checkComponent = new CheckComponent();
@@ -32,24 +33,25 @@ public class CheckboxComponent extends AbstractSettingComponent {
         boolean isModified = setting.isModified();
         float textOffset = animatedTextOffset(isModified);
 
-        height = ROW_HEIGHT;
-
         boolean hovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
         hoverAnimation.setDirection(hovered ? Direction.FORWARDS : Direction.BACKWARDS);
         float hoverProgress = hoverAnimation.getOutputFloat();
         activeAnimation.setDirection(setting.isValue() ? Direction.FORWARDS : Direction.BACKWARDS);
         float activeProgress = activeAnimation.getOutputFloat();
 
+        String wrapped = label.singleLine(setting.getLocalizedName());
+        height = ROW_HEIGHT;
+
         renderSettingCard(context, activeProgress, hoverProgress);
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.pose());
+        PoseStack matrix = context.pose();
+
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
 
         float textX = x + 10 + textOffset;
-        String text = label.singleLine(setting.getLocalizedName());
-        float textY = centeredTextY(labelFont, text);
+        float textY = centeredTextY(labelFont, wrapped);
         int textColor = MenuStyle.mix(primaryText(), MenuStyle.withAlpha(0xFFFFFFFF, currentAlpha), hoverProgress * 0.16f);
-        label.render(context.pose(), labelFont, text, textX, textY,
-                x + width - 37.0F, y, height, textColor);
+        label.render(matrix, labelFont, wrapped, textX, textY, x + width - 37, y, height, textColor);
         updateLabelHover(mouseX, mouseY);
 
         ((CheckComponent) checkComponent.position(x + width - 29, y + (height - CheckComponent.getToggleHeight()) / 2.0F))

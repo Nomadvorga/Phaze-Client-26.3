@@ -1,14 +1,19 @@
 package vorga.phazeclient.implement.menu;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import net.minecraft.client.Minecraft;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
+
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
 import vorga.phazeclient.api.system.font.msdf.MsdfFonts;
 import vorga.phazeclient.api.system.font.msdf.MsdfRenderer;
 import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.api.system.shape.implement.Rectangle;
 import vorga.phazeclient.base.util.PhazeAnnouncements;
-import com.mojang.blaze3d.vertex.PoseStack;
+
 import java.util.List;
-import net.minecraft.client.Minecraft;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public final class AnnouncementOverlay {
 
@@ -16,6 +21,7 @@ public final class AnnouncementOverlay {
     private static final float PAD_X = 12.0F;
     private static final float PAD_Y = 9.0F;
     private static final float TEXT_SIZE = 8.0F;
+
     private static final float TOP_FRACTION = 0.17F;
     private static final float MIN_TOP_MARGIN = 26.0F;
 
@@ -87,7 +93,7 @@ public final class AnnouncementOverlay {
                 MsdfRenderer.renderText(
                         MsdfFonts.bold(), line, TEXT_SIZE,
                         MenuStyle.withAlpha(banner.color(), alpha),
-                        matrices.last().pose(),
+                        GuiMatrix.mat4(matrices),
                         lineX, textY, 0.0F);
                 textY += lineHeight;
             }

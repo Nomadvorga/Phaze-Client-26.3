@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.api.system.cursor.CursorManager;
 import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.system.gfx.PhazeGui;
-import vorga.phazeclient.implement.features.modules.other.LowHealthWarning;
+import vorga.phazeclient.implement.features.modules.feedback.LowHealthWarning;
 
 @Mixin(Gui.class)
 public abstract class GuiPhazeFrameMixin {
@@ -35,8 +35,9 @@ public abstract class GuiPhazeFrameMixin {
     private GuiRenderState guiRenderState;
 
     @Inject(method = "extractRenderState", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/state/gui/GuiRenderState;reset()V", shift = At.Shift.AFTER))
+            target = "Lnet/minecraft/client/renderer/state/gui/GuiRenderState;reset()V", shift = At.Shift.AFTER), require = 1)
     private void phaze$beginExtract(CallbackInfo ci) {
+        vorga.phazeclient.implement.cosmetics.CosmeticsGpuRenderer.endFrame();
         PhazeGui.beginExtract(this.guiRenderState);
     }
 
@@ -51,7 +52,7 @@ public abstract class GuiPhazeFrameMixin {
         original.call(graphics, window);
     }
 
-    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    @Inject(method = "extractRenderState", at = @At("RETURN"), require = 1)
     private void phaze$endExtract(CallbackInfo ci) {
         PhazeGui.endExtract(this.guiRenderState);
         CursorManager.reapply();

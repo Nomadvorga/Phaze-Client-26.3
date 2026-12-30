@@ -1,5 +1,11 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.system.font.FontRenderer;
@@ -10,6 +16,7 @@ import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.menu.MenuScreen;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
+import vorga.phazeclient.implement.menu.components.implement.window.WindowManager;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.ColorWindow;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.SettingColorPickerWindow;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.color.component.*;
@@ -17,17 +24,16 @@ import vorga.phazeclient.implement.menu.components.implement.window.implement.se
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
-
-import com.mojang.blaze3d.vertex.PoseStack;
 
 public class ColorComponent extends AbstractSettingComponent {
     private static final float LEFT_PADDING = 10.0F;
     private static final float COLOR_SIZE = 12.0F;
     private static final float COLOR_RIGHT = 10.0F;
+
     private static final float HEADER_TEXT_SIZE = 7.0F;
+
     private static final float HEADER_TOP_PAD = 3.0F;
 
     private final ColorSetting setting;
@@ -76,6 +82,7 @@ public class ColorComponent extends AbstractSettingComponent {
         colorEditorComponent.position(x + 5, y + 5);
 
         components.forEach(component -> {
+
             if (setting.isNoAlpha() && component == alphaComponent) {
                 return;
             }
@@ -90,6 +97,9 @@ public class ColorComponent extends AbstractSettingComponent {
     }
 
     private void renderPopupRow(PhazeGraphics context, int mouseX, int mouseY) {
+
+        PoseStack matrix = context.pose();
+
         FontRenderer titleFont = GuiFonts.getSize(13, INTER_BOLD);
         boolean isModified = setting.isModified();
         float textOffset = animatedTextOffset(isModified);
@@ -101,19 +111,19 @@ public class ColorComponent extends AbstractSettingComponent {
 
         height = ROW_HEIGHT;
         renderSettingCard(context, 0.0F, hoverProgress);
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.pose());
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
 
         float colorX = x + width - COLOR_RIGHT - COLOR_SIZE;
         float colorY = y + ROW_HEIGHT / 2.0F - COLOR_SIZE / 2.0F;
         float textX = x + LEFT_PADDING + textOffset;
         String title = label.singleLine(setting.getLocalizedName());
-        label.render(context.pose(), titleFont, title, textX, centeredTextY(titleFont, title, y, ROW_HEIGHT),
+        label.render(matrix, titleFont, title, textX, centeredTextY(titleFont, title, y, ROW_HEIGHT),
                 colorX - 8.0F, y, ROW_HEIGHT, primaryText());
         updateLabelHover(mouseX, mouseY);
 
         int colorFill = MenuStyle.withAlpha(0xFF000000 | (setting.getColor() & 0x00FFFFFF), currentAlpha);
         int colorOutline = MenuStyle.withAlpha(MenuStyle.mix(MenuStyle.settingOutline(false), 0xFFFFFFFF, hovered ? 0.12F : 0.0F), currentAlpha);
-        rectangle.render(ShapeProperties.create(context.pose(), colorX, colorY, COLOR_SIZE, COLOR_SIZE)
+        rectangle.render(ShapeProperties.create(matrix, colorX, colorY, COLOR_SIZE, COLOR_SIZE)
                 .round(3.2F)
                 .thickness(1.05F)
                 .outlineColor(colorOutline)
@@ -241,7 +251,7 @@ public class ColorComponent extends AbstractSettingComponent {
 
     private void toggleColorWindow() {
         AbstractWindow existingWindow = null;
-        for (AbstractWindow window : windowManager.getWindows()) {
+        for (AbstractWindow window : WindowManager.INSTANCE.getWindows()) {
             if (window instanceof SettingColorPickerWindow pickerWindow && pickerWindow.getSetting() == setting) {
                 existingWindow = window;
                 break;
@@ -249,13 +259,13 @@ public class ColorComponent extends AbstractSettingComponent {
         }
 
         if (existingWindow != null) {
-            windowManager.delete(existingWindow);
+            WindowManager.INSTANCE.delete(existingWindow);
             return;
         }
 
-        for (AbstractWindow window : windowManager.getWindows()) {
+        for (AbstractWindow window : WindowManager.INSTANCE.getWindows()) {
             if (window instanceof SettingColorPickerWindow) {
-                windowManager.delete(window);
+                WindowManager.INSTANCE.delete(window);
             }
         }
 
@@ -265,10 +275,30 @@ public class ColorComponent extends AbstractSettingComponent {
         int windowX = MenuScreen.INSTANCE.clampOverlayX(colorX + COLOR_SIZE + 8.0F, windowWidth);
         int windowY = MenuScreen.INSTANCE.clampOverlayY(y + ROW_HEIGHT / 2.0F - windowHeight / 2.0F, windowHeight);
 
-        windowManager.add(new SettingColorPickerWindow(setting)
+        WindowManager.INSTANCE.add(new SettingColorPickerWindow(setting)
                 .position(windowX, windowY)
                 .size(windowWidth, windowHeight)
                 .draggable(false));
     }
 
+    private static String trimToWidth(FontRenderer font, String text, float maxWidth) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (font.getStringWidth(text) <= maxWidth) {
+            return text;
+        }
+
+        String ellipsis = "...";
+        float ellipsisWidth = font.getStringWidth(ellipsis);
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (font.getStringWidth(builder.toString() + ch) + ellipsisWidth > maxWidth) {
+                break;
+            }
+            builder.append(ch);
+        }
+        return builder.isEmpty() ? ellipsis : builder + ellipsis;
+    }
 }

@@ -10,7 +10,7 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import org.joml.Matrix3x2fc;
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Quaternionfc;
 import org.jspecify.annotations.Nullable;
 
@@ -26,10 +26,19 @@ public record PaperDollPicture(
         int x1,
         int y1,
         float scale,
-        Matrix3x2fc pose,
+        org.joml.Matrix3x2f pose,
         @Nullable ScreenRectangle scissorArea,
         @Nullable ScreenRectangle bounds
 ) implements PictureInPictureRenderState {
+    public PaperDollPicture {
+        if (offsets.length != entities.length * 3) throw new IllegalArgumentException("One xyz offset per entity required");
+        entities = entities.clone();
+        offsets = offsets.clone();
+        rotation = new org.joml.Quaternionf(rotation);
+        camera = new org.joml.Quaternionf(camera);
+        pose = new org.joml.Matrix3x2f(pose);
+    }
+
 
     public static final class Renderer extends PictureInPictureRenderer<PaperDollPicture> {
         private final EntityRenderDispatcher dispatcher;

@@ -22,10 +22,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.hud.PaperDollRenderer;
 import vorga.phazeclient.implement.features.modules.hud.ReachHud;
-import vorga.phazeclient.implement.features.modules.other.FakeFps;
-import vorga.phazeclient.implement.features.modules.other.FastExp;
-import vorga.phazeclient.implement.features.modules.other.HitRange;
-import vorga.phazeclient.implement.features.modules.other.NoRender;
+import vorga.phazeclient.implement.features.modules.overlay.FakeFps;
+import vorga.phazeclient.implement.features.modules.inventory.FastExp;
+import vorga.phazeclient.implement.features.modules.overlay.HitRange;
+import vorga.phazeclient.implement.features.modules.graphics.NoRender;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
 
 @Mixin(Minecraft.class)
@@ -135,7 +135,7 @@ public abstract class MinecraftClientMixin {
 
 
     @WrapOperation(method = "startUseItem", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;useItem(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
+            "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;useItem(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"), require = 1)
     private InteractionResult phaze$experienceBottleCooldown(MultiPlayerGameMode gameMode, Player player,
             InteractionHand hand, Operation<InteractionResult> original) {
         boolean bottle = player.getItemInHand(hand).is(Items.EXPERIENCE_BOTTLE);

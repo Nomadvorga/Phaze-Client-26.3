@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.hud.ComboCounterHud;
-import vorga.phazeclient.implement.features.modules.other.OldAnimations;
+import vorga.phazeclient.implement.features.modules.graphics.OldAnimations;
 
 @Mixin(LivingEntity.class)
 public class LivingEntityMixin {
@@ -26,7 +26,7 @@ public class LivingEntityMixin {
         ComboCounterHud.getInstance().onHitByEnemy();
     }
 
-    @Inject(method = "getModifiedSwingDuration", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getModifiedSwingDuration", at = @At("RETURN"), cancellable = true, require = 1)
     private void phaze$modifySwingDuration(SwingAnimation animation, CallbackInfoReturnable<Integer> cir) {
         OldAnimations mod = OldAnimations.getInstance();
         if (mod == null || !mod.isEnabled()) return;

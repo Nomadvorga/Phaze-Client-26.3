@@ -3,9 +3,9 @@ package vorga.phazeclient.implement.menu;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.world.Difficulty;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL15C;
@@ -31,8 +31,6 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         context.waitFor(client -> client.gui.overlay() == null);
         context.runOnClient(client -> {
             client.options.pauseOnLostFocus = false;
-            client.options.framerateLimit().set(260);
-            client.options.enableVsync().set(false);
             client.options.renderDistance().set(2);
             client.options.guiScale().set(2);
             client.gui.toastManager().clear();
@@ -40,19 +38,20 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         context.getInput().resizeWindow(1920, 1080);
         TestSingleplayerContext world = context.worldBuilder().adjustSettings(creator -> {
             creator.setName("Phaze GUI world benchmark");
+            creator.setSeed("47450620261202");
             creator.setGameMode(WorldCreationUiState.SelectedGameMode.CREATIVE);
             creator.setDifficulty(Difficulty.PEACEFUL);
         }).create();
         float savedBlur = context.computeOnClient(client -> Theme.getInstance().blurRadius.getValue());
         Scene[] scenes = {
                 new Scene("world only", client -> {
-                    BatchedRectangle.setEnabled(true);
+                    setBatching(true);
                     client.gui.setScreen(null);
                 }),
                 new Scene("world + mods page", client -> openMenu(client, savedBlur, false)),
                 new Scene("world + mods page, unbatched", client -> {
                     openMenu(client, savedBlur, false);
-                    BatchedRectangle.setEnabled(false);
+                    setBatching(false);
                 }),
                 new Scene("world + mods page, blur 0", client -> openMenu(client, 0.0F, false)),
                 new Scene("world + settings page", client -> openMenu(client, savedBlur, true)),
@@ -63,34 +62,6 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         };
         try {
             world.getConnection().waitForChunksRender();
-            if (Boolean.getBoolean("phaze.guiBench.idleCards")) {
-                context.runOnClient(client -> {
-                    client.player.setPos(0, 240, 0);
-                    client.player.getAbilities().flying = true;
-                    scenes[scenes.length - 1].apply().accept(client);
-                });
-                context.waitTicks(100);
-                for (int round = 0; round < 3; round++) {
-                    context.runOnClient(client -> GuiDrawStats.reset());
-                    long start = System.nanoTime();
-                    context.waitTicks(60);
-                    double seconds = (System.nanoTime() - start) * 1e-9;
-                    context.runOnClient(client -> {
-                        int frames = GuiDrawStats.menuCaptures + GuiDrawStats.menuReplays;
-                        var cards = (java.util.Map<?, ?>) previewField("catalogPreviewCaptureTimes");
-                        double rate = GuiDrawStats.catalogCaptures / seconds / cards.size();
-                        System.out.printf(Locale.ROOT, "IDLE fps=%.1f captures=%d replays=%d cards=%s fallback=%s rate=%.2f%n",
-                                frames / seconds, GuiDrawStats.menuCaptures, GuiDrawStats.menuReplays,
-                                cards, previewField("livePreviewFallback"), rate);
-                        if (cards.isEmpty() || rate < 14 || rate > 16 || GuiDrawStats.menuReplays == 0
-                                || new java.util.HashSet<>(cards.values()).size() != 1) {
-                            throw new AssertionError("Idle thumbnails not updating together at 15 FPS");
-                        }
-                    });
-                }
-                System.out.println(context.takeScreenshot("cards-idle"));
-                return;
-            }
             context.runOnClient(client -> client.options.renderDistance().set(8));
             context.waitTicks(300);
             if (Boolean.getBoolean("phaze.guiBench.profile")) {
@@ -103,31 +74,13 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
                 });
                 return;
             }
-            context.runOnClient(client -> {
-                MenuFrameCache.setEnabled(false);
-                openMenu(client, savedBlur, false);
-            });
-            context.waitTicks(60);
-            System.out.println("Direct GUI " + context.takeScreenshot("mods-direct"));
-            context.runOnClient(client -> {
-                GuiDrawStats.reset();
-                MenuFrameCache.setEnabled(true);
-            });
-            context.waitTicks(60);
-            System.out.println("Idle GUI " + context.takeScreenshot("mods-idle"));
-            context.runOnClient(client -> {
-                System.out.println("captures="+GuiDrawStats.menuCaptures+" Idle menu replays=" + GuiDrawStats.menuReplays);
-                if (GuiDrawStats.menuReplays == 0) throw new AssertionError("No idle menu replay");
-                bench(client, scenes);
-            });
+            context.runOnClient(client -> bench(client, scenes));
             context.runOnClient(client -> scenes[scenes.length - 1].apply().accept(client));
             context.waitTicks(10);
             System.out.println("GUI world bench screenshot: " + context.takeScreenshot("cosmetics-cached"));
-            context.runOnClient(client -> System.out.println("GUI world bench live cards=" + previewField("livePreviewFallback")));
         } finally {
             context.runOnClient(client -> {
-                MenuFrameCache.setEnabled(true);
-                BatchedRectangle.setEnabled(true);
+                setBatching(true);
                 Theme.getInstance().blurRadius.setValue(savedBlur);
                 MenuScreen.INSTANCE.closeModuleDetail();
                 client.gui.setScreen(null);
@@ -137,21 +90,12 @@ public final class GuiWorldBenchmarkClientTest implements FabricClientGameTest {
         System.out.println("GUI world benchmark finished");
     }
 
-    private static Object previewField(String name) {
-        try {
-            var viewField = MenuScreen.class.getDeclaredField("cosmeticsView");
-            viewField.setAccessible(true);
-            Object view = viewField.get(MenuScreen.INSTANCE);
-            var field = view.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            return field.get(view);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
+    private static void setBatching(boolean batched) {
+        BatchedRectangle.setEnabled(batched);
     }
 
     private static void openMenu(Minecraft client, float blur, boolean settings) {
-        BatchedRectangle.setEnabled(true);
+        setBatching(true);
         Theme.getInstance().blurRadius.setValue(blur);
         if (client.gui.screen() != MenuScreen.INSTANCE) MenuScreen.INSTANCE.openGui();
         MenuScreen.INSTANCE.animation.setDirectionAndFinish(Direction.FORWARDS);

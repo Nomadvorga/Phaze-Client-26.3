@@ -1,406 +1,95 @@
 package vorga.phazeclient.core;
 
-import lombok.Getter;
 import net.fabricmc.api.ModInitializer;
+import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.feature.module.ModuleProvider;
 import vorga.phazeclient.api.system.discord.DiscordManager;
-import vorga.phazeclient.base.util.HolyWorldFeatureControlService;
+import vorga.phazeclient.api.system.logging.FullLog;
+import vorga.phazeclient.api.system.logging.FullLogRuntime;
+import vorga.phazeclient.api.system.logging.FullLogConsole;
 import vorga.phazeclient.base.util.render.ScissorManager;
-import vorga.phazeclient.implement.features.modules.hud.ArmorHud;
-import vorga.phazeclient.implement.features.modules.hud.CoordinatesHud;
-import vorga.phazeclient.implement.features.modules.hud.CpsHud;
-import vorga.phazeclient.implement.features.modules.hud.DayCounterHud;
 import vorga.phazeclient.implement.config.ConfigManager;
-import vorga.phazeclient.implement.features.modules.hud.FpsHud;
-import vorga.phazeclient.implement.features.modules.hud.KeystrokesHud;
-import vorga.phazeclient.implement.features.modules.hud.MovementSpeedHud;
-import vorga.phazeclient.implement.features.modules.hud.PingHud;
-import vorga.phazeclient.implement.features.modules.hud.PotionHud;
-import vorga.phazeclient.implement.features.modules.hud.ReachHud;
-import vorga.phazeclient.implement.features.modules.hud.ScoreboardHud;
-import vorga.phazeclient.implement.features.modules.hud.ServerAddressHud;
-import vorga.phazeclient.implement.features.modules.hud.SessionTimeHud;
-import vorga.phazeclient.implement.features.modules.hud.SprintHud;
-import vorga.phazeclient.implement.features.modules.hud.TabEditor;
-import vorga.phazeclient.implement.features.modules.hud.TimeHud;
-import vorga.phazeclient.implement.features.modules.hud.NametagHud;
-import vorga.phazeclient.implement.features.modules.hud.MemoryHud;
-import vorga.phazeclient.implement.features.modules.hud.ComboCounterHud;
-import vorga.phazeclient.implement.features.modules.hud.WailaHud;
-import vorga.phazeclient.implement.features.modules.client.Settings;
-import vorga.phazeclient.implement.features.modules.other.AutoSprint;
-import vorga.phazeclient.implement.features.modules.other.TimeChanger;
-import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
-import vorga.phazeclient.implement.features.modules.other.Saturation;
-import vorga.phazeclient.implement.features.modules.other.Zoom;
-import vorga.phazeclient.implement.features.modules.other.MotionBlur;
-import vorga.phazeclient.implement.features.modules.other.ItemPhysics;
-import vorga.phazeclient.implement.features.modules.other.ColorCorrection;
+import vorga.phazeclient.implement.config.MenuPreferences;
+import vorga.phazeclient.implement.menu.MenuUiSettings;
 
-import java.util.ArrayList;
+import java.util.Objects;
 
-@Getter
-public class Main implements ModInitializer {
-    private static Main instance;
+public final class Main implements ModInitializer {
+    private static volatile Main instance;
+    private static boolean claimed;
+    private final ShutdownSteps shutdown = new ShutdownSteps();
+    private final ClientLifetime lifetime = new ClientLifetime(this::saveAndStop);
     private final ScissorManager scissorManager = new ScissorManager();
-    private final ModuleProvider moduleProvider = new ModuleProvider(new ArrayList<>());
-    private final ConfigManager configManager = ConfigManager.getInstance();
+    private final ModuleProvider moduleProvider = new ModuleProvider();
     private final DiscordManager discordManager = new DiscordManager();
-
-    public Main() {
-        instance = this;
-    }
+    private ConfigManager configManager;
+    private Runnable clientCleanup;
 
     public static Main getInstance() {
-        if (instance == null) {
-            instance = new Main();
-        }
-        return instance;
+        Main current = instance;
+        if (current == null) throw new IllegalStateException("Phaze accessed before Fabric initialization");
+        return current;
     }
 
     public static Main getExistingInstance() {
         return instance;
     }
 
+    public static MenuPreferences menuPreferences() {
+        return MenuUiSettings.getInstance();
+    }
+
+    public ScissorManager getScissorManager() { return scissorManager; }
+    public ModuleProvider getModuleProvider() { return moduleProvider; }
+    public ConfigManager getConfigManager() { return configManager; }
+    public DiscordManager getDiscordManager() { return discordManager; }
+    public boolean isActive() { return lifetime.active(); }
+
+    private static synchronized boolean claim(Main owner) {
+        if (instance == owner) return false;
+        // Fabric registrations cannot be undone or repeated after a failed initialization.
+        if (claimed) throw new IllegalStateException("Duplicate Phaze entry point");
+        claimed = true;
+        return true;
+    }
+
     @Override
     public void onInitialize() {
-        HolyWorldFeatureControlService.getInstance().init();
+        if (!claim(this)) return;
+        lifetime.start(() -> {
+            lifetime.afterProfiles("entry point", () -> instance = null);
+            lifetime.afterProfiles("log hooks", () -> FullLogConsole.shutdown());
+            lifetime.afterProfiles("full log", () -> FullLog.stop());
+            lifetime.afterProfiles("log listeners", () -> FullLogRuntime.setEnabled(false));
+            // Overlap profile reads with module registration. Publish only the sealed dependencies.
+            configManager = ConfigManager.open(Minecraft.getInstance(), moduleProvider, menuPreferences());
+            lifetime.afterProfiles("profile I/O", configManager::close);
+            BuiltinModules.registerAll(moduleProvider);
+            moduleProvider.seal(ClientModulePolicy.create());
+            instance = this;
+            Thread hook = new Thread(() -> configManager.finishPendingOnExit(), "phaze-config-shutdown");
+            Runtime.getRuntime().addShutdownHook(hook);
+            lifetime.afterProfiles("profile exit hook", () -> Runtime.getRuntime().removeShutdownHook(hook));
+            new ClientServices(lifetime, moduleProvider, configManager, discordManager).start(
+                    () -> configManager.flushIfDirty(), () -> configManager.requestAutoSave());
+        });
+    }
 
-        if (moduleProvider.get(Settings.class) == null) {
-            moduleProvider.getModules().add(Settings.getInstance());
-        }
-        if (moduleProvider.get(TimeChanger.class) == null) {
-            moduleProvider.getModules().add(TimeChanger.getInstance());
-        }
-        if (moduleProvider.get(WeatherChanger.class) == null) {
-            moduleProvider.getModules().add(WeatherChanger.getInstance());
-        }
-        if (moduleProvider.get(AutoSprint.class) == null) {
-            moduleProvider.getModules().add(AutoSprint.getInstance());
-        }
-        if (moduleProvider.get(FpsHud.class) == null) {
-            moduleProvider.getModules().add(FpsHud.getInstance());
-        }
-        if (moduleProvider.get(CpsHud.class) == null) {
-            moduleProvider.getModules().add(CpsHud.getInstance());
-        }
-        if (moduleProvider.get(ReachHud.class) == null) {
-            moduleProvider.getModules().add(ReachHud.getInstance());
-        }
-        if (moduleProvider.get(ArmorHud.class) == null) {
-            moduleProvider.getModules().add(ArmorHud.getInstance());
-            ArmorHud.getInstance().setState(true);
-        }
-        if (moduleProvider.get(SprintHud.class) == null) {
-            moduleProvider.getModules().add(SprintHud.getInstance());
-        }
-        if (moduleProvider.get(CoordinatesHud.class) == null) {
-            moduleProvider.getModules().add(CoordinatesHud.getInstance());
-        }
-        if (moduleProvider.get(PingHud.class) == null) {
-            moduleProvider.getModules().add(PingHud.getInstance());
-        }
-        if (moduleProvider.get(KeystrokesHud.class) == null) {
-            moduleProvider.getModules().add(KeystrokesHud.getInstance());
-        }
-        if (moduleProvider.get(PotionHud.class) == null) {
-            moduleProvider.getModules().add(PotionHud.getInstance());
-        }
-        if (moduleProvider.get(DayCounterHud.class) == null) {
-            moduleProvider.getModules().add(DayCounterHud.getInstance());
-        }
-        if (moduleProvider.get(TabEditor.class) == null) {
-            moduleProvider.getModules().add(TabEditor.getInstance());
-        }
-        if (moduleProvider.get(NametagHud.class) == null) {
-            moduleProvider.getModules().add(NametagHud.getInstance());
-        }
-        if (moduleProvider.get(TimeHud.class) == null) {
-            moduleProvider.getModules().add(TimeHud.getInstance());
-        }
-        if (moduleProvider.get(SessionTimeHud.class) == null) {
-            moduleProvider.getModules().add(SessionTimeHud.getInstance());
-        }
-        if (moduleProvider.get(MemoryHud.class) == null) {
-            moduleProvider.getModules().add(MemoryHud.getInstance());
-        }
-        if (moduleProvider.get(ComboCounterHud.class) == null) {
-            moduleProvider.getModules().add(ComboCounterHud.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.Cooldowns.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.Cooldowns.getInstance());
-        }
-        if (moduleProvider.get(ServerAddressHud.class) == null) {
-            moduleProvider.getModules().add(ServerAddressHud.getInstance());
-        }
-        if (moduleProvider.get(MovementSpeedHud.class) == null) {
-            moduleProvider.getModules().add(MovementSpeedHud.getInstance());
-        }
-        if (moduleProvider.get(WailaHud.class) == null) {
-            moduleProvider.getModules().add(WailaHud.getInstance());
-        }
-        if (moduleProvider.get(Saturation.class) == null) {
-            moduleProvider.getModules().add(Saturation.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.HitColor.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.HitColor.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.FakeFps.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.FakeFps.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.SmoothCamera.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.SmoothCamera.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.BetterF3.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.BetterF3.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.InventoryHud.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.InventoryHud.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.PaperDoll.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.PaperDoll.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.TpsHud.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.TpsHud.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.BlockOverlay.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.BlockOverlay.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.Crosshair.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.Crosshair.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.DeathCoords.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.DeathCoords.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.DiscordRpc.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.DiscordRpc.getInstance());
-        }
-        if (moduleProvider.get(Zoom.class) == null) {
-            moduleProvider.getModules().add(Zoom.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.AutoSwap.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.AutoSwap.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.FastSwap.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.FastSwap.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ShiftTap.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ShiftTap.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.HudOptimizer.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.HudOptimizer.getInstance());
-            vorga.phazeclient.implement.features.modules.other.HudOptimizer.getInstance().setState(true);
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.FreeLook.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.FreeLook.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.HitboxCustomizer.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.HitboxCustomizer.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.LockSlot.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.LockSlot.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.MouseClicker.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.MouseClicker.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ElytraUtility.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ElytraUtility.getInstance());
-        }
-        if (moduleProvider.get(MotionBlur.class) == null) {
-            moduleProvider.getModules().add(MotionBlur.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.HealthIndicator.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.HealthIndicator.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.Translator.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.Translator.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.NoFluid.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.NoFluid.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.TotemTracker.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.TotemTracker.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.Consumable.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.Consumable.getInstance());
-        }
-        if (moduleProvider.get(ItemPhysics.class) == null) {
-            moduleProvider.getModules().add(ItemPhysics.getInstance());
-        }
-        if (moduleProvider.get(ColorCorrection.class) == null) {
-            moduleProvider.getModules().add(ColorCorrection.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.FastExp.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.FastExp.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ItemPickupLogger.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ItemPickupLogger.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ArmorNotifier.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ArmorNotifier.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ChatHelper.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ChatHelper.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.FTHelper.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.FTHelper.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.HolyWorldHelper.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.HolyWorldHelper.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.TrapTimer.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.TrapTimer.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.PickaxeNotifier.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.PickaxeNotifier.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ItemHighlighter.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ItemHighlighter.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.Predictions.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.Predictions.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.NickHider.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.NickHider.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.StreamerMode.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.StreamerMode.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.HealingHelper.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.HealingHelper.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ShulkerPreview.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ShulkerPreview.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.Animations.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.Animations.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.Bright.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.Bright.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.AspectRatio.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.AspectRatio.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.AutoGG.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.AutoGG.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ItemScroller.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ItemScroller.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.NoRender.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.NoRender.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ChangeHand.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ChangeHand.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.OldAnimations.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.OldAnimations.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.HitRange.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.HitRange.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.AucHelper.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.AucHelper.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.Binds.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.Binds.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.MentionHighlight.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.MentionHighlight.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.SkyCustomizer.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.SkyCustomizer.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.CustomFog.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.CustomFog.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.AutoRespawn.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.AutoRespawn.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.MaceIndicator.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.MaceIndicator.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ChunkAnimator.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ChunkAnimator.getInstance());
-        }
-        if (moduleProvider.get(ScoreboardHud.class) == null) {
-            moduleProvider.getModules().add(ScoreboardHud.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.TntCountdown.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.TntCountdown.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.KillSounds.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.KillSounds.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.LowHealthWarning.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.LowHealthWarning.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.PackDisplayHud.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.hud.BossBarHud.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.hud.BossBarHud.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ChunkBorders.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ChunkBorders.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.Waypoints.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.Waypoints.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.PackOrganizer.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.PackOrganizer.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.GlintColorizer.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.GlintColorizer.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.ThreeDSkins.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.ThreeDSkins.getInstance());
-        }
-        if (moduleProvider.get(vorga.phazeclient.implement.features.modules.other.WaveCapes.class) == null) {
-            moduleProvider.getModules().add(vorga.phazeclient.implement.features.modules.other.WaveCapes.getInstance());
-        }
+    private void saveAndStop(Runnable services) {
+        shutdown.stop(() -> configManager.beginShutdown(), services, () -> configManager.saveOnShutdown());
+    }
 
-        configManager.loadCurrentConfig();
+    public synchronized void registerClientCleanup(Runnable cleanup) {
+        if (clientCleanup != null) throw new IllegalStateException("Client cleanup already registered");
+        clientCleanup = Objects.requireNonNull(cleanup, "cleanup");
+    }
 
-        vorga.phazeclient.api.system.logging.FullLogRuntime.setEnabled(Settings.getInstance().fullLogs.isValue());
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
-                vorga.phazeclient.api.system.logging.FullLogRuntime::tick
-        );
-
-        vorga.phazeclient.api.feature.module.setting.Setting.setGlobalChangeListener(
-                setting -> configManager.markDirty()
-        );
-        vorga.phazeclient.api.feature.module.Module.setGlobalStateChangeListener(
-                module -> configManager.flushNow()
-        );
-        configManager.enableAutoSave();
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
-                client -> configManager.flushIfDirty()
-        );
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
-                client -> vorga.phazeclient.implement.cosmetics.CosmeticsSyncService
-                        .getInstance()
-                        .tick(client)
-        );
-
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                configManager.saveOnShutdown();
-            } catch (Throwable ignored) {
-            }
-        }, "phaze-config-shutdown"));
-
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(
-                client -> configManager.saveOnShutdown()
-        );
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(
-                client -> vorga.phazeclient.api.system.logging.FullLog.stop()
-        );
-
-        discordManager.init();
-
-        vorga.phazeclient.base.util.RemoteRulesService.getInstance().start();
-
-        vorga.phazeclient.base.util.MessengerService.getInstance().start();
+    public void initializeClient(Runnable setup) {
+        lifetime.startClient(() -> {
+            lifetime.onClose("client resources", () -> {
+                if (clientCleanup != null) clientCleanup.run();
+            });
+            setup.run();
+        });
     }
 }

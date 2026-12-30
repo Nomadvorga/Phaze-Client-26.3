@@ -1,5 +1,9 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
+
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
@@ -10,9 +14,6 @@ import vorga.phazeclient.implement.menu.MenuStyle;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
-
 public class BindComponent extends AbstractSettingComponent {
     private final BindSetting setting;
     private boolean binding;
@@ -21,7 +22,6 @@ public class BindComponent extends AbstractSettingComponent {
         super(setting);
         this.setting = setting;
     }
-
 
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
@@ -33,7 +33,6 @@ public class BindComponent extends AbstractSettingComponent {
         float textOffset = animatedTextOffset(isModified);
 
         PoseStack matrix = context.pose();
-        height = ROW_HEIGHT;
 
         String bindName = StringUtil.getBindName(setting.getKey());
         String name = binding ? "(" + bindName + ") ..." : bindName;
@@ -42,6 +41,8 @@ public class BindComponent extends AbstractSettingComponent {
         float badgeX = x + width - stringWidth - 17.0F;
         float badgeY = y + height / 2 - 5.75f;
 
+        String wrapped = label.singleLine(setting.getLocalizedName());
+        height = ROW_HEIGHT;
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
 
         if (MathUtil.isHovered(mouseX, mouseY, badgeX, badgeY, badgeWidth, 11.5F)) {
@@ -58,15 +59,12 @@ public class BindComponent extends AbstractSettingComponent {
 
         bindFont.drawString(matrix, name, x + width - 12 - stringWidth - 1, centeredTextY(bindFont, name, badgeY, 11.5F), mutedText());
 
-        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(matrix);
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
 
         float textX = x + 10 + textOffset;
-        String text = label.singleLine(setting.getLocalizedName());
-        label.render(matrix, labelFont, text, textX, centeredTextY(labelFont, text),
-                badgeX - 8.0F, y, height, primaryText());
+        label.render(matrix, labelFont, wrapped, textX, centeredTextY(labelFont, wrapped), badgeX - 8, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
     }
-
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -102,7 +100,7 @@ public class BindComponent extends AbstractSettingComponent {
         }
         return MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
     }
-    
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (binding) {

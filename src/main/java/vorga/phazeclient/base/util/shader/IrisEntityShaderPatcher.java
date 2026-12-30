@@ -10,7 +10,7 @@ public final class IrisEntityShaderPatcher {
         if (name == null || source == null) {
             return source;
         }
-        if (!name.toLowerCase().contains("gbuffers_entities") || source.contains(MARKER)) {
+        if (!name.toLowerCase(java.util.Locale.ROOT).contains("gbuffers_entities") || source.contains(MARKER)) {
             return source;
         }
 

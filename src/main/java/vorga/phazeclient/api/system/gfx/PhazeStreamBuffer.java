@@ -65,12 +65,13 @@ public final class PhazeStreamBuffer {
     }
 
     public void close() {
-        for (int i = 0; i < TURNS; i++) {
-            if (buffers[i] != null) {
-                buffers[i].close();
-                buffers[i] = null;
-            }
-        }
+        Throwable failure = null;
         filled = 0L;
+        for (int i = 0; i < TURNS; i++) {
+            GpuBuffer old = buffers[i];
+            buffers[i] = null;
+            if (old != null) failure = PhazeRelease.attempt(failure, old::close);
+        }
+        PhazeRelease.finish(failure);
     }
 }

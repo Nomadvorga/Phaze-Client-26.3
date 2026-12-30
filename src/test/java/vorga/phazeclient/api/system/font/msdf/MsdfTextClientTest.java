@@ -39,13 +39,17 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
         private boolean finished;
         private Throwable failure;
 
+        private void recordFailure(Throwable error) {
+            if (failure == null) failure = error; else failure.addSuppressed(error);
+        }
         private Fixture() { super(Component.literal("MSDF text state and recovery fixture")); }
 
         @Override
         public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
             PhazeGraphics context = PhazeGraphics.of(graphics);
             if (finished) return;
-            float[] saved = PhazeGfx.getShaderColor().clone();
+            State initial = State.capture();
+            var saved = vorga.phazeclient.api.system.hud.Render2DState.capture();
             try {
                 MsdfFont font = MsdfFonts.medium();
                 Matrix4f matrix = context.pose().last().pose();
@@ -55,6 +59,7 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
                         seed(font, tinted, translucent);
                         State before = State.capture();
                         MsdfRenderer.renderText(font, "AV Цвет HUD", 7, 0xAD12ABEF, matrix, 20, 20, 0);
+                        vorga.phazeclient.api.system.shape.batched.GuiBatch.flush();
                         check(!MsdfRenderer.isUsingFallback(), "normal rendering uses MSDF");
                         check(before.equals(State.capture()), "successful draw restores incoming tint and batch state");
                     }
@@ -68,13 +73,16 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
                 near(explicit.measure("A\nB").height() * 2, legacy.getStringHeight("A\nB"), "doubled legacy height is isolated");
                 State before = State.capture();
                 MsdfRenderer.renderText(font, "ignored", Float.NaN, -1, matrix, 0, 0, 0);
+                vorga.phazeclient.api.system.shape.batched.GuiBatch.flush();
                 check(before.equals(State.capture()), "invalid size is a safe no-op");
                 System.out.println("MSDF text state, partial-buffer cleanup and reload recovery PASSED");
             } catch (Throwable error) {
                 failure = error;
             } finally {
-                PhazeGfx.setShaderColor(saved[0], saved[1], saved[2], saved[3]);
-                MsdfFonts.onResourcesReloaded();
+                try { MsdfFonts.onResourcesReloaded(); }
+                catch (Throwable cleanup) { recordFailure(cleanup); }
+                try { saved.close(); check(initial.equals(State.capture()), "fixture restores native global state after failure probes"); }
+                catch (Throwable cleanup) { recordFailure(cleanup); }
                 finished = true;
             }
         }
@@ -90,11 +98,13 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
             seed(font, false, false);
             State before = State.capture();
             MsdfRenderer.renderText(font, "AV Цвет", 14, 0xCCFFFFFF, matrix, 20, 40, 0);
+            vorga.phazeclient.api.system.shape.batched.GuiBatch.flush();
             check(MsdfRenderer.isUsingFallback(), "missing atlas selects fallback");
             check(MsdfRenderer.getLastFailure() instanceof NullPointerException, "missing atlas diagnostic retained");
             check(before.equals(State.capture()), "failure and immediately flushed vanilla fallback restore state");
             Throwable diagnostic = MsdfRenderer.getLastFailure();
             MsdfRenderer.renderText(font, "AV Цвет", 7, -1, matrix, 20, 60, 0);
+            vorga.phazeclient.api.system.shape.batched.GuiBatch.flush();
             check(MsdfRenderer.getLastFailure() == diagnostic, "subsequent frames retain one diagnostic without retry/log spam");
             check(before.equals(State.capture()), "latched fallback restores state too");
         } finally {
@@ -103,6 +113,7 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
         }
         check(!MsdfRenderer.isUsingFallback() && MsdfRenderer.getLastFailure() == null, "reload re-arms failed renderer");
         MsdfRenderer.renderText(font, "Recovered", 7, -1, matrix, 20, 80, 0);
+        vorga.phazeclient.api.system.shape.batched.GuiBatch.flush();
         check(!MsdfRenderer.isUsingFallback(), "MSDF succeeds after recovery");
     }
 
@@ -126,6 +137,7 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
             seed(font, true, true);
             State before = State.capture();
             MsdfRenderer.renderText(font, "AB", 9, -1, matrix, 20, 100, 0);
+            vorga.phazeclient.api.system.shape.batched.GuiBatch.flush();
             check(MsdfRenderer.isUsingFallback(), "partial glyph failure selects fallback");
             check(before.equals(State.capture()), "partial glyph failure/fallback restores all incoming state");
             check(!GuiBatch.hasPending(), "partial glyphs are discarded");
@@ -138,18 +150,33 @@ public final class MsdfTextClientTest implements FabricClientGameTest {
         check(!GuiBatch.hasPending(), "reload leaves no pending batch");
         check(font.getSampler().getMagFilter() == FilterMode.LINEAR, "reload restores atlas filtering");
         MsdfRenderer.renderText(font, "AB", 9, -1, matrix, 20, 120, 0);
+        vorga.phazeclient.api.system.shape.batched.GuiBatch.flush();
         check(!MsdfRenderer.isUsingFallback(), "subsequent MSDF draw is not poisoned by the unfinished builder");
     }
 
     private static void seed(MsdfFont font, boolean tinted, boolean translucent) {
+        GuiBatch.flush();
         check(!font.getTextureView().isClosed(), "atlas texture is live");
         PhazeGfx.setShaderColor(tinted ? 0.3F : 1, 0.6F, 0.8F, translucent ? 0.4F : 1);
     }
 
-    private record State(float red, float green, float blue, float alpha, boolean recording, boolean pending) {
+    private record State(float red, float green, float blue, float alpha, boolean recording, boolean pending,
+            Matrix4f modelView, com.mojang.renderpearl.api.buffers.GpuBufferSlice projection,
+            com.mojang.blaze3d.ProjectionType projectionType, Object captureTarget, Object extraction,
+            java.util.List<Integer> scissor) {
         static State capture() {
             float[] color = PhazeGfx.getShaderColor();
-            return new State(color[0], color[1], color[2], color[3], PhazeGfx.isRecording(), GuiBatch.hasPending());
+            return new State(color[0], color[1], color[2], color[3], PhazeGfx.isRecording(), GuiBatch.hasPending(),
+                    new Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getModelViewStack()),
+                    com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrixBuffer(),
+                    com.mojang.blaze3d.systems.RenderSystem.getProjectionType(),
+                    vorga.phazeclient.api.system.gfx.PhazeOffscreen.capturing(),
+                    vorga.phazeclient.api.system.gfx.PhazeGui.extractingState(),
+                    java.util.List.of(vorga.phazeclient.api.system.shape.batched.GuiClipState.isEnabled()?1:0,
+                            vorga.phazeclient.api.system.shape.batched.GuiClipState.boxX(),
+                            vorga.phazeclient.api.system.shape.batched.GuiClipState.boxY(),
+                            vorga.phazeclient.api.system.shape.batched.GuiClipState.boxWidth(),
+                            vorga.phazeclient.api.system.shape.batched.GuiClipState.boxHeight()));
         }
     }
 

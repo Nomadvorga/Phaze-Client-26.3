@@ -5,7 +5,7 @@ import net.minecraft.client.renderer.extract.LevelExtractor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import vorga.phazeclient.implement.features.modules.other.AspectRatio;
+import vorga.phazeclient.implement.features.modules.graphics.AspectRatio;
 
 @Mixin(LevelExtractor.class)
 public abstract class LevelExtractorAspectMixin {

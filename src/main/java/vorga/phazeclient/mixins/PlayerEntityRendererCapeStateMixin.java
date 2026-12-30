@@ -55,7 +55,7 @@ public abstract class PlayerEntityRendererCapeStateMixin {
     @Inject(
             method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
             at = @At("RETURN")
-    )
+    , require = 1)
     private void phaze$applyOldAnimationsThirdPerson(
             Avatar avatar,
             AvatarRenderState state,
@@ -64,7 +64,7 @@ public abstract class PlayerEntityRendererCapeStateMixin {
     ) {
         if (avatar instanceof AbstractClientPlayer clientPlayer && CosmeticsRenderer.applyPreviewRenderState(clientPlayer, state)) return;
         if (avatar instanceof Player player
-                && vorga.phazeclient.implement.features.modules.other.OldAnimations.isSwordBlockingActive(player)) {
+                && vorga.phazeclient.implement.features.modules.graphics.OldAnimations.isSwordBlockingActive(player)) {
             if (state.mainArm == net.minecraft.world.entity.HumanoidArm.RIGHT) {
                 state.rightArmPose = net.minecraft.client.model.HumanoidModel.ArmPose.BLOCK;
                 if (state.leftArmPose == net.minecraft.client.model.HumanoidModel.ArmPose.BLOCK) {

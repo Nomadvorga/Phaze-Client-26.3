@@ -1,18 +1,20 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
+import vorga.phazeclient.implement.features.modules.hud.HudNativeTestAccess;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
-import net.minecraft.world.Difficulty;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import vorga.phazeclient.api.system.hud.HudPixels;
-import vorga.phazeclient.implement.features.modules.other.HudOptimizer;
+import net.minecraft.world.Difficulty;
+import org.lwjgl.opengl.GL11C;
+import vorga.phazeclient.api.system.hud.BatchedHudBuffer;
 import vorga.phazeclient.implement.hud.PaperDollRenderer;
 
 import java.util.Arrays;
@@ -27,7 +29,7 @@ public final class PaperDollClientTest implements FabricClientGameTest {
         context.waitFor(client -> client.gui.overlay() == null);
         context.runOnClient(client -> {
             client.options.pauseOnLostFocus = false;
-            if (client.gui.hud.isHidden()) client.gui.hud.toggle();
+            HudNativeTestAccess.setHudHidden(client, false);
             client.options.renderDistance().set(4);
             client.options.guiScale().set(2);
             client.gui.toastManager().clear();
@@ -39,9 +41,6 @@ public final class PaperDollClientTest implements FabricClientGameTest {
             creator.setDifficulty(Difficulty.PEACEFUL);
         }).create();
         PaperDoll doll = PaperDoll.getInstance();
-        var cosmetics = vorga.phazeclient.implement.cosmetics.CosmeticsState.getInstance();
-        String hat = cosmetics.getSelectedHat();
-        boolean worn = cosmetics.isHatEquipped();
         try {
             world.getConnection().waitForChunksRender();
             world.getServer().runOnServer(server -> {
@@ -52,10 +51,6 @@ public final class PaperDollClientTest implements FabricClientGameTest {
             context.waitFor(client -> client.player != null
                     && client.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE));
             context.runOnClient(client -> {
-                cosmetics.refreshCatalog();
-                cosmetics.setSelectedHat("wrapped_gift_box_hat");
-                cosmetics.setEquipped("wrapped_gift_box_hat", true);
-                check(cosmetics.isHatEquipped(), "PaperDoll cosmetic fixture");
                 doll.setStateSilent(true);
                 doll.setHudScale(1.5F);
                 doll.setHudX(0);
@@ -99,7 +94,9 @@ public final class PaperDollClientTest implements FabricClientGameTest {
 
             world.getServer().runOnServer(server -> {
                 var player = server.getPlayerList().getPlayers().getFirst();
-                var source = player.createCommandSourceStack().withPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS);
+                var source = player.createCommandSourceStack().withPermission(
+                        net.minecraft.server.permissions.LevelBasedPermissionSet.forLevel(
+                                net.minecraft.server.permissions.PermissionLevel.byId(4)));
                 server.getCommands().performPrefixedCommand(source, "summon minecraft:oak_boat ~ ~ ~");
                 server.getCommands().performPrefixedCommand(source, "ride @s mount @e[type=minecraft:oak_boat,limit=1,sort=nearest]");
                 server.getCommands().performPrefixedCommand(source, "effect give @s minecraft:glowing infinite 0 true");
@@ -116,16 +113,9 @@ public final class PaperDollClientTest implements FabricClientGameTest {
             context.waitFor(client -> !client.player.isPassenger());
             context.waitTicks(10);
 
-            for (boolean optimizer : new boolean[]{true, false}) {
-                context.runOnClient(client -> HudOptimizer.getInstance().setStateSilent(optimizer));
-                context.waitTicks(5);
-                context.runOnClient(client -> bench(client, doll, optimizer));
-            }
+            context.runOnClient(client -> bench(client, doll));
         } finally {
             context.runOnClient(client -> {
-                cosmetics.setEquipped("wrapped_gift_box_hat", false);
-                cosmetics.setSelectedHat(hat);
-                if (worn) cosmetics.setEquipped(hat, true);
                 doll.setStateSilent(false);
                 client.gui.setScreen(null);
             });
@@ -138,7 +128,9 @@ public final class PaperDollClientTest implements FabricClientGameTest {
         var player = client.player;
         float yaw = player.getYRot(), pitch = player.getXRot(), body = player.yBodyRot, head = player.yHeadRot;
         var velocity = player.getDeltaMovement();
-        for (int i = 0; i < 3; i++) client.renderFrame(true);
+        // Exercise the model renderer on the first frame, even if the previous frame was just captured.
+        BatchedHudBuffer.INSTANCE.invalidate();
+        for (int i = 0; i < 3; i++) HudNativeTestAccess.render(client);
         check(player.getYRot() == yaw && player.getXRot() == pitch, "yaw/pitch restored");
         check(player.yBodyRot == body && player.yHeadRot == head, "body/head yaw restored");
         check(player.getDeltaMovement() == velocity, "velocity restored");
@@ -146,30 +138,31 @@ public final class PaperDollClientTest implements FabricClientGameTest {
         if (player.getVehicle() != null) {
             var vehicle = player.getVehicle();
             float vehicleYaw = vehicle.getYRot();
-            client.renderFrame(true);
+            BatchedHudBuffer.INSTANCE.invalidate();
+            HudNativeTestAccess.render(client);
             check(vehicle.getYRot() == vehicleYaw, "vehicle yaw restored");
         }
     }
 
-    private static void bench(Minecraft client, PaperDoll doll, boolean optimizer) {
+    private static void bench(Minecraft client, PaperDoll doll) {
         double[] without = new double[ROUNDS], with = new double[ROUNDS];
         for (int round = 0; round < ROUNDS; round++) {
             for (int pass = 0; pass < 2; pass++) {
                 boolean enabled = (round + pass) % 2 == 0;
                 doll.setStateSilent(enabled);
-                for (int i = 0; i < 20; i++) client.renderFrame(true);
-                HudPixels.awaitGpu();
+                for (int i = 0; i < 20; i++) HudNativeTestAccess.render(client);
+                GL11C.glFinish();
                 long start = System.nanoTime();
-                for (int i = 0; i < FRAMES; i++) client.renderFrame(true);
-                HudPixels.awaitGpu();
+                for (int i = 0; i < FRAMES; i++) HudNativeTestAccess.render(client);
+                GL11C.glFinish();
                 double ms = (System.nanoTime() - start) / (double) FRAMES / 1_000_000.0;
                 (enabled ? with : without)[round] = ms;
             }
         }
         doll.setStateSilent(true);
         double base = median(without), doll_ = median(with);
-        System.out.printf(Locale.ROOT, "PaperDoll bench (HUD optimizer %s): without %.3f ms (%.0f fps), with %.3f ms (%.0f fps), cost %.3f ms%n",
-                optimizer ? "on" : "off", base, 1000 / base, doll_, 1000 / doll_, doll_ - base);
+        System.out.printf(Locale.ROOT, "PaperDoll bench: without %.3f ms (%.0f fps), with %.3f ms (%.0f fps), cost %.3f ms%n",
+                base, 1000 / base, doll_, 1000 / doll_, doll_ - base);
     }
 
     private static double median(double[] values) {

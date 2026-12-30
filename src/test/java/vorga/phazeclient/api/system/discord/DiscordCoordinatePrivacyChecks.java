@@ -212,7 +212,7 @@ public final class DiscordCoordinatePrivacyChecks {
                 Map.entry("world_name", "Private world"), Map.entry("dimension", "overworld"),
                 Map.entry("player", "Alex"), Map.entry("gamemode", "survival"), Map.entry("health", "19"),
                 Map.entry("fps", "144"), Map.entry("ping", "35"), Map.entry("biome", "plains"),
-                Map.entry("players", "7"), Map.entry("mc_version", "26.3"), Map.entry("client_version", "1.3"),
+                Map.entry("players", "7"), Map.entry("mc_version", "1.21.4"), Map.entry("client_version", "1.2"),
                 Map.entry("session_time", "02:30"), Map.entry("world_time", "01:15")));
         for (int axis = 0; axis < AXES.length; axis++) values.put(AXES[axis], coordinates[axis]);
         return values;

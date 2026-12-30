@@ -9,6 +9,8 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import vorga.phazeclient.api.feature.module.setting.Setting;
+import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
+import vorga.phazeclient.api.system.hud.BossBarColorContext;
 import vorga.phazeclient.base.util.Lang;
 
 import java.io.InputStream;
@@ -33,20 +35,34 @@ public final class BossBarChecks {
         check(module.getIdentifier().equals("bossbar_tweaker") && module.getName().equals("bossbar_tweaker"),
                 "both config formats and server rules retain the original ID");
         check(module.getVisibleName().equals("Boss Bar"), "canonical module title is Boss Bar");
+        Setting textOptions = module.get("Text Settings");
+        check(textOptions instanceof SectionSetting, "dedicated text section");
         List<Setting> order = List.of(module.mainSection, module.renderHealth, module.renderText,
+                module.useGuiScale, textOptions, module.textShadow, module.textColor,
                 module.colorOptions, module.colorMode, module.fillColor, module.rainbowSpeed);
-        check(module.settings().equals(order), "only General and Color controls are registered, in the requested order");
-        check(module.mainSection.isFullWidth() && module.colorOptions.isFullWidth(), "section dividers span both columns");
-        check(!module.renderHealth.isFullWidth() && !module.renderText.isFullWidth(), "health and text share one row");
+        check(module.settings().equals(order), "General, text and color controls are registered in the requested order");
+        check(module.mainSection.isFullWidth() && textOptions.isFullWidth() && module.colorOptions.isFullWidth(),
+                "section dividers span both columns");
+        check(module.settingLayout().shareRow(module.renderHealth, module.renderText), "health and text share one row");
         check(Boolean.TRUE.equals(module.renderHealth.getDefaultValue())
                 && Boolean.TRUE.equals(module.renderText.getDefaultValue()), "health and text on by default");
-        check(module.colorMode.getList().equals(List.of("Custom", "Rainbow"))
+        module.renderText.setValue(false);
+        check(!module.renderText.isValue(), "a saved false text setting can override the new default");
+        check(!module.textShadow.isVisible() && !module.textColor.isVisible(), "hidden names hide text controls");
+        module.renderText.reset();
+        check(module.renderHealth.isValue() && module.renderText.isValue(), "reset restores visible health and names");
+        check(module.textShadow.isVisible() && module.textColor.isVisible() && module.settingLayout().shareRow(module.textShadow, module.textColor),
+                "text shadow and color return as a pair");
+        module.renderHealth.setValue(false);
+        check(!module.colorMode.isVisible() && !module.fillColor.isVisible() && !module.rainbowSpeed.isVisible(),
+                "hidden health bar hides its color controls");
+        module.renderHealth.reset();
+        check(module.colorMode.getList().equals(List.of("Custom", "Rainbow", "Vanilla"))
                 && module.colorMode.isSelected("Custom"), "arrow selector defaults to Custom");
         check(module.fillColor.getDefaultColor() == 0xFFAA55FF && module.fillColor.isPopupRow()
                 && module.fillColor.isNoAlpha(), "opaque purple fill uses the existing popup picker");
         check(module.rainbowSpeed.getMin() == 0.1F && module.rainbowSpeed.getMax() == 1.0F
-                && module.rainbowSpeed.getDefaultValue() == 0.5F && module.rainbowSpeed.isFullWidth(),
-                "rainbow slider has the requested range, default and separate row");
+                && module.rainbowSpeed.getDefaultValue() == 0.5F, "rainbow slider has the requested range and default");
         String language = Lang.getActive();
         float scale = module.getHudScale();
         try {
@@ -68,12 +84,14 @@ public final class BossBarChecks {
                     if (ru) check(!setting.getDescription().equals(setting.getRawDescription())
                             || setting.getRawDescription().isEmpty(), "every new tooltip is translated");
                 }
-                for (String mode : List.of("Custom", "Rainbow", "Custom")) {
+                for (String mode : List.of("Custom", "Rainbow", "Vanilla", "Custom")) {
                     module.colorMode.setSelected(mode);
                     boolean rainbow = mode.equals("Rainbow");
-                    check(module.fillColor.isVisible() != rainbow && module.rainbowSpeed.isVisible() == rainbow,
+                    boolean custom = mode.equals("Custom");
+                    check(module.colorMode.isVisible() && module.fillColor.isVisible() == custom && module.rainbowSpeed.isVisible() == rainbow,
                             "only the applicable color control is visible");
-                    check(module.colorMode.isFullWidth() == rainbow, "Custom pairs with the picker; Rainbow occupies its own row");
+                    if (custom) check(module.settingLayout().shareRow(module.colorMode, module.fillColor), "Custom pairs with the picker");
+                    if (rainbow) check(!module.settingLayout().shareRow(module.colorMode, module.rainbowSpeed), "Rainbow speed occupies its own row");
                 }
             }
             for (float requested : new float[]{-100, 0, 0.5F, 1, 1.5F, 2, 2.5F, 3, 4, 100}) {
@@ -115,18 +133,27 @@ public final class BossBarChecks {
     }
 
     private static void tintScope() {
-        BossBarHud module = BossBarHud.getInstance();
+        int saved = BossBarColorContext.setTint(0xFFFFFFFF);
         try {
-            for (int tint : new int[]{0xFFFFFFFF, 0xFFFF0000, 0xFFAA55FF, 0x80402010, 0}) {
-                module.fillColor.setColor(tint);
-                module.beginFrame(System.nanoTime());
-                check(module.getActiveFillColor() == (tint | 0xFF000000), "progress color is opaque and frame-local");
-                module.fillColor.setColor(0xFF00FF00);
-                check(module.getActiveFillColor() == (tint | 0xFF000000), "settings changes cannot recolor extracted sprites");
+            for (int color : new int[]{0, 0xFFFFFFFF, 0x80FFFFFF, 0xFF123456, 0x4060A0E0}) {
+                check(BossBarColorContext.applyTint(color) == color, "outside progress scope the vertex color is unchanged");
+                for (int tint : new int[]{0xFFFFFFFF, 0xFFFF0000, 0xFFAA55FF, 0x80402010, 0}) {
+                    int previous = BossBarColorContext.setTint(tint);
+                    int result = BossBarColorContext.applyTint(color);
+                    for (int shift : new int[]{24, 16, 8, 0}) {
+                        check(((result >>> shift) & 255) == ((color >>> shift) & 255) * ((tint >>> shift) & 255) / 255,
+                                "tint multiplies each existing channel rather than overwriting another mod's color");
+                    }
+                    int nested = BossBarColorContext.setTint(0xFF00FF00);
+                    check(BossBarColorContext.applyTint(0xFFFFFFFF) == 0xFF00FF00, "nested scope has its own color");
+                    BossBarColorContext.setTint(nested);
+                    check(BossBarColorContext.applyTint(color) == result, "nested scope restores its caller's tint");
+                    BossBarColorContext.setTint(previous);
+                    check(BossBarColorContext.applyTint(color) == color, "background, text and later GUI vertices remain untouched");
+                }
             }
         } finally {
-            module.fillColor.reset();
-            module.beginFrame(System.nanoTime());
+            BossBarColorContext.setTint(saved);
         }
     }
 
@@ -207,8 +234,18 @@ public final class BossBarChecks {
         for (int frame = 1; frame <= 1000; frame++) {
             check(!module.shouldRefreshExordium(now + frame * 1_000_000L), "unchanged Custom retains Exordium's normal data cache");
         }
+        module.invalidateNameWidths();
+        check(module.shouldRefreshExordium(now + 1_000_000_000L),
+                "server packets and resource reload refresh an already warmed Custom cache");
+        check(!module.shouldRefreshExordium(now + 1_000_000_000L),
+                "layout invalidation adds only one immediate refresh");
         module.fillColor.setColor(0xFF00FF88);
         check(module.shouldRefreshExordium(now + 1_000_000_001L), "picker changes invalidate Custom immediately");
+        module.colorMode.setSelected("Vanilla");
+        check(module.shouldRefreshExordium(now + 1_000_000_002L), "vanilla mode restores original bar color");
+        module.textColor.setColor(0xFF199911);
+        check(module.shouldRefreshExordium(now + 1_000_000_003L), "changing text color invalidates the cache");
+        module.textColor.reset();
         module.colorMode.setSelected("Rainbow");
         now += 2_000_000_000L;
         check(module.shouldRefreshExordium(now), "switching to Rainbow invalidates the previous Custom capture");
@@ -246,9 +283,11 @@ public final class BossBarChecks {
         check(!render.tryCatchBlocks.isEmpty() && calls(render).stream().filter(call -> call.name.equals("popPose")).count() == 2,
                 "matrix restoration is protected by finally, including foreign cancellation/exception paths");
         MethodNode tint = method(mixin, "phaze$tintProgress");
-        check(calls(tint).stream().anyMatch(c -> c.name.equals("getActiveFillColor"))
-                && calls(tint).stream().anyMatch(c -> c.name.equals("blitSprite") && c.desc.endsWith(";IIIIIIIII)V"))
-                && calls(tint).stream().noneMatch(c -> c.name.equals("setShaderColor")), "tint belongs only to the progress sprite");
+        check(calls(tint).stream().anyMatch(call -> call.name.equals("blitSprite")
+                        && call.desc.equals("(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIIII)V")),
+                "progress tint is an explicit per-draw value, with no ambient state to leak on failure");
+        check(calls(tint).stream().noneMatch(call -> call.name.equals("setTint")),
+                "native progress draw never mutates shared tint state");
         MethodNode preview = method(mixin, "phaze$renderPreview");
         check(calls(preview).stream().noneMatch(call -> call.owner.equals("java/util/Map") && call.name.equals("put")),
                 "editor preview never inserts fake events into the real map");
@@ -259,14 +298,14 @@ public final class BossBarChecks {
                         && (m.access & Opcodes.ACC_PRIVATE) != 0), "preview invoker matches the real private vanilla overload");
         ClassNode context = readClass("net/minecraft/client/gui/GuiGraphicsExtractor");
         check(context.methods.stream().anyMatch(m -> m.name.equals("blitSprite")
-                && m.desc.equals("(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIIII)V")), "vertex tint targets the exact 26.3 signature");
+                && m.desc.equals("(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIIII)V")), "vertex tint targets the exact native explicit-color sprite signature");
         for (MethodNode hot : readClass("vorga/phazeclient/implement/features/modules/hud/BossBarHud").methods) {
             if (!List.of("beginFrame", "shouldRefreshExordium", "applyTransform", "updateLayout").contains(hot.name)) continue;
             check(calls(hot).stream().noneMatch(call -> call.owner.contains("NativeImage") || call.owner.contains("Framebuffer")
                     || call.name.equals("registerTexture") || call.owner.startsWith("java/io/")), "hot path neither rebuilds textures nor creates framebuffers nor does I/O");
         }
         ClassNode inGame = readClass("net/minecraft/client/gui/Hud");
-        check(inGame.methods.stream().flatMap(m -> calls(m).stream()).anyMatch(call -> call.owner.equals(vanilla.name)
+        check(calls(method(inGame, "extractBossOverlay")).stream().anyMatch(call -> call.owner.equals(vanilla.name)
                 && call.name.equals("extractRenderState")), "NoRender suppression matches Exordium's actual vanilla layer");
     }
 

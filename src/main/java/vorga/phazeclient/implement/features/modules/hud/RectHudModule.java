@@ -9,59 +9,88 @@ import vorga.phazeclient.api.feature.module.setting.implement.ColorSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.feature.module.setting.implement.ValueSetting;
-import vorga.phazeclient.api.system.hud.HudBuffer;
+import vorga.phazeclient.api.system.hud.HudScaleLimits;
 import vorga.phazeclient.api.system.hud.HudPositionMath;
 import vorga.phazeclient.implement.menu.MenuPalettes;
 
 public abstract class RectHudModule extends Module {
+    public static final float MAX_HUD_SCALE = HudScaleLimits.MAX;
+    static final float DEFAULT_BACKGROUND_OPACITY = 111.0F / 255.0F;
+    private static final int PANEL_WIDTH = 56;
+    private static final int PANEL_HEIGHT = 18;
+    private static final int TEXT_INSET = 4;
     private static final float DEFAULT_HUD_X = 22.0f;
     private static final float DEFAULT_HUD_Y = 22.0f;
     private static final float DEFAULT_HUD_SCALE = 1.0f;
-    private static final float MIN_HUD_SCALE = 0.5f;
-    public static final float MAX_HUD_SCALE = 3.0f;
     private final float defaultHudX;
     private final float defaultHudY;
     private final float defaultHudScale;
 
     public final SectionSetting mainSection = new SectionSetting("General");
     public final BooleanSetting textShadow = new BooleanSetting("Text Shadow", "Draw text with vanilla shadow").setValue(true);
+    public final BooleanSetting fixedHeight = new BooleanSetting("Fixed Height", "Keep a minimum panel height").setValue(true);
+    public final ValueSetting panelHeight = new ValueSetting("Panel Height", "Height before HUD scaling")
+            .range(10, 22).setValue(PANEL_HEIGHT);
+    public final BooleanSetting fixedWidth = new BooleanSetting("Fixed Width", "Keep a minimum width as values change").setValue(true);
+    public final ValueSetting panelWidth = new ValueSetting("Panel Width", "Width before HUD scaling")
+            .range(40, 80).setValue(PANEL_WIDTH);
+
+    private boolean widthConfigurable;
+
+    protected final void setupTextPanel() {
+        setupTextPanel(50, 62);
+    }
+
+    protected final void setupTextPanel(int minWidth, int maxWidth) {
+        setupTextPanel(minWidth, PANEL_WIDTH, maxWidth);
+    }
+
+    protected final void setupTextPanel(int minWidth, int defaultWidth, int maxWidth) {
+        if (minWidth > 0) {
+            widthConfigurable = true;
+            fixedWidth.visible(background::isValue);
+            panelWidth.visible(() -> background.isValue() && fixedWidth.isValue());
+            panelWidth.range(minWidth, maxWidth).setDefaultValue((float) defaultWidth).setValue(defaultWidth);
+            pair(fixedWidth, panelWidth);
+        }
+        fixedHeight.visible(background::isValue);
+        panelHeight.visible(() -> background.isValue() && fixedHeight.isValue());
+        pair(fixedHeight, panelHeight);
+        setup(otherSection);
+        if (widthConfigurable) setup(fixedWidth, panelWidth);
+        setup(fixedHeight, panelHeight);
+    }
+
+    public final float textPanelWidth(float textWidth) {
+        float content = textWidth + (background.isValue() ? 2 * TEXT_INSET : 0);
+        return widthConfigurable && background.isValue() && fixedWidth.isValue() ? Math.max(panelWidth.getValue(), content) : content;
+    }
+
+    public static float textPanelX(float width, float textWidth) {
+        return (width - textWidth) * 0.5f;
+    }
+
+    public final float textPanelHeight(int fontHeight) {
+        return background.isValue() && fixedHeight.isValue() ? Math.max(fontHeight, panelHeight.getValue())
+                : fontHeight + (background.isValue() ? 2 * TEXT_INSET : 0);
+    }
+
     public final BooleanSetting background = new BooleanSetting("Background", "Draw scoreboard-style background").setValue(true);
     public final BooleanSetting showBrackets = new BooleanSetting("Show Brackets", "Show brackets around text when background is disabled").setValue(false).visible(() -> !background.isValue());
+    public final ColorSetting bracketColor = new ColorSetting("Bracket Color", "Color of the brackets around this value")
+            .value(0xFFFFFFFF).noAlpha().visible(() -> !background.isValue() && showBrackets.isValue() && settings().contains(showBrackets) && showBrackets.isVisible());
+    public final ColorSetting textColor = new ColorSetting("Text Color", "Text for this widget").value(0xFFFFFFFF).noAlpha();
+    public final BooleanSetting showWhileTyping = new BooleanSetting("Show While Typing", "Keep the panel visible while entering chat text").setValue(true);
+    public final BooleanSetting border = new BooleanSetting("Border", "Outline the background").visible(background::isValue);
+    public final ValueSetting borderThickness = new ValueSetting("Border Thickness", "Width of the inner edge")
+            .range(0.5f, 3f).step(0.5f).setValue(0.5f).visible(() -> background.isValue() && border.isValue());
+    public final ColorSetting borderColor = new ColorSetting("Border Color", "Tint the edge of the panel")
+            .value(0x9F000000).visible(() -> background.isValue() && border.isValue());
     public final SelectSetting backgroundPreset = createBackgroundPreset(background);
 
     static SelectSetting createBackgroundPreset(BooleanSetting background) {
-        return new SelectSetting("Background Preset", "Choose preset background style") {
-            @Override
-            public void setSelected(String value) {
-                super.setSelected(getList().contains(value) ? value : getDefaultSelected());
-            }
-        }
-            .value(
-                    "Vanilla",
-                    "Blue",
-                    "Mocha Gold",
-                    "Rose Quartz",
-                    "Emerald Frost",
-                    "Arctic Mint",
-                    "Crimson Silk",
-                    "Solar Ember",
-                    "Midnight Bloom",
-                    "Desert Mirage",
-                    "Sapphire Steel",
-                    "Velvet Plum",
-                    "Frosted Peach",
-                    "Moss Smoke",
-                    "Polar Night",
-                    "Snow",
-                    "Obsidian",
-                    "Nebula",
-                    "Coral",
-                    "Jade",
-                    "Sunset",
-                    "Violet",
-                    "Ocean",
-                    "Custom Color"
-            )
+        return new SelectSetting("Background Preset", "Choose preset background style")
+            .value(MenuPalettes.hudPresetNames())
             .selected("Vanilla")
             .visible(() -> background.isValue());
     }
@@ -83,42 +112,47 @@ public abstract class RectHudModule extends Module {
             .step(0.25f)
             .setValue(0)
             .visible(() -> background.isValue());
-    public final SectionSetting colorSection = new SectionSetting("Color Settings")
+
+    public final SectionSetting colorSection = new SectionSetting("Background Settings")
             .visible(() -> background.isValue());
-    public final SectionSetting otherSection = new SectionSetting("Other");
+    public final SectionSetting otherSection;
     public final ValueSetting cornerRounding = new ValueSetting("Corner Rounding", "Round this HUD background's corners")
             .range(0.0F, 10.0F)
             .step(0.5F)
             .setValue(0.0F)
             .visible(() -> background.isValue());
 
-    private final HudBuffer hudBuffer = new HudBuffer();
-
     private float hudX = DEFAULT_HUD_X;
     private float hudY = DEFAULT_HUD_Y;
     private float hudScale = DEFAULT_HUD_SCALE;
-    private int hudRefWidth = -1;
-    private int hudRefHeight = -1;
-    private float hudLayoutWidth;
-    private float hudLayoutHeight;
+    private int hudRefWidth = -1, hudRefHeight = -1;
+    private float hudLayoutWidth, hudLayoutHeight;
+    private boolean followAnchor = true;
+    private final HudPlacement placement;
+
+    public final boolean followsHudAnchor() { return placement != null && followAnchor; }
+    public final void restoreHudAnchor() { followAnchor = true; }
 
     protected boolean usesGuiCoordinates() { return false; }
-
     private int screenWidth(Minecraft client) {
-        return usesGuiCoordinates() ? client.getWindow().getGuiScaledWidth() : client.getWindow().getScreenWidth();
+        return usesGuiCoordinates() ? client.getWindow().getGuiScaledWidth() : client.getWindow().getWidth();
     }
-
     private int screenHeight(Minecraft client) {
-        return usesGuiCoordinates() ? client.getWindow().getGuiScaledHeight() : client.getWindow().getScreenHeight();
+        return usesGuiCoordinates() ? client.getWindow().getGuiScaledHeight() : client.getWindow().getHeight();
     }
-
     public void setHudLayoutSize(float width, float height) {
         hudLayoutWidth = Float.isFinite(width) ? Math.max(0, width) : 0;
         hudLayoutHeight = Float.isFinite(height) ? Math.max(0, height) : 0;
     }
+    final HudPlacement placement() { return placement; }
+
+    float topOverhang() { return 0; }
+    float bottomOverhang() { return 0; }
 
     public float getHudLayoutWidth() { return hudLayoutWidth; }
     public float getHudLayoutHeight() { return hudLayoutHeight; }
+
+    protected enum PanelStyle { STANDARD, CHAT_AWARE, MODEL, EQUIPMENT }
 
     protected RectHudModule(String name, String visibleName) {
         this(name, visibleName, DEFAULT_HUD_X, DEFAULT_HUD_Y, DEFAULT_HUD_SCALE);
@@ -129,27 +163,52 @@ public abstract class RectHudModule extends Module {
     }
 
     protected RectHudModule(String name, String visibleName, ModuleCategory category, float defaultHudX, float defaultHudY, float defaultHudScale) {
+        this(name, visibleName, category, defaultHudX, defaultHudY, defaultHudScale, PanelStyle.STANDARD);
+    }
+
+    protected RectHudModule(String name, String visibleName, ModuleCategory category, float defaultHudX,
+                            float defaultHudY, float defaultHudScale, PanelStyle style) {
         super(name, visibleName, category, true, false);
+        otherSection = new SectionSetting(style == PanelStyle.EQUIPMENT ? "Equipment" : "Panel Size");
+        placement = HudPlacement.forModule(name);
         this.defaultHudX = defaultHudX;
         this.defaultHudY = defaultHudY;
-        this.defaultHudScale = defaultHudScale;
+        this.defaultHudScale = HudScaleLimits.clamp(defaultHudScale);
         this.hudX = defaultHudX;
         this.hudY = defaultHudY;
-        this.hudScale = defaultHudScale;
-        mainSection.setFullWidth(true);
-        textShadow.setFullWidth(true);
-        background.setFullWidth(true);
-        showBrackets.setFullWidth(true);
-        backgroundPreset.setFullWidth(true);
-        colorBrightness.setFullWidth(true);
-        backgroundOpacity.setFullWidth(true);
-        customBackgroundColor.setFullWidth(true);
-        backgroundBlurRadius.setFullWidth(true);
-        otherSection.setFullWidth(true);
-        cornerRounding.setFullWidth(true);
-        setup(mainSection, textShadow, background, showBrackets, colorSection, backgroundPreset, colorBrightness, backgroundOpacity,
-                customBackgroundColor, backgroundBlurRadius,
-                otherSection, cornerRounding);
+        this.hudScale = this.defaultHudScale;
+        if (style == PanelStyle.EQUIPMENT) {
+            background.setDefaultValue(false).setValue(false);
+            backgroundOpacity.setDefaultValue(30f).setValue(30);
+            return; // Armor declares its own sections, including the common settings.
+        }
+        if (style == PanelStyle.MODEL) {
+            setup(mainSection, textShadow, background, showBrackets, colorSection, backgroundPreset, colorBrightness, backgroundOpacity,
+                    customBackgroundColor, backgroundBlurRadius, otherSection, cornerRounding);
+            return;
+        }
+        setup(mainSection, background, border, borderThickness, borderColor);
+        pair(background, border);
+        pair(borderThickness, borderColor);
+        if (style == PanelStyle.CHAT_AWARE) setup(showWhileTyping);
+        setup(new SectionSetting("Text Settings"), textShadow, textColor, showBrackets, bracketColor);
+        pair(textShadow, textColor);
+        pair(showBrackets, bracketColor);
+        setupHudBackground();
+    }
+
+    protected final void setupHudBackground() {
+        setup(colorSection, backgroundPreset, customBackgroundColor, colorBrightness, backgroundOpacity,
+                backgroundBlurRadius, cornerRounding);
+        pair(colorBrightness, backgroundOpacity);
+        pair(backgroundBlurRadius, cornerRounding);
+    }
+
+    public record Position(float x, float y) {}
+
+    public final Position hudPosition() {
+        resolveForCurrentScreen();
+        return new Position(hudX, hudY);
     }
 
     public float getHudX() {
@@ -159,8 +218,9 @@ public abstract class RectHudModule extends Module {
 
     public void setHudX(float hudX) {
         resolveForCurrentScreen();
+        if (this.hudX != hudX) followAnchor = false;
         this.hudX = hudX;
-        markResolvedForCurrentScreen();
+        syncStoredHudRatios();
     }
 
     public float getHudY() {
@@ -170,8 +230,9 @@ public abstract class RectHudModule extends Module {
 
     public void setHudY(float hudY) {
         resolveForCurrentScreen();
+        if (this.hudY != hudY) followAnchor = false;
         this.hudY = hudY;
-        markResolvedForCurrentScreen();
+        syncStoredHudRatios();
     }
 
     public float getHudScale() {
@@ -179,35 +240,34 @@ public abstract class RectHudModule extends Module {
     }
 
     public float getRenderHudScale() {
-        return hudScale * 2.0F;
+        return hudScale * HudScaleLimits.RENDER_MULTIPLIER;
     }
 
     public void setHudScale(float hudScale) {
         this.hudScale = Mth.clamp(hudScale, getMinHudScale(), getMaxHudScale());
     }
 
-    public float getMinHudScale() {
-        return MIN_HUD_SCALE;
+    public final float getMinHudScale() {
+        return HudScaleLimits.MIN;
     }
 
     public final float getMaxHudScale() {
-        return MAX_HUD_SCALE;
+        return HudScaleLimits.MAX;
     }
 
-    public HudBuffer getHudBuffer() {
-        return hudBuffer;
-    }
+    public boolean drawsBackground() { return background.isValue(); }
 
     public boolean hasActiveBackgroundBlur() {
-        return background.isValue() && backgroundBlurRadius.getValue() > 0.0f;
+        return drawsBackground() && backgroundBlurRadius.getValue() > 0.0f;
     }
 
     public void resetHudTransform() {
+        restoreHudAnchor();
         setHudLayoutSize(0, 0);
         this.hudX = defaultHudX;
         this.hudY = defaultHudY;
         this.hudScale = defaultHudScale;
-        markResolvedForCurrentScreen();
+        syncStoredHudRatios();
     }
 
     public float getHudXRatio() {
@@ -229,40 +289,26 @@ public abstract class RectHudModule extends Module {
     }
 
     public void setHudXRatio(float ratio) {
+        followAnchor = false;
         Minecraft client = Minecraft.getInstance();
-        if (client == null || client.getWindow() == null) {
-            return;
+        if (client != null && client.getWindow() != null) {
+            this.hudX = Mth.clamp(ratio, 0.0f, 1.0f) * Math.max(1, screenWidth(client));
+            syncStoredHudRatios();
         }
-        this.hudX = Mth.clamp(ratio, 0.0f, 1.0f)
-                * Math.max(1, screenWidth(client));
-        markResolvedForCurrentScreen();
     }
 
     public void setHudYRatio(float ratio) {
+        followAnchor = false;
         Minecraft client = Minecraft.getInstance();
-        if (client == null || client.getWindow() == null) {
-            return;
+        if (client != null && client.getWindow() != null) {
+            this.hudY = Mth.clamp(ratio, 0.0f, 1.0f) * Math.max(1, screenHeight(client));
+            syncStoredHudRatios();
         }
-        this.hudY = Mth.clamp(ratio, 0.0f, 1.0f)
-                * Math.max(1, screenHeight(client));
-        markResolvedForCurrentScreen();
-    }
-
-    public void setHudPositionRatio(float xRatio, float yRatio) {
-        Minecraft client = Minecraft.getInstance();
-        if (client == null || client.getWindow() == null) {
-            return;
-        }
-        this.hudX = Mth.clamp(xRatio, 0.0f, 1.0f)
-                * Math.max(1, screenWidth(client));
-        this.hudY = Mth.clamp(yRatio, 0.0f, 1.0f)
-                * Math.max(1, screenHeight(client));
-        markResolvedForCurrentScreen();
     }
 
     public int getResolvedBackgroundColor(Minecraft client) {
         if (isVanillaPreset()) {
-            return client.options.getBackgroundColor(0.5F);
+            return client.options.getBackgroundColor(DEFAULT_BACKGROUND_OPACITY);
         }
         if (isCustomColorPreset()) {
             return applyColorOptions(customBackgroundColor.getColor());
@@ -293,62 +339,51 @@ public abstract class RectHudModule extends Module {
         return (r << 16) | (g << 8) | b;
     }
 
+    private void syncStoredHudRatios() {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null) {
+            return;
+        }
+        hudRefWidth = screenWidth(client);
+        hudRefHeight = screenHeight(client);
+    }
 
     private void resolveForCurrentScreen() {
         Minecraft client = Minecraft.getInstance();
-        if (client == null || client.getWindow() == null) {
+        if (client == null || client.getWindow() == null) return;
+        int width = screenWidth(client), height = screenHeight(client);
+        if (width <= 0 || height <= 0) return;
+        if (followsHudAnchor()) {
+            hudX = placement.columnX(this, width, hudLayoutWidth);
+            hudY = placement.rowY(this, height, hudLayoutHeight);
+            hudRefWidth = width;
+            hudRefHeight = height;
             return;
         }
-        int screenWidth = screenWidth(client);
-        int screenHeight = screenHeight(client);
-        if (screenWidth <= 0 || screenHeight <= 0) {
-            return;
-        }
-        if (hudRefWidth <= 0 || hudRefHeight <= 0) {
-            hudRefWidth = screenWidth;
-            hudRefHeight = screenHeight;
-            return;
-        }
-        if (screenWidth == hudRefWidth && screenHeight == hudRefHeight) {
-            return;
-        }
-        this.hudX = HudPositionMath.rescale(hudX, hudRefWidth, screenWidth, hudLayoutWidth);
-        this.hudY = HudPositionMath.rescale(hudY, hudRefHeight, screenHeight, hudLayoutHeight);
-        this.hudRefWidth = screenWidth;
-        this.hudRefHeight = screenHeight;
+        if (hudRefWidth <= 0 || hudRefHeight <= 0) { syncStoredHudRatios(); return; }
+        if (width == hudRefWidth && height == hudRefHeight) return;
+        hudX = HudPositionMath.rescale(hudX, hudRefWidth, width, hudLayoutWidth);
+        hudY = HudPositionMath.rescale(hudY, hudRefHeight, height, hudLayoutHeight);
+        hudRefWidth = width;
+        hudRefHeight = height;
     }
-
-
     public void setHudPosition(float x, float y, int refWidth, int refHeight) {
-        this.hudX = x;
-        this.hudY = y;
-        if (refWidth > 0 && refHeight > 0) {
-            this.hudRefWidth = refWidth;
-            this.hudRefHeight = refHeight;
-        } else {
-            markResolvedForCurrentScreen();
-        }
+        followAnchor = false;
+        hudX = x; hudY = y;
+        if (refWidth > 0 && refHeight > 0) { hudRefWidth = refWidth; hudRefHeight = refHeight; }
+        else syncStoredHudRatios();
     }
-
-    private void markResolvedForCurrentScreen() {
+    public void setHudPositionRatio(float xRatio, float yRatio) {
+        followAnchor = false;
         Minecraft client = Minecraft.getInstance();
-        if (client == null || client.getWindow() == null) {
-            return;
-        }
-        this.hudRefWidth = screenWidth(client);
-        this.hudRefHeight = screenHeight(client);
+        if (client == null || client.getWindow() == null) return;
+        hudX = Mth.clamp(xRatio, 0, 1) * Math.max(1, screenWidth(client));
+        hudY = Mth.clamp(yRatio, 0, 1) * Math.max(1, screenHeight(client));
+        syncStoredHudRatios();
     }
-
-    public int getHudRefWidth() {
-        return hudRefWidth;
-    }
-
-    public int getHudRefHeight() {
-        return hudRefHeight;
-    }
-
+    public int getHudRefWidth() { return hudRefWidth; }
+    public int getHudRefHeight() { return hudRefHeight; }
     public void setHudReference(int width, int height) {
-        this.hudRefWidth = width;
-        this.hudRefHeight = height;
+        hudRefWidth = width; hudRefHeight = height;
     }
 }

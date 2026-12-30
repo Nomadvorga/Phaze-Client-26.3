@@ -1,5 +1,15 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.KeyMapping;
+import com.mojang.blaze3d.platform.InputConstants;
+import vorga.phazeclient.base.util.input.KeyCodes;
+import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
 import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.api.feature.module.ModuleCategory;
 import vorga.phazeclient.api.feature.module.setting.implement.BooleanSetting;
@@ -12,13 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
 
 public final class TabEditor extends Module {
     private static final TabEditor INSTANCE = new TabEditor();
@@ -33,6 +36,10 @@ public final class TabEditor extends Module {
     public final BooleanSetting displayPlayerHead = new BooleanSetting("Display Player Head", "Show player heads where the server sends skins").setValue(true);
     public final BooleanSetting disableFooter = new BooleanSetting("Disable Footer", "Hide the server's tab footer").setValue(false);
 
+    public final BooleanSetting hideNpcs = new BooleanSetting("Hide NPCs", "Hide entries marked as NPCs by their team").setValue(false);
+    public final BooleanSetting badgeOnRight = new BooleanSetting("Badges on Right", "Place the Phaze badge after the player name").setValue(false);
+    public final BindSetting tabKey = new BindSetting("Tab Key", "Leave unbound to use the Minecraft player list key").setKey(KeyCodes.KEY_UNKNOWN);
+    public final ColorSetting textColor = new ColorSetting("Text Color", "Text for this widget").value(0xFFFFFFFF).noAlpha();
     public final SectionSetting colorSection = new SectionSetting("Color");
     public final ColorSetting headerColor = new ColorSetting("Header Color", "Background behind the tab header")
             .value(VANILLA_PANEL_COLOR).visible(() -> !disableHeader.isValue());
@@ -47,17 +54,22 @@ public final class TabEditor extends Module {
     public final SectionSetting nameSection = new SectionSetting("Name");
     public final BooleanSetting highlightOwnName = new BooleanSetting("Highlight Own Name On Tab", "Recolour your own nickname in the list").setValue(true);
     public final ColorSetting tabNameColor = new ColorSetting("Tab Name Color", "Colour of your own nickname")
-            .value(0xFFFF5555).noAlpha();
+            .value(0xFFFF5555).noAlpha().visible(highlightOwnName::isValue);
     public final BooleanSetting nameShadow = new BooleanSetting("Add Shadow for Name", "Draw player names with a shadow").setValue(true);
     public final BooleanSetting moveSelfToTop = new BooleanSetting("Move Self To Top", "Put your own row first in the list").setValue(false);
 
     public final SectionSetting pingSection = new SectionSetting("Ping Options");
     public final BooleanSetting hidePing = new BooleanSetting("Hide Ping", "Hide everyone's ping").setValue(false);
-    public final BooleanSetting hidePingOver500 = new BooleanSetting("Hide Ping If Over 500", "Hide ping above 500 ms").setValue(false);
+    public final BooleanSetting hidePingOver500 = new BooleanSetting("Hide Ping If Over 500", "Hide ping above 500 ms")
+            .setValue(false).visible(() -> !hidePing.isValue());
+    public final BooleanSetting numericPing = new BooleanSetting("Display Ping as Number", "Replace the signal bars with the latency in milliseconds")
+            .setValue(false).visible(() -> !hidePing.isValue());
     public final BooleanSetting pingNumberShadow = new BooleanSetting("Ping Number Shadow", "Draw the ping number with a shadow").setValue(true)
-            .visible(() -> !hidePing.isValue());
+            .visible(this::showsNumericPing);
     public final BooleanSetting dynamicPingNumber = new BooleanSetting("Dynamic Ping Number", "Colour the ping number by latency").setValue(true)
-            .visible(() -> !hidePing.isValue());
+            .visible(this::showsNumericPing);
+    public final ColorSetting pingNumberColor = new ColorSetting("Ping Number Color", "Use a single color for ping numbers")
+            .value(0xFFFFFF55).noAlpha().visible(() -> showsNumericPing() && !dynamicPingNumber.isValue());
     public final ColorSetting lowPingColor = pingColorSetting("Low Ping Color (< 65)", 0xFF55FF55);
     public final ColorSetting mediumPingColor = pingColorSetting("Medium Ping Color (> 65)", 0xFFFFFF55);
     public final ColorSetting highPingColor = pingColorSetting("High Ping Color (> 120)", 0xFFFF5555);
@@ -65,6 +77,7 @@ public final class TabEditor extends Module {
 
     private boolean toggledOpen;
     private boolean toggleArmed;
+    private boolean customWasDown;
 
     public static TabEditor getInstance() {
         return INSTANCE;
@@ -72,20 +85,28 @@ public final class TabEditor extends Module {
 
     private TabEditor() {
         super("tab_hud", "Tab Editor", ModuleCategory.HUD);
-        for (var setting : List.of(headerColor, footerColor, backgroundColor, usePingColorForRow, rowColor,
-                lowPingColor, mediumPingColor, highPingColor, extremePingColor)) {
-            setting.setFullWidth(true);
-        }
-        setup(generalSection, toggleTab, disableHeader, displayPlayerHead, disableFooter,
-                colorSection, headerColor, footerColor, backgroundColor, usePingColorForRow, rowColor,
-                nameSection, highlightOwnName, tabNameColor, nameShadow, moveSelfToTop,
-                pingSection, hidePing, hidePingOver500, pingNumberShadow, dynamicPingNumber,
-                lowPingColor, mediumPingColor, highPingColor, extremePingColor);
+        setup(generalSection, toggleTab, tabKey, displayPlayerHead, badgeOnRight, hideNpcs, moveSelfToTop,
+                new SectionSetting("Header and Footer"), disableHeader, headerColor, disableFooter, footerColor,
+                colorSection, backgroundColor, usePingColorForRow, rowColor,
+                nameSection, nameShadow, textColor, highlightOwnName, tabNameColor,
+                pingSection, hidePing, hidePingOver500, numericPing, pingNumberShadow, dynamicPingNumber, pingNumberColor,
+                new SectionSetting("Ping Colors"), lowPingColor, mediumPingColor, highPingColor, extremePingColor);
+        pair(toggleTab, tabKey);
+        pair(disableHeader, headerColor);
+        pair(disableFooter, footerColor);
+        pair(usePingColorForRow, rowColor);
+        pair(nameShadow, textColor);
+        pair(highlightOwnName, tabNameColor);
+        pair(hidePing, hidePingOver500);
+        pair(numericPing, pingNumberShadow);
+        pair(dynamicPingNumber, pingNumberColor);
+        pair(lowPingColor, mediumPingColor);
+        pair(highPingColor, extremePingColor);
     }
 
     private ColorSetting pingColorSetting(String name, int color) {
         return new ColorSetting(name, "Ping number colour in this range").value(color).noAlpha()
-                .visible(() -> (!hidePing.isValue() && dynamicPingNumber.isValue()) || usePingColorForRow.isValue());
+                .visible(() -> (showsNumericPing() && dynamicPingNumber.isValue()) || usePingColorForRow.isValue());
     }
 
     @Override
@@ -103,16 +124,47 @@ public final class TabEditor extends Module {
         return 21.0F;
     }
 
+    public boolean showsNumericPing() {
+        return numericPing.isValue() && !hidePing.isValue();
+    }
+
+    public boolean badgeOnRight() {
+        return isEnabled() && badgeOnRight.isValue();
+    }
+
+    public List<PlayerInfo> visibleEntries(List<PlayerInfo> entries) {
+        if (!isEnabled() || !hideNpcs.isValue()) return entries;
+        return entries.stream().filter(entry -> !isNpc(entry) || isSelf(entry)).toList();
+    }
+
+    public static boolean isNpc(PlayerInfo entry) {
+        var team = entry.getTeam();
+        if (team == null) return false;
+        String marker = team.getName().toLowerCase(Locale.ROOT);
+        return marker.contains("npc") || marker.startsWith("cit-");
+    }
+
+    private boolean customDown(Minecraft client) {
+        int key = tabKey.getKey();
+        return client.gui.screen() == null && key >= KeyCodes.KEY_SPACE && key <= KeyCodes.KEY_LAST
+                && KeyCodes.isKeyDown(key);
+    }
+
     public void pollToggle(Minecraft client) {
         if (!isEnabled() || !toggleTab.isValue() || client == null || client.options == null || client.player == null) {
             toggledOpen = false;
             toggleArmed = false;
+            customWasDown = false;
             return;
         }
-        KeyMapping key = client.options.keyPlayerList;
         int presses = 0;
-        while (key.consumeClick()) {
-            presses++;
+        if (tabKey.getKey() == KeyCodes.KEY_UNKNOWN) {
+            KeyMapping key = client.options.keyPlayerList;
+            while (key.consumeClick()) presses++;
+        } else {
+            boolean down = customDown(client);
+            if (down && !customWasDown) presses++;
+            customWasDown = down;
         }
         if (!toggleArmed) {
             toggleArmed = true;
@@ -128,7 +180,9 @@ public final class TabEditor extends Module {
         if (editor.isEnabled() && editor.toggleTab.isValue()) {
             return editor.toggledOpen;
         }
-        return client != null && client.options != null && client.options.keyPlayerList.isDown();
+        if (client == null || client.options == null) return false;
+        if (editor.isEnabled() && editor.tabKey.getKey() != KeyCodes.KEY_UNKNOWN) return editor.customDown(client);
+        return client.options.keyPlayerList.isDown();
     }
 
     public boolean showsPlayerHeads() {
@@ -156,26 +210,18 @@ public final class TabEditor extends Module {
     }
 
     public int rowColor(int vanilla, PlayerInfo entry) {
-        if (!isEnabled()) {
-            return vanilla;
-        }
+        if (!isEnabled()) return vanilla;
         if (usePingColorForRow.isValue()) {
-            if (entry == null) {
-                return vanilla;
-            }
-            return (PING_ROW_ALPHA << 24) | (pingColor(entry.getLatency()) & 0x00FFFFFF);
+            return entry == null ? vanilla : (PING_ROW_ALPHA << 24) | (pingColor(entry.getLatency()) & 0x00FFFFFF);
         }
         return rowColor.getColor();
     }
 
     public int pingSlotWidth(int vanilla, Font renderer) {
-        if (!isEnabled()) {
-            return vanilla;
-        }
-        if (hidePing.isValue()) {
-            return 2;
-        }
-        return Math.max(vanilla, renderer.width("000") + 3);
+        if (!isEnabled()) return vanilla;
+        if (hidePing.isValue()) return 2;
+        if (!numericPing.isValue()) return vanilla;
+        return Math.max(vanilla, renderer.width(hidePingOver500.isValue() ? "000" : "0000") + 3);
     }
 
     public boolean hidesPing(int latency) {
@@ -183,7 +229,7 @@ public final class TabEditor extends Module {
     }
 
     public int pingTextColor(int latency) {
-        return dynamicPingNumber.isValue() ? pingColor(latency) : 0xFFFFFFFF;
+        return dynamicPingNumber.isValue() ? pingColor(latency) : pingNumberColor.getColor();
     }
 
     public int pingColor(int latency) {
@@ -199,13 +245,9 @@ public final class TabEditor extends Module {
 
     public Component styleOwnName(PlayerInfo entry, Component name) {
         Minecraft client = Minecraft.getInstance();
-        if (!isEnabled() || !highlightOwnName.isValue() || name == null || client == null || client.player == null) {
-            return name;
-        }
+        if (!isEnabled() || !highlightOwnName.isValue() || name == null || client == null || client.player == null) return name;
         String nickname = client.player.getGameProfile().name();
-        if (!isSelf(entry) && !containsWord(name.getString(), nickname)) {
-            return name;
-        }
+        if (!isSelf(entry) && !containsWord(name.getString(), nickname)) return name;
         return recolor(name, nickname, tabNameColor.getColor() & 0x00FFFFFF);
     }
 
@@ -239,30 +281,20 @@ public final class TabEditor extends Module {
     }
 
     public List<PlayerInfo> moveSelfFirst(List<PlayerInfo> shown, Collection<PlayerInfo> listed) {
-        if (!isEnabled() || !moveSelfToTop.isValue() || shown == null) {
-            return shown;
-        }
+        if (!isEnabled() || !moveSelfToTop.isValue() || shown == null) return shown;
         Minecraft client = Minecraft.getInstance();
-        if (client == null || client.player == null) {
-            return shown;
-        }
+        if (client == null || client.player == null) return shown;
         int index = indexOfSelf(shown, client.player.getUUID(), client.player.getGameProfile().name());
-        if (index == 0) {
-            return shown;
-        }
+        if (index == 0) return shown;
         List<PlayerInfo> reordered = new ArrayList<>(shown);
         if (index > 0) {
             reordered.add(0, reordered.remove(index));
             return reordered;
         }
         PlayerInfo self = listed == null ? null : findByUuid(listed, client.player.getUUID());
-        if (self == null) {
-            return shown;
-        }
+        if (self == null) return shown;
         reordered.add(0, self);
-        if (reordered.size() > 80) {
-            reordered.remove(reordered.size() - 1);
-        }
+        if (reordered.size() > 80) reordered.remove(reordered.size() - 1);
         return reordered;
     }
 
@@ -289,17 +321,13 @@ public final class TabEditor extends Module {
 
     private boolean isSelf(PlayerInfo entry) {
         Minecraft client = Minecraft.getInstance();
-        if (entry == null || client == null || client.player == null) {
-            return false;
-        }
-        return client.player.getUUID().equals(entry.getProfile().id())
-                || client.player.getGameProfile().name().equalsIgnoreCase(entry.getProfile().name());
+        return entry != null && client != null && client.player != null
+                && (client.player.getUUID().equals(entry.getProfile().id())
+                || client.player.getGameProfile().name().equalsIgnoreCase(entry.getProfile().name()));
     }
 
     static boolean containsWord(String text, String word) {
-        if (text == null || word == null || word.isEmpty()) {
-            return false;
-        }
+        if (text == null || word == null || word.isEmpty()) return false;
         String lower = text.toLowerCase(Locale.ROOT);
         String needle = word.toLowerCase(Locale.ROOT);
         for (int at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + 1)) {

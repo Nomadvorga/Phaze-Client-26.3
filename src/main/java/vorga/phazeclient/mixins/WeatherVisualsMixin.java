@@ -6,17 +6,17 @@ import net.minecraft.client.renderer.WeatherEffectRenderer;
 import net.minecraft.world.level.biome.Biome;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import vorga.phazeclient.implement.features.modules.other.WeatherChanger;
+import vorga.phazeclient.implement.features.modules.world.WeatherChanger;
 
-@Mixin({WeatherEffectRenderer.class, ClientLevel.class})
+@Mixin(WeatherEffectRenderer.class)
 public abstract class WeatherVisualsMixin {
-    @ModifyExpressionValue(method = {"extractRenderState", "tickWeatherEffects"}, require = 1,
+    @ModifyExpressionValue(method = "extractRenderState", require = 1,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;getRainLevel(F)F"))
     private float phaze$intensity(float original) {
         return WeatherChanger.visualRain(original);
     }
 
-    @ModifyExpressionValue(method = {"extractRenderState", "tickWeatherEffects"}, require = 1,
+    @ModifyExpressionValue(method = "extractRenderState", require = 1,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;getPrecipitationAt(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/biome/Biome$Precipitation;"))
     private Biome.Precipitation phaze$precipitation(Biome.Precipitation original) {
         WeatherChanger weather = WeatherChanger.getInstance();

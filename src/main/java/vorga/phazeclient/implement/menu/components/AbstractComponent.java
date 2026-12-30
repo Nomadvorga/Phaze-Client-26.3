@@ -1,17 +1,18 @@
 package vorga.phazeclient.implement.menu.components;
 
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.sounds.SoundEvents;
 import vorga.phazeclient.api.system.font.FontRenderer;
 import vorga.phazeclient.base.QuickImports;
 import vorga.phazeclient.base.trait.ResizableMovable;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 
 public abstract class AbstractComponent implements Component, QuickImports, ResizableMovable {
     public static final int INACTIVE_MOUSE = Integer.MIN_VALUE / 4;
-    protected static boolean inViewport(double mx, double my, float x, float y, float width, float height) {
-        return mx >= x && my >= y && mx < x + width && my < y + height;
+
+    protected static boolean inViewport(double mouseX, double mouseY, float x, float y, float width, float height) {
+        return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
     }
 
     public float x, y, width, height;
@@ -69,7 +70,7 @@ public abstract class AbstractComponent implements Component, QuickImports, Resi
     }
 
     @Override
-    public boolean charTyped(char chr, int modifiers) {
+    public boolean charTyped(int chr, int modifiers) {
         return false;
     }
 

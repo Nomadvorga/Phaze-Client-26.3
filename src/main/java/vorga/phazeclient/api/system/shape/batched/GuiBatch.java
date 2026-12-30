@@ -23,10 +23,11 @@ public final class GuiBatch {
     public static final int KIND_RECT = 0;
     public static final int KIND_MSDF = 1;
     public static final int KIND_TEXTURE = 2;
+    public static final int KIND_PANEL = 3;
     public static final int UV_SWAP = 1 << 7;
     private static final int MAX_TEXTURES = PhazePipelines.GUI_BATCH_TEXTURES;
 
-    private static final int STRIDE = 116;
+    private static final int STRIDE = 132;
     private static final String[] SAMPLERS = new String[MAX_TEXTURES];
 
     static {
@@ -39,6 +40,7 @@ public final class GuiBatch {
     private static long data;
     private static int capacity;
     private static int count;
+    private static boolean depthless;
     private static int batchStart;
     private static int frame;
     private static final PhazeStreamBuffer STREAM = new PhazeStreamBuffer("Phaze GUI batch instances", GpuBuffer.USAGE_VERTEX);
@@ -56,7 +58,6 @@ public final class GuiBatch {
     }
 
     public static void onResourcesReloaded() {
-        vorga.phazeclient.implement.menu.MenuFrameCache.onResourcesReloaded();
         if (!supported) System.err.println("[Phaze/GuiBatch] Resources reloaded; batching enabled again");
         supported = true;
     }
@@ -77,6 +78,12 @@ public final class GuiBatch {
         Arrays.fill(views, 0, textureCount, null);
         Arrays.fill(samplers, 0, textureCount, null);
         textureCount = 0;
+    }
+
+    private static void useDepth(boolean withoutDepth) {
+        // Source HUD panels are depthless; keep adjacent panels instanced in one native draw.
+        if (hasPending() && depthless != withoutDepth) BatchedRectangle.flush();
+        depthless = withoutDepth;
     }
 
     private static long reserve() {
@@ -105,9 +112,20 @@ public final class GuiBatch {
                      float baseX, float baseY, float sizeX, float sizeY,
                      float r0, float r1, float r2, float r3,
                      float thickness, float softness, int outlineColor) {
+        rect(m, x0, y0, w, h, color00, color10, color01, color11, baseX, baseY, sizeX, sizeY,
+                r0, r1, r2, r3, thickness, softness, outlineColor, false);
+    }
+
+    static void rect(Matrix4f m, float x0, float y0, float w, float h,
+                     int color00, int color10, int color01, int color11,
+                     float baseX, float baseY, float sizeX, float sizeY,
+                     float r0, float r1, float r2, float r3,
+                     float thickness, float softness, int outlineColor, boolean panel) {
+        useDepth(panel);
         long p = reserve();
-        putGeometry(p, m, x0, y0, w, h, 0.0F, KIND_RECT);
-        putFloats(p + 32L, 0.0F, 0.0F, 0.0F, 0.0F);
+        putGeometry(p, m, x0, y0, w, h, 0.0F, panel ? KIND_PANEL : KIND_RECT);
+        if (panel) putFloats(p + 32L, -0.5F / sizeX, -0.5F / sizeY, 1 + 0.5F / sizeX, 1 + 0.5F / sizeY);
+        else putFloats(p + 32L, 0.0F, 0.0F, 0.0F, 0.0F);
         MemoryUtil.memPutInt(p + 48L, abgr(color00));
         MemoryUtil.memPutInt(p + 52L, abgr(color10));
         MemoryUtil.memPutInt(p + 56L, abgr(color01));
@@ -118,17 +136,20 @@ public final class GuiBatch {
         MemoryUtil.memPutFloat(p + 100L, softness);
         MemoryUtil.memPutInt(p + 104L, abgr(outlineColor));
         putClip(p + 108L);
+        putFloats(p + 116L, 0, 0, 0, 0);
     }
 
     public static Run msdf(GpuTextureView texture, GpuSampler sampler, float range, float thickness, float smoothness,
                            float fadeLeft, float fadeRight, float fadeWidth,
                            float fadeLeftStrength, float fadeRightStrength) {
+        useDepth(false);
         int slot = slot(texture, sampler);
         return RUN.begin(KIND_MSDF | slot << 3, fadeLeft, fadeRight, fadeWidth, range,
                 fadeLeftStrength, fadeRightStrength, thickness, smoothness);
     }
 
     public static Run texture(GpuTextureView texture, GpuSampler sampler) {
+        useDepth(false);
         int slot = slot(texture, sampler);
         return RUN.begin(KIND_TEXTURE | slot << 3, 0, 0, 0, 0, 0, 0, 0, 0);
     }
@@ -145,7 +166,7 @@ public final class GuiBatch {
         GuiDrawStats.rectDraws++;
         GuiDrawStats.batchInstances += instances;
 
-        Batch batch = new Batch(frame, first, instances, Arrays.copyOf(views, slots), Arrays.copyOf(samplers, slots));
+        Batch batch = new Batch(frame, first, instances, Arrays.copyOf(views, slots), Arrays.copyOf(samplers, slots), depthless);
         clearSlots();
         PhazeGfx.submit(batch);
     }
@@ -162,6 +183,7 @@ public final class GuiBatch {
     }
 
     public static void close() {
+        context=null;flushHold=rendererDepth=0;
         beginFrame();
         STREAM.close();
         if (data != 0L) {
@@ -173,6 +195,7 @@ public final class GuiBatch {
 
     private static final class Batch implements PhazeDraw {
         private final int frame, first, count;
+        private final boolean depthless;
         private final GpuTextureView[] views;
         private final GpuSampler[] samplers;
         private CompiledRenderPipeline pipeline;
@@ -180,7 +203,8 @@ public final class GuiBatch {
         private GpuTextureView unusedView;
         private GpuSampler unusedSampler;
 
-        Batch(int frame, int first, int count, GpuTextureView[] views, GpuSampler[] samplers) {
+        Batch(int frame, int first, int count, GpuTextureView[] views, GpuSampler[] samplers, boolean depthless) {
+            this.depthless = depthless;
             this.frame = frame;
             this.first = first;
             this.count = count;
@@ -191,7 +215,7 @@ public final class GuiBatch {
         @Override
         public boolean prepare(PhazeTarget target) {
             if (frame != GuiBatch.frame || !supported) return false;
-            RenderPipeline definition = PhazePipelines.GUI_BATCHED.forTarget(target);
+            RenderPipeline definition = depthless ? PhazePipelines.GUI_BATCHED.noDepth() : PhazePipelines.GUI_BATCHED.forTarget(target);
             pipeline = PhazePipelines.compiled(definition);
             if (pipeline == null) {
                 supported = false;
@@ -250,12 +274,39 @@ public final class GuiBatch {
         return (argb & 0xFF00FF00) | ((argb >>> 16) & 0xFF) | ((argb & 0xFF) << 16);
     }
 
+
+    public static Run msdf(GpuTextureView texture, GpuSampler sampler,float range,float thickness,float smoothness,
+                           vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects effects,float textX) {
+        if(effects==null) effects=vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects.NONE;
+        if(!Float.isFinite(range)||!Float.isFinite(thickness)||!Float.isFinite(smoothness)||!Float.isFinite(textX))
+            throw new IllegalArgumentException("MSDF parameters must be finite");
+        Run run=msdf(texture, sampler,range,thickness,smoothness,effects.left(),effects.right(),effects.fadeWidth(),effects.leftStrength(),effects.rightStrength());
+        run.effects=effects;run.textX=textX;return run;
+    }
+    private static int flushHold;
+    private static int rendererDepth;
+    private static vorga.phazeclient.api.system.gfx.PhazeGraphics context;
+    public static vorga.phazeclient.api.system.gfx.PhazeGraphics currentContext() { return context; }
+    public static void use(vorga.phazeclient.api.system.gfx.PhazeGraphics value) { if(context!=value) {flush();context=value;} }
+    public static void holdFlush() { flushHold++; }
+    public static void dropFlush() { if(flushHold>0) flushHold--; }
+    public static boolean isFlushing() { return flushHold>0 || BatchedRectangle.isFlushing(); }
+    public static boolean isRenderingVanillaGui() { return rendererDepth>0; }
+    public static void enterVanillaGuiRender() { rendererDepth++; }
+    public static void exitVanillaGuiRender() { if(rendererDepth>0) rendererDepth--; }
+    public static void flush() { if(flushHold==0) BatchedRectangle.flush(); }
+    public static void flushMsdf() { flush(); }
+    public static void discardMsdf() { discard(); }
+
     public static final class Run {
         private int meta;
         private float ax, ay, az, aw, bx, by, bz, bw;
+        private vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects effects = vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects.NONE;
+        private float textX;
 
         private Run begin(int meta, float ax, float ay, float az, float aw,
                           float bx, float by, float bz, float bw) {
+            effects = vorga.phazeclient.api.system.font.msdf.MsdfRenderer.TextEffects.NONE;
             this.meta = meta;
             this.ax = ax;
             this.ay = ay;
@@ -284,6 +335,10 @@ public final class GuiBatch {
             MemoryUtil.memPutFloat(p + 100L, 0.0F);
             MemoryUtil.memPutInt(p + 104L, 0);
             putClip(p + 108L);
+        putFloats(p + 116L, effects.fadeStart(), effects.fadeEnd(), effects.maxWidth(), (effects.outline() ? 1 : 0) | (effects.fadeout() ? 2 : 0));
+            MemoryUtil.memPutFloat(p + 96L, effects.outlineThickness());
+            MemoryUtil.memPutFloat(p + 100L, textX);
+            MemoryUtil.memPutInt(p + 104L, abgr(effects.outlineColor()));
         }
     }
 }

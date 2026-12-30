@@ -1,5 +1,7 @@
 package vorga.phazeclient.implement.menu;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.gui.screens.Screen;
@@ -21,14 +23,6 @@ public final class MenuTopTabClientTest implements FabricClientGameTest {
                     MenuScreen.INSTANCE.getModuleDetailComponent().getModule() == Theme.getInstance(),
                     "MODS -> SETTINGS is not swallowed by module detail"));
 
-            context.runOnClient(client -> MenuScreen.INSTANCE.openConfigShareModal());
-            context.waitTicks(6);
-            clickTab(context, "COSMETICS");
-            context.runOnClient(client -> check(!MenuScreen.INSTANCE.isConfigShareModalOpen()
-                            && !MenuScreen.INSTANCE.isCosmeticsViewOpen()
-                            && MenuScreen.INSTANCE.getModuleDetailComponent().getModule() == Theme.getInstance(),
-                    "clicking a tab behind the share modal dismisses only the modal"));
-            context.waitFor(client -> !MenuScreen.INSTANCE.getConfigShareModal().shouldRender());
             clickTab(context, "COSMETICS");
             context.waitTicks(2);
             context.runOnClient(client -> check(MenuScreen.INSTANCE.isCosmeticsViewOpen(),
@@ -81,8 +75,8 @@ public final class MenuTopTabClientTest implements FabricClientGameTest {
             throw new AssertionError("missing tab " + label);
         });
         context.getInput().setCursorPos(cursor[0], cursor[1]);
-        context.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
-        context.getInput().releaseMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+        context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
     }
 
     private static void check(boolean condition, String message) {

@@ -1,26 +1,21 @@
 package vorga.phazeclient.implement.menu.components.implement.settings;
 
-import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.implement.GroupSetting;
 import vorga.phazeclient.implement.menu.font.GuiFonts;
 import vorga.phazeclient.base.util.math.MathUtil;
-import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.menu.MenuScreen;
-import vorga.phazeclient.implement.menu.components.implement.other.ButtonComponent;
 import vorga.phazeclient.implement.menu.components.implement.other.CheckComponent;
 import vorga.phazeclient.implement.menu.components.implement.other.SettingComponent;
 import vorga.phazeclient.implement.menu.components.implement.window.AbstractWindow;
+import vorga.phazeclient.implement.menu.components.implement.window.WindowManager;
 import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group.GroupWindow;
-import vorga.phazeclient.implement.menu.components.implement.window.implement.settings.group.WorldColorGroupWindow;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 import static vorga.phazeclient.api.system.font.Fonts.Type.INTER_BOLD;
-
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 
 public class GroupComponent extends AbstractSettingComponent {
     private final CheckComponent checkComponent = new CheckComponent();
     private final SettingComponent settingComponent = new SettingComponent();
-    private final ButtonComponent buttonComponent = new ButtonComponent();
 
     private final GroupSetting setting;
 
@@ -35,70 +30,39 @@ public class GroupComponent extends AbstractSettingComponent {
         var labelFont = GuiFonts.getSize(14, INTER_BOLD);
 
         boolean isModified = setting.isModified();
-        boolean worldColorStyle = setting.isColorPickerStyleWindow();
-        float textOffset = worldColorStyle ? 0.0F : animatedTextOffset(isModified);
-
-        ButtonComponent openButton = null;
-        float openButtonWidth = 0.0F;
-        if (worldColorStyle) {
-            openButton = (ButtonComponent) buttonComponent
-                    .setText(Lang.translate("Open"))
-                    .setRunnable(() -> spawnWindow((int) x, (int) y));
-            openButton.globalAlpha = currentAlpha;
-            openButtonWidth = openButton.measureWidth();
-        }
-
+        float textOffset = animatedTextOffset(isModified);
         height = ROW_HEIGHT;
         float hoverProgress = animatedCardHover(MathUtil.isHovered(mouseX, mouseY, x, y, width, height));
-        float activeProgress = (isGroupWindowOpen() || (setting.isCheckbox() && setting.isValue())) ? 1.0f : 0.0f;
+        boolean isWindowOpen = WindowManager.INSTANCE.findGroup(setting) != null;
+        float activeProgress = (isWindowOpen || (setting.isCheckbox() && setting.isValue())) ? 1.0f : 0.0f;
 
-        if (!worldColorStyle) {
-            resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context.pose());
-        }
+        resetIcon.position(x, y, height).alpha(currentAlpha).modified(isModified).render(context);
         renderSettingCard(context, activeProgress, hoverProgress);
 
         float textX = x + 10 + textOffset;
+
         String text = label.singleLine(setting.getLocalizedName());
-        float labelRight = worldColorStyle ? x + width - openButtonWidth - 17.0F
-                : x + width - (setting.isCheckbox() ? 46.0F : 25.0F);
+        float labelRight = x + width - (setting.isCheckbox() ? 46.0F : 25.0F);
         label.render(context.pose(), labelFont, text, textX, centeredTextY(labelFont, text),
                 labelRight, y, height, primaryText());
         updateLabelHover(mouseX, mouseY);
-
-        boolean isWindowOpen = isGroupWindowOpen();
-
-        if (worldColorStyle) {
-            openButton.position(x + width - 9 - openButtonWidth, y + height / 2.0F - 7.0F);
-            openButton.render(context, mouseX, mouseY, delta);
-            return;
-        }
 
         if (setting.isCheckbox()) {
             ((CheckComponent) checkComponent.position(x + width - 38, y + (height - CheckComponent.getToggleHeight()) / 2.0F))
                     .setRunnable(() -> setting.setValue(!setting.isValue()))
                     .setState(setting.isValue())
                     .render(context, mouseX, mouseY, delta);
-
-            ((SettingComponent) settingComponent.position(x + width - 17, y + height / 2 - 5.5F))
-                    .setRunnable(() -> spawnWindow(mouseX, mouseY))
-                    .setWindowOpen(isWindowOpen)
-                    .render(context, mouseX, mouseY, delta);
-        } else {
-            ((SettingComponent) settingComponent.position(x + width - 17, y + height / 2 - 5.5F))
-                    .setRunnable(() -> spawnWindow(mouseX, mouseY))
-                    .setWindowOpen(isWindowOpen)
-                    .render(context, mouseX, mouseY, delta);
         }
+        ((SettingComponent) settingComponent.position(x + width - 17, y + height / 2 - 5.5F))
+                .setRunnable(() -> spawnWindow(mouseX, mouseY))
+                .setWindowOpen(isWindowOpen)
+                .render(context, mouseX, mouseY, delta);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!setting.isColorPickerStyleWindow() && button == 0 && resetIcon.isHovered(mouseX, mouseY)) {
+        if (button == 0 && resetIcon.isHovered(mouseX, mouseY)) {
             setting.reset();
-            return true;
-        }
-
-        if (setting.isColorPickerStyleWindow() && buttonComponent.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
 
@@ -120,16 +84,14 @@ public class GroupComponent extends AbstractSettingComponent {
     }
 
     private void spawnWindow(int mouseX, int mouseY) {
-        AbstractWindow existingWindow = findWindow(setting);
+        AbstractWindow existingWindow = WindowManager.INSTANCE.findGroup(setting);
 
         if (existingWindow != null) {
-            closeChildGroupWindows(setting);
-            windowManager.delete(existingWindow);
+            WindowManager.INSTANCE.closeChildGroups(setting);
+            WindowManager.INSTANCE.delete(existingWindow);
         } else {
-            int windowWidth = Math.round(setting.isColorPickerStyleWindow() ? setting.getPopupWidth() : 137.0F);
-            int windowHeight = setting.isColorPickerStyleWindow()
-                    ? estimateWorldColorWindowHeight()
-                    : 200;
+            int windowWidth = 137;
+            int windowHeight = 200;
 
             int windowX = mouseX + 5;
             int windowY = mouseY + 5;
@@ -137,66 +99,12 @@ public class GroupComponent extends AbstractSettingComponent {
             windowX = MenuScreen.INSTANCE.clampOverlayX(windowX, windowWidth);
             windowY = MenuScreen.INSTANCE.clampOverlayY(windowY, windowHeight);
 
-            AbstractWindow groupWindow = setting.isColorPickerStyleWindow()
-                    ? new WorldColorGroupWindow(setting)
-                    .position(windowX, windowY)
-                    .size(windowWidth, windowHeight)
-                    .draggable(false)
-                    : new GroupWindow(setting)
+            AbstractWindow groupWindow = new GroupWindow(setting)
                     .position(windowX, windowY)
                     .size(windowWidth, 23)
                     .draggable(false);
 
-            windowManager.add(groupWindow);
+            WindowManager.INSTANCE.add(groupWindow);
         }
-    }
-
-    private int estimateWorldColorWindowHeight() {
-        int visibleSettings = 0;
-        for (Setting subSetting : setting.getSubSettings()) {
-            java.util.function.Supplier<Boolean> visible = subSetting.getVisible();
-            if (visible != null && !visible.get()) {
-                continue;
-            }
-            visibleSettings++;
-        }
-
-        int estimated = 30 + visibleSettings * 26 + 4;
-        return Math.min(Math.round(setting.getPopupMaxHeight()), Math.max(52, estimated));
-    }
-
-    private void closeChildGroupWindows(GroupSetting parentSetting) {
-        java.util.List<AbstractWindow> windowsCopy = new java.util.ArrayList<>(windowManager.getWindows());
-
-        for (Setting childSetting : parentSetting.getSubSettings()) {
-            if (childSetting instanceof GroupSetting groupSetting) {
-                closeChildGroupWindows(groupSetting);
-
-                AbstractWindow childWindow = findWindow(groupSetting, windowsCopy);
-                if (childWindow != null) {
-                    windowManager.delete(childWindow);
-                }
-            }
-        }
-    }
-
-    private boolean isGroupWindowOpen() {
-        return findWindow(setting) != null;
-    }
-
-    private AbstractWindow findWindow(GroupSetting targetSetting) {
-        return findWindow(targetSetting, windowManager.getWindows());
-    }
-
-    private AbstractWindow findWindow(GroupSetting targetSetting, java.util.List<AbstractWindow> windows) {
-        for (AbstractWindow window : windows) {
-            if (window instanceof GroupWindow groupWindow && groupWindow.getSetting() == targetSetting) {
-                return window;
-            }
-            if (window instanceof WorldColorGroupWindow worldColorGroupWindow && worldColorGroupWindow.getSetting() == targetSetting) {
-                return window;
-            }
-        }
-        return null;
     }
 }

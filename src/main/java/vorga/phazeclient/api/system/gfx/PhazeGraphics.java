@@ -30,7 +30,7 @@ import org.joml.Matrix3x2f;
 import vorga.phazeclient.api.system.shape.batched.BatchedRectangle;
 import vorga.phazeclient.api.system.shape.batched.GuiClipState;
 
-public final class PhazeGraphics {
+public final class PhazeGraphics implements AutoCloseable {
     public enum Layer {
         TEXTURED,
         TEXTURED_OVERLAY
@@ -40,6 +40,7 @@ public final class PhazeGraphics {
 
     private final GuiGraphicsExtractor vanilla;
     private final PhazePose pose;
+    private @Nullable PhazeGui.Standalone standalone;
 
     private PhazeGraphics(GuiGraphicsExtractor vanilla) {
         this.vanilla = vanilla;
@@ -50,6 +51,25 @@ public final class PhazeGraphics {
         PhazeGraphics graphics = last;
         if (graphics == null || graphics.vanilla != extractor) last = graphics = new PhazeGraphics(extractor);
         return graphics;
+    }
+
+    public static PhazeGraphics standalone(GuiGraphicsExtractor extractor,
+            net.minecraft.client.renderer.state.gui.GuiRenderState state,
+            java.util.function.Supplier<net.minecraft.client.gui.render.GuiRenderer> renderer) {
+        if (PhazeGui.isExtracting()) throw new IllegalStateException("Cannot replace a live GUI extraction");
+        PhazeGraphics graphics = of(extractor);
+        graphics.standalone = PhazeGui.registerStandalone(state, renderer);
+        return graphics;
+    }
+
+    @Override public void close() {
+        if (standalone != null) { standalone.close(); standalone = null; }
+    }
+
+    /** Seals custom/vanilla ordering; outside capture also drains a registered standalone renderer. */
+    public void flush() {
+        BatchedRectangle.flushIfBatching();
+        PhazeGui.flushStandalone();
     }
 
     public GuiGraphicsExtractor vanilla() {
@@ -81,6 +101,7 @@ public final class PhazeGraphics {
     }
 
     private void applyVanillaScissor() {
+        if (vorga.phazeclient.base.util.render.ScissorManager.isSyncingVanilla()) return;
         ScreenRectangle rectangle = vanilla.scissorStack.peek();
         if (rectangle == null) {
             GuiClipState.onDisable();
@@ -88,11 +109,12 @@ public final class PhazeGraphics {
         }
         Window window = Minecraft.getInstance().getWindow();
         int scale = window.getGuiScale();
+        int framebufferHeight = (int) BatchedRectangle.getActiveFbHeight();
         double left = rectangle.left() * scale;
         double top = rectangle.top() * scale;
         double right = Math.min(rectangle.right() * scale, window.getWidth());
-        double bottom = Math.min(rectangle.bottom() * scale, window.getHeight());
-        GuiClipState.onBox((int) left, window.getHeight() - (int) bottom,
+        double bottom = Math.min(rectangle.bottom() * scale, framebufferHeight);
+        GuiClipState.onBox((int) left, framebufferHeight - (int) bottom,
                 Math.max(0, (int) (right - left)), Math.max(0, (int) (bottom - top)));
         GuiClipState.onEnable();
     }

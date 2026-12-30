@@ -17,6 +17,7 @@ layout(location = 8) in vec4 ShapeB;
 layout(location = 9) in vec2 Params;
 layout(location = 10) in vec4 OutlineColor;
 layout(location = 11) in ivec4 Clip;
+layout(location = 12) in vec4 Effects;
 
 layout(location = 0) out vec4 vColor;
 layout(location = 1) out vec2 vTexCoord;
@@ -26,6 +27,7 @@ layout(location = 4) flat out vec4 vShapeB;
 layout(location = 5) flat out vec4 vShapeC;
 layout(location = 6) flat out vec4 vOutlineColor;
 layout(location = 7) flat out vec4 vClip;
+layout(location = 8) flat out vec4 vEffects;
 
 void main() {
     vec2 st = vec2(float(gl_VertexIndex >> 1), float(1 - (gl_VertexIndex & 1)));
@@ -37,6 +39,7 @@ void main() {
             : mix(Uv.xy, Uv.zw, st);
     vColor = st.y < 0.5 ? (st.x < 0.5 ? Color0 : Color1) : (st.x < 0.5 ? Color2 : Color3);
     vGlobalPos = position;
+    vEffects = Effects;
     vShapeA = ShapeA;
     vShapeB = ShapeB;
     vShapeC = vec4(float(meta & 7), float((meta >> 3) & 15), Params);

@@ -67,9 +67,9 @@ public final class StartupPreloader {
             for (ModuleCategory category : ModuleCategory.values()) {
                 if (category == ModuleCategory.ALL || category == ModuleCategory.HUD
                         || category == ModuleCategory.UTILITIES || category == ModuleCategory.OTHER) {
-                    add("GUI Loading", draw -> MenuScreen.INSTANCE.prewarmCategory(draw, category));
+                    add("GUI Loading", draw -> MenuScreen.INSTANCE.prewarmCategory(vorga.phazeclient.api.system.gfx.PhazeGraphics.of(draw), category));
                     add("GUI Loading", draw -> {
-                        MenuScreen.INSTANCE.prewarmCategory(draw, category);
+                        MenuScreen.INSTANCE.prewarmCategory(vorga.phazeclient.api.system.gfx.PhazeGraphics.of(draw), category);
                         warmedCategories.add(category);
                     });
                 }

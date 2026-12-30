@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "vorga.phazeclient.test.irisprobe.mixin",
+  "plugin": "vorga.phazeclient.test.irisprobe.ProbeMixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "GlShaderBindingsProbeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

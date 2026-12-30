@@ -1,9 +1,11 @@
 package vorga.phazeclient.implement.menu.components.implement.settings.select;
 
+import vorga.phazeclient.base.util.render.GuiMatrix;
+
+
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import vorga.phazeclient.api.feature.module.setting.implement.SelectSetting;
 import vorga.phazeclient.api.system.animation.Animation;
 import vorga.phazeclient.api.system.animation.Direction;
@@ -14,8 +16,10 @@ import vorga.phazeclient.api.system.shape.ShapeProperties;
 import vorga.phazeclient.base.util.math.MathUtil;
 import vorga.phazeclient.implement.menu.MenuStyle;
 import vorga.phazeclient.implement.menu.components.AbstractComponent;
-import org.joml.Vector4f;
+import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Vector4f;
+
 import java.util.List;
 
 public class SelectedButton extends AbstractComponent {
@@ -41,13 +45,12 @@ public class SelectedButton extends AbstractComponent {
         alphaAnimation.setDirection(Direction.BACKWARDS);
     }
 
-
     @Override
     public void render(PhazeGraphics context, int mouseX, int mouseY, float delta) {
         PoseStack matrices = context.pose();
         isHovered = MathUtil.isHovered(mouseX, mouseY, x, y, width, height);
 
-        alphaAnimation.setDirection(setting.getSelected().contains(text) ? Direction.FORWARDS : Direction.BACKWARDS);
+        alphaAnimation.setDirection(setting.getSelected().equals(text) ? Direction.FORWARDS : Direction.BACKWARDS);
 
         float opacity = alphaAnimation.getOutputFloat();
         int selectedOpacity = MenuStyle.withAlpha(MenuStyle.CHIP_ACTIVE, opacity * alpha);
@@ -61,16 +64,15 @@ public class SelectedButton extends AbstractComponent {
         }
         MsdfRenderer.renderText(
                 MsdfFonts.bold(),
-                text,
+                setting.getOptionLabel(text),
                 ITEM_TEXT_SIZE,
                 MenuStyle.withAlpha(MenuStyle.TEXT_PRIMARY, alpha),
-                matrices.last().pose(),
+                GuiMatrix.mat4(matrices),
                 x + 4,
                 MenuStyle.centerMsdfTextY(ITEM_TEXT_SIZE, y, height),
                 0.0F
         );
     }
-
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -82,7 +84,6 @@ public class SelectedButton extends AbstractComponent {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-
     public void renderTargetHudTooltip(PhazeGraphics context) {
     }
 
@@ -92,8 +93,8 @@ public class SelectedButton extends AbstractComponent {
 
     public static Vector4f getRound(List<String> list, String text) {
         if (list.size() == 1) return new Vector4f(4);
-        if (list.getLast().contains(text)) return new Vector4f(0, 4, 0, 4);
-        if (list.getFirst().contains(text)) return new Vector4f(4, 0, 4, 0);
+        if (list.getLast().equals(text)) return new Vector4f(0, 4, 0, 4);
+        if (list.getFirst().equals(text)) return new Vector4f(4, 0, 4, 0);
         return new Vector4f(0);
     }
 }

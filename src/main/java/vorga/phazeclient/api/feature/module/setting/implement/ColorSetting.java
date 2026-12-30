@@ -1,16 +1,9 @@
 package vorga.phazeclient.api.feature.module.setting.implement;
-
 import lombok.Getter;
 import lombok.Setter;
 import vorga.phazeclient.api.feature.module.setting.Setting;
-import vorga.phazeclient.base.util.math.MathUtil;
-
-import java.awt.*;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-
-import static vorga.phazeclient.base.util.math.MathUtil.*;
-
 @Getter
 @Setter
 public class ColorSetting extends Setting {
@@ -22,23 +15,23 @@ public class ColorSetting extends Setting {
             0xFF5a6566, 0xFF8c123c, 0xFF8c2e24, 0xFF8c4c14, 0xFF91760a, 0xFF1c7a44,
             0xFF10715e, 0xFF204790, 0xFF1f5c85, 0xFF5e366d, 0xFF64508f
     };
-
     private float hue = 0,
             saturation = 1,
             brightness = 1,
             alpha = 1;
-
     private int[] presets;
     private Integer defaultColor;
     private Consumer<Integer> onChangeCallback;
     private boolean noAlpha = false;
     private boolean popupRow = true;
-
-    public ColorSetting(String name, String description) {
-        super(name, description);
-        this.presets = DEFAULT_PRESETS;
+    public ColorSetting(String configId, String description) {
+        this(configId, configId, description);
     }
 
+    public ColorSetting(String configId, String label, String description) {
+        super(configId, label, description);
+        this.presets = DEFAULT_PRESETS;
+    }
     public ColorSetting value(int value) {
         if (defaultColor == null) {
             defaultColor = value;
@@ -46,45 +39,36 @@ public class ColorSetting extends Setting {
         setColorInternal(value);
         return this;
     }
-
     public ColorSetting presets(int... presets) {
         this.presets = presets;
         return this;
     }
-
     public ColorSetting visible(Supplier<Boolean> visible) {
         setVisible(visible);
         return this;
     }
-
     public ColorSetting onChange(Consumer<Integer> callback) {
         this.onChangeCallback = callback;
         return this;
     }
-
     public ColorSetting noAlpha() {
         this.noAlpha = true;
         this.alpha = 1.0F;
         return this;
     }
-
     public ColorSetting popupRow() {
         this.popupRow = true;
         return this;
     }
-
     public boolean isNoAlpha() {
         return noAlpha;
     }
-
     public int getColor() {
         return (getColorWithAlpha() & 0x00FFFFFF) | (Math.round(alpha * 255) << 24);
     }
-
     public int getColorWithAlpha() {
         return HSBtoRGB(hue, saturation, brightness);
     }
-
     public ColorSetting setColor(int color) {
         if (defaultColor == null) {
             defaultColor = color;
@@ -92,49 +76,50 @@ public class ColorSetting extends Setting {
         setColorInternal(color);
         return this;
     }
-
     public void setHue(float hue) {
+        if (this.hue == hue) return;
         this.hue = hue;
         notifyColorChange();
     }
-
     public void setSaturation(float saturation) {
+        if (this.saturation == saturation) return;
         this.saturation = saturation;
         notifyColorChange();
     }
-
     public void setBrightness(float brightness) {
+        if (this.brightness == brightness) return;
         this.brightness = brightness;
         notifyColorChange();
     }
-
     public void setAlpha(float alpha) {
+        if (this.alpha == alpha) return;
         this.alpha = alpha;
         notifyColorChange();
     }
-
     private void notifyColorChange() {
         notifyChange();
         if (onChangeCallback != null) {
             onChangeCallback.accept(getColor());
         }
     }
-
     private void setColorInternal(int color) {
         float[] hsb = RGBtoHSB(
                 getRed(color),
                 getGreen(color),
                 getBlue(color)
         );
-
+        float opacity = (color >>> 24) / 255f;
+        if (hue == hsb[0] && saturation == hsb[1] && brightness == hsb[2] && alpha == opacity) return;
         hue = hsb[0];
         saturation = hsb[1];
         brightness = hsb[2];
-        alpha = (MathUtil.getAlpha(color) / 255f);
-
+        alpha = opacity;
         notifyColorChange();
     }
-
+    @Override
+    public void captureDefault() {
+        if (defaultColor == null) defaultColor = getColor();
+    }
     @Override
     public boolean isModified() {
         if (defaultColor == null) {
@@ -142,45 +127,35 @@ public class ColorSetting extends Setting {
         }
         return getColor() != defaultColor;
     }
-
     @Override
     public void reset() {
         if (defaultColor != null) {
             setColorInternal(defaultColor);
         }
     }
-
     private static int getRed(int color) {
         return (color >> 16) & 0xFF;
     }
-
     private static int getGreen(int color) {
         return (color >> 8) & 0xFF;
     }
-
     private static int getBlue(int color) {
         return color & 0xFF;
     }
-
     private static float[] RGBtoHSB(int r, int g, int b) {
         float[] hsb = new float[3];
-
         float rf = r / 255f;
         float gf = g / 255f;
         float bf = b / 255f;
-
         float max = Math.max(rf, Math.max(gf, bf));
         float min = Math.min(rf, Math.min(gf, bf));
         float delta = max - min;
-
         hsb[2] = max;
-
         if (max != 0) {
             hsb[1] = delta / max;
         } else {
             hsb[1] = 0;
         }
-
         if (delta == 0) {
             hsb[0] = 0;
         } else {
@@ -196,13 +171,10 @@ public class ColorSetting extends Setting {
                 hsb[0] += 1f;
             }
         }
-
         return hsb;
     }
-
     private static int HSBtoRGB(float hue, float saturation, float brightness) {
         int r = 0, g = 0, b = 0;
-
         if (saturation == 0) {
             r = g = b = (int) (brightness * 255f + 0.5f);
         } else {
@@ -211,7 +183,6 @@ public class ColorSetting extends Setting {
             float p = brightness * (1f - saturation);
             float q = brightness * (1f - saturation * f);
             float t = brightness * (1f - (saturation * (1f - f)));
-
             switch ((int) h) {
                 case 0:
                     r = (int) (brightness * 255f + 0.5f);
@@ -245,7 +216,6 @@ public class ColorSetting extends Setting {
                     break;
             }
         }
-
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 }
