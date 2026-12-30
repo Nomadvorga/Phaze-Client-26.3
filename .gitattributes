@@ -12,3 +12,7 @@
 
 # The module manifest is signed over the exact UTF-8 bytes emitted by scripts/module-manifest.mjs.
 /src/main/resources/phaze/module-manifest.json text eol=lf
+
+# Captured driver submissions are verified against exact original UTF-8 hashes.
+/src/test/resources/fixtures/iris-native-terrain/*.vert text eol=lf
+/src/test/resources/fixtures/iris-native-terrain/*.frag text eol=lf

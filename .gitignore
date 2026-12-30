@@ -20,6 +20,7 @@
 !/security/
 /security/*
 !/security/manifest-ed25519-public.pem
+!/security/README.md
 
 build/
 .gradle/
