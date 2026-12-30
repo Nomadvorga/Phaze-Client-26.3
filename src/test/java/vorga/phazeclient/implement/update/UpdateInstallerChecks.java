@@ -8,6 +8,7 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 public final class UpdateInstallerChecks {
@@ -23,13 +24,21 @@ public final class UpdateInstallerChecks {
             byte[] oldBytes = Files.readAllBytes(target), newBytes = Files.readAllBytes(staged);
             String executable = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "java.exe" : "java";
             Path gameArguments = directory.resolve("waiting-game.args");
+            Path gameErrors = directory.resolve("waiting-game.log");
             Files.writeString(gameArguments, "-classpath \"" + System.getProperty("java.class.path").replace('\\', '/')
                     + "\"\n" + WaitingGame.class.getName() + "\n", StandardCharsets.UTF_8);
             game = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", executable).toString(),
                     "@" + gameArguments)
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                    .redirectError(gameErrors.toFile()).start();
+            Process waitingGame = game;
+            String gameReady = CompletableFuture.supplyAsync(() -> {
+                try { return waitingGame.inputReader().readLine(); }
+                catch (Exception error) { throw new RuntimeException(error); }
+            }).get(20, TimeUnit.SECONDS);
+            check("ready".equals(gameReady) && game.isAlive(), "sandbox game starts: " + Files.readString(gameErrors)); checks++;
             installer = UpdateInstaller.start(staged, target, game.pid());
             check(!installer.waitFor(2, TimeUnit.SECONDS), "installer waits while the client process is alive"); checks++;
+            check(game.isAlive(), "sandbox game remains alive until explicitly stopped"); checks++;
             check(Arrays.equals(Files.readAllBytes(target), oldBytes) && Files.exists(staged), "running game's JAR stays untouched"); checks++;
             game.destroy();
             check(game.waitFor(10, TimeUnit.SECONDS), "sandbox game process exits"); checks++;
@@ -89,7 +98,11 @@ public final class UpdateInstallerChecks {
     }
 
     public static final class WaitingGame {
-        public static void main(String[] args) throws Exception { System.in.read(); }
+        public static void main(String[] args) throws Exception {
+            System.out.println("ready");
+            System.out.flush();
+            new CountDownLatch(1).await();
+        }
     }
 
     private static void check(boolean condition, String message) {
