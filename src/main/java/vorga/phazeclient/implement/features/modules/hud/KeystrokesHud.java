@@ -1,6 +1,5 @@
 package vorga.phazeclient.implement.features.modules.hud;
 
-import net.minecraft.client.Minecraft;
 import vorga.phazeclient.api.feature.module.setting.implement.*;
 
 public final class KeystrokesHud extends RectHudModule {
@@ -76,9 +75,6 @@ public final class KeystrokesHud extends RectHudModule {
         pair(animation.middle, animation.end);
     }
 
-    @Override public int getResolvedBackgroundColor(Minecraft client) {
-        return isVanillaPreset() ? 0x6F000000 : super.getResolvedBackgroundColor(client);
-    }
     @Override public String getDescription() { return "Shows movement keys, jump and mouse buttons"; }
     @Override public String getIcon() { return "keystrokes_hud.png"; }
     @Override public float getIconSize() { return 21.0F; }

@@ -2,7 +2,6 @@ package vorga.phazeclient.implement.features.modules.hud;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.api.feature.module.setting.implement.BindSetting;
@@ -13,7 +12,6 @@ import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 public final class NametagHud extends RectHudModule {
     private static final NametagHud INSTANCE = new NametagHud();
 
-    private static final float CUSTOM_PRESET_MAX_ALPHA = 0.25F;
 
     public final BooleanSetting nametagTextShadow = new BooleanSetting("Nametag Text Shadow", "Shadow for nametag text").setValue(false);
     public final BooleanSetting thirdPersonNametag = new BooleanSetting("Third Person Nametag", "Render nametag in third person").setValue(true);
@@ -33,18 +31,16 @@ public final class NametagHud extends RectHudModule {
     private NametagHud() {
         super("nametag_hud", "Nametag", 22.0f, 408.0f, 1.0f);
 
-        backgroundOpacity.setDefaultValue(100f);
-        backgroundOpacity.setValue(100).visible(background::isValue);
+        backgroundColor.setDefaultColor(0x40000000);
+        backgroundColor.reset();
         clearSettings();
         setup(mainSection, thirdPersonNametag, hideInF1,
                 new SectionSetting("Hotkeys"), toggleAll, togglePlayers, toggleMessage,
                 new SectionSetting("Name"), nametagTextShadow, textColor, replaceOwnNameColor, ownColor,
-                new SectionSetting("Background Settings"), background, backgroundPreset, customBackgroundColor,
-                colorBrightness, backgroundOpacity, backgroundBlurRadius);
+                new SectionSetting("Background Settings"), background, backgroundColor, backgroundBlurRadius);
         pair(toggleAll, togglePlayers);
         pair(nametagTextShadow, textColor);
         pair(replaceOwnNameColor, ownColor);
-        pair(colorBrightness, backgroundOpacity);
     }
 
     public Component styleName(Component original, boolean self) {
@@ -83,20 +79,6 @@ public final class NametagHud extends RectHudModule {
     public void deactivate() {
         hideAll = hidePlayers = false;
         super.deactivate();
-    }
-
-    @Override
-    public int getResolvedBackgroundColor(Minecraft client) {
-        if (isVanillaPreset()) {
-
-            int alpha = Mth.clamp(Math.round(255.0F * CUSTOM_PRESET_MAX_ALPHA * backgroundOpacity.getValue() / 100f), 0, 255);
-            return alpha << 24;
-        }
-
-        int parentColor = super.getResolvedBackgroundColor(client);
-        int parentAlpha = (parentColor >>> 24) & 0xFF;
-        int scaledAlpha = Mth.clamp(Math.round(parentAlpha * CUSTOM_PRESET_MAX_ALPHA), 0, 255);
-        return (scaledAlpha << 24) | (parentColor & 0x00FFFFFF);
     }
 
     @Override
