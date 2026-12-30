@@ -28,7 +28,8 @@ public final class UpdateInstallerChecks {
             Files.writeString(gameArguments, "-classpath \"" + System.getProperty("java.class.path").replace('\\', '/')
                     + "\"\n" + WaitingGame.class.getName() + "\n", StandardCharsets.UTF_8);
             game = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", executable).toString(),
-                    "@" + gameArguments)
+                    "@" + gameArguments.getFileName())
+                    .directory(directory.toFile())
                     .redirectError(gameErrors.toFile()).start();
             Process waitingGame = game;
             String gameReady = CompletableFuture.supplyAsync(() -> {
