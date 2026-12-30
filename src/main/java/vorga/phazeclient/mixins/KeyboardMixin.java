@@ -2,6 +2,7 @@ package vorga.phazeclient.mixins;
 
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.KeyboardHandler;
+import net.minecraft.client.Minecraft;
 import vorga.phazeclient.base.util.input.KeyCodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,6 +18,11 @@ import vorga.phazeclient.implement.features.modules.inventory.ElytraUtility;
 import vorga.phazeclient.implement.features.modules.inventory.FastSwap;
 import vorga.phazeclient.implement.features.modules.camera.FreeLook;
 import vorga.phazeclient.implement.features.modules.camera.Zoom;
+import vorga.phazeclient.implement.features.modules.chat.ChatHelper;
+import vorga.phazeclient.implement.features.modules.hud.CoordinatesHud;
+import vorga.phazeclient.implement.features.modules.hud.MarkersHud;
+import vorga.phazeclient.implement.features.modules.hud.NametagHud;
+import vorga.phazeclient.implement.features.modules.hud.TotemCounterHud;
 
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardMixin {
@@ -46,7 +52,17 @@ public abstract class KeyboardMixin {
     private void phaze$onKeyBinds(long window, int rawAction, KeyEvent event, CallbackInfo ci) {
         int key = KeyCodes.fromScancode(event.key());
         int action = KeyCodes.fromAction(rawAction);
+        MarkersHud.getInstance().onInput(key, action);
+        TotemCounterHud.getInstance().onInput(key, action);
         Binds.getInstance().onKey(key, action);
+        CoordinatesHud.getInstance().onCopyKey(key, action);
+        if (action == KeyCodes.PRESS && key >= 0) {
+            Minecraft client = Minecraft.getInstance();
+            if (client.gui.screen() == null && client.player != null) {
+                ChatHelper.getInstance().onVisibilityKey(key);
+                NametagHud.getInstance().onKey(key);
+            }
+        }
     }
 
     @Inject(method = "keyPress", at = @At("HEAD"))
@@ -81,26 +97,7 @@ public abstract class KeyboardMixin {
             changeHand.onBindStateChanged(key, action);
         }
 
-        int bindKey = Zoom.getInstance().keybind.getKey();
-        if (bindKey == key && bindKey != KeyCodes.KEY_UNKNOWN) {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-            boolean inGui = mc != null && mc.gui.screen() != null;
-            if (action == KeyCodes.PRESS) {
-                if (Zoom.getInstance().isEnabled() && !inGui) {
-                    if (Zoom.getInstance().isHold()) {
-                        Zoom.setZoomActive(true);
-                    } else {
-                        Zoom.setZoomActive(!Zoom.isZoomActive());
-                    }
-                }
-                ci.cancel();
-            } else if (action == KeyCodes.RELEASE) {
-                if (Zoom.getInstance().isEnabled() && Zoom.getInstance().isHold() && !inGui) {
-                    Zoom.setZoomActive(false);
-                }
-                ci.cancel();
-            }
-        }
+        if (Zoom.getInstance().onInput(Minecraft.getInstance(), window, key, action)) ci.cancel();
     }
 
     @Inject(

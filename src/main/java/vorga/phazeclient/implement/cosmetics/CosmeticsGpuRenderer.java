@@ -26,6 +26,7 @@ public final class CosmeticsGpuRenderer {
     private static final int VECTORS = 1024, ROWS = 7;
     private static final boolean DISABLED = Boolean.getBoolean("phaze.cosmetics.disableGpu");
     private static DynamicGpuDataStorageMapped<Palette> storage;
+    private static boolean storageUsed;
     static long draws, instances, transparentDraws;
 
     private static final Map<RenderPipeline, RenderPipeline> PIPELINES = new IdentityHashMap<>();
@@ -175,6 +176,7 @@ public final class CosmeticsGpuRenderer {
             int stride = mesh.batches.size() * ROWS, limit = (VECTORS - 1) / stride;
             for (int start = 0; start < group.size(); start += limit) {
                 var chunk = group.subList(start, Math.min(group.size(), start + limit));
+                storageUsed = true;
                 var slice = storage.writeData(new Palette(chunk, stride));
                 draws.add(new Draw(pipeline, phases, material, mesh, slice, chunk.size()));
             }
@@ -182,9 +184,15 @@ public final class CosmeticsGpuRenderer {
         return nodes.stream().filter(n -> !(n.customGeometryRenderer() instanceof Instance)).toList();
     }
 
-    public static void endFrame() { if (storage != null) storage.endFrame(); }
+    public static void endFrame() {
+        if (storageUsed && storage != null) {
+            storage.endFrame();
+            storageUsed = false;
+        }
+    }
     static void close() {
         if (storage != null) storage.close();
         storage = null;
+        storageUsed = false;
     }
 }

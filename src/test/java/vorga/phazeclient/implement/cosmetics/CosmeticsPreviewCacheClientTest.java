@@ -47,6 +47,18 @@ public final class CosmeticsPreviewCacheClientTest implements FabricClientGameTe
 
     @Override public void runTest(ClientGameTestContext context) {
         context.waitFor(client -> client.gui.overlay() == null);
+        context.runOnClient(client -> {
+            try (var pass = new CosmeticWorldPass(client)) {
+                for (boolean improved : new boolean[]{false, true}) {
+                    var empty = new net.minecraft.client.renderer.SubmitNodeStorage();
+                    empty.setUseImprovedTransparency(improved);
+                    pass.draw(empty, null);
+                    empty.order(3);
+                    pass.draw(empty, null, true);
+                }
+            }
+            System.out.println("Empty cosmetic passes skipped without a render target, with both transparency modes and outlines");
+        });
         var world = context.worldBuilder().adjustSettings(creator -> {
             creator.setName("Phaze cosmetics preview cache checks");
             creator.setSeed("47450620261202");

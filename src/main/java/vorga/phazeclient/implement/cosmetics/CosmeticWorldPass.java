@@ -39,8 +39,20 @@ final class CosmeticWorldPass implements AutoCloseable {
 
     void draw(SubmitNodeStorage storage, RenderTarget target) { draw(storage, target, false); }
 
+    static boolean hasWork(SubmitNodeStorage storage) {
+        if (!storage.seeThrough().isEmpty()) return true;
+        for (var collection : storage.getSubmitsPerOrder().values()) {
+            for (var phase : collection.allPhases()) {
+                if (!phase.isEmpty()) return true;
+            }
+        }
+        return false;
+    }
+
     void draw(SubmitNodeStorage storage, RenderTarget target, boolean includeOutline) {
         if (closed || drawing) throw new IllegalStateException("Cosmetic pass is closed or already drawing");
+        // An empty pass must not split the native GPU submission (or wait on Vulkan).
+        if (!hasWork(storage)) return;
         boolean improved = Minecraft.getInstance().gameRenderer.useImprovedTransparency();
         // Check before prepareFrame drains the submits. Empty and opaque-only frames need no OIT colors.
         boolean oitWork = false;

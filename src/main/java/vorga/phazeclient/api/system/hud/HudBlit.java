@@ -1,8 +1,19 @@
 package vorga.phazeclient.api.system.hud;
 
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
+import vorga.phazeclient.api.system.gfx.PhazeDraw;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
+import vorga.phazeclient.api.system.gfx.PhazePipelines;
+import vorga.phazeclient.api.system.gfx.PhazeTarget;
+import vorga.phazeclient.api.system.gfx.PhazeUniforms;
+
+import java.util.List;
 
 public final class HudBlit {
     private HudBlit() {}
@@ -16,16 +27,57 @@ public final class HudBlit {
         return true;
     }
 
-    public static boolean drawRegions(PhazeOffscreen source, GpuSampler sampler, java.util.List<HudBlurPlanner.Rect> regions) {
+    public static boolean drawRegions(PhazeOffscreen source, GpuSampler sampler, List<HudBlurPlanner.Rect> regions) {
         if (regions == null) return draw(source, sampler);
-        if (source == null || !source.exists()) return false;
-        for (var r : regions) {
-            float right = r.x() + r.width(), bottom = r.y() + r.height();
-            source.blit(sampler, r.x(), r.y(), right, bottom,
-                    r.x() / (float) source.width(), 1 - r.y() / (float) source.height(),
-                    right / source.width(), 1 - bottom / source.height());
+        GpuTextureView view = source == null ? null : source.colorView();
+        if (view == null || view.isClosed()) return false;
+        for (int first = 0; first < regions.size(); first += RegionBatch.CAPACITY) {
+            PhazeGfx.submit(new RegionBatch(view, sampler, regions, first));
         }
         return true;
+    }
+
+    private static final class RegionBatch implements PhazeDraw {
+        private static final int CAPACITY = PhazeUniforms.LARGE_BLOCK_BYTES / (4 * Float.BYTES) - 1;
+        private final GpuTextureView view;
+        private final GpuSampler sampler;
+        private final int count;
+        private final float[] params;
+        private CompiledRenderPipeline pipeline;
+        private GpuBufferSlice block;
+
+        RegionBatch(GpuTextureView view, GpuSampler sampler, List<HudBlurPlanner.Rect> regions, int first) {
+            this.view = view;
+            this.sampler = sampler;
+            count = Math.min(CAPACITY, regions.size() - first);
+            params = new float[4 * (1 + count)];
+            params[2] = view.getWidth(0);
+            params[3] = view.getHeight(0);
+            for (int index = 0; index < count; index++) {
+                var rect = regions.get(first + index);
+                int offset = 4 * (1 + index);
+                params[offset] = rect.x();
+                params[offset + 1] = rect.y();
+                params[offset + 2] = rect.x() + rect.width();
+                params[offset + 3] = rect.y() + rect.height();
+            }
+        }
+
+        @Override public boolean prepare(PhazeTarget target) {
+            pipeline = PhazePipelines.compiled(PhazePipelines.BLIT_REGIONS);
+            if (pipeline == null || view.isClosed()) return false;
+            params[0] = target.width();
+            params[1] = target.height();
+            block = PhazeUniforms.writeLarge(params);
+            return true;
+        }
+
+        @Override public void draw(RenderPass pass, PhazeTarget target) {
+            pass.setPipeline(pipeline);
+            pass.setUniform("InSampler", view, sampler);
+            pass.setUniform("PhazeParams", block);
+            pass.draw(4, count, 0, 0);
+        }
     }
 
     static boolean drawTransformed(PhazeOffscreen source, GpuSampler sampler, HudCachedTransform captured, float x, float y, float scale) {

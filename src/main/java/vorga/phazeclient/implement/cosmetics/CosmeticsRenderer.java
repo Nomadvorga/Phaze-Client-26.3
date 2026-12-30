@@ -74,6 +74,7 @@ public final class CosmeticsRenderer {
     public static void drawLateWorldCosmetics() {
         if (!collectingLateWorld) return;
         collectingLateWorld = false;
+        if (!CosmeticWorldPass.hasWork(LATE_WORLD)) return;
         var client = Minecraft.getInstance();
         var target = client.gameRenderer.mainRenderTarget();
         try {
@@ -565,9 +566,18 @@ public final class CosmeticsRenderer {
                     effectiveAnimationTime(context.distanceSq, time), CosmeticsLod.detailThreshold(context.distanceSq));
         }
         if (player.isSpectator() || player.isInvisible()) {
-            LOCAL_PET.reset(); LOCAL_TRAIL.reset();
-            return;
+            LOCAL_PET.reset();
+            LOCAL_TRAIL.reset();
+        } else {
+            renderLocalCompanions(client, matrices, consumers, camera, tickDelta, dt, time, paused);
         }
+        drawTrails(matrices, consumers, camera);
+    }
+
+    private static void renderLocalCompanions(Minecraft client, PoseStack matrices, SubmitNodeCollector consumers,
+                                              net.minecraft.client.Camera camera, float tickDelta, double dt,
+                                              double time, boolean paused) {
+        var player = client.player;
         CosmeticsState settings = CosmeticsState.getInstance();
         boolean hidePet = Theme.getInstance().hideMyPets.isValue() && client.options.getCameraType().isFirstPerson();
         CosmeticsState.CosmeticEntry pet = hidePet ? null : resolve(settings.equippedSelection(CosmeticsState.CosmeticType.PET));
@@ -577,7 +587,6 @@ public final class CosmeticsRenderer {
             renderWorldSelection(matrices, consumers, camera, pet, LOCAL_PET.position, LOCAL_PET.yaw, 1, LOCAL_PET.walkWeight, time, 0);
         } else LOCAL_PET.reset();
         LOCAL_TRAIL.update(player, trail, tickDelta, time, paused, true, cameraX, cameraY, cameraZ);
-        drawTrails(matrices,consumers,camera);
     }
 
     public static void drawTrails(PoseStack matrices,SubmitNodeCollector consumers,net.minecraft.client.Camera camera){

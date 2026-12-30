@@ -1,6 +1,10 @@
 package vorga.phazeclient.implement.cosmetics;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.feature.FeatureRendererType;
+import net.minecraft.client.renderer.feature.phase.FeatureRenderPhase;
+import net.minecraft.client.renderer.feature.submit.TranslucentSubmit;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -25,8 +29,37 @@ public final class CosmeticsLifecycleChecks {
         decodedOwnership();
         physicalTrailAtlas();
         companionClock();
+        emptyPasses();
         nativeTransparency();
         System.out.println("Cosmetics lifecycle checks passed: " + checks);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void emptyPasses() {
+        var type = new FeatureRendererType<TranslucentSubmit>(0, "empty-pass-test");
+        var submit = new TranslucentSubmit() {
+            @Override public float distanceToCameraSq() { return 0; }
+            @Override public FeatureRendererType<TranslucentSubmit> featureType() { return type; }
+        };
+        for (boolean improved : new boolean[]{false, true}) {
+            var storage = new SubmitNodeStorage();
+            storage.setUseImprovedTransparency(improved);
+            check(!CosmeticWorldPass.hasWork(storage), "new storage needs no GPU pass");
+            storage.order(-1);
+            var phases = storage.order(4).allPhases();
+            check(!CosmeticWorldPass.hasWork(storage), "retained empty orders need no GPU pass");
+            for (int i = 0; i < phases.size(); i++) {
+                var single = new SubmitNodeStorage();
+                single.setUseImprovedTransparency(improved);
+                FeatureRenderPhase phase = single.order(4).allPhases().get(i);
+                phase.submit(submit);
+                check(CosmeticWorldPass.hasWork(single) && !phase.isEmpty()
+                                && CosmeticWorldPass.hasWork(single),
+                        "every native phase keeps its pending draw, without consuming it: " + improved + "/" + i);
+            }
+            storage.seeThrough().submit(submit);
+            check(CosmeticWorldPass.hasWork(storage), "global see-through work is retained");
+        }
     }
 
     private static void companionClock() {

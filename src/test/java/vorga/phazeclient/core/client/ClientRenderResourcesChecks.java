@@ -1,5 +1,7 @@
 package vorga.phazeclient.core.client;
 
+import vorga.phazeclient.implement.chunkanimator.SodiumSectionAnimBuffer;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -8,13 +10,16 @@ import static vorga.phazeclient.core.client.ClientRenderResources.*;
 public final class ClientRenderResourcesChecks {
     public static void main(String[] args) throws Exception {
         expect(Event.DISCONNECT, "HUD and 2D caches", "HUD panels", "waypoint labels", "prediction geometry",
-                "projectile history", "minimap", "cosmetic world state");
+                "projectile history", "minimap", "cosmetic world state", "Iris section texture", "Sodium section buffer");
         expect(Event.RELOAD, "HUD and 2D caches", "waypoint labels", "prediction geometry", "server icon",
-                "minimap", "chat head atlas", "cosmetic world state", "cosmetic mesh buffers", "pack previews", "native GUI device resources");
+                "minimap", "chat head atlas", "cosmetic world state", "Iris section texture", "Sodium section buffer",
+                "cosmetic mesh buffers", "pack previews", "native GUI device resources");
         expect(Event.STOP, "HUD and 2D caches", "HUD panels", "waypoint labels", "prediction geometry",
                 "projectile history", "server icon", "minimap", "chat head atlas", "cosmetic world state",
+                "Iris section texture", "Sodium section buffer",
                 "cosmetic mesh buffers", "pack previews", "pack display icon", "HUD text metrics", "native GUI device resources");
         failures();
+        sectionAnimationCleanup();
         nativeBackendRegistration();
         nativeBackendSurvivesPriorFailures();
         System.out.println("Client render resource checks passed");
@@ -29,6 +34,20 @@ public final class ClientRenderResourcesChecks {
             seen.clear();
             release(null, event, probes);
             check(seen.equals(List.of(expected)), event + " cleanup order: " + seen);
+        }
+    }
+
+    private static void sectionAnimationCleanup() {
+        Owner owner = OWNERS.stream().filter(entry -> entry.name().equals("Sodium section buffer")).findFirst().orElseThrow();
+        float[] row = new float[SodiumSectionAnimBuffer.SECTIONS_PER_REGION];
+        row[0] = 1.0F;
+        for (Event event : Event.values()) {
+            SodiumSectionAnimBuffer.setRow(0, row);
+            SodiumSectionAnimBuffer.setRow(127, row);
+            owner.cleanup().release(null, event);
+            owner.cleanup().release(null, event);
+            SodiumSectionAnimBuffer.clear();
+            SodiumSectionAnimBuffer.flush();
         }
     }
 

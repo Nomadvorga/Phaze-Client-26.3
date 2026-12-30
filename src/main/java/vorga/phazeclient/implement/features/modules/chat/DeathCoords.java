@@ -1,5 +1,6 @@
 package vorga.phazeclient.implement.features.modules.chat;
 
+import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.base.util.PhazeAnnouncements;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
@@ -82,9 +83,13 @@ public final class DeathCoords extends Module {
 
     private void recordDeath(Minecraft client, LocalPlayer player) {
         BlockPos pos = player.blockPosition();
-        String dim = client.level != null
-                ? client.level.dimension().identifier().getPath()
-                : "unknown";
+        String dim = client.level == null ? Lang.t("alert.unknown")
+                : switch (client.level.dimension().identifier().toString()) {
+                    case "minecraft:overworld" -> Lang.t("alert.dimension.overworld");
+                    case "minecraft:the_nether" -> Lang.t("alert.dimension.nether");
+                    case "minecraft:the_end" -> Lang.t("alert.dimension.end");
+                    default -> client.level.dimension().identifier().getPath();
+                };
         boolean shortFmt = "Short".equalsIgnoreCase(format.getSelected());
         String line = shortFmt
                 ? pos.getX() + " " + pos.getY() + " " + pos.getZ()
@@ -93,7 +98,7 @@ public final class DeathCoords extends Module {
         String mode = outputMode.getSelected();
         if (!"Clipboard".equalsIgnoreCase(mode)) {
             String prefix = customPrefix.getText() == null || customPrefix.getText().isEmpty()
-                    ? "[Death]" : customPrefix.getText();
+                    ? "[" + Lang.t("waypoints.death") + "]" : customPrefix.getText();
             String chatLine = prefix + " " + line;
             String colored = colorMessage.isValue() ? "§c" + chatLine : chatLine;
             client.gui.hud.getChat().addClientSystemMessage(PhazeAnnouncements.systemMessage(Component.literal(colored)));

@@ -47,7 +47,8 @@ public class PlayerListHudMixin {
         Minecraft client = Minecraft.getInstance();
         Collection<PlayerInfo> listed = client.player == null ? null
                 : client.player.connection.getListedOnlinePlayers();
-        List<PlayerInfo> shown = TabEditor.getInstance().moveSelfFirst(cir.getReturnValue(), listed);
+        TabEditor editor = TabEditor.getInstance();
+        List<PlayerInfo> shown = editor.moveSelfFirst(editor.visibleEntries(cir.getReturnValue()), listed);
         phaze$rowEntries = shown;
         if (shown != cir.getReturnValue()) {
             cir.setReturnValue(shown);
@@ -116,11 +117,15 @@ public class PlayerListHudMixin {
         if (!editor.isEnabled()) {
             return;
         }
-        ci.cancel();
         int ping = entry.getLatency();
         if (editor.hidesPing(ping)) {
+            ci.cancel();
             return;
         }
+        if (!editor.showsNumericPing()) {
+            return;
+        }
+        ci.cancel();
 
         Font renderer = Minecraft.getInstance().font;
         String text = String.valueOf(ping);
@@ -134,13 +139,18 @@ public class PlayerListHudMixin {
                 editor.pingNumberShadow.isValue());
     }
 
-    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
     private void phaze$resetTabAnimationState(GuiGraphicsExtractor context, int scaledWindowWidth,
                                               net.minecraft.world.scores.Scoreboard scoreboard,
                                               net.minecraft.world.scores.Objective objective,
                                               CallbackInfo ci) {
         phaze$tabTransformPushed = false;
         phaze$rowIndex = 0;
+        Animations module = Animations.getInstance();
+        if (module != null && module.isTabSlideEnabled() && !ExordiumAnimationBridge.isCapturingPlayerList()
+                && module.currentTabAlpha() <= 0.018F) {
+            ci.cancel();
+        }
     }
 
     @Inject(
@@ -220,8 +230,11 @@ public class PlayerListHudMixin {
         name = TotemCounterHud.getInstance().decorateTab(name, entry.getProfile().id());
         String username = entry.getProfile().name();
         if (name != null && PhazeBadgeUtil.isPhazeUser(username)) {
-            int extraSpaces = phaze$needsExtraNickHiderPadding(entry) ? 1 : 0;
-            name = PhazeBadgeUtil.withBadge(name, PhazeBadgeUtil.isCodeBadgeUser(username), extraSpaces);
+            boolean codeBadge = PhazeBadgeUtil.isCodeBadgeUser(username);
+            boolean onRight = TabEditor.getInstance().badgeOnRight();
+            int extraSpaces = !onRight && phaze$needsExtraNickHiderPadding(entry) ? 1 : 0;
+            Component decorated = PhazeBadgeUtil.withBadge(onRight ? Component.empty() : name, codeBadge, extraSpaces);
+            name = onRight ? name.copy().append(decorated) : decorated;
         }
         return name;
     }
@@ -305,18 +318,22 @@ public class PlayerListHudMixin {
             @Local PlayerInfo entry
     ) {
         PhazeGraphics graphics = PhazeGraphics.of(context);
+        int textWidth = renderer.width(text);
         ExordiumAnimationBridge.recordTabElement(
-                graphics, x - 3.0F, y - 3.0F, x + renderer.width(text) + 1.0F, y + 10.0F
+                graphics, x - 3.0F, y - 3.0F, x + textWidth + 1.0F, y + 10.0F
         );
+        var tab = TabEditor.getInstance();
+        if (tab.isEnabled()) color = (color & 0xFF000000) | (tab.textColor.getColor() & 0xFFFFFF);
         int fadedColor = phaze$applyTabAlpha(color);
         if (entry != null && PhazeBadgeUtil.isPhazeUser(entry.getProfile().name())) {
             boolean codeBadge = PhazeBadgeUtil.isCodeBadgeUser(entry.getProfile().name());
             int size = (int) PhazeBadgeUtil.TAB_BADGE_SIZE;
+            int badgeX = tab.badgeOnRight() ? x + textWidth - size : x;
             context.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
                     codeBadge ? PhazeBadgeUtil.CODE_BADGE_ICON : PhazeBadgeUtil.BADGE_ICON,
-                    x, y, 0.0F, 0.0F, size, size, 16, 16, 16, 16, PhazeBadgeUtil.alphaWhite(fadedColor));
+                    badgeX, y, 0.0F, 0.0F, size, size, 16, 16, 16, 16, PhazeBadgeUtil.alphaWhite(fadedColor));
         }
-        if (!TabEditor.getInstance().drawsNameShadow()) {
+        if (!tab.drawsNameShadow()) {
             context.text(renderer, text, x, y, fadedColor, false);
             return;
         }

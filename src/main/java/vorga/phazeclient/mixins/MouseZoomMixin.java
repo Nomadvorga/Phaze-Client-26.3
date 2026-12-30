@@ -14,6 +14,8 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.camera.FreeLook;
 import vorga.phazeclient.implement.features.modules.camera.Zoom;
+import vorga.phazeclient.implement.features.modules.hud.MarkersHud;
+import vorga.phazeclient.implement.features.modules.hud.TotemCounterHud;
 
 @Mixin(value = MouseHandler.class, priority = 500)
 public class MouseZoomMixin {
@@ -33,15 +35,18 @@ public class MouseZoomMixin {
     @Shadow
     private double accumulatedDY;
 
-    @Inject(method = "onButton", at = @At("HEAD"))
+    @Inject(method = "onButton", at = @At("HEAD"), cancellable = true)
     private void phaze$onMouseButton(long window, MouseButtonInfo rawButtonInfo, int rawAction, CallbackInfo ci) {
         int button = KeyCodes.fromMouseButton(rawButtonInfo.button());
         int action = KeyCodes.fromAction(rawAction);
         if (window == minecraft.getWindow().handle()) {
+            MarkersHud.getInstance().onInput(button, action);
+            TotemCounterHud.getInstance().onInput(button, action);
             FreeLook freeLook = FreeLook.getInstance();
             if (freeLook != null && freeLook.isEnabled()) {
                 freeLook.onBindStateChanged(button, action);
             }
+            if (Zoom.getInstance().onInput(minecraft, window, button, action)) ci.cancel();
         }
     }
 

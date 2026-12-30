@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.chat.ChatHelper;
+import vorga.phazeclient.implement.features.modules.hud.TotemCounterHud;
 import vorga.phazeclient.implement.features.modules.world.ChunkAnimator;
 import vorga.phazeclient.implement.features.modules.integration.FTHelper;
 import vorga.phazeclient.implement.features.modules.chat.ItemPickupLogger;
@@ -26,7 +27,7 @@ import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
@@ -41,14 +42,17 @@ public abstract class ClientPlayNetworkHandlerMixin {
     @Unique private final Int2LongOpenHashMap phaze$recentEntityIds = new Int2LongOpenHashMap();
 
 
-    @Inject(method = "handleLogin", at = @At("HEAD"))
-    private void phaze$chunkAnimatorOnGameJoin(ClientboundLoginPacket packet, CallbackInfo ci) {
+    @Inject(method = "handleLogin", at = @At("TAIL"))
+    private void phaze$startSession(ClientboundLoginPacket packet, CallbackInfo ci) {
         ChunkAnimator.getInstance().resetTracker();
+        phaze$recentEntityIds.clear();
+        TotemCounterHud.getInstance().clearCounters();
     }
 
-    @Inject(method = "handleRespawn", at = @At("HEAD"))
+    @Inject(method = "handleRespawn", at = @At("TAIL"))
     private void phaze$chunkAnimatorOnPlayerRespawn(ClientboundRespawnPacket packet, CallbackInfo ci) {
         ChunkAnimator.getInstance().resetTracker();
+        phaze$recentEntityIds.clear();
     }
 
 
@@ -101,13 +105,13 @@ public abstract class ClientPlayNetworkHandlerMixin {
         if (!mc.isSameThread()) {
             return;
         }
-        ClientLevel w = this.level;
-        if (w == null) {
+        if (this.level == null) {
             return;
         }
-        Entity entity = packet.getEntity(w);
-        if (entity instanceof LivingEntity living) {
-            tracker.recordTotemUse(living);
+        Entity entity = packet.getEntity(this.level);
+        if (entity instanceof Player player) {
+            TotemCounterHud.getInstance().recordPop(mc, player.getUUID());
+            tracker.recordTotemUse(player);
         }
     }
 
@@ -147,13 +151,12 @@ public abstract class ClientPlayNetworkHandlerMixin {
 
     @Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
     private void phaze$logPickup(ClientboundTakeItemEntityPacket packet, CallbackInfo ci) {
-        ItemPickupLogger logger = ItemPickupLogger.getInstance();
-        if (logger == null || !logger.isEnabled()) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || !mc.isSameThread() || mc.player == null || mc.level == null) {
             return;
         }
-
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null || mc.level == null) {
+        ItemPickupLogger logger = ItemPickupLogger.getInstance();
+        if (logger == null || !logger.isEnabled()) {
             return;
         }
 

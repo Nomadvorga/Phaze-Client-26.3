@@ -44,7 +44,30 @@ public final class PhazeGfxLifecycleChecks {
         } finally { PhazeGfx.record(previous); }
         PhazeGfx.close();
         check(released[0] == 201 && pending.size() == 1, "quiescent disposal releases without clearing unrelated GUI queue");
+        frameBoundary();
         System.out.println("Native GUI disposal lifecycle checks passed: " + checks);
+    }
+
+    private static void frameBoundary() {
+        List<String> events = new ArrayList<>();
+        RuntimeException first = new IllegalStateException("frame retirement");
+        AssertionError second = new AssertionError("later retirement");
+        PhazeGfx.retire(() -> {
+            events.add("first");
+            PhazeGfx.retire(() -> events.add("next frame"));
+            throw first;
+        });
+        PhazeGfx.retire(() -> { throw second; });
+        PhazeGfx.retire(() -> events.add("last"));
+        try { PhazeGfx.beginFrame(); throw new AssertionError("frame retirement failure lost"); }
+        catch (RuntimeException problem) {
+            check(problem == first && problem.getSuppressed().length == 1 && problem.getSuppressed()[0] == second,
+                    "frame releases preserve the first failure and suppress later failures");
+        }
+        check(events.equals(List.of("first", "last")), "frame drains the original release queue despite errors");
+        PhazeGfx.beginFrame();
+        PhazeGfx.beginFrame();
+        check(events.equals(List.of("first", "last", "next frame")), "frame releases run exactly once, including nested ones");
     }
     private static void check(boolean condition, String message) {
         checks++; if (!condition) throw new AssertionError(message);

@@ -24,8 +24,6 @@ import vorga.phazeclient.api.system.gfx.PhazeUniforms;
 
 import java.nio.ByteBuffer;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.LockSupport;
 
 /** Native RenderPearl test IO. Raw RGBA has a lower-left origin, matching the screenshot readback API. */
 public final class ClientGpu {
@@ -77,30 +75,22 @@ public final class ClientGpu {
     private static byte[] readRgba(GpuTexture texture) {
         if (texture.getFormat().blockSize() != 4) throw new AssertionError("Readback requires four-byte color pixels");
         int bytes = Math.multiplyExact(Math.multiplyExact(texture.getWidth(0), texture.getHeight(0)), 4);
-        AtomicReference<byte[]> pixels = new AtomicReference<>();
-        AtomicReference<Throwable> failure = new AtomicReference<>();
         try (GpuBuffer buffer = RenderSystem.getDevice().createBuffer(() -> "Phaze test readback",
                 GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_MAP_READ, bytes)) {
             CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-            encoder.copyTextureToBuffer(texture, buffer, 0L, () -> {
-                try (var mapped = buffer.map(true, false)) {
-                    byte[] copy = new byte[bytes];
-                    mapped.data().get(copy);
-                    pixels.set(copy);
-                } catch (Throwable error) {
-                    failure.set(error);
+            encoder.copyTextureToBuffer(texture, buffer, 0L, () -> {}, 0);
+            // Tests block the render thread, so Vulkan's frame-driven callbacks cannot advance.
+            try (var fence = encoder.createFence()) {
+                encoder.submit();
+                if (!fence.awaitCompletion(2_000_000_000L)) {
+                    throw new AssertionError("GPU readback fence did not complete within two seconds");
                 }
-            }, 0);
-            encoder.submit();
-            long deadline = System.nanoTime() + 2_000_000_000L;
-            while (pixels.get() == null && failure.get() == null && System.nanoTime() < deadline) {
-                RenderSystem.executePendingTasks();
-                LockSupport.parkNanos(100_000L);
             }
-            if (failure.get() != null) throw new AssertionError("Native GPU readback failed", failure.get());
-            byte[] result = pixels.get();
-            if (result == null) throw new AssertionError("GPU readback fence did not complete within two seconds");
-            return result;
+            try (var mapped = buffer.map(true, false)) {
+                byte[] result = new byte[bytes];
+                mapped.data().get(result);
+                return result;
+            }
         }
     }
     public static NativeImage screenshot(PhazeOffscreen target) {

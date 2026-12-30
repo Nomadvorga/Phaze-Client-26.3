@@ -5,6 +5,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vorga.phazeclient.api.system.hud.HudRenderLifecycle;
 import vorga.phazeclient.base.util.SkinAvatarService;
+import vorga.phazeclient.implement.chunkanimator.IrisSectionAnimBinding;
+import vorga.phazeclient.implement.chunkanimator.SodiumSectionAnimBuffer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.features.modules.hud.MinimapHud;
 import vorga.phazeclient.implement.features.modules.hud.PackDisplayHud;
@@ -62,6 +64,8 @@ public final class ClientRenderResources {
             new Owner("chat head atlas", Lifetime.RESOURCES, (client, event) ->
                     SkinAvatarService.getInstance().release(client, event == Event.STOP)),
             new Owner("cosmetic world state", Lifetime.WORLD_AND_RESOURCES, (client, event) -> CosmeticsRenderer.releaseWorld()),
+            new Owner("Iris section texture", Lifetime.WORLD_AND_RESOURCES, (client, event) -> IrisSectionAnimBinding.close()),
+            new Owner("Sodium section buffer", Lifetime.WORLD_AND_RESOURCES, (client, event) -> SodiumSectionAnimBuffer.close()),
             new Owner("cosmetic mesh buffers", Lifetime.RESOURCES, (client, event) ->
                     CosmeticsRenderer.releaseRenderBuffers(event == Event.STOP)),
             new Owner("pack previews", Lifetime.RESOURCES, (client, event) -> PackPreviewRenderer.clear(client)),

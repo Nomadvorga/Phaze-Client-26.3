@@ -1,5 +1,6 @@
 package vorga.phazeclient.mixins;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
@@ -27,11 +28,18 @@ import vorga.phazeclient.implement.features.modules.inventory.FastExp;
 import vorga.phazeclient.implement.features.modules.overlay.HitRange;
 import vorga.phazeclient.implement.features.modules.graphics.NoRender;
 import vorga.phazeclient.implement.menu.MainMenuScreen;
+import vorga.phazeclient.implement.menu.MenuUiSettings;
 
 @Mixin(Minecraft.class)
 public abstract class MinecraftClientMixin {
     @Unique
     private boolean phaze$redirectingMainMenuInRender;
+
+    @ModifyExpressionValue(method = "renderFrame", at = @At(value = "CONSTANT", args = "intValue=260"), require = 1, allow = 1)
+    private int phaze$menuFpsThreshold(int unlimitedThreshold) {
+        return MenuUiSettings.limitsMenuFps((Minecraft) (Object) this)
+                ? MenuUiSettings.MAX_GUI_FPS_LIMIT + 1 : unlimitedThreshold;
+    }
 
 
     @Shadow private int rightClickDelay;

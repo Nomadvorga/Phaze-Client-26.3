@@ -23,9 +23,9 @@ public final class SodiumSectionAnimBuffer {
     private static final int USAGE = GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST;
     private static final float[] ZERO_ROW = new float[SECTIONS_PER_REGION];
 
-    private static ByteBuffer mirror = allocate(INITIAL_REGIONS);
-    private static FloatBuffer floats = mirror.asFloatBuffer();
-    private static int regions = INITIAL_REGIONS;
+    private static ByteBuffer mirror;
+    private static FloatBuffer floats;
+    private static int regions;
     private static GpuBuffer buffer;
     private static boolean stale;
     private static final BitSet animating = new BitSet();
@@ -37,10 +37,26 @@ public final class SodiumSectionAnimBuffer {
 
     public static GpuBuffer buffer() {
         if (buffer == null) {
+            ensureRegions(INITIAL_REGIONS);
             buffer = RenderSystem.getDevice().createBuffer(() -> "Phaze section animation", USAGE, mirror.slice(0, mirror.capacity()));
             stale = false;
         }
         return buffer;
+    }
+
+    public static void close() {
+        GpuBuffer previous = buffer;
+        buffer = null;
+        mirror = null;
+        floats = null;
+        regions = 0;
+        stale = false;
+        animating.clear();
+        dirtyMin = Integer.MAX_VALUE;
+        dirtyMax = -1;
+        if (previous != null) {
+            previous.close();
+        }
     }
 
     public static void setRow(int regionId, float[] values) {
@@ -95,9 +111,11 @@ public final class SodiumSectionAnimBuffer {
         if (needed <= regions) {
             return;
         }
-        int grown = Math.max(needed, regions * 2);
+        int grown = Math.max(needed, Math.max(INITIAL_REGIONS, regions * 2));
         ByteBuffer larger = allocate(grown);
-        larger.put(0, mirror, 0, mirror.capacity());
+        if (mirror != null) {
+            larger.put(0, mirror, 0, mirror.capacity());
+        }
         mirror = larger;
         floats = larger.asFloatBuffer();
         regions = grown;

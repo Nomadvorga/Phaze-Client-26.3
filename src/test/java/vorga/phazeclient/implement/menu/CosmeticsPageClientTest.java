@@ -19,7 +19,7 @@ import vorga.phazeclient.base.util.Lang;
 import vorga.phazeclient.implement.cosmetics.CosmeticsCatalog;
 import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.cosmetics.CosmeticsState;
-import vorga.phazeclient.implement.features.modules.client.Settings;
+import vorga.phazeclient.implement.features.modules.client.Theme;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -47,8 +47,8 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                     && run.getParent().getFileName().equals(Path.of("build")),
                     "cosmetics checks use an isolated build directory");
         });
-        Saved saved = context.computeOnClient(client -> new Saved(Settings.getInstance().language.getSelected(),
-                Settings.getInstance().menuTheme.getSelected(), MenuUiSettings.getInstance().getGuiScale(),
+        Saved saved = context.computeOnClient(client -> new Saved(Theme.getInstance().language.getSelected(),
+                Theme.getInstance().menuTheme.getSelected(), MenuUiSettings.getInstance().getGuiScale(),
                 client.getWindow().getWidth(), client.getWindow().getHeight(), client.options.getCameraType(),
                 client.options.enableVsync().get(), client.options.framerateLimit().get(),
                 CosmeticsState.getInstance().getSelectedWing(), CosmeticsState.getInstance().getSelectedHat(),
@@ -60,8 +60,8 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
         }).create()) {
             context.waitFor(client -> client.player != null && client.level != null);
             context.runOnClient(client -> {
-                Settings.getInstance().language.setSelected(Lang.EN);
-                Settings.getInstance().menuTheme.setSelected("Blue");
+                Theme.getInstance().language.setSelected(Lang.EN);
+                Theme.getInstance().menuTheme.setSelected("Blue");
                 MenuUiSettings.getInstance().setGuiScale(1.0F);
                 check(CosmeticsState.getInstance().getCatalog().stream().map(CosmeticsState.CosmeticEntry::name).sorted().toList()
                                 .equals(CosmeticsCatalog.entries().stream().map(CosmeticsCatalog.Definition::id).sorted().toList()),
@@ -194,7 +194,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                     check((long) call(playerFrame(), "revision") > revision, "player pose invalidates the session cache");
                     write(page(), "previewYaw", originalYaw);
                 });
-                context.runOnClient(client -> Settings.getInstance().language.setSelected(Lang.RU));
+                context.runOnClient(client -> Theme.getInstance().language.setSelected(Lang.RU));
                 context.waitTicks(5);
                 screenshot(context, "cosmetics-redesign-ru-854");
                 resize(context, 720, 480);
@@ -205,7 +205,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 screenshot(context, "cosmetics-redesign-ru-1280");
                 resize(context, 1920, 1080);
                 context.runOnClient(client -> {
-                    Settings.getInstance().language.setSelected(Lang.EN);
+                    Theme.getInstance().language.setSelected(Lang.EN);
                     MenuUiSettings.getInstance().setGuiScale(1.5F);
                 });
                 context.waitTicks(5);
@@ -213,12 +213,12 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 screenshot(context, "cosmetics-redesign-en-scale-1.5");
                 context.runOnClient(client -> {
                     MenuUiSettings.getInstance().setGuiScale(0.9F);
-                    Settings.getInstance().menuTheme.setSelected("Snow");
+                    Theme.getInstance().menuTheme.setSelected("Snow");
                 });
                 context.waitTicks(10);
                 screenshot(context, "cosmetics-redesign-snow-scale-0.9");
                 context.runOnClient(client -> {
-                    Settings.getInstance().menuTheme.setSelected("Blue");
+                    Theme.getInstance().menuTheme.setSelected("Blue");
                     MenuUiSettings.getInstance().setGuiScale(1.0F);
                 });
                 var reload = context.computeOnClient(client -> client.reloadResourcePacks());
@@ -242,8 +242,8 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
             resize(context, saved.width(), saved.height());
             context.runOnClient(client -> {
                 MenuScreen.INSTANCE.closeCosmeticsView();
-                Settings.getInstance().language.setSelected(saved.language());
-                Settings.getInstance().menuTheme.setSelected(saved.theme());
+                Theme.getInstance().language.setSelected(saved.language());
+                Theme.getInstance().menuTheme.setSelected(saved.theme());
                 MenuUiSettings.getInstance().setGuiScale(saved.scale());
                 client.options.setCameraType(saved.perspective());
                 client.options.enableVsync().set(saved.vsync());
@@ -331,7 +331,7 @@ public final class CosmeticsPageClientTest implements FabricClientGameTest {
                 System.out.println("Catalog fit: " + context.takeScreenshot("seasons-fit-" + id));
             }
             context.runOnClient(client -> {
-                Settings.getInstance().language.setSelected(Lang.RU);
+                Theme.getInstance().language.setSelected(Lang.RU);
                 for (String id : ids) check(!Lang.t("cosmetics.name." + id).equals("cosmetics.name." + id), "Russian name for " + id);
                 write(page(), "previewSelection", "jingle_bell_anklet_boots");
             });

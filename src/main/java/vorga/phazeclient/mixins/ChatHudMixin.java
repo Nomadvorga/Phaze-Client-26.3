@@ -38,7 +38,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MessageSignature;
 
 @Mixin(ChatComponent.class)
-public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
+public abstract class ChatHudMixin implements ChatAnimationFrameAccess, ChatHelper.HoveredMessage {
 
 
     @Shadow private int chatScrollbarPos;
@@ -57,6 +57,31 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
         throw new AssertionError();
     }
 
+    @Shadow
+    private double getScale() {
+        throw new AssertionError();
+    }
+
+    @Override
+    public Component phaze$messageAt(double mouseX, double mouseY) {
+        if (ChatHelper.getInstance().isHidden()) return null;
+        float scale = (float) getScale();
+        if (scale <= 0 || mouseX < 0 || mouseX > getWidth() + 8 * scale) return null;
+        double bottom = Math.floor((minecraft.getWindow().getGuiScaledHeight() - 40) / scale);
+        int row = (int) Math.floor((bottom - mouseY / scale) / getLineHeight());
+        if (row < 0 || row >= ((ChatComponent) (Object) this).getLinesPerPage()) return null;
+        int target = row + chatScrollbarPos;
+        if (target < 0 || target >= trimmedMessages.size()) return null;
+        return trimmedMessages.get(target).parent().content();
+    }
+
+    @Inject(method = "getHeight()I", at = @At("RETURN"), cancellable = true)
+    private void phaze$tallChat(CallbackInfoReturnable<Integer> ci) {
+        ChatHelper helper = ChatHelper.getInstance();
+        if (helper.isEnabled() && helper.tallChat.isValue() && ((ChatComponent) (Object) this).isChatFocused()) {
+            ci.setReturnValue(Math.max(getLineHeight(), (int) ((minecraft.getWindow().getGuiScaledHeight() - 48) / getScale())));
+        }
+    }
 
     @Shadow
     private void addMessage(Component contents, MessageSignature signature, GuiMessageSource source, GuiMessageTag tag) {
@@ -182,11 +207,13 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
 
         float lifetimeMs = (System.nanoTime() - phaze$lastMessageNanos) / 1_000_000.0F;
 
-        if (module.isChatSmoothScrollEnabled()
+        ChatHelper chat = ChatHelper.getInstance();
+        if ((chat.isEnabled() ? chat.smooth.isValue() : module.isChatSmoothScrollEnabled())
                 && !ChatScrollState.suppressSlide
                 && chatScrollbarPos == 0) {
             boolean left = module.isChatMessageSlideLeft();
             float fadeMs = left ? module.chatLeftSlideFadeMs() : module.chatSlideFadeMs();
+            if (chat.isEnabled()) fadeMs = (left ? 4000f : 1000f) / Math.max(1f, chat.smoothSpeed.getValue());
             if (fadeMs > 0.0F && lifetimeMs < fadeMs) {
                 float alpha = lifetimeMs / fadeMs;
                 if (alpha < 0.0F) alpha = 0.0F;
@@ -231,6 +258,7 @@ public abstract class ChatHudMixin implements ChatAnimationFrameAccess {
     @WrapMethod(method = PHAZE_EXTRACT_LINES, require = 1)
     private void phaze$withLineSurface(ChatComponent.ChatGraphicsAccess graphics, int screenHeight, int ticks,
                                        ChatComponent.DisplayMode displayMode, Operation<Void> original) {
+        if (ChatHelper.getInstance().isHidden()) return;
         ChatComponent.ChatGraphicsAccess previous = phaze$surface;
         phaze$surface = graphics;
         try {

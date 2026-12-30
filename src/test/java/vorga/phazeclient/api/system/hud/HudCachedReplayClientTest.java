@@ -7,9 +7,13 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import org.joml.Matrix4f;
 import vorga.phazeclient.api.system.draw.GuiProjection;
+import vorga.phazeclient.api.system.gfx.PhazeCommand;
+import vorga.phazeclient.api.system.gfx.PhazeGfx;
 import vorga.phazeclient.api.system.gfx.PhazeOffscreen;
 import vorga.phazeclient.testsupport.ClientGpu;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class HudCachedReplayClientTest implements FabricClientGameTest {
     private static int checks;
@@ -111,6 +115,12 @@ public final class HudCachedReplayClientTest implements FabricClientGameTest {
                 coverage.add(13,17,40,29,2); coverage.add(31,30,50,31,2);
                 coverage.add(width-10,height-11,12,13,2);
                 var regions=coverage.snapshot();
+                List<HudBlurPlanner.Rect> many = new ArrayList<>();
+                for (int index = 0; index < 31; index++) many.add(new HudBlurPlanner.Rect(4 * index, 100, 2, 2));
+                many.addAll(regions);
+                check(queuedBatches(pixels, sampler, List.of()) == 0, "empty coverage submits nothing");
+                check(queuedBatches(pixels, sampler, regions) == 1, "disjoint regions share a single native batch");
+                check(queuedBatches(pixels, sampler, many) == 2, "coverage over one uniform block splits into two batches");
                 for(int iteration=0;iteration<3;iteration++) {
                     check(regions==coverage.snapshot(),"stable native coverage snapshot reused");
                     check(!regions.isEmpty() && regions.stream().allMatch(r->r.x()>=0 && r.y()>=0
@@ -123,7 +133,7 @@ public final class HudCachedReplayClientTest implements FabricClientGameTest {
                             draw.fill(3,4,30,20,0x802244CC);
                             // PhazeGraphics vanilla enqueue closes the preceding native segment.
                             if(mode==0 || mode==2) check(HudBlit.draw(pixels,sampler),"native full replay");
-                            else check(HudBlit.drawRegions(pixels,sampler,regions),"native regional replay");
+                            else check(HudBlit.drawRegions(pixels,sampler,mode == 3 ? many : regions),"native regional replay");
                             draw.fill(11,11,28,16,0xACFFDD11);
                             draw.vanilla().nextStratum();
                             draw.fill(10,10,25,18,0xA0111122);
@@ -149,6 +159,15 @@ public final class HudCachedReplayClientTest implements FabricClientGameTest {
         try { Field field=HudBuffer.class.getDeclaredField("textureFilter");field.setAccessible(true);return (FilterMode)field.get(buffer); }
         catch(ReflectiveOperationException failure){throw new AssertionError("editor filter policy unreadable",failure);}
     }
+    private static int queuedBatches(PhazeOffscreen source, GpuSampler sampler, List<HudBlurPlanner.Rect> regions) {
+        List<PhazeCommand> commands = new ArrayList<>();
+        var previous = PhazeGfx.record(commands);
+        try {
+            check(HudBlit.drawRegions(source, sampler, regions), "regional replay accepted");
+            return commands.size();
+        } finally { PhazeGfx.record(previous); }
+    }
+
     private static byte[] read(PhazeOffscreen target){return ClientGpu.readRgba(target);}
 
     private static void compare(byte[] actual, byte[] source, int width, int height, HudCachedTransform captured, float[] live) {

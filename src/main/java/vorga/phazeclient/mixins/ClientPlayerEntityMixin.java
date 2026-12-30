@@ -5,13 +5,11 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import vorga.phazeclient.api.feature.module.Module;
 import vorga.phazeclient.base.util.HolyWorldFeatureControlService;
 import vorga.phazeclient.base.util.RemoteRulesService;
 import vorga.phazeclient.base.util.ServerUtil;
-import vorga.phazeclient.core.Main;
 import vorga.phazeclient.implement.features.modules.hud.ComboCounterHud;
-import vorga.phazeclient.implement.features.modules.graphics.ColorCorrection;
+import vorga.phazeclient.implement.features.modules.hud.PvpHealthHud;
 import vorga.phazeclient.implement.features.modules.camera.FreeLook;
 import vorga.phazeclient.implement.features.modules.input.MouseClicker;
 import vorga.phazeclient.implement.features.modules.overlay.TotemTracker;
@@ -19,7 +17,10 @@ import vorga.phazeclient.implement.features.modules.overlay.TotemTracker;
 @Mixin(LocalPlayer.class)
 public class ClientPlayerEntityMixin {
 
-    private static String phaze$lastObservedHost = null;
+    @Inject(method = "hurtTo", at = @At("TAIL"))
+    private void phaze$sampleHealth(float health, CallbackInfo ci) {
+        PvpHealthHud.getInstance().onHealthUpdate((LocalPlayer) (Object) this);
+    }
 
     @Inject(method = "respawn", at = @At("HEAD"))
     private void onRequestRespawn(CallbackInfo ci) {
@@ -31,7 +32,6 @@ public class ClientPlayerEntityMixin {
         phaze$detectHostChange();
         phaze$enforceServerLocks();
         FreeLook.getInstance().tick();
-        ColorCorrection.getInstance().tick();
         MouseClicker.getInstance().onTick();
         TotemTracker.getInstance().pruneStaleEntries();
         vorga.phazeclient.implement.features.modules.hud.TrapTimer.getInstance().tick();
@@ -47,13 +47,7 @@ public class ClientPlayerEntityMixin {
     }
 
     private static void phaze$detectHostChange() {
-        String current = ServerUtil.getCurrentServerHost();
-        if (current == null) {
-            current = "";
-        }
-        if (!current.equals(phaze$lastObservedHost)) {
-            phaze$lastObservedHost = current;
-            RemoteRulesService.getInstance().requestRefresh();
+        if (RemoteRulesService.getInstance().observeHost(ServerUtil.getCurrentServerHost())) {
             HolyWorldFeatureControlService.getInstance().onHostChange();
         }
     }

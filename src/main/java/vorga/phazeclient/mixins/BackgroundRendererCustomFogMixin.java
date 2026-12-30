@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vorga.phazeclient.implement.features.modules.world.CustomFog;
 
-@Mixin(FogRenderer.class)
+@Mixin(value = FogRenderer.class, priority = 1100)
 public class BackgroundRendererCustomFogMixin {
 
     @Unique
@@ -72,10 +72,8 @@ public class BackgroundRendererCustomFogMixin {
         fog.environmentalEnd = Float.MAX_VALUE;
         fog.renderDistanceStart = distance * (1.0F - density);
         fog.renderDistanceEnd = distance;
-        if (module.isAffectSky()) {
-            fog.skyEnd = distance;
-            fog.cloudEnd = distance;
-        }
+        fog.skyEnd = module.isAffectSky() ? distance : 1.0E6F;
+        fog.cloudEnd = fog.skyEnd;
         CustomFog.setSkyFogActive(module.isAffectSky());
     }
 

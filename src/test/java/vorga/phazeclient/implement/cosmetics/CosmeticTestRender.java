@@ -40,7 +40,12 @@ public final class CosmeticTestRender extends SubmitNodeStorage implements Overl
     private static boolean worldActive(){try{var f=CosmeticsRenderer.class.getDeclaredField("worldFrameActive");f.setAccessible(true);return f.getBoolean(null);}catch(ReflectiveOperationException e){throw new AssertionError(e);}}
     private static void worldActive(boolean value){try{var f=CosmeticsRenderer.class.getDeclaredField("worldFrameActive");f.setAccessible(true);f.setBoolean(null,value);}catch(ReflectiveOperationException e){throw new AssertionError(e);}}
     @Override public void submitCustomGeometry(PoseStack pose,RenderType type,net.minecraft.client.renderer.SubmitNodeCollector.CustomGeometryRenderer draw){super.submitCustomGeometry(pose,type,gpu?draw:(entry,out)->draw.render(entry,out));}
-    public static void renderFrame(Minecraft client){client.gameRenderer.update(net.minecraft.client.DeltaTracker.ZERO);client.gameRenderer.extract(net.minecraft.client.DeltaTracker.ZERO,true);client.gameRenderer.render();}
+    public static void renderFrame(Minecraft client) {
+        client.gameRenderer.update(net.minecraft.client.DeltaTracker.ZERO);
+        client.gameRenderer.extract(net.minecraft.client.DeltaTracker.ZERO, true);
+        client.gameRenderer.render();
+        RenderSystem.getDevice().createCommandEncoder().submit();
+    }
     public static RenderTarget target(PhazeOffscreen offscreen){
         try{var f=PhazeOffscreen.class.getDeclaredField("target");f.setAccessible(true);return (RenderTarget)f.get(offscreen);}
         catch(ReflectiveOperationException e){throw new AssertionError(e);}

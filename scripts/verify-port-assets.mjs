@@ -39,6 +39,7 @@ if (existsSync(join(project, '.git'))) {
 for (const path of [
     'assets/phaze/shaders/core/gui_batched.fsh',
     'assets/phaze/shaders/core/gui_batched.vsh',
+    'assets/phaze/shaders/core/blit_regions.vsh',
     'assets/phaze/shaders/core/loading_msdf.fsh',
     'assets/phaze/shaders/core/quad_tex.vsh',
     'assets/phaze/shaders/core/loading_rounded.fsh',
@@ -50,7 +51,7 @@ for (const path of [
 // RenderPearl declares its shader bindings in Java instead of legacy core JSON.
 const pipelines = readFileSync(join(project,
     'src/main/java/vorga/phazeclient/api/system/gfx/PhazePipelines.java'), 'utf8');
-for (const resource of ['core/gui_batched', 'loading_msdf', 'loading_rounded', 'quad_tex']) {
+for (const resource of ['core/gui_batched', 'core/blit_regions', 'loading_msdf', 'loading_rounded', 'quad_tex']) {
     check(pipelines.includes('"' + resource + '"'), `Missing native pipeline shader binding: ${resource}`);
 }
 for (const file of assetFiles) {

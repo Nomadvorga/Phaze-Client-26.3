@@ -36,7 +36,7 @@ final class InjectionPoints {
             Map.entry("ChatScreenInputFieldMixin.phaze$armChatDrag:mouseClicked", new Site("RETURN", 3)),
             Map.entry("HeldItemRendererMixin.phaze$suppressShieldUsing:submitArmWithItem", new Site("FIELD", 2)),
             Map.entry("ResourcePackEntryPreviewMixin.phaze$renderPackPreview:extractContent", new Site("FIELD", 6, 0)),
-            Map.entry("InactivityFpsLimiterMixin.phaze$applyCustomGuiFpsLimit:getFramerateLimit", new Site("CONSTANT", 1)),
+            Map.entry("MinecraftClientMixin.phaze$menuFpsThreshold:renderFrame", new Site("CONSTANT", 1)),
             Map.entry("EntityHitboxDebugRendererMixin.phaze$customHitbox:showHitboxes", new Site("INVOKE", 4, 0)),
             Map.entry("InjectionPointFixture.ordinalProbe:drawHitbox", new Site("INVOKE", 4, 2)),
             Map.entry("FullLoggingCrosshairMixin.phaze$fullLogTarget:pick", new Site("RETURN", 3)),
@@ -189,7 +189,7 @@ final class InjectionPoints {
             int expectedValue = switch (site) {
                 case "PlayerListHudMixin.phaze$pingSlotWidth:extractRenderState" -> 13;
                 case "PlayerListHudMixin.phaze$headerColor:extractRenderState", "PlayerListHudMixin.phaze$backgroundColor:extractRenderState", "PlayerListHudMixin.phaze$footerColor:extractRenderState" -> Integer.MIN_VALUE;
-                case "InactivityFpsLimiterMixin.phaze$applyCustomGuiFpsLimit:getFramerateLimit" -> 60;
+                case "MinecraftClientMixin.phaze$menuFpsThreshold:renderFrame" -> 260;
                 case "ChatHudMixin.phaze$expandHistoryLimit:addMessageToDisplayQueue",
                      "ChatHudMixin.phaze$expandHistoryLimit:addMessageToQueue",
                      "ChatHudMixin.phaze$expandHistoryLimit:addRecentChat" -> 100;

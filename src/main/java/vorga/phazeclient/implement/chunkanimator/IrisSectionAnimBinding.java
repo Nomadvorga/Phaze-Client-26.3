@@ -18,6 +18,17 @@ public final class IrisSectionAnimBinding {
     private IrisSectionAnimBinding() {
     }
 
+    public static void close() {
+        int previousTexture = texture;
+        texture = 0;
+        unit = -1;
+        boundFrame = -1;
+        boundBuffer = 0;
+        if (previousTexture != 0) {
+            GL11.glDeleteTextures(previousTexture);
+        }
+    }
+
     public static void apply(int bufferLocation, int paramsLocation) {
         if (bufferLocation < 0 || paramsLocation < 0) {
             return;

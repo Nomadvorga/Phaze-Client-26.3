@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
@@ -13,12 +14,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import vorga.phazeclient.implement.features.modules.hud.PotionHud;
 import vorga.phazeclient.implement.features.modules.hud.TabEditor;
 import vorga.phazeclient.implement.features.modules.hud.ScoreboardHud;
+import vorga.phazeclient.implement.features.modules.hud.MarkersHud;
+import vorga.phazeclient.implement.features.modules.overlay.BetterF3Renderer;
 import vorga.phazeclient.implement.features.modules.overlay.Crosshair;
 import vorga.phazeclient.implement.features.modules.chat.NickHider;
 import vorga.phazeclient.implement.features.modules.graphics.NoRender;
 import vorga.phazeclient.implement.hud.CustomHudRenderer;
 import vorga.phazeclient.implement.hud.vanilla.HotbarTweaks;
-import vorga.phazeclient.implement.hud.vanilla.SaturationOverlay;
+import vorga.phazeclient.implement.features.modules.hud.Saturation;
 import vorga.phazeclient.implement.hud.vanilla.TabListSlide;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -40,10 +43,13 @@ import net.minecraft.world.scores.Objective;
 public class InGameHudMixin {
     @Shadow @Final private Minecraft minecraft;
     @Shadow @Final private PlayerTabOverlay tabList;
+    @Unique private boolean phaze$bubblesLifted;
 
     @Inject(method = "extractRenderState", at = @At("HEAD"), require = 1)
     private void beginHudFrame(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
         CustomHudRenderer.beginFrame(this.minecraft, PhazeGraphics.of(context));
+        HotbarTweaks.advanceSlide();
+        ScoreboardHud.getInstance().setSidebarWidth(0);
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))
@@ -62,7 +68,10 @@ public class InGameHudMixin {
 
     @Inject(method = "extractRenderState", at = @At("TAIL"), require = 1)
     private void renderCustomHudFallback(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
-        CustomHudRenderer.renderFrame(PhazeGraphics.of(context));
+        PhazeGraphics graphics = PhazeGraphics.of(context);
+        MarkersHud.getInstance().renderPins(graphics, minecraft);
+        CustomHudRenderer.renderFrame(graphics);
+        BetterF3Renderer.outsideDebug(graphics, minecraft);
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
@@ -80,19 +89,30 @@ public class InGameHudMixin {
 
     @Inject(method = "extractPlayerHealth", at = @At("TAIL"))
     private void phaze$onSaturationRenderStatusBars(GuiGraphicsExtractor context, CallbackInfo ci) {
-        SaturationOverlay.renderStatusBars(PhazeGraphics.of(context));
+        Saturation saturation = Saturation.getInstance();
+        if (saturation.isEnabled() && minecraft.player != null) {
+            saturation.drawBars(PhazeGraphics.of(context), minecraft.player, minecraft.gui.hud.getGuiTicks());
+        }
     }
 
     @Inject(method = "extractAirBubbles", at = @At("HEAD"))
     private void phaze$liftAirBubblesHead(GuiGraphicsExtractor context, Player player,
                                           int heartCount, int maxAirBubbles, int top, CallbackInfo ci) {
-        SaturationOverlay.beforeAirBubbles(PhazeGraphics.of(context));
+        if (Saturation.getInstance().needsSecondRow(player)) {
+            var pose = PhazeGraphics.of(context).pose();
+            pose.pushPose();
+            pose.translate(0, -10, 0);
+            phaze$bubblesLifted = true;
+        }
     }
 
     @Inject(method = "extractAirBubbles", at = @At("RETURN"))
     private void phaze$liftAirBubblesReturn(GuiGraphicsExtractor context, Player player,
                                             int heartCount, int maxAirBubbles, int top, CallbackInfo ci) {
-        SaturationOverlay.afterAirBubbles(PhazeGraphics.of(context));
+        if (phaze$bubblesLifted) {
+            PhazeGraphics.of(context).pose().popPose();
+            phaze$bubblesLifted = false;
+        }
     }
 
     @Inject(

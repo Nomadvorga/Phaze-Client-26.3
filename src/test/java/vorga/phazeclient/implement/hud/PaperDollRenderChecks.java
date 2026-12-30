@@ -127,20 +127,31 @@ public final class PaperDollRenderChecks {
         check(picture.feetX()==.25F&&picture.feetY()==-.5F&&picture.scale()==25,"PIP retains exact subpixel anchor and density");
     }
     private static void boundsLocalTargetsWithoutMovingThePlayer() {
+        var player = new AvatarRenderState();
+        player.pose = Pose.STANDING;
+        player.scale = player.ageScale = 1;
         for(float scale:new float[]{.5F,1,3,6}) {
             check(Float.isInfinite(PaperDollRenderer.capturePadding(scale)),
-                    "native PIP uses conservative full-frame cache coverage for arbitrary cosmetics/riders/gliding");
+                    "capture starts unbounded until a local model has been drawn");
             float size=PaperDoll.BASE_DOLL_SIZE*scale;
+            int side = PaperDollRenderer.targetSide(player, size);
+            check(side >= 4 * size + 4 && side < 4 * size + 20 && side % 16 == 0,
+                    "normal player coverage is bounded and rounded up to a stable texture size");
+            float padding = PaperDollRenderer.paddingUnits(side, size) * scale;
+            check(2 * padding + PaperDoll.panelWidth(scale) >= side + 3
+                            && 2 * padding + PaperDoll.BASE_HEIGHT * scale >= side + 3,
+                    "the HUD blit covers both axes of the centered native target plus rounding");
             for(int width:new int[]{321,1280}) {
                 int height=width*9/16;
                 for(float x:new float[]{0,width*.5F+.375F,width})for(float y:new float[]{0,height*.5F+.125F,height}) {
-                    int x0=(int)Math.floor(x-3*size),x1=(int)Math.ceil(x+3*size);
-                    int y0=(int)Math.floor(y-4*size),y1=(int)Math.ceil(y+2*size);
-                    float feetX=(x-(x0+x1)*.5F)/size,feetY=(y-y1)/size;
                     var pose=new Matrix3x2f();var clip=new ScreenRectangle(0,0,width,height);
-                    var bounds=net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState.getBounds(x0,y0,x1,y1,pose,clip);
-                    var picture=new PaperDollPicture(new EntityRenderState[]{new AvatarRenderState()},new double[3],feetX,feetY,
-                            new Quaternionf(),new Quaternionf(),x0,y0,x1,y1,size,pose,clip,bounds);
+                    var picture = PaperDollPicture.place(new EntityRenderState[]{player}, new double[3], x, y,
+                            new Quaternionf(), new Quaternionf(), size, width, height, side, pose, clip);
+                    var bounds = picture.bounds();
+                    check(picture.x0() >= 0 && picture.x1() <= width && picture.y0() >= 0 && picture.y1() <= height
+                                    && picture.x1() - picture.x0() == Math.min(width, side)
+                                    && picture.y1() - picture.y0() == Math.min(height, side),
+                            "only target origin moves at screen edges");
                     check(Math.abs((picture.x0()+picture.x1())*.5F+picture.feetX()*picture.scale()-x)<.0001F
                                     &&Math.abs(picture.y1()+picture.feetY()*picture.scale()-y)<.0001F,
                             "native PIP anchor stays exact at edges, odd viewport sizes and every supported scale");
@@ -149,9 +160,24 @@ public final class PaperDollRenderChecks {
                 }
             }
         }
-        var clipped=net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState.getBounds(400,300,500,400,
-                new Matrix3x2f(),new ScreenRectangle(0,0,10,10));
-        check(clipped==null,"fully clipped native PIP submission is excluded");
+        int empty = PaperDollRenderer.targetSide(player, 25);
+        var clipped = PaperDollPicture.place(new EntityRenderState[]{player}, new double[3], 450, 350,
+                new Quaternionf(), new Quaternionf(), 25, 800, 600, empty, new Matrix3x2f(), new ScreenRectangle(0,0,10,10));
+        check(clipped.bounds()==null,"fully clipped native PIP submission is excluded");
+        player.pose = Pose.CROUCHING;
+        check(PaperDollRenderer.targetSide(player, 25) == empty, "sneak keeps the standing texture");
+        player.rightHandItemState.newLayer().setExtents(() -> new Vector3f[]{new Vector3f(3.5F, .5F, .5F)});
+        check(PaperDollRenderer.targetSide(player, 25) >= 250, "outlying held-item vertices enlarge the target");
+        player.rightHandItemState.clear();
+        player.isFallFlying = true;
+        check(PaperDollRenderer.targetSide(player, 25) == PaperDollRenderer.FULL_FRAME, "flight uses full coverage");
+        player.isFallFlying = false;
+        player.isPassenger = true;
+        check(PaperDollRenderer.targetSide(player, 25) == PaperDollRenderer.FULL_FRAME, "riders use full coverage");
+        check(PaperDollRenderer.targetSide(new TaggedPlayerState(), 25) == PaperDollRenderer.FULL_FRAME
+                        && PaperDollRenderer.targetSide(new EntityRenderState(), 25) == PaperDollRenderer.FULL_FRAME
+                        && Float.isInfinite(PaperDollRenderer.paddingUnits(PaperDollRenderer.FULL_FRAME, 25)),
+                "unknown model geometry uses full coverage");
     }
 
     private static void cameraOrientationUsesItsExistingQuaternion() {

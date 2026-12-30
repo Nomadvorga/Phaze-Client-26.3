@@ -32,6 +32,10 @@ public final class HudCompatibilityChecks {
     public static void main(String[] args) throws Exception {
         checks = 0;
         pvpHistory();
+        networkHooks();
+        ClassNode hud = readClass("vorga/phazeclient/mixins/InGameHudMixin");
+        checkHook(hud, "extractPlayerHealth", "Saturation", "drawBars");
+        checkHook(hud, "extractAirBubbles", "Saturation", "needsSecondRow");
         debugTextHooks();
         packIconDraw();
         packIconFit();
@@ -134,6 +138,28 @@ public final class HudCompatibilityChecks {
             java.nio.file.Files.deleteIfExists(file);
             java.nio.file.Files.deleteIfExists(folder);
         }
+    }
+
+    private static void networkHooks() throws Exception {
+        ClassNode player = readClass("vorga/phazeclient/mixins/ClientPlayerEntityMixin");
+        ClassNode network = readClass("vorga/phazeclient/mixins/ClientPlayNetworkHandlerMixin");
+        checkHook(player, "hurtTo", "PvpHealthHud", "onHealthUpdate");
+        checkHook(network, "handleLogin", "TotemCounterHud", "clearCounters");
+        checkHook(network, "handleEntityEvent", "TotemCounterHud", "recordPop");
+        List<MethodInsnNode> pickup = checkHook(network, "handleTakeItemEntity", "ItemPickupLogger", "onPickup");
+        check(pickup.stream().takeWhile(call -> !call.owner.endsWith("/ItemPickupLogger"))
+                        .anyMatch(call -> call.name.equals("isSameThread")),
+                "pickup checks the client thread before accessing the logger");
+    }
+
+    private static List<MethodInsnNode> checkHook(ClassNode mixin, String target, String owner, String name) {
+        List<List<MethodInsnNode>> handlers = mixin.methods.stream()
+                .filter(handler -> findInject(handler) != null && List.of(target).equals(annotationValue(findInject(handler), "method")))
+                .map(HudCompatibilityChecks::calls).toList();
+        java.util.function.Predicate<MethodInsnNode> matches = call -> call.owner.endsWith("/" + owner) && call.name.equals(name);
+        check(handlers.stream().flatMap(List::stream).filter(matches).count() == 1,
+                target + " must call " + owner + "." + name + " exactly once");
+        return handlers.stream().filter(handler -> handler.stream().anyMatch(matches)).findFirst().orElseThrow();
     }
 
     private static void debugTextHooks() throws Exception {

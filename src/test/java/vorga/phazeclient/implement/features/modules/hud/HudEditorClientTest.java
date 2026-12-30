@@ -124,6 +124,7 @@ public final class HudEditorClientTest implements FabricClientGameTest {
                     Target.content(ItemTrackerHud.getInstance()),
                     Target.content(DirectionHud.getInstance())));
             regionalCoverage(context);
+            chatVisibility(context);
             for (int guiScale : new int[]{1, 2, 3}) for (Target target : targets) dragAndResize(context, mouse, target, guiScale);
             idleBudgets(context, targets.getFirst());
             backgroundBudgets(context, mouse, targets.getFirst());
@@ -238,6 +239,29 @@ public final class HudEditorClientTest implements FabricClientGameTest {
         }
         release(context, mouse, target, true);
         System.out.println("HUD " + (mouse instanceof NativeMouseInput ? "native" : "Fabric callback") + " cached drag/resize PASSED: " + target.label() + ", GUI scale " + guiScale);
+    }
+
+    private static void chatVisibility(ClientGameTestContext context) {
+        Target armor = context.computeOnClient(client -> new Target(ArmorHud.getInstance()));
+        configure(context, armor, 2);
+        context.runOnClient(client -> {
+            RectHudModule panel = armor.module();
+            client.gui.setScreen(null);
+            panel.showWhileTyping.setValue(true);
+            render(client, 2);
+            check(HudStateProbe.valid(panel), "armor remains visible outside chat");
+            client.gui.setScreen(new ChatScreen("", false));
+            render(client, 1);
+            check(!HudStateProbe.valid(panel), "opening empty chat immediately hides armor");
+            check(HudStateProbe.valid(CpsHud.getInstance()), "other panels remain editable");
+            client.gui.setScreen(null);
+            render(client, 1);
+            check(HudStateProbe.valid(panel), "closing chat immediately restores armor");
+            panel.showWhileTyping.setValue(false);
+            client.gui.setScreen(new ChatScreen("", false));
+            render(client, 1);
+            check(HudStateProbe.valid(panel), "disabling chat hiding keeps armor editable");
+        });
     }
 
     private static void idleBudgets(ClientGameTestContext context, Target target) {
@@ -566,6 +590,8 @@ public final class HudEditorClientTest implements FabricClientGameTest {
     }
 
     private static void solid(RectHudModule hud) {
+        hud.setHudLayoutSize(0, 0);
+        hud.showWhileTyping.setValue(false);
         hud.background.setValue(true);
         hud.backgroundPreset.setSelected("Custom Color");
         hud.backgroundBlurRadius.setValue(0);

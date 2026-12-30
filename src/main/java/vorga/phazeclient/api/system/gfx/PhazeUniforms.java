@@ -14,6 +14,7 @@ public final class PhazeUniforms {
 
     private static @Nullable DynamicGpuDataStorageMapped<Block> storage;
     private static @Nullable DynamicGpuDataStorageMapped<Block> largeStorage;
+    private static boolean storageUsed, largeStorageUsed;
     private static final Block[] ONE = {new Block()};
     private static final Block[] LARGE = {new Block()};
     private static final Block[] TWO = {new Block(), new Block()};
@@ -23,12 +24,14 @@ public final class PhazeUniforms {
 
     public static GpuBufferSlice write(float[] data) {
         ONE[0].set(data);
+        storageUsed = true;
         return storage().writeData(ONE)[0];
     }
 
     public static GpuBufferSlice[] write(float[] first, float[] second) {
         TWO[0].set(first);
         TWO[1].set(second);
+        storageUsed = true;
         return storage().writeData(TWO);
     }
 
@@ -41,6 +44,7 @@ public final class PhazeUniforms {
             largeStorage = current = new DynamicGpuDataStorageMapped<>("Phaze large UBO", LARGE_BLOCK_BYTES, GpuBuffer.USAGE_UNIFORM, 4);
         }
         LARGE[0].data = data;
+        largeStorageUsed = true;
         return current.writeData(LARGE)[0];
     }
 
@@ -53,8 +57,14 @@ public final class PhazeUniforms {
     }
 
     public static void endFrame() {
-        if (storage != null) storage.endFrame();
-        if (largeStorage != null) largeStorage.endFrame();
+        if (storageUsed && storage != null) {
+            storage.endFrame();
+            storageUsed = false;
+        }
+        if (largeStorageUsed && largeStorage != null) {
+            largeStorage.endFrame();
+            largeStorageUsed = false;
+        }
     }
 
     public static void close() {
@@ -62,6 +72,7 @@ public final class PhazeUniforms {
         var oldLargeStorage = largeStorage;
         storage = null;
         largeStorage = null;
+        storageUsed = largeStorageUsed = false;
         Throwable failure = null;
         if (oldStorage != null) failure = PhazeRelease.attempt(failure, oldStorage::close);
         if (oldLargeStorage != null) failure = PhazeRelease.attempt(failure, oldLargeStorage::close);

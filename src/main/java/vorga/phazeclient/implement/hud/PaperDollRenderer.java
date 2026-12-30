@@ -1,6 +1,7 @@
 package vorga.phazeclient.implement.hud;
 
 import org.joml.Quaternionf;
+import vorga.phazeclient.implement.cosmetics.CosmeticsRenderer;
 import vorga.phazeclient.implement.features.modules.hud.PaperDoll;
 import vorga.phazeclient.mixins.ClientAvatarStateAccessor;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -11,20 +12,21 @@ import vorga.phazeclient.api.system.gfx.PhazeGraphics;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.Vec3;
 
 public final class PaperDollRenderer {
     private static final long AUTO_HIDE_LINGER_MS = 500L;
     private static final float RADIANS = (float) (Math.PI / 180.0);
     private static final int MAX_ENTITIES = 8;
-    private static final float PICTURE_MARGIN = 2.0F;
 
     private static final Snapshot[] SNAPSHOTS = new Snapshot[MAX_ENTITIES];
 
@@ -40,7 +42,40 @@ public final class PaperDollRenderer {
     }
 
     static final int FULL_FRAME = Integer.MAX_VALUE;
-    static float capturePadding(float pixelScale) { return Float.POSITIVE_INFINITY; }
+    private static float lastPadding = Float.POSITIVE_INFINITY;
+
+    static float capturePadding(float pixelScale) { return lastPadding * pixelScale; }
+
+    static float paddingUnits(int side, float size) {
+        if (side == FULL_FRAME) return Float.POSITIVE_INFINITY;
+        float scale = size / PaperDoll.BASE_DOLL_SIZE;
+        return (Math.max(0, (side - PaperDoll.panelWidth(scale)) * .5F) + 2) / scale;
+    }
+
+    static int targetSide(EntityRenderState state, float size) {
+        if (!(state instanceof AvatarRenderState player) || state.getClass() != AvatarRenderState.class
+                || player.isPassenger || player.isFallFlying || player.isAutoSpinAttack || player.swimAmount > 0
+                || player.deathTime > 0 || player.isUpsideDown
+                || player.pose != Pose.STANDING && player.pose != Pose.CROUCHING
+                || !(player.scale > 0 && player.scale <= 1 && player.ageScale > 0 && player.ageScale <= 1)) {
+            return FULL_FRAME;
+        }
+        double radius = Math.max(itemRadius(player.leftHandItemState), itemRadius(player.rightHandItemState));
+        radius = Math.max(radius, Math.max(itemRadius(player.headItem), itemRadius(player.heldOnHead)));
+        double pixels = (2 + radius) * 2 * size + 4;
+        if (!Double.isFinite(pixels) || pixels >= Integer.MAX_VALUE - 16) return FULL_FRAME;
+        return ((int) Math.ceil(pixels) + 15) & ~15;
+    }
+
+    private static double itemRadius(ItemStackRenderState item) {
+        if (item.isEmpty()) return 0;
+        var bounds = item.getModelBoundingBox();
+        double radiusX = Math.max(Math.abs(bounds.minX), Math.abs(bounds.maxX));
+        double radiusY = Math.max(Math.abs(bounds.minY), Math.abs(bounds.maxY));
+        double radiusZ = Math.max(Math.abs(bounds.minZ), Math.abs(bounds.maxZ));
+        return Math.sqrt(radiusX * radiusX + radiusY * radiusY + radiusZ * radiusZ);
+    }
+
     static void setDrawing(boolean value) { drawing = value; }
 
     public static boolean isDrawing() {
@@ -75,7 +110,11 @@ public final class PaperDollRenderer {
 
     public static void draw(PhazeGraphics context, PaperDoll doll, Entity subject,
                             float feetX, float feetY, float size, float tickDelta) {
+        lastPadding = Float.POSITIVE_INFINITY;
         if (subject == null || !Float.isFinite(feetX) || !Float.isFinite(feetY) || !Float.isFinite(size) || size <= 0) return;
+        Minecraft client = Minecraft.getInstance();
+        int width = client.getWindow().getGuiScaledWidth(), height = client.getWindow().getGuiScaledHeight();
+        if (width <= 0 || height <= 0) return;
         float turn = (float) Math.atan(-doll.lookingSides.getValue() / 40.0F);
         float tilt = (float) Math.atan(doll.lookingUpDown.getValue() / 40.0F);
         float yaw = 180.0F + turn * 40.0F;
@@ -98,13 +137,11 @@ public final class PaperDollRenderer {
         double rootZ = Mth.lerp(tickDelta, root.zo, root.getZ());
         double subjectY = Mth.lerp(tickDelta, subject.yo, subject.getY());
 
-        EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+        EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
         EntityRenderState[] states = new EntityRenderState[count];
         double[] offsets = new double[count * 3];
-        float reach = 0.0F;
-        float above = 0.0F;
-        float below = 0.0F;
         int captured = 0;
+        boolean previousDrawing = drawing;
         drawing = true;
         try {
             while (captured < count) {
@@ -124,29 +161,29 @@ public final class PaperDollRenderer {
                 offsets[index * 3] = offsetX;
                 offsets[index * 3 + 1] = offsetY;
                 offsets[index * 3 + 2] = offsetZ;
-                reach = Math.max(reach, (float) Math.hypot(offsetX, offsetZ) + entity.getBbWidth() * 0.75F);
-                above = Math.max(above, (float) offsetY + entity.getBbHeight());
-                below = Math.max(below, (float) -offsetY);
             }
         } finally {
             for (int i = captured - 1; i >= 0; i--) SNAPSHOTS[i].restore();
             for (int i = 0; i < count; i++) SNAPSHOTS[i].entity = null;
             count = 0;
-            drawing = false;
+            drawing = previousDrawing;
         }
 
-        int x0 = Mth.floor(feetX - (reach + PICTURE_MARGIN) * size);
-        int x1 = Mth.ceil(feetX + (reach + PICTURE_MARGIN) * size);
-        int y0 = Mth.floor(feetY - (above + PICTURE_MARGIN) * size);
-        int y1 = Mth.ceil(feetY + (below + PICTURE_MARGIN) * size);
         Quaternionf tiltRotation = new Quaternionf().rotationX(-tilt * 20.0F * RADIANS);
         Quaternionf rotation = new Quaternionf().rotationZ((float) Math.PI).mul(tiltRotation);
         Quaternionf camera = tiltRotation.conjugate(new Quaternionf()).rotateY((float) Math.PI);
-        float feetFromCentre = (feetX - (x0 + x1) * 0.5F) / size;
-        float feetFromBottom = (feetY - y1) / size;
-        context.pictureInPicture((pose, scissor) -> new PaperDollPicture(
-                states, offsets, feetFromCentre, feetFromBottom, rotation, camera, x0, y0, x1, y1, size,
-                pose, scissor, PictureInPictureRenderState.getBounds(x0, y0, x1, y1, pose, scissor)));
+        float adjustedFeetY = feetY;
+        boolean local = root == subject && subject == client.player && client.options.getCameraType().isFirstPerson()
+                && !CosmeticsRenderer.isRenderingPreview();
+        context.pictureInPicture((pose, scissor) -> {
+            boolean bounded = local && pose.m00() == 1 && pose.m11() == 1 && pose.m01() == 0 && pose.m10() == 0
+                    && pose.m20() == 0 && pose.m21() == 0;
+            int side = bounded ? targetSide(states[0], size) : FULL_FRAME;
+            var picture = PaperDollPicture.place(states, offsets, feetX, adjustedFeetY, rotation, camera,
+                    size, width, height, side, pose, scissor);
+            if (picture.bounds() != null) lastPadding = paddingUnits(side, size);
+            return picture;
+        });
     }
 
     /** Factory/extraction hooks are retained; world-only finalization must not scan terrain for a GUI model. */
@@ -161,7 +198,7 @@ public final class PaperDollRenderer {
         state.scoreText = null;
         state.leashStates = null;
         state.passengerOffset = null;
-        if (state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState avatar) {
+        if (state instanceof AvatarRenderState avatar) {
             avatar.capeFlap = avatar.capeLean = avatar.capeLean2 = 0;
             avatar.shouldApplyFlyingYRot = false;
             avatar.flyingYRot = 0;
@@ -173,6 +210,7 @@ public final class PaperDollRenderer {
                        PoseStack poseStack, SubmitNodeCollector collector) {
         EntityRenderState[] entities = picture.entities();
         double[] offsets = picture.offsets();
+        boolean previousDrawing = drawing;
         drawing = true;
         try {
             for (int i = 0; i < entities.length; i++) {
@@ -180,7 +218,7 @@ public final class PaperDollRenderer {
                         poseStack, collector);
             }
         } finally {
-            drawing = false;
+            drawing = previousDrawing;
         }
     }
 
@@ -189,7 +227,7 @@ public final class PaperDollRenderer {
         if (root != subject) {
             add(root);
             List<Entity> passengers = root.getPassengers();
-            for (int i = 0, n = passengers.size(); i < n; i++) {
+            for (int i = 0, n = passengers.size(); i < n && count < MAX_ENTITIES - 1; i++) {
                 Entity passenger = passengers.get(i);
                 if (passenger != subject) add(passenger);
             }

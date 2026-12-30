@@ -90,9 +90,20 @@ public final class PhazeGfx {
 
     public static void beginFrame() {
         PhazeUniforms.endFrame();
-        for (int i = 0, size = retired.size(); i < size; i++) retired.get(i).run();
-        retired.clear();
+        Throwable failure = releaseRetired();
         PhazeMeshData.beginFrame();
+        PhazeRelease.finish(failure);
+    }
+
+    private static Throwable releaseRetired() {
+        Throwable failure = null;
+        int count = retired.size();
+        for (int index = 0; index < count; index++) {
+            failure = PhazeRelease.attempt(failure, retired.get(index));
+        }
+        if (count == retired.size()) retired.clear();
+        else retired.subList(0, count).clear();
+        return failure;
     }
 
     public static void retire(Runnable release) {
@@ -141,14 +152,11 @@ public final class PhazeGfx {
         RenderSystem.assertOnRenderThread();
         if (recording != null || PhazeGui.extractingState() != null || PhazeOffscreen.capturing() != null || !ready.isEmpty())
             throw new IllegalStateException("Cannot close native GUI resources during queued GUI extraction or capture");
-        List<Runnable> releases = new ArrayList<>(retired);
-        retired.clear();
         GpuTextureView oldView = whiteView;
         GpuTexture oldTexture = whiteTexture;
         whiteView = null;
         whiteTexture = null;
-        Throwable failure = null;
-        for (Runnable release : releases) failure = PhazeRelease.attempt(failure, release);
+        Throwable failure = releaseRetired();
         if (oldView != null) failure = PhazeRelease.attempt(failure, oldView::close);
         if (oldTexture != null) failure = PhazeRelease.attempt(failure, oldTexture::close);
         failure = PhazeRelease.attempt(failure, PhazeUniforms::close);

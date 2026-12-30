@@ -140,6 +140,17 @@ public final class PhazePipelines {
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .build();
 
+    public static final RenderPipeline BLIT_REGIONS = RenderPipeline.builder()
+            .withLocation(phaze("pipeline/blit_regions"))
+            .withVertexShader(phaze("core/blit_regions"))
+            .withFragmentShader("core/blit_screen")
+            .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+            .withBindGroupLayout(PASS_PARAMS)
+            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
+            .withCull(false)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLE_STRIP)
+            .build();
+
     public static final RenderPipeline BLUR_GAUSSIAN = pass("blur_gaussian");
     public static final RenderPipeline BLUR_DUAL_KAWASE = pass("blur_dual_kawase");
     public static final RenderPipeline BLIT_REGION = pass("blit_region");

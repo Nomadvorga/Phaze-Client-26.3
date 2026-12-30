@@ -3,9 +3,13 @@ package vorga.phazeclient.implement.features.modules.hud;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import vorga.phazeclient.api.feature.module.setting.Setting;
 import vorga.phazeclient.api.feature.module.setting.implement.SectionSetting;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -13,8 +17,9 @@ import java.util.Optional;
 public final class TabEditorChecks {
     private static int checks;
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         TabEditor tab = TabEditor.getInstance();
+        playerListHooks();
         layout(tab);
         defaults(tab);
         visibility(tab);
@@ -23,6 +28,28 @@ public final class TabEditorChecks {
         nametagPing();
         totemLabels();
         System.out.println("Tab Editor checks passed: " + checks);
+    }
+
+    private static void playerListHooks() throws IOException {
+        ClassNode mixin = new ClassNode();
+        try (var stream = TabEditorChecks.class.getResourceAsStream("/vorga/phazeclient/mixins/PlayerListHudMixin.class")) {
+            new ClassReader(stream).accept(mixin, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        }
+        expectCalls(mixin, "phaze$moveSelfToTop", "visibleEntries", "moveSelfFirst");
+        expectCalls(mixin, "phaze$renderPingAsNumber", "hidesPing", "cancel", "showsNumericPing", "cancel");
+        expectCalls(mixin, "phaze$editTabName", "badgeOnRight");
+        expectCalls(mixin, "phaze$drawTabBadge", "badgeOnRight");
+    }
+
+    private static void expectCalls(ClassNode mixin, String hook, String... expected) {
+        var method = mixin.methods.stream().filter(candidate -> candidate.name.equals(hook)).findFirst().orElseThrow();
+        int matched = 0;
+        for (var instruction : method.instructions) {
+            if (instruction instanceof MethodInsnNode call && matched < expected.length && call.name.equals(expected[matched])) {
+                matched++;
+            }
+        }
+        expect(matched == expected.length, hook + " calls " + List.of(expected) + " in order");
     }
 
     private static void layout(TabEditor tab) {
