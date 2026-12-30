@@ -337,9 +337,10 @@ public final class PanoramaResourceChecks {
             var order = new ArrayList<Integer>();
             var failed = jobs.submit(() -> 1, value -> { throw new IllegalStateException("test"); },
                     value -> released.incrementAndGet(), false);
+            var failedUpload = client.take();
             var normal = jobs.submit(() -> 2, order::add);
             var urgent = jobs.submit(() -> 3, order::add, value -> {}, true);
-            client.take().run();
+            failedUpload.run();
             check(!failed.completion().getNow(true) && released.get() == 2, "failed upload releases data");
             client.take().run();
             client.take().run();
