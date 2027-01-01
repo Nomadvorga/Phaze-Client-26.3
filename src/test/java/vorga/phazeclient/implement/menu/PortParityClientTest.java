@@ -135,7 +135,10 @@ public final class PortParityClientTest implements FabricClientGameTest {
                         var target = new net.minecraft.world.entity.decoration.ArmorStand(c.level, 0, 0, 0);
                         target.setId(Integer.MAX_VALUE);
                         hud.resetCombo();
-                        for (int i = 0; i < 4; i++) hud.onAttack(target);
+                        for (int hit = 0; hit < 4; hit++) {
+                            hud.onAttack(target.getId());
+                            hud.onMeleeDamage(target.getId());
+                        }
                         if (hud.getCombo() != 4) throw new AssertionError("Expected four hits before disconnect");
                         return System.nanoTime();
                     });

@@ -29,6 +29,6 @@ public abstract class PlayerEntityMixin {
         if (!((Object) this instanceof LocalPlayer)) return;
         if (!(target instanceof Player player)) return;
         if (target == (Object) this) return;
-        ComboCounterHud.getInstance().onAttack(player);
+        ComboCounterHud.getInstance().onAttack(player.getId());
     }
 }

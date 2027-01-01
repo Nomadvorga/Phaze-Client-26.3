@@ -3,6 +3,7 @@ package vorga.phazeclient.mixins;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,8 +23,14 @@ public class LivingEntityMixin {
         if (!self.level().isClientSide()) return;
         if (!(self instanceof Player)) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || !mc.player.equals(self)) return;
-        ComboCounterHud.getInstance().onHitByEnemy();
+        if (mc.player == null) return;
+        if (self == mc.player) {
+            ComboCounterHud.getInstance().onHitByEnemy();
+        } else if (source.getEntity() == mc.player && source.getDirectEntity() == mc.player
+                && (source.is(DamageTypes.PLAYER_ATTACK) || source.is(DamageTypes.MACE_SMASH)
+                || source.is(DamageTypes.SPEAR))) {
+            ComboCounterHud.getInstance().onMeleeDamage(self.getId());
+        }
     }
 
     @Inject(method = "getModifiedSwingDuration", at = @At("RETURN"), cancellable = true, require = 1)
